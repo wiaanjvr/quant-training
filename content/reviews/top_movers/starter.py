@@ -1,0 +1,3 @@
+def top_movers(returns, count):
+    """The `count` tickers with the largest absolute returns, biggest first, ties alphabetical."""
+    ...

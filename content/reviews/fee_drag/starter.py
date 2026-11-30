@@ -1,0 +1,3 @@
+def fee_drag(initial_value, gross_return, annual_fee, years):
+    """Ending value at the gross return minus ending value at the return net of the fee."""
+    ...

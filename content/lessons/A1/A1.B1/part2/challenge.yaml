@@ -1,0 +1,61 @@
+id: A1.B1.part2
+title: "Part 2: Screen and rank"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/universe.csv]
+concepts: [py.conditionals, py.default_args, py.comprehensions, py.sorting_keys, py.functions, py.lists]
+revisits: [py.dicts]
+brief: |
+  The universe is clean. Now the analysts need to ask questions of it, a different question every week.
+  Tobias's specification for the second part:
+
+  > **`screen(records, max_pe=None, min_roe=None, min_market_cap_m=None, max_debt_to_equity=None, sectors=None)`**
+  > returns a **new list** of the records that pass every criterion that was given, in their original order.
+  >
+  > | Criterion | A company passes when |
+  > |---|---|
+  > | `max_pe` | its P/E is defined and is at most `max_pe` |
+  > | `min_roe` | its ROE is at least `min_roe` |
+  > | `min_market_cap_m` | its market capitalisation is at least `min_market_cap_m` |
+  > | `max_debt_to_equity` | its debt-to-equity is at most `max_debt_to_equity` |
+  > | `sectors` | its sector is one of `sectors` (a list, tuple or set of sector names) |
+  >
+  > A criterion left as `None` is not applied; with no criteria, every company passes. A company whose P/E
+  > is undefined can never pass a `max_pe` test, however generous. It is not cheap. It is unmeasured.
+  >
+  > **`rank(records, field, descending=True, top=None)`** returns a **new list** of the records ordered by
+  > the numeric field named `field` (for example `"roe"` or `"pe"`).
+  >
+  > - Largest first by default; smallest first when `descending` is `False`.
+  > - Ties are broken by ticker, alphabetically, in both directions.
+  > - Records whose value for `field` is `None` come last, in ticker order, in both directions.
+  > - If `top` is given, only the first `top` records are returned.
+  >
+  > Neither function may change the list it is given or the records inside it. The universe is shared; an
+  > analyst who runs a screen must not alter what the next analyst sees.
+  >
+  > T.H.
+
+  The starter includes the reference solution to part 1 and builds `universe` from the real export, so you
+  can try real questions: which Utilities have a P/E of at most 13? Which five companies have the highest
+  ROE with debt-to-equity no more than 0.5?
+
+  One reminder about Python rather than about method: `0` and an empty collection are falsy, but they are
+  not `None`.
+acceptance:
+  - "`screen` applies exactly the criteria that are not `None`, with inclusive bounds, and keeps the original order"
+  - "A company with an undefined P/E never passes a `max_pe` test, but is not excluded by other criteria"
+  - "`rank` orders by any numeric field, breaks ties by ticker, puts undefined values last and honours `top`"
+  - "Both functions return new lists and leave their inputs unchanged"
+hints:
+  - "A company passes a screen when no criterion that was given rejects it. Think about one company and one criterion at a time: when exactly is this criterion both switched on and failed? For ranking, ask what Python's sort does with two records it considers equal."
+  - "Default arguments of `None` mark a criterion as switched off, and `is not None` is the test for switched on. A helper function that answers 'does this one record pass?' keeps `screen` short. For `rank`, `sorted()` with a `key` function returns a new list, and Python's sort is stable: records that compare equal keep the order they already had."
+  - "For `screen`: write a helper that returns False as soon as any switched-on criterion fails (for `max_pe`, fail when the P/E is None or above the limit) and True at the end; then build the result with a comprehension that keeps the records for which the helper is True. For `rank`: first order the records by ticker; split them into those with a value for the field and those with None; sort the first group by the field, using `reverse=descending`; join the second group on the end; finally slice if `top` was given."
+debrief: >-
+  Two things separate this from a filter written in a hurry. First, you kept "not applied" (None) distinct
+  from "applied with a value of zero": `min_roe=0` is the perfectly sensible screen "no loss-makers", and a
+  truthiness test would have silently ignored it. Second, your ordering is total: every tie has a rule, so
+  the same screen gives the same answer on every machine, every week. Reproducibility is not a nicety in
+  investment research. It is what lets a colleague check your work.

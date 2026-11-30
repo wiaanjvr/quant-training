@@ -1,0 +1,3 @@
+def fee_line(client, assets, annual_fee_rate):
+    """One line of the annual fee statement, formatted for the client."""
+    ...

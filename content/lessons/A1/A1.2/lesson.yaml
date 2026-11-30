@@ -1,0 +1,151 @@
+id: A1.2
+title: Strings and report formatting
+npc: tobias
+location: research
+estimated_minutes: 55
+
+ticket:
+  subject: The morning note is correct and unreadable
+  summary: >-
+    Custodian tickers arrive with stray whitespace and mixed case, and the research note prints raw numbers
+    such as 1250000.5 and 0.0742. Clean the identifiers and present every number in one house style.
+  dialog:
+    - who: tobias
+      text: "So you are the one who made Dev's month-end reconcile. Tobias Harrow, Research. I read everything that leaves this department, which is why I am rarely in a good mood."
+    - who: tobias
+      text: "This morning's note told the partners that Helix Industrial is worth 1250000.5 and returned 0.0742. Both figures were correct. Nobody could read either of them."
+    - who: player
+      text: "And the coverage list?"
+    - who: tobias
+      text: "Worse. The custodian sends '  hlx.l ' in one file and 'HLX.L' in the next. A ticker with a stray space does not match its own price file, so the holding drops out of the note and nobody is told."
+    - who: tobias
+      text: "I want identifiers cleaned the same way every time and numbers shown the way this firm shows numbers. The ticket is on your terminal. Do not round anything you intend to calculate with."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.strings
+    prompt: "A raw custodian ticker is cleaned, and then the original is measured. What does this print? Type both lines exactly."
+    code: |
+      ticker = "  hlx.l "
+      print(ticker.strip().upper())
+      print(len(ticker))
+    answer: |
+      HLX.L
+      8
+    explain: >-
+      `strip()` and `upper()` each return a new string; neither changes `ticker`. The first line prints the
+      cleaned copy. The second measures the original, which still has its two leading spaces and one trailing
+      space: 2 + 5 + 1 = 8 characters. To keep a cleaned string you must give it a name.
+  - id: q2
+    type: mcq
+    concept: py.strings
+    prompt: "What does this print, and why?"
+    code: |
+      code = "HLX.L"
+      print(code[:3], code[-1])
+    options:
+      - "HLX L, because a slice stops just before its end position and -1 is the last character"
+      - "HLX. L, because a slice includes its end position"
+      - "HLX ., because -1 is the character before the last"
+      - "Nothing: it raises an IndexError, because strings cannot be sliced"
+    answer: 0
+    explain: >-
+      Positions start at 0, so `code[:3]` takes positions 0, 1 and 2: `HLX`. The end position of a slice is
+      excluded, which is why `code[:3]` has exactly three characters. Negative positions count back from the
+      end, and -1 is the last character itself.
+  - id: q3
+    type: numeric
+    concept: py.string_methods
+    prompt: "What number does this print?"
+    code: |
+      name = "VALE & HARROW"
+      print(name.find("&"))
+    answer: 5
+    tolerance: 0.001
+    explain: >-
+      `find` returns the position of the first match, counting from 0: V is 0, A is 1, L is 2, E is 3, the
+      space is 4 and the ampersand is 5. When the text is absent `find` returns -1 rather than raising an
+      error, so its result must be looked at before it is used as a position.
+  - id: q4
+    type: predict
+    concept: py.fstrings
+    prompt: "Two format specs at work. What does this print? Type both lines exactly."
+    code: |
+      value = 1250000.5
+      change = -0.0318
+      print(f"{value:,.2f}")
+      print(f"{change:+.1%}")
+    answer: |
+      1,250,000.50
+      -3.2%
+    explain: >-
+      `,.2f` adds thousands separators and fixes two decimals, so the trailing zero appears. The `%` type
+      multiplies by 100 and appends the percent sign, and `.1` keeps one decimal: -3.18 rounds to -3.2. The
+      `+` asks for a sign on every number; a negative number already has one, so nothing is doubled.
+  - id: q5
+    type: mcq
+    concept: py.fstrings
+    prompt: "A report shows a return as the text '7.42%', produced from the number 0.07416 with the spec `.2%`. A colleague needs that return in a calculation. What should they use?"
+    options:
+      - "The text '7.42%', converted back with float()"
+      - "The original number 0.07416, because the text was rounded for display and is no longer the firm's figure"
+      - "Either one: they are the same number"
+      - "The text, because it is what the reader of the report saw"
+    answer: 1
+    explain: >-
+      Formatting is a one-way street. `float('7.42%')` raises a ValueError, and even after the percent sign is
+      removed the best you can recover is 0.0742, not 0.07416. The difference is small once and adds up across
+      thousands of positions. Calculate with the number; format a copy of it for the reader.
+
+explore:
+  intro: |
+    **A format spec is a small language for how a number should look.** Start with the lab: pick a spec and
+    watch real Python format the value, then change the value. Notice what the comma, `.2f`, `%`, `+` and a
+    width each contribute, and that the number underneath never changes.
+
+    Then use the playground. Nothing here is graded. Three experiments are waiting; each is detected
+    automatically when you run code that completes it.
+  widget: format_lab
+  widget_params:
+    value: 1250000.5
+    specs: [",.2f", ".1%", "+.2%", ">14,.2f", "<10", ".3e"]
+  experiments:
+    - id: e1
+      prompt: >-
+        Invisible characters. Change `raw_ticker` to `"\torb.n \n"` (a tab in front, a newline behind) and run.
+        Compare the Raw and Clean lines.
+      insight: >-
+        `strip()` removes every kind of surrounding whitespace, not only spaces. Custodian files are full of
+        tabs, newlines and other characters you cannot see on screen, which is why the starter prints with
+        `repr()`: it shows a string exactly as Python holds it.
+    - id: e2
+      prompt: >-
+        Provoke a failure. Add the line `as_number = float("1,250,000.50")` and run it; read the error. Then
+        repair the line so that `as_number` holds the number, by removing the commas before converting.
+      insight: >-
+        `float()` accepts only clean numeric text. Thousands separators, currency codes and percent signs are
+        presentation, and presentation has to be taken off before text can become a number again.
+    - id: e3
+      prompt: >-
+        Lose information on purpose. Create `shown = f"{period_return:.1%}"`, turn it back into a number with
+        `recovered = float(shown.strip("%")) / 100`, and print `recovered - period_return`.
+      insight: >-
+        About -0.0002: two basis points vanished the moment the number became text. On a 40 million portfolio
+        that is 8,000. Calculate with the number and format a copy for the reader; never calculate with what
+        you formatted.
+
+capability:
+  id: report_formatter
+  name: Report formatter
+  description: >-
+    One house style for identifiers, amounts and returns, applied by code instead of by hand.
+    A report printer appears beside your desk.
+
+debrief:
+  - who: tobias
+    text: "The morning note went out at half past seven. Eleanor replied to it. She has not replied to a morning note in years."
+  - who: tobias
+    text: "Her reply was one word, and the word was 'Legible'. I have decided to take it as praise."
+  - who: tobias
+    text: "There is a printer beside your desk now. Anything that leaves this floor goes through your formatter first. Do not make me regret that."

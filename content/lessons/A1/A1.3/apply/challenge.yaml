@@ -1,0 +1,107 @@
+id: A1.3.apply
+title: Naledi's what-if
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [py.lists, py.dicts, py.sets, fin.portfolio_weights]
+revisits: [py.fstrings, py.functions_intro]
+brief: |
+  Naledi Dube is thinking of buying 250,000 of Tern Logistics (`TRN`) for the **Okafor Family Trust**. Before
+  she trades she has four requests for Dev, and she will make the same four about every client:
+
+  > 1. Give me the book in one line: how many positions, what it is worth, and its largest holding.
+  > 2. How concentrated is it: what share of the book sits in its biggest positions?
+  > 3. What does it have in common with the Lindqvist Foundation, which already owns Tern?
+  > 4. What would the book look like *after* the purchase? Do not touch the real one. I have not decided.
+
+  A holdings book is a dictionary mapping ticker to market value, as in the Implement stage. Both books are
+  in the scratch area of your file.
+
+  **`book_summary(holdings)`** returns one line of text in exactly this form, with the total in house style
+  (thousands separators, two decimals) and the largest holding's weight as a percentage with one decimal:
+
+  ```
+  Positions: 5 | Total: 1,000,000.00 | Largest: HLX 42.0%
+  ```
+
+  **`top_weight(holdings, count)`** returns the combined weight, as a decimal, of the `count` largest
+  positions. Asking for more positions than the book holds is allowed: the answer is the whole book.
+
+  **`common_holdings(first_book, second_book)`** returns the tickers held in both books, as a list in
+  alphabetical order.
+
+  **`with_purchase(holdings, ticker, amount)`** returns a **new** holdings book in which `ticker` is worth
+  `amount` more than before. If the ticker is not yet held it is added. The book that was passed in must be
+  left exactly as it was: it is the book of record.
+
+  Nothing here needs a loop or an `if`. When your functions work, use them in the scratch area to answer
+  Naledi's requests; the interpretation questions after you pass will ask what you found.
+acceptance:
+  - "`book_summary` matches the format in the brief and finds the largest holding wherever it sits in the dictionary"
+  - "`top_weight` works whatever order the book is in, and returns 1.0 when `count` exceeds the number of positions"
+  - "`common_holdings` returns an alphabetical list, empty when nothing is shared"
+  - "`with_purchase` adds to an existing position or creates a new one, and never changes the original book"
+hints:
+  - "Three of these are questions about size, order or membership; the fourth is about not disturbing what you were given. Which built-in answers each kind of question, and what must a function do before it changes a dictionary that is not its own?"
+  - "`len`, `sum` and `max` with `key=` supply the three facts in the summary, and an f-string with format specs presents them. `sorted(..., reverse=True)` and a slice give the biggest few values. Sets and `&` find what two books share. `dict(holdings)` makes an independent copy, and `.get(ticker, 0)` copes with a position that does not exist yet."
+  - "`book_summary`: find the largest ticker with `max` compared by value, work out its weight, then build the line with one f-string (`,.2f` for the total, `.1%` for the weight). `top_weight`: sort the values from largest to smallest, sum the first `count` of them, divide by the sum of all of them. `common_holdings`: the set of one book's keys intersected with the other's, sorted. `with_purchase`: copy the book, set the ticker's entry in the copy to its current value (or zero) plus the amount, and return the copy."
+  - |
+    ```
+    book_summary:
+        total   = the sum of the values
+        largest = the key of holdings whose value is greatest
+        weight  = largest's value divided by total
+        give back an f-string:
+            "Positions: <count> | Total: <total, house style> | Largest: <largest> <weight, one-decimal percent>"
+
+    top_weight:
+        ordered = the values of holdings, largest first
+        give back the sum of the first `count` items of ordered, divided by the sum of all values
+
+    common_holdings:
+        give back the sorted intersection of the two books' keys
+
+    with_purchase:
+        updated = an independent copy of holdings
+        updated[ticker] = (what updated holds for ticker, or 0) plus amount
+        give back updated
+    ```
+  - |
+    ```python
+    def top_weight(holdings, count):
+        ordered = sorted(holdings.values(), reverse=True)
+        return sum(ordered[:count]) / sum(holdings.values())
+    ```
+    A slice that asks for more items than exist simply returns them all. For `with_purchase`, the first line
+    is `updated = dict(holdings)`. For the summary, `max(holdings, key=holdings.get)` is the largest ticker.
+understanding:
+  - id: u1
+    type: numeric
+    concept: fin.portfolio_weights
+    prompt: "Using your functions and the books in the scratch area: after the what-if purchase of 250,000 of TRN, what is the weight of HLX in the Okafor book, as a decimal?"
+    answer: 0.336
+    tolerance: 0.0005
+    explain: >-
+      The book grows from 1,000,000 to 1,250,000 while HLX stays at 420,000, so its weight falls from 0.42 to
+      420,000 / 1,250,000 = 0.336. Nothing happened to the Helix position. Buying anything dilutes the weight
+      of everything else.
+  - id: u2
+    type: mcq
+    concept: fin.portfolio_weights
+    prompt: "After the purchase, the top-three weight of the Okafor book falls from 0.88 to 0.784. Naledi's assistant says the book is now diversified. What does the number actually show?"
+    options:
+      - "That the book's risk has fallen by about a tenth"
+      - "That less of the book's value sits in its three largest positions; it says nothing about whether the holdings tend to rise and fall together"
+      - "That the book now meets its mandate"
+      - "That Tern Logistics is a safer holding than the ones it diluted"
+    answer: 1
+    explain: >-
+      Concentration by weight measures how value is spread across names. Diversification is about how those
+      names behave relative to one another, and a book can be spread thinly across holdings that all respond
+      to the same thing. The weight is a necessary first look and never the whole answer; module C4 supplies
+      the rest.
+debrief: >-
+  `with_purchase` gave Naledi a scenario without touching the book of record. Every what-if tool, stress
+  test and optimiser you build in later modules works on copies for the same reason: an analysis that can
+  alter the data it analyses cannot be trusted, or repeated. And `book_summary` formatted its numbers only
+  in its last line, after every calculation was finished: the rule from the report formatter, kept.

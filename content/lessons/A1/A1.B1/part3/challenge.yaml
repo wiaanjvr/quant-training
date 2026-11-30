@@ -1,0 +1,128 @@
+id: A1.B1.part3
+title: "Part 3: The report"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/universe.csv]
+concepts: [py.fstrings, py.accumulators, py.dicts, py.loops, py.sorting_keys, py.conditionals]
+revisits: [py.string_methods, py.comprehensions]
+brief: |
+  A screen that only its author can read is not a tool. The last part turns a list of records into the
+  report an analyst opens on Monday morning. Tobias's specification:
+
+  > **`sector_breakdown(records)`** returns a dict mapping each sector that appears in `records` to the
+  > number of companies in it.
+  >
+  > **`median_pe(records)`** returns the median P/E of the companies that have one: the middle value when
+  > the defined P/Es are put in order, or the average of the two middle values when there is an even number
+  > of them. Companies with an undefined P/E are left out. If no company has a P/E, it returns `None`.
+  >
+  > **`format_report(records, title)`** returns the report as **one string**, its lines separated by
+  > `"\n"`, with no newline after the last line. The records appear in the order given. For the screen
+  > `rank(screen(universe, max_pe=16, min_roe=0.12, max_debt_to_equity=1.0), "roe")` and the title
+  > `"Quality at a fair price"`, the report is exactly:
+  >
+  > ```text
+  > SCREEN: Quality at a fair price
+  > Ticker  Sector                   Mkt cap (m)     P/E      ROE
+  > -------------------------------------------------------------
+  > SLP     Energy                       1,859.6    13.3    14.8%
+  > FNM     Healthcare                   7,495.3    14.2    14.4%
+  > STC     Industrials                  3,380.7    10.0    13.6%
+  > ASE     Industrials                  2,697.7    12.2    12.7%
+  > MDO     Energy                       5,425.5     7.8    12.4%
+  > AMM     Materials                   13,335.3     8.6    12.3%
+  > -------------------------------------------------------------
+  > 6 companies | Energy 2, Healthcare 1, Industrials 2, Materials 1 | median P/E 11.1
+  > ```
+  >
+  > | Column | Heading | Width | Aligned | Content |
+  > |---|---|---|---|---|
+  > | 1 | `Ticker` | 6 | left | the ticker |
+  > | 2 | `Sector` | 22 | left | the sector |
+  > | 3 | `Mkt cap (m)` | 12 | right | market capitalisation, thousands separators, one decimal place |
+  > | 4 | `P/E` | 6 | right | one decimal place, or `n/a` when undefined |
+  > | 5 | `ROE` | 7 | right | as a percentage with one decimal place: `0.1338` is `13.4%` |
+  >
+  > Columns are separated by two spaces. The two rules are 61 hyphens, the full width of the table.
+  >
+  > The summary line gives the number of companies (`1 company`, otherwise `N companies`), then each sector
+  > with its count in alphabetical order, separated by commas, then the median P/E to one decimal place, or
+  > `n/a` if there is none.
+  >
+  > If `records` is empty there is no table. The report is two lines: the title line, then
+  > `No companies passed the screen.`
+  >
+  > As before, nothing you are given may be changed.
+  >
+  > T.H.
+
+  The starter includes the reference solutions to parts 1 and 2. Print your report often: alignment faults
+  are far easier to see than to reason about.
+acceptance:
+  - "`sector_breakdown` counts companies per sector; `median_pe` ignores undefined P/Es and returns `None` when there are none"
+  - "`format_report` returns a string that matches the specified layout exactly: widths, alignment, separators, rules"
+  - "An undefined P/E prints as `n/a`; ROE prints as a percentage; market capitalisation has thousands separators"
+  - "The summary line handles one company, several sectors and a missing median; an empty screen gives the two-line report"
+hints:
+  - "There are three separate jobs: counting things by category, finding a middle value, and laying out text in columns. Solve and test each alone before combining them. For the layout, notice that every row is the same pattern with different values in it."
+  - "Counting by category is the accumulator pattern with a dict as the accumulator. A median needs the values in order, so sort a list of the defined P/Es and use integer division to find the middle. For layout, f-string format specifications set width, alignment, separators and percentages: `<` and `>` align, a number sets the width, `,` adds separators, `.1f` and `.1%` set the form."
+  - "Write a helper that formats one record as one row, deciding first whether the P/E text is a formatted number or 'n/a', then right-aligning that text. Build the report as a list of lines: title, heading, rule, one row per record, rule, summary; then join the list with newline characters. Handle the empty case before building any table. For the summary, loop over the sector names in sorted order to build the 'Sector count' pieces, and choose 'company' or 'companies' with a conditional."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.conditionals
+    prompt: "Your 'Quality at a fair price' report lists six companies. Naledi asks whether she can treat it as a buy list for client portfolios. What is the right answer?"
+    options:
+      - "Yes: every company on it is profitable, modestly valued and conservatively financed"
+      - "No: it is a list of where to start reading. The screen knows a handful of numbers about each company on one day and nothing about why they are what they are"
+      - "Yes, provided the screen is re-run every week so the list stays current"
+      - "No: a screen needs at least ten criteria before its output can be trusted"
+    answer: 1
+    explain: >-
+      A screen is a filter that saves reading time; it is not a judgement. A low P/E can mark a bargain or a
+      business whose earnings are about to fall. A high ROE can come from a durable franchise, from heavy
+      borrowing, or from a one-off gain. Telling those apart is the fundamental work the screen exists to
+      focus, and nothing in five columns can do it. Re-running the filter, or adding criteria, changes how
+      narrow the list is, not what kind of thing it is.
+  - id: u2
+    type: mcq
+    concept: fin.simple_return
+    prompt: "Tobias wonders whether this screen 'would have worked'. He suggests applying it to today's export and averaging the `one_year_return` column of the companies that pass. What is wrong with that test?"
+    options:
+      - "Nothing: the returns are already in the data, so the test is quick and fair"
+      - "The export holds only companies that are listed today, described by today's fundamentals. Companies that failed or were delisted during the year are absent, and the P/E and ROE being screened on were not known a year ago"
+      - "One year is too short. Averaging the same column over five annual exports would make the test reliable"
+      - "The returns are decimals and must be converted to percentages before they are averaged"
+    answer: 1
+    explain: >-
+      Two biases at once. Survivorship bias: a snapshot of today's universe contains only the survivors, so
+      any group drawn from it looks better than the real opportunity set did. Look-ahead bias: the screen
+      would be selecting on figures that already reflect the year whose returns it claims to explain.
+      An honest test needs the universe and the fundamentals as they stood at the time, including the
+      companies that later disappeared; you will build one in module C8. Even then, a screen that worked in
+      the past is evidence about the past.
+  - id: u3
+    type: mcq
+    concept: py.conditionals
+    prompt: "Halcyon Data (HLD) lost money this year, so its P/E is undefined. Suppose part 1 had stored it as 0.0 instead of None. What would have followed?"
+    options:
+      - "Nothing visible: 0.0 and None both mean that there is no value"
+      - "HLD would pass every `max_pe` screen, lead every cheapest-first ranking, and drag down the median P/E of any group it joined: a loss-making company presented as the cheapest share in the universe"
+      - "The program would raise an error as soon as HLD was screened, which is the safer outcome"
+      - "Only the report's appearance would change: `0.0` would be printed where `n/a` is now"
+    answer: 1
+    explain: >-
+      Zero is a number, and every later calculation would treat it as one. In the four larger technology
+      companies (P/Es of 18.0, 33.1, 35.4 and one undefined) the true median is 33.1; with a zero in place
+      of the gap it becomes 25.55, and HLD ranks as the cheapest of the four. Nothing fails and nothing
+      warns. This is exactly how the company reached Eleanor's desk last month. `None` is valuable because
+      it refuses to take part in arithmetic: it forces each function to decide, in the open, what
+      "unknown" should mean there.
+debrief: >-
+  You have built a small but complete pipeline: raw text in, typed records, a configurable query, a
+  deterministic ordering, a report a person can act on. Every larger system at this firm has the same four
+  stages. Look at how the reference solution keeps formatting at the very edge: records stay as numbers and
+  None until the moment a line of text is produced. When pandas arrives in module A3 it will replace most of
+  this code, and you will know precisely what it is doing for you.

@@ -1,0 +1,68 @@
+# QUANTUM: The Quantitative Investment Lab
+
+A playable 2D game that teaches Python, quantitative finance, machine learning, AI engineering and cloud
+engineering by having you build the technology capability of a private wealth firm, one working system at
+a time, in real Python.
+
+You are the first quantitative technology specialist at Vale & Harrow Private Wealth. Colleagues bring you
+problems. You learn what you need, write code that actually runs, pass assessments that test more than
+"does it execute", and the firm keeps what works. The office changes as you build.
+
+## Run it
+
+Requirements: macOS or Linux, [uv](https://docs.astral.sh/uv/), Node.js 20 or later.
+
+```bash
+./setup.sh
+```
+
+```bash
+./dev.sh
+```
+
+Then open http://localhost:5173. `QUANTUM_DEBUG=1 ./dev.sh` adds developer tools to the pause menu
+(advance the clock to exercise spaced repetition).
+
+## What is playable now (Milestone 1)
+
+- The office: walk the floor, talk to Dev, Tobias and Eleanor, collect tickets, watch the firm grow.
+- A workstation with a Monaco editor and real, sandboxed Python 3.12 (NumPy, pandas, SciPy, matplotlib),
+  a variable inspector, dataframe previews and charts.
+- Five complete lessons of Python Foundations (A1.1 to A1.5), each with five stages (Understand, Explore,
+  Implement, Apply, Master), and the boss challenge Screener v0: 18 graded challenges in all.
+- 14 spaced-repetition review drills, five-level hints, hidden checks, an error tutor, code review notes
+  and interpretation questions.
+- The full curriculum map on the skill tree: 6 tracks, 38 modules, 406 lessons, 1,062 concepts, 12 capstones.
+- Save slots, continuous autosave, export and import.
+
+## Test it
+
+```bash
+cd backend && uv run pytest
+```
+
+```bash
+cd frontend && npm run build
+```
+
+The content suite proves, for every challenge, that the reference solution passes and the starter does not.
+
+## Documents
+
+| | |
+|---|---|
+| [Product requirements](docs/00-product-requirements.md) | What this is for and what it must never become |
+| [Game design](docs/01-game-design.md) | The loop, the world, the cast, the workstation |
+| [Curriculum architecture](docs/02-curriculum-architecture.md) | How the learning is sequenced and why |
+| [Curriculum map and skill tree](docs/03-curriculum-map.md) | Every module and lesson, generated from the data |
+| [Technical architecture](docs/04-technical-architecture.md) | How it is built |
+| [Database schema](docs/05-database-schema.md) | What a save contains |
+| [Progression model](docs/06-progression-model.md) | Mastery, hints, XP, spaced repetition, ranks |
+| [Python execution](docs/07-python-execution.md) | The sandbox |
+| [Design system](docs/08-design-system.md) | Lamplight Ledger: the visual identity |
+| [Roadmap](docs/09-roadmap.md) | Milestones 1 to 8 |
+| [First playable](docs/10-first-playable.md) | Definition and acceptance checklist for Milestone 1 |
+| [Content authoring](docs/content-authoring.md) | How to add lessons, challenges and drills |
+
+Completing the game does not make anyone an expert. It is built to produce demonstrable competence through
+a great deal of practice, and to be honest about the limits of what models can say about markets.

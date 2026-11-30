@@ -1,0 +1,94 @@
+id: A1.3.master
+title: "Assessment: the coverage audit"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [py.lists, py.tuples, py.dicts, py.sets, fin.portfolio_weights]
+revisits: [py.functions_intro, py.numeric_types]
+brief: |
+  Tobias Harrow has discovered that the holdings can now be questioned, and he has questions. His
+  specification follows. As before, it says what he wants and not how to get it.
+
+  > I want to know what this firm owns that my team does not cover, and where a book is leaning too hard
+  > on its biggest names. Four functions.
+  >
+  > A holdings book is a dictionary of ticker to market value, as Dev now keeps them. A coverage list is a
+  > list of the tickers Research covers. It is maintained by hand, so do not assume it is free of repeats,
+  > and it naturally includes names a given client does not hold.
+  >
+  > **`uncovered(holdings, coverage)`**: the tickers that are held but not covered, as a list in
+  > alphabetical order.
+  >
+  > **`coverage_share(holdings, coverage)`**: the share of the book's positions, by count, that Research
+  > covers, as a decimal.
+  >
+  > **`top_two(holdings)`**: the tickers of the two largest positions by market value, largest first, as a
+  > tuple.
+  >
+  > **`breaches_limit(holdings, limit)`**: `True` if the weight of the largest position exceeds `limit`
+  > (a decimal weight), otherwise `False`.
+  >
+  > Every book you are given holds at least one position, and `top_two` will only be asked of books with
+  > two or more. Leave my books and my coverage list as you found them.
+  >
+  > T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Nothing here
+  needs a loop or an `if`.
+acceptance:
+  - "`uncovered` returns an alphabetical list, empty when everything held is covered"
+  - "`coverage_share` counts each covered holding once, however the coverage list is written"
+  - "`top_two` returns a tuple of two tickers, largest first, whatever order the book is in"
+  - "`breaches_limit` returns a bool: True only when the largest weight is strictly above the limit"
+  - "Hidden cases include untidy and empty coverage lists, a position exactly at the limit, a single-position book, and a test that your inputs are unchanged"
+hints:
+  - "Each question is about membership, about order, or about share of the whole. Which container answers that kind of question directly, and can you turn what you were given into it without altering the original?"
+  - "Sets for what is in one collection and not in another, and `len()` of a set for counting distinct names. `sorted` with `key=` and a slice for the largest few tickers. `max` and `sum` over the values for the largest weight. A comparison such as `>` already evaluates to `True` or `False`."
+  - "`uncovered`: the set of held tickers minus the set of covered ones, sorted. `coverage_share`: the size of the intersection of those two sets, divided by the number of positions. `top_two`: sort the tickers by their market value, largest first, take the first two, and convert the result to a tuple. `breaches_limit`: the largest value divided by the total value, compared with the limit."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.sets
+    prompt: "`coverage_share` returns 0.8 for a client's book of five holdings. Tobias tells the client that 80% of their money is in companies Research follows. Is he right?"
+    options:
+      - "Yes: 0.8 of the book is covered"
+      - "No: four of the five positions are covered, but the share of the book's value depends on how large the uncovered position is, and it could be the largest"
+      - "Yes, provided the coverage list has no repeats"
+      - "No: coverage_share is always an overestimate"
+    answer: 1
+    explain: >-
+      The function counts positions; it does not weigh them. If the one uncovered holding is 42% of the
+      book, only 58% of the client's money is in covered names. Measuring coverage by value means adding up
+      the values of a chosen subset of positions, which needs the loops that arrive in the next lesson.
+      Always check what a ratio is a ratio *of* before repeating it to a client.
+  - id: u2
+    type: numeric
+    concept: fin.portfolio_weights
+    prompt: "A book holds HLX worth 480,000, ORB worth 320,000 and VEX worth 200,000, and its mandate caps any position at a weight of 0.50. Helix then rises 10% and nothing is traded. What is the weight of HLX now, as a decimal to three places?"
+    answer: 0.504
+    tolerance: 0.0006
+    explain: >-
+      HLX becomes 528,000 and the book 1,048,000, so the weight is 528,000 / 1,048,000 = 0.504. The position
+      started inside the limit at 0.48 and passed it without a single trade. This is why limits are monitored
+      continuously, not checked at the moment of purchase, and why `breaches_limit` will end up running
+      every day.
+  - id: u3
+    type: mcq
+    concept: py.dicts
+    prompt: "One of Tobias's hidden tests checked that his book and his coverage list were unchanged after your functions ran. Why does that matter in practice?"
+    options:
+      - "It does not; it is a matter of style"
+      - "Because changing a dictionary is slow"
+      - "Because the caller's book is shared by everything that runs after your function, so a function that reorders or removes entries silently changes every later report"
+      - "Because Python raises an error when a function changes its arguments"
+    answer: 2
+    explain: >-
+      A function receives the caller's own object, not a copy. If an audit function pops the largest holding
+      to find the second largest, the valuation report that runs next is short by one position and nothing
+      announces it. Python will not stop you. Working on a copy, or using functions such as `sorted` that
+      return something new, is the discipline that prevents it.
+debrief: >-
+  Four questions, four different shapes of answer: a list for something ordered, a decimal for a share, a
+  tuple for a fixed pair, a bool for yes or no. Choosing the return type that matches the question is part
+  of the design. You also met the limit of what can be done without iteration: coverage by value was out of
+  reach. The next lesson removes that limit.

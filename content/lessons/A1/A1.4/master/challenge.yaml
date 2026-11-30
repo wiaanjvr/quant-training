@@ -1,0 +1,98 @@
+id: A1.4.master
+title: "Assessment: the watchlist screen"
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [py.conditionals, py.loops, py.accumulators, fin.drawdown]
+revisits: [py.dicts, fin.compounding]
+brief: |
+  Tobias has read what you built for Naledi and has sent Research's requirements in full. As before, he
+  says what the functions must do and nothing about how.
+
+  > Three functions. I will test them on cases you have not seen, and the data will be as untidy as ours
+  > really is.
+  >
+  > **`screen(companies, min_market_cap, max_pe)`**
+  > `companies` is a list of dicts. Each has a `"ticker"`, a `"market_cap"` in millions, a `"price"`, and
+  > usually an `"eps"`, the earnings per share. The `"eps"` may be zero or negative, it may be `None`, and
+  > for companies that have not yet reported it is absent from the dict altogether. In every one of those
+  > cases the company has no meaningful P/E.
+  >
+  > Return a dict with two keys. `"passed"` is the list of tickers, in the order given, whose market cap
+  > is at least `min_market_cap` and whose P/E is meaningful and at most `max_pe`. `"rejected"` is a dict
+  > from every other ticker to the reason, which is exactly one of `"too small"`, `"no meaningful P/E"` or
+  > `"too expensive"`. Where more than one reason applies, give the first that applies, in that order.
+  >
+  > **`longest_underwater(prices)`**
+  > The length of the longest run of consecutive prices that are below the highest price reached before
+  > them. A price that gets back to the previous high ends the run. Return an int: `0` if the series
+  > never falls below an earlier high.
+  >
+  > **`years_to_recover(drawdown, annual_return)`**
+  > `drawdown` is zero or a negative decimal above -1. Return the number of whole years of growth at
+  > `annual_return` needed before a holding that has fallen by `drawdown` is back at or above its previous
+  > peak. A holding that has not fallen needs `0` years, whatever its growth. A holding that has fallen
+  > and is not growing never recovers: return `None`.
+  >
+  > T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - '`screen` returns `{"passed": [...], "rejected": {...}}` with tickers in the order given'
+  - "Each rejected ticker carries exactly one reason, chosen in the stated order of precedence"
+  - "Zero, negative, `None` and absent earnings all mean no meaningful P/E, and none of them causes an error"
+  - "`longest_underwater` counts consecutive prices below the running peak and returns an int"
+  - "`years_to_recover` returns whole years, `0` for no fall, and `None` when recovery never comes"
+hints:
+  - "Each function is a loop that carries something forward. Before writing any of them, decide what must be remembered from one item to the next, and what should happen when the data gives you nothing to work with."
+  - "`screen` is an `if / elif / else` chain inside a `for` loop, feeding a list and a dict. `longest_underwater` needs a running maximum, a count of the current run and the longest run so far. `years_to_recover` is the one place a `while` loop belongs, and it needs a guard before it starts."
+  - "`screen`: read each company's earnings in a way that gives `None` when the key is absent, then test the reasons in the order Tobias lists them, so that the first matching branch is the reason reported; whatever survives all three has passed. `longest_underwater`: a price below the peak extends the current run, and anything else ends it and may set a new peak; compare the current run with the longest after every extension. `years_to_recover`: start from the value left after the fall, deal with the two special cases first, then grow the value one year at a time until it is back to 1."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.conditionals
+    prompt: "HLX passes the screen: it is large enough and its P/E of 14 is under the limit of 18. What has the screen established?"
+    options:
+      - "That HLX is undervalued"
+      - "That HLX meets three mechanical criteria and is worth an analyst's time. Whether it is a good investment is a question the screen cannot answer"
+      - "That HLX is a safer holding than the companies that were rejected"
+      - "That HLX should be added to client portfolios"
+    answer: 1
+    explain: >-
+      A screen narrows a universe; it does not analyse a company. A low P/E can mean the market expects
+      earnings to fall, that last year's earnings contained a one-off gain, or that the business is in
+      structural decline. Those are precisely the things Research exists to find out. The screen's job is to
+      decide where analysts spend their time, consistently. It is research support, not a recommendation.
+  - id: u2
+    type: mcq
+    concept: fin.drawdown
+    prompt: "KDR's maximum drawdown over the past five years is -0.19. A client asks whether that means the most they can lose in KDR is 19%. What is the honest answer?"
+    options:
+      - "Yes: five years is long enough to have seen the worst case"
+      - "Yes, provided the next five years resemble the last five"
+      - "No. It is the worst peak-to-trough fall on the one path that happened. It measures how bad things have been, not how bad they can get, and those five years may not have contained a serious crisis"
+      - "No: the true maximum loss is always exactly double the historical figure"
+    answer: 2
+    explain: >-
+      Maximum drawdown is a statistic of one history. Every new record drawdown was, by definition, worse
+      than anything observed before it. A five-year window that happens to contain no recession, no
+      liquidity crisis and no trouble at the company itself will flatter any holding. The figure is useful
+      for comparing how rough two journeys were. It is not a floor.
+  - id: u3
+    type: numeric
+    concept: fin.drawdown
+    prompt: "A holding has fallen 40% from its peak. If it then grows at a steady 10% a year, how many whole years pass before it is back at or above the peak?"
+    answer: 6
+    tolerance: 0.01
+    explain: >-
+      After the fall it is worth 0.60 of its peak. 0.60 x 1.10 to the power 5 is 0.966, still short; a
+      sixth year takes it to 1.063. Six years, because a 40% fall needs a 66.7% gain to repair, not a 40%
+      one. `years_to_recover(-0.40, 0.10)` gives the same answer, and it is the arithmetic behind the
+      emphasis this firm places on not losing money in the first place.
+debrief: >-
+  The order of your `if` and `elif` branches in `screen` is the specification: change the order and the
+  reasons change. In `years_to_recover` the line that matters most is the one that runs before the loop,
+  because a `while` loop whose condition can never become false is not slow, it is wrong. And every hidden
+  case was ordinary: a company that has not reported, a holding still under water when the data ends, a
+  position that is going nowhere. Real data looks like the hidden cases, not like the examples.

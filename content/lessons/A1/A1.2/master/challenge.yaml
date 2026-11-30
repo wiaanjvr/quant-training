@@ -1,0 +1,92 @@
+id: A1.2.master
+title: "Assessment: the statement reader"
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [py.strings, py.string_methods, py.fstrings]
+revisits: [py.float_precision, fin.simple_return]
+brief: |
+  The morning note is legible, so Tobias has moved on to where its figures come from. The custodian's
+  statements arrive as text, and Camille Laurent's client letters are built from the same lines. He has
+  sent a specification and, as before, no method.
+
+  > Four functions. Research and Client Advisory will both rely on them, so expect cases you have not seen.
+  >
+  > **`parse_amount(text)`**: the number in a custodian amount such as `"USD 1,250,000.50"`, as a float.
+  > The text always begins with a three-letter currency code once the whitespace around it is ignored.
+  > Thousands separators are not always present.
+  >
+  > **`restate_amount(text)`**: the same custodian amount in house style: the currency code in upper case,
+  > one space, then the amount with thousands separators and two decimals. `" usd 1250000.5"` becomes
+  > `"USD 1,250,000.50"`.
+  >
+  > **`parse_return(text)`**: the return, as a decimal in the firm's convention, for a percentage shown as
+  > text. `"+7.42%"` becomes `0.0742`. Signs and whitespace vary from one statement to the next.
+  >
+  > **`mask_account(account_number)`**: an account number that is safe to print in a client letter. Spaces
+  > are removed and every character except the last four is replaced by `*`. `"4471 0093 2268"` becomes
+  > `"********2268"`.
+  >
+  > T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. You have not
+  met `if`, and nothing here needs it.
+acceptance:
+  - "`parse_amount` returns a float; `parse_return` returns a decimal, not a percentage"
+  - "`restate_amount` produces the house style whatever the case, spacing or separators of the input"
+  - "`mask_account` shows only the last four characters and keeps the length of the space-free number"
+  - "Hidden cases include other currencies, negative amounts, untidy whitespace and account numbers of different lengths"
+hints:
+  - "Each function is a short pipeline: remove what is not wanted, convert, then present. Decide what the text looks like after each step before you write the next one."
+  - "`strip`, `replace`, `upper` and slicing do the cleaning. `float()` does the converting. An f-string format spec does the presenting. `len()` and the `*` operator on strings build the mask."
+  - "`parse_amount`: strip the text, drop its first three characters, remove the commas, convert. `restate_amount`: reuse `parse_amount` for the number and take the first three characters of the stripped text for the code. `parse_return`: remove the surrounding whitespace and the percent sign, convert, and divide by 100. `mask_account`: remove the spaces, then join as many asterisks as there are characters before the last four to the last four characters themselves."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.fstrings
+    prompt: "Two holdings in a client letter both show a return of +7.42%. What can the reader conclude?"
+    options:
+      - "The two holdings earned exactly the same return"
+      - "The two returns agree to within about one basis point; whether they are equal cannot be read from the letter"
+      - "The two holdings are the same security"
+      - "Nothing: formatted returns carry no information"
+    answer: 1
+    explain: >-
+      Every return from 7.415% up to 7.425% is displayed as 7.42%, a band one basis point wide. The letter
+      tells the reader that both returns fall inside that band and nothing finer. Equality is a question for
+      the underlying numbers, compared within a tolerance, as in lesson A1.1.
+  - id: u2
+    type: mcq
+    concept: py.string_methods
+    prompt: "A statement line reads 'USD 1,000.126' and `restate_amount` returns 'USD 1,000.13'. A colleague says the restated figure is the accurate one. What does `restate_amount` actually guarantee?"
+    options:
+      - "That the amount is correct to the cent"
+      - "That the amount has been checked against the custodian's records"
+      - "Only that the text follows house style; the figure is exactly as reliable as its source, and anything beyond two decimals was rounded for display"
+      - "That the amount is in US dollars at today's exchange rate"
+    answer: 2
+    explain: >-
+      Restating changes how a number looks, not how true it is. A tidy figure invites more trust than an
+      untidy one, which is precisely why presentation must never be mistaken for validation. The number to
+      calculate with is the one `parse_amount` returned, 1000.126, not the text that was produced for the
+      reader.
+  - id: u3
+    type: mcq
+    concept: py.strings
+    prompt: "A client letter prints the account number as ********2268. Which statement is right?"
+    options:
+      - "The letter no longer contains personal information, so it can be sent by any channel"
+      - "The full account number can be worked out from the masked one"
+      - "The client can recognise which account is meant without the full number being disclosed, but the letter still holds private financial information and needs the same care as before"
+      - "Masking is only cosmetic and serves no purpose"
+    answer: 2
+    explain: >-
+      Masking reduces what a misdirected letter gives away: the last four characters are enough for the
+      client to recognise the account and not enough for anyone else to use it. It does not make the letter
+      harmless. Names, holdings and values are all still on the page. Data protection is a set of layered
+      habits, and you will meet it again in the cloud security module.
+debrief: >-
+  Each of your four functions sits on the boundary between text and data, and each crosses it exactly once.
+  `parse_amount` and `parse_return` turn a statement into numbers in the firm's units the moment it arrives.
+  `restate_amount` and `mask_account` turn values into text the moment they leave. Everything between those
+  two moments is arithmetic on numbers. Systems that keep that boundary clean are the ones that reconcile.

@@ -1,0 +1,104 @@
+id: A1.5.apply
+title: The Marchetti concentration page
+type: data
+brief_mode: scaffolded
+npc: naledi
+concepts: [py.functions, py.lambda, py.comprehensions, py.scope]
+revisits: [py.dicts, py.loops, fin.portfolio_weights]
+quality: {docstrings: true}
+brief: |
+  Naledi Dube needs the concentration page of the committee pack for the **Marchetti Family Office**. Their
+  mandate sets two limits: the three largest positions may not exceed 50% of the portfolio, and no sector
+  may exceed 35%. Eleanor has added a line of her own to the request:
+
+  > The committee will ask for subsets I cannot predict: the loss-makers, the holdings with no meaningful
+  > P/E, whatever is on their minds that morning. I do not want a new function for every question. E.V.
+
+  A holding is a dict such as
+  `{"ticker": "HLX", "sector": "Healthcare", "weight": 0.14, "return_1y": 0.18, "pe": 14.2}`.
+  Weights are decimals. `"pe"` is `None` when the company has no meaningful P/E.
+
+  **`filter_holdings(holdings, predicate)`** returns a new list of the holdings for which
+  `predicate(holding)` is true, in the order given. `predicate` is a function: the caller chooses the
+  question, your function does the selecting.
+
+  **`concentration(holdings, n=3)`** returns the combined weight, as a decimal, of the `n` largest
+  positions by weight.
+
+  **`weight_by_sector(holdings)`** returns a dict of sector to the total weight held in that sector.
+
+  None of the three may change the list or the dicts it is given, and none may depend on anything defined
+  outside itself. Give each one a docstring that says what it returns and in what units. Tobias reads them,
+  and from this challenge on a missing docstring appears in your code review notes.
+
+  The scratch area holds the Marchetti portfolio. When your functions work, check it against both limits:
+  the questions after you pass are about what you find.
+acceptance:
+  - "`filter_holdings` works with any predicate, a `lambda` or a named function, and returns a new list in the original order"
+  - "`concentration` sums the `n` largest weights; `n` defaults to 3 and may exceed the number of holdings"
+  - "`weight_by_sector` totals weights per sector, and those totals add up to the whole portfolio"
+  - "Calling any function twice with the same input gives the same answer, and the input is never modified"
+  - "Every function has a docstring stating what it returns and its units"
+hints:
+  - "Each function is one accumulator pattern from A1.4 with a different rule plugged in. For `filter_holdings`, who decides the rule: the function, or the person calling it?"
+  - "`filter_holdings` is a comprehension whose condition calls `predicate`. `concentration` is `sorted` with a key, a slice, and `sum`. `weight_by_sector` is a running total kept per key in a dict, where `totals.get(sector, 0.0)` supplies zero the first time a sector is seen."
+  - "`filter_holdings`: keep each holding for which calling `predicate` on it returns something true. `concentration`: rank the holdings by weight, largest first, in a new list; take the first `n`; add up their weights. `weight_by_sector`: start with an empty dict created inside the function, and for each holding add its weight to the running total stored under its sector."
+  - |
+    ```
+    filter_holdings:
+        give back [holding, for each holding in holdings, if predicate(holding)]
+
+    concentration:
+        ranked = holdings sorted by weight, largest first   (a new list)
+        give back the sum of the weights of the first n of ranked
+
+    weight_by_sector:
+        totals = {}
+        for each holding:
+            totals[its sector] = what totals already has for that sector (0.0 if nothing) + its weight
+        give back totals
+    ```
+  - |
+    ```python
+    def weight_by_sector(holdings):
+        """Return a dict of sector -> total weight (a decimal) held in that sector."""
+        totals = {}
+        for holding in holdings:
+            sector = holding["sector"]
+            totals[sector] = totals.get(sector, 0.0) + holding["weight"]
+        return totals
+    ```
+    `totals` is created inside the function on every call, so nothing survives from one call to the next.
+    `concentration` needs `sorted(..., key=..., reverse=True)`, a slice, and `sum`.
+understanding:
+  - id: u1
+    type: numeric
+    concept: fin.portfolio_weights
+    prompt: "Using your functions on the `marchetti` portfolio in the scratch area: what is the combined weight of its three largest positions, as a decimal?"
+    answer: 0.58
+    tolerance: 0.0051
+    explain: >-
+      ORB at 0.22, TMS at 0.19 and KDR at 0.17 make 0.58, against a mandate limit of 0.50.
+      `weight_by_sector` finds the second breach: Technology holds VHG, TMS and PYR for a total of 0.39,
+      against a limit of 0.35. Neither is visible from a list of seven positions that each look moderate.
+  - id: u2
+    type: mcq
+    concept: py.scope
+    prompt: "Both mandate limits are breached. What should your code do about it?"
+    options:
+      - "Trim the largest positions automatically until both limits are met"
+      - "Nothing more. It has measured the breach accurately; putting that in front of Naledi is its job. What to sell, when, and at what tax cost to the family is a portfolio manager's decision"
+      - "Leave the breach out of the pack until the next rebalance, so as not to alarm the committee"
+      - "Raise the limits to 60% and 40% so that the portfolio complies"
+    answer: 1
+    explain: >-
+      A pure function measures and reports; it changes nothing. That is a design principle and also the
+      right division of labour. The remedy depends on things the function cannot see: unrealised gains,
+      the family's liquidity needs, whether the breach came from a purchase or from one position
+      outperforming. Analytics at this firm support decisions. They do not take them, and they certainly do
+      not hide what they find.
+debrief: >-
+  `filter_holdings` is four words of logic, and it retired a whole family of scripts, because the question
+  is now an argument instead of a copy. Notice too that `weight_by_sector` creates its dict inside the
+  function. Had `totals` been a default argument or a variable outside, the second call of the day would
+  have reported every sector at double its weight, and the first call would have looked perfectly correct.

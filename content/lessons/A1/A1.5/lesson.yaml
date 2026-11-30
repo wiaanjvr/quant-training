@@ -1,0 +1,157 @@
+id: A1.5
+title: "Functions: reusable analytics"
+npc: eleanor
+location: boardroom
+estimated_minutes: 75
+
+ticket:
+  subject: Eleven scripts, two meanings of "top five"
+  summary: >-
+    The investment committee pack ranks holdings by weight, return and valuation using eleven copied
+    scripts that no longer agree with each other. Replace them with small, documented functions that
+    can be combined.
+  dialog:
+    - who: eleanor
+      text: "Sit down. Eleanor Vale. I founded this firm on the idea that we read the accounts ourselves, so you will forgive me if I am slow to trust a machine."
+    - who: eleanor
+      text: "That said. Every quarter the committee pack ranks our holdings by weight, by return and by valuation. Every quarter someone copies last quarter's code and edits three lines, and one of the three is wrong."
+    - who: player
+      text: "So the same logic exists in several slightly different copies."
+    - who: eleanor
+      text: "Eleven, at the last count. Tobias found two that disagree about what top five means. I do not want eleven of anything that is supposed to give one answer."
+    - who: eleanor
+      text: "Small pieces that each do one thing, say what they do, and can be combined. If the committee asks for a new ranking on the day, I want it in minutes, not next quarter. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.default_args
+    prompt: "Three calls, three ways of using the defaults. What does this print? Type the output exactly."
+    code: |
+      def fee(value, rate=0.01, minimum=500.0):
+          return max(value * rate, minimum)
+
+      print(fee(30_000), fee(200_000), fee(200_000, minimum=5_000.0))
+    answer: "500.0 2000.0 5000.0"
+    explain: >-
+      `fee(30_000)` uses both defaults: 1% of 30,000 is 300, which is below the minimum, so the minimum of
+      500.0 is charged. `fee(200_000)` gives 2000.0, above the minimum. The third call overrides only
+      `minimum`, by name, leaving `rate` at its default: the larger of 2000.0 and 5000.0 is 5000.0.
+      Keyword arguments let a caller change one setting without restating the others.
+  - id: q2
+    type: mcq
+    concept: py.default_args
+    prompt: "Two different clients each add one ticker to what they believe is a fresh watchlist. What does this print?"
+    code: |
+      def add_ticker(ticker, watchlist=[]):
+          watchlist.append(ticker)
+          return watchlist
+
+      first_client = add_ticker("HLX")
+      second_client = add_ticker("ORB")
+      print(second_client)
+    options:
+      - "['ORB']"
+      - "['HLX', 'ORB']"
+      - "None"
+      - "It raises an error, because a default cannot be a list"
+    answer: 1
+    explain: >-
+      The default list is created once, when the `def` line runs, and every call that relies on the default
+      receives that same list. The first call put "HLX" into it; the second added "ORB" to the same object.
+      One client's watchlist has leaked into another's. Use `None` as the default and create the list inside
+      the function.
+  - id: q3
+    type: mcq
+    concept: py.scope
+    prompt: "What does this print?"
+    code: |
+      total = 0
+
+      def add_position(value):
+          total = value
+          return total
+
+      add_position(250_000)
+      print(total)
+    options:
+      - "250000"
+      - "0"
+      - "None"
+      - "It raises an UnboundLocalError"
+    answer: 1
+    explain: >-
+      Assigning to `total` inside the function creates a new, local variable that exists only while the
+      function runs. The `total` outside is untouched and is still 0. The function did return 250000, but
+      the call discarded it. If the caller wants the value, the caller must keep what the function returns:
+      `total = add_position(250_000)`.
+  - id: q4
+    type: predict
+    concept: py.sorting_keys
+    prompt: "A list of (ticker, weight) pairs is ranked with a key function. What does this print? Type the output exactly."
+    code: |
+      positions = [("HLX", 0.12), ("ORB", 0.31), ("VHG", 0.07)]
+      ranked = sorted(positions, key=lambda pair: pair[1], reverse=True)
+      print(ranked[0][0], ranked[-1][0], positions[0][0])
+    answer: "ORB VHG HLX"
+    explain: >-
+      The key function returns each pair's weight, and `reverse=True` puts the largest first, so the ranking
+      is ORB, HLX, VHG: the first ticker is ORB and the last is VHG. `sorted` builds a new list, so
+      `positions` is still in its original order and its first ticker is still HLX.
+  - id: q5
+    type: numeric
+    concept: py.comprehensions
+    prompt: "How many items does `large` contain after this runs?"
+    code: |
+      weights = {"HLX": 0.12, "ORB": 0.31, "VHG": 0.07, "KDR": 0.25, "TMS": 0.25}
+      large = {ticker: weight for ticker, weight in weights.items() if weight >= 0.25}
+    answer: 3
+    explain: >-
+      The comprehension keeps the entries whose weight is at least 0.25: ORB at 0.31, and KDR and TMS at
+      exactly 0.25, because `>=` includes the boundary. The result is a new dict with three entries. It is
+      the collect pattern from A1.4, a loop and a condition, written as a single expression.
+
+explore:
+  intro: |
+    **One ranking, many questions.** The playground holds five holdings and one `sorted` call. The only thing
+    that decides the order is the key function, and a key function is a value like any other: you can
+    replace it without touching the sort.
+
+    The second half of the file contains a function with a bug that no test of a single call will ever find.
+    Nothing here is graded. Three experiments are waiting; each is detected automatically when you run code
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: "Rank the holdings by one-year return, best first, using a `lambda` as the key. Store the result in `by_return`."
+      insight: >-
+        The sort did not change; only the key did. Because `sorted` accepts a function as an argument, one
+        ranking routine can answer every question the committee asks. That is the whole idea behind
+        replacing eleven scripts with one.
+    - id: e2
+      prompt: "Provoke the bug. Call `add_ticker(\"ORB\")` without passing a watchlist, store what it returns in `second`, and print it."
+      insight: >-
+        `['HLX', 'ORB']`. The default list was created once, when `def` ran, and both calls shared it. The
+        first call looked correct, which is what makes this bug so durable. Default to `None` and create
+        the list inside the function.
+    - id: e3
+      prompt: "Build `expensive`: a list comprehension of the tickers whose P/E is above 15. KDR has no meaningful P/E, so make sure it is left out instead of causing an error."
+      insight: >-
+        Only VHG and TMS. The condition had to deal with `None` before comparing, because `None > 15` is a
+        TypeError. A comprehension is shorter than a loop, but missing data does not go away because the
+        syntax got shorter.
+
+capability:
+  id: analytics_library
+  name: Analytics library
+  description: >-
+    Small, documented ranking, filtering and concentration functions that can be combined, replacing eleven
+    copied scripts with one definition of each idea. A shelf of bound analytics volumes appears in the
+    Quant Corner.
+
+debrief:
+  - who: eleanor
+    text: "The committee asked for the holdings ranked by drawdown, which nobody had ever asked for before. Naledi had it on the screen before I had finished the sentence."
+  - who: eleanor
+    text: "I read your docstrings. I understood what every function returns and in what units, and I do not write code. Keep that standard."
+  - who: eleanor
+    text: "Tobias wants a proper screener next: universe in, shortlist out, a report at the end. It will be the first tool this firm relies on that you built. Do not let it be the last."

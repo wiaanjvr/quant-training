@@ -1,0 +1,99 @@
+id: A1.5.master
+title: "Assessment: the committee pack engine"
+type: programming_puzzle
+brief_mode: specified
+npc: eleanor
+concepts: [py.functions, py.default_args, py.scope, py.lambda, py.comprehensions, py.sorting_keys]
+revisits: [fin.drawdown, py.fstrings, py.loops, py.dicts]
+quality: {docstrings: true}
+brief: |
+  Eleanor has put the committee's requirements in writing. Tobias has added, in pencil, that he will be
+  reading the docstrings.
+
+  > The pack ranks our holdings by whatever the committee cares about that quarter. I do not wish to be
+  > told that a new measure needs new code. Three functions.
+  >
+  > **`rank_by(holdings, measure, descending=True)`**
+  > `measure` is a function. It takes one holding and returns a number, or `None` when the measure is not
+  > meaningful for that holding. Return a new list of the holdings for which the measure is meaningful,
+  > ordered by it: highest first, unless `descending` is `False`. Holdings with equal values stay in the
+  > order they were given. Nothing you are given may be changed.
+  >
+  > **`max_drawdown_of(holding)`**
+  > A measure. Every holding carries its month-end prices under `"prices"`. Return the maximum drawdown
+  > of those prices as a negative decimal, `0.0` if they never fall below an earlier high, or `None` if
+  > there are fewer than two prices: one price has no history to fall from.
+  >
+  > **`ranking_lines(holdings, measure, top=5, descending=True)`**
+  > The lines that go on the page. A list of strings, one for each of the first `top` holdings in the
+  > ranking, in the form `"1. ORB 31.0%"`: the position counting from 1, a full stop, the ticker, and the
+  > measure as a percentage with one decimal place.
+  >
+  > Every function is to have a docstring that says what it returns and in what units.
+  >
+  > E.V.
+
+  A holding is a dict such as
+  `{"ticker": "HLX", "weight": 0.12, "return_1y": 0.18, "pe": 14.2, "prices": [100.0, 104.0, 97.0]}`.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tabs of this lesson and the last, and in what you have already built.
+acceptance:
+  - "`rank_by` accepts any measure function, leaves out holdings whose measure is `None`, and returns a new list"
+  - "Ties keep their original order in both directions, and nothing passed in is modified"
+  - "`max_drawdown_of` returns a negative decimal, `0.0` for no fall, and `None` for fewer than two prices"
+  - '`ranking_lines` returns strings such as `"1. ORB 31.0%"`, five by default, built on `rank_by`'
+  - "Every function has a docstring, and ranking several thousand holdings takes a fraction of a second"
+hints:
+  - "Each function becomes small if it uses the one before it. What does `ranking_lines` need that `rank_by` already produces, and what is `max_drawdown_of` from the point of view of `rank_by`?"
+  - "`sorted` with `key=` and `reverse=` does the ordering, and the key can be the `measure` function itself. A comprehension with a condition leaves out the holdings whose measure is `None`. `enumerate(..., start=1)` supplies positions, and the format spec `.1%` turns a decimal into a percentage with one decimal place."
+  - "`rank_by`: first build a new list of the holdings whose measure is not `None`, then sort that list with `measure` as the key and `descending` as `reverse`. `max_drawdown_of`: the running-peak loop from A1.4 applied to the holding's prices, with the too-short case returned before the loop. `ranking_lines`: take the ranking from `rank_by`, slice it to `top`, and build one f-string per holding from its position, its ticker and its measure."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.sorting_keys
+    prompt: "The pack ranks VHG first by one-year return, at +26%. A committee member proposes adding to VHG because it tops the ranking. What is the right response?"
+    options:
+      - "Agree: the ranking shows VHG is the strongest holding"
+      - "Agree, but only if VHG also tops the ranking by weight"
+      - "The ranking orders holdings by what has already happened. Whether last year's return says anything about next year's is a separate question that needs evidence, and nothing in the ranking supplies it"
+      - "Disagree: the holding at the bottom of the ranking is due a recovery, so add to that one"
+    answer: 2
+    explain: >-
+      A ranking is a description. `rank_by` will order holdings by any measure it is handed, sensible or
+      not, and produces the same tidy list either way. Buying what has risen and buying what has fallen
+      are both hypotheses about the future, and each has to be tested properly, which is the work of the
+      Quantitative Research module. A tool that makes a number easy to produce does not make it meaningful.
+  - id: u2
+    type: mcq
+    concept: py.scope
+    prompt: "Why does Eleanor's specification insist that `rank_by` must not change the list it is given?"
+    options:
+      - "Because sorting in place is slower than building a new list"
+      - "Because the same list of holdings is passed to every ranking in the pack. If one ranking reordered it, the tie order of every later ranking would depend on which page happened to be produced first"
+      - "Because Python does not allow a function to modify its arguments"
+      - "Because lists of dicts cannot be sorted in place"
+    answer: 1
+    explain: >-
+      Python allows it without complaint, which is the danger. A function that reorders its argument has a
+      side effect on every other piece of code holding that list. Ties are broken by original order, so the
+      "original order" seen by the second ranking would be whatever the first ranking left behind, and two
+      runs of the same pack could disagree. Pure functions make the result depend on the inputs and nothing
+      else.
+  - id: u3
+    type: numeric
+    concept: py.comprehensions
+    prompt: "KDR has no meaningful P/E, so it is left out of the P/E ranking. A colleague suggests storing its P/E as 0 instead, so that all five holdings appear. In a ranking of cheapest first (lowest P/E first), at which position, from 1 to 5, would KDR then appear?"
+    answer: 1
+    explain: >-
+      First: zero is lower than every real P/E, so the company with no meaningful earnings would be
+      presented as the cheapest stock in the portfolio. Replacing a missing value with a number does not
+      remove the problem; it hides it inside a result that looks complete. Leaving KDR out, and saying so,
+      is the honest ranking.
+debrief: >-
+  `ranking_lines` never mentions weights, returns or drawdowns, yet it can print a page for any of them,
+  including measures nobody has thought of yet. That is what passing functions as values buys. Compare your
+  `rank_by` with the reference: the filter for `None` comes before the sort, because a sort cannot order a
+  number against nothing, and the measure is handed to `sorted` directly instead of being wrapped. Your
+  drawdown loop from A1.4 came back unchanged as a measure, which is the other half of the idea: code
+  written once, with a clear contract, gets reused in places its author never planned for.

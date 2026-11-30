@@ -1,0 +1,173 @@
+// The floor plan of Vale & Harrow, Level 3. Pure data: the scene draws whatever is declared here.
+// Two rows of five rooms either side of a long atrium.
+
+export const WORLD = { w: 2160, h: 1080 }
+export const COL_W = 416
+export const X0 = 40
+export const TOP_Y = 40
+export const ROOM_H = 360
+export const ATRIUM_Y = TOP_Y + ROOM_H // 400
+export const ATRIUM_H = 280
+export const BOTTOM_Y = ATRIUM_Y + ATRIUM_H // 680
+export const WALL = 12
+export const DOOR_W = 88
+
+export interface Room {
+  id: string
+  col: number
+  row: 'top' | 'bottom'
+  x: number
+  y: number
+  w: number
+  h: number
+  doorX: number
+  doorY: number
+}
+
+function room(id: string, col: number, row: 'top' | 'bottom'): Room {
+  const x = X0 + col * COL_W
+  const y = row === 'top' ? TOP_Y : BOTTOM_Y
+  return { id, col, row, x, y, w: COL_W, h: ROOM_H, doorX: x + COL_W / 2, doorY: row === 'top' ? ATRIUM_Y : BOTTOM_Y }
+}
+
+export const ROOMS: Room[] = [
+  room('data_eng', 0, 'top'),
+  room('quant_lab', 1, 'top'),
+  room('ai_lab', 2, 'top'),
+  room('cloud', 3, 'top'),
+  room('markets', 4, 'top'),
+  room('research', 0, 'bottom'),
+  room('portfolio', 1, 'bottom'),
+  room('boardroom', 2, 'bottom'),
+  room('risk', 3, 'bottom'),
+  room('client', 4, 'bottom'),
+]
+
+export const roomById = (id: string) => ROOMS.find((r) => r.id === id)!
+
+/** Rooms that exist from the first day, whether or not a lesson is set there. */
+export const ALWAYS_OPEN = new Set(['quant_lab', 'research', 'boardroom'])
+
+export type FurnitureKind =
+  | 'desk' | 'desk_wide' | 'monitor' | 'monitor_dual' | 'chair' | 'plant' | 'bookshelf' | 'lamp' | 'rug'
+  | 'table' | 'whiteboard' | 'cabinet' | 'printer' | 'rules_board' | 'screener' | 'sofa' | 'coffee'
+  | 'lectern' | 'papers' | 'sheet' | 'window'
+
+export interface Furniture {
+  kind: FurnitureKind
+  x: number // centre x (world)
+  y: number // base y (world): the line the object stands on, used for depth
+  w?: number
+  h?: number
+  tint?: number
+  solid?: boolean
+  capability?: string // appears only once this firm capability has been built
+  until?: string // disappears once this capability has been built
+}
+
+const Q = roomById('quant_lab')
+const R = roomById('research')
+const B = roomById('boardroom')
+
+export const FURNITURE: Furniture[] = [
+  // ---- Quant Corner (the converted storeroom) ----
+  { kind: 'rug', x: Q.x + 208, y: Q.y + 250, w: 250, h: 130, tint: 0x1c3331 },
+  { kind: 'desk_wide', x: Q.x + 170, y: Q.y + 150, solid: true },
+  { kind: 'monitor', x: Q.x + 150, y: Q.y + 128 },
+  { kind: 'monitor', x: Q.x + 200, y: Q.y + 128, capability: 'returns_toolkit' },
+  { kind: 'lamp', x: Q.x + 96, y: Q.y + 122 },
+  { kind: 'whiteboard', x: Q.x + 318, y: Q.y + 44 },
+  { kind: 'printer', x: Q.x + 58, y: Q.y + 250, solid: true, capability: 'report_formatter' },
+  { kind: 'cabinet', x: Q.x + 372, y: Q.y + 236, solid: true, capability: 'holdings_book' },
+  { kind: 'bookshelf', x: Q.x + 372, y: Q.y + 150, w: 56, solid: true, capability: 'analytics_library' },
+  { kind: 'sheet', x: Q.x + 364, y: Q.y + 160, w: 70, h: 46, solid: true, until: 'analytics_library' },
+  { kind: 'plant', x: Q.x + 40, y: Q.y + 330, solid: true },
+  { kind: 'papers', x: Q.x + 250, y: Q.y + 140 },
+
+  // ---- Atrium ----
+  { kind: 'rug', x: 1080, y: ATRIUM_Y + 196, w: 520, h: 120, tint: 0x33201f },
+  { kind: 'desk', x: Q.x + 80, y: ATRIUM_Y + 150, solid: true }, // Dev's operations desk
+  { kind: 'monitor_dual', x: Q.x + 80, y: ATRIUM_Y + 128 },
+  { kind: 'papers', x: Q.x + 128, y: ATRIUM_Y + 142 },
+  { kind: 'lamp', x: Q.x + 22, y: ATRIUM_Y + 124 },
+  { kind: 'coffee', x: 1010, y: ATRIUM_Y + 62, solid: true },
+  { kind: 'sofa', x: 1380, y: ATRIUM_Y + 80, solid: true },
+  { kind: 'plant', x: 1290, y: ATRIUM_Y + 70, solid: true },
+  { kind: 'plant', x: 1475, y: ATRIUM_Y + 70, solid: true },
+  { kind: 'plant', x: 760, y: BOTTOM_Y - 26, solid: true },
+  { kind: 'plant', x: 1700, y: BOTTOM_Y - 26, solid: true },
+  { kind: 'lamp', x: 1560, y: ATRIUM_Y + 76 },
+  { kind: 'lamp', x: 600, y: BOTTOM_Y - 40 },
+
+  // ---- Investment Research ----
+  { kind: 'rug', x: R.x + 208, y: R.y + 236, w: 270, h: 120, tint: 0x1b2a3d },
+  { kind: 'bookshelf', x: R.x + 42, y: R.y + 72, w: 58, solid: true },
+  { kind: 'bookshelf', x: R.x + 334, y: R.y + 72, w: 116, solid: true },
+  { kind: 'desk_wide', x: R.x + 208, y: R.y + 190, solid: true }, // Tobias
+  { kind: 'monitor', x: R.x + 180, y: R.y + 168 },
+  { kind: 'papers', x: R.x + 250, y: R.y + 180 },
+  { kind: 'lamp', x: R.x + 132, y: R.y + 162 },
+  { kind: 'desk', x: R.x + 90, y: R.y + 318, solid: true },
+  { kind: 'monitor', x: R.x + 90, y: R.y + 296 },
+  { kind: 'chair', x: R.x + 90, y: R.y + 342 },
+  { kind: 'rules_board', x: R.x + 118, y: R.y + 44, capability: 'screening_rules' },
+  { kind: 'screener', x: R.x + 330, y: R.y + 318, solid: true, capability: 'screener_v0' },
+  { kind: 'sheet', x: R.x + 330, y: R.y + 318, w: 84, h: 44, solid: true, until: 'screener_v0' },
+  { kind: 'plant', x: R.x + 384, y: R.y + 180, solid: true },
+
+  // ---- Boardroom ----
+  { kind: 'rug', x: B.x + 208, y: B.y + 250, w: 320, h: 170, tint: 0x33201f },
+  { kind: 'table', x: B.x + 208, y: B.y + 240, w: 230, h: 84, solid: true },
+  { kind: 'chair', x: B.x + 130, y: B.y + 176 },
+  { kind: 'chair', x: B.x + 208, y: B.y + 176 },
+  { kind: 'chair', x: B.x + 286, y: B.y + 176 },
+  { kind: 'chair', x: B.x + 130, y: B.y + 290 },
+  { kind: 'chair', x: B.x + 208, y: B.y + 290 },
+  { kind: 'chair', x: B.x + 286, y: B.y + 290 },
+  { kind: 'lectern', x: B.x + 70, y: B.y + 96, solid: true },
+  { kind: 'bookshelf', x: B.x + 340, y: B.y + 72, w: 110, solid: true },
+  { kind: 'lamp', x: B.x + 384, y: B.y + 330 },
+  { kind: 'plant', x: B.x + 36, y: B.y + 330, solid: true },
+]
+
+export interface NpcSpot { id: string; x: number; y: number; facing: 'down' | 'up' | 'left' | 'right' }
+
+export const NPC_SPOTS: NpcSpot[] = [
+  { id: 'dev', x: Q.x + 80, y: ATRIUM_Y + 122, facing: 'down' },
+  { id: 'tobias', x: R.x + 208, y: R.y + 160, facing: 'down' },
+  { id: 'eleanor', x: B.x + 208, y: B.y + 120, facing: 'down' },
+]
+
+export const PLAYER_START = { x: Q.x + 208, y: Q.y + 250 }
+
+export type InteractKind = 'npc' | 'terminal' | 'whiteboard' | 'door' | 'capability' | 'ledger'
+export interface Interactable {
+  kind: InteractKind
+  id: string
+  x: number
+  y: number
+  radius: number
+  label: string
+  capability?: string
+}
+
+export const FIXED_INTERACTABLES: Interactable[] = [
+  { kind: 'terminal', id: 'terminal', x: Q.x + 170, y: Q.y + 176, radius: 62, label: 'Use your terminal' },
+  { kind: 'whiteboard', id: 'whiteboard', x: Q.x + 318, y: Q.y + 78, radius: 60, label: 'Study the curriculum board' },
+  { kind: 'ledger', id: 'ledger', x: B.x + 70, y: B.y + 118, radius: 58, label: 'Open the firm ledger' },
+  { kind: 'capability', id: 'returns_toolkit', capability: 'returns_toolkit', x: Q.x + 200, y: Q.y + 176, radius: 0, label: '' },
+  { kind: 'capability', id: 'report_formatter', capability: 'report_formatter', x: Q.x + 58, y: Q.y + 268, radius: 50, label: 'Inspect the report printer' },
+  { kind: 'capability', id: 'holdings_book', capability: 'holdings_book', x: Q.x + 356, y: Q.y + 250, radius: 50, label: 'Inspect the holdings ledger' },
+  { kind: 'capability', id: 'analytics_library', capability: 'analytics_library', x: Q.x + 356, y: Q.y + 168, radius: 46, label: 'Inspect the analytics shelf' },
+  { kind: 'capability', id: 'screening_rules', capability: 'screening_rules', x: R.x + 118, y: R.y + 84, radius: 50, label: 'Read the rules board' },
+  { kind: 'capability', id: 'screener_v0', capability: 'screener_v0', x: R.x + 330, y: R.y + 340, radius: 56, label: 'Inspect the Screener terminal' },
+]
+
+export interface CharacterLook { skin: number; hair: number; suit: number; accent: number }
+
+export const LOOKS: Record<string, CharacterLook> = {
+  player: { skin: 0xd9a57e, hair: 0x2a2018, suit: 0x23404a, accent: 0xc9a45c },
+  dev: { skin: 0xb07a52, hair: 0x15110e, suit: 0x2d4a45, accent: 0x4fa89a },
+  tobias: { skin: 0xe2b594, hair: 0x9a9a98, suit: 0x27344a, accent: 0x6c9bd2 },
+  eleanor: { skin: 0xe6c2a4, hair: 0xd9d4c8, suit: 0x3a2a30, accent: 0xc9a45c },
+}

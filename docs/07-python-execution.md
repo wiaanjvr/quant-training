@@ -1,0 +1,149 @@
+# QUANTUM: Python Execution Architecture
+
+**Read with:** [Technical architecture](04-technical-architecture.md)
+
+The game does not simulate programming. Every Run and every Submit starts a real CPython 3.12 interpreter,
+executes the player's code, and reports what actually happened. This document describes how that is made
+safe, repeatable and useful for learning.
+
+## 1. Requirements and how each is met
+
+| Requirement | How it is met |
+|---|---|
+| Code actually executes | A fresh `python` process per run, from a dedicated virtual environment |
+| Controlled dependencies | The sandbox environment (`backend/sandbox/.venv`) contains only what `backend/sandbox/requirements.txt` pins: NumPy, pandas, SciPy, matplotlib. The server's own environment is separate and invisible to player code. |
+| Execution time limits | An in-process timer stops the player's top-level code (6 s) and each check (2 s) with a traceback that shows where it was; `RLIMIT_CPU` backs that up; the parent kills the process group at a hard wall-clock limit (12 s) |
+| Memory limits | A watchdog thread in the server polls the resident memory of the process tree and kills it above the limit (768 MB); `RLIMIT_AS` is also applied where the platform enforces it |
+| No unrestricted network access | The OS sandbox denies all network operations; an audit hook turns any attempt into a clear `PermissionError` |
+| Separate execution workspaces | Every run gets a new empty directory, populated with only the datasets the challenge declares, and deleted afterwards |
+| Inspect variables, dataframes, charts | The harness serialises the resulting namespace, previews DataFrames and Series, and captures every matplotlib figure |
+| Meaningful assessment | Checks run in the same process against the player's live namespace, so they can call functions, time them and analyse the source |
+
+## 2. Anatomy of a run
+
+```mermaid
+sequenceDiagram
+  participant S as Server (SubprocessExecutor)
+  participant O as OS sandbox (Seatbelt)
+  participant R as runner.py
+  participant U as Player code
+  participant C as checks.py (qcheck)
+
+  S->>S: create workspace/<uuid>, copy declared datasets, write .job.json
+  S->>O: sandbox-exec -p profile python -I -B -u runner.py job result
+  O->>R: start (no network, writes confined, no exec of other programs)
+  R->>R: read and delete .job.json, apply rlimits, install audit hook
+  R->>U: compile and exec with captured stdout and stderr, time limit
+  U-->>R: namespace, or an exception trimmed to the player's frames
+  R->>R: inspect variables, preview dataframes, render figures
+  opt Submit
+    R->>C: exec checks.py, run each check with its own time limit
+    C-->>R: pass or fail, message, concept; hidden checks give feedback only
+  end
+  R->>S: .result.json
+  S->>S: read result, delete workspace
+  Note over S: watchdogs: wall clock and resident memory, kill the process group
+```
+
+`runner.py` is started with `-I` (isolated: no environment variables, no user site-packages), `-B` (no
+bytecode writes) and `-u` (unbuffered, so partial output survives a kill).
+
+## 3. Isolation layers
+
+Defence is layered; each layer covers for the limits of the others.
+
+| Layer | Where | What it stops |
+|---|---|---|
+| **OS sandbox** | `sandbox-exec` with a generated Seatbelt profile (macOS) | All network access; every file write outside the workspace and the chart cache; launching any program other than the sandbox interpreter. Enforced by the kernel, so it holds whatever the Python code does. |
+| **Audit hook** | `sys.addaudithook` in `runner.py` | Sockets, subprocesses, `os.system`, `exec`, `fork`, writes and deletions outside the workspace. Its purpose is teaching: it raises a `PermissionError` that says what is not allowed and why, which the error tutor then explains. It also provides a baseline on platforms without an OS sandbox. |
+| **Resource limits** | `resource.setrlimit` in `runner.py` | CPU seconds, open files, file size, core dumps; address space on Linux |
+| **Watchdogs** | `executor.py` in the server | Wall-clock time and resident memory of the whole process tree; kills the process group |
+| **Clean environment** | `executor.py` | The child receives a minimal environment: no inherited variables, `HOME` and `TMPDIR` inside the workspace, thread counts capped |
+| **Output caps** | `runner.py` | Standard output and error are truncated at 40,000 characters, so a print loop cannot exhaust memory |
+
+The job file carries the hidden checks. The harness reads and deletes it before any player code runs.
+
+### What this is, and is not
+
+This design is right for the game as it stands: one player, on their own machine, running their own code.
+It prevents accidents (a runaway loop, a stray `rm`, an unintended download), keeps runs reproducible and
+makes the forbidden operations teachable. It is **not** a boundary for hostile multi-tenant code: reads of
+the local file system are not restricted, and the audit hook can be bypassed by determined code, which is
+why the kernel-level sandbox sits underneath it. Hosting the game for other people requires the container
+executor below.
+
+## 4. The Executor seam
+
+```python
+class Executor(Protocol):
+    def run(self, job: Job) -> ExecutionResult: ...
+```
+
+`Job` carries the code, an optional checks file, the datasets to mount and the limits. `ExecutionResult`
+carries status (`ok`, `error`, `timeout`, `memory`, `crashed`), output, a structured error, variables,
+figures and per-check results. Assessment, progression and the API depend only on this protocol.
+
+| Executor | Status | Isolation |
+|---|---|---|
+| `SubprocessExecutor` | Shipped. Uses Seatbelt when `sandbox-exec` is available, otherwise rlimits and the audit hook | Process |
+| `DockerExecutor` | Planned (Milestone 2, optional; required for hosting). The development machine has no Docker installed, which is why it did not ship first. | Container: read-only root, no network namespace, memory and PID cgroups, non-root user, per-run tmpfs workspace, pre-built image pinned to `requirements.txt` |
+| Remote executor | Possible later for GPU-backed deep-learning modules | Separate host |
+
+The harness (`runner.py`, `qcheck.py`) is identical under every executor; only the wrapper around it changes.
+
+## 5. Errors as teaching material
+
+The harness returns errors as data, not text:
+
+- **Syntax errors**: type, message, line, column and the offending line.
+- **Runtime errors**: type, message, the line and function in the player's file, and a traceback trimmed to
+  the player's own frames (library internals and the harness are removed).
+- **Time limit**: reported with the line that was executing when the code was stopped, and the variables as
+  they stood at that moment, which is usually enough to see which loop never ended.
+- **Memory limit and process exit**: reported with a plain statement of what happened.
+
+`engine/error_tutor.py` then explains the error in three parts (what happened, the idea behind it, a
+question to ask yourself) and the editor marks the line. Nothing in this path suggests a fix.
+
+## 6. Inspection
+
+After the player's code runs (including when it fails), the harness walks the namespace and reports:
+
+| Kind | Reported |
+|---|---|
+| Scalars and collections | Type, length, a bounded `repr` |
+| Functions | Signature and the first line of the docstring |
+| NumPy arrays | Shape, dtype, a truncated rendering |
+| pandas DataFrames and Series | Shape, dtypes and the first 25 rows as a table |
+| matplotlib figures | Rendered to PNG with the house style, up to six per run |
+
+The house chart style is a `matplotlibrc` written into the chart cache directory, so charts produced by
+player code match the rest of the game without the player doing anything.
+
+## 7. Performance
+
+| Run | Typical time |
+|---|---|
+| Plain Python | about 30 ms |
+| NumPy | about 50 ms |
+| pandas and a matplotlib chart | about 330 ms |
+
+The sandbox libraries are byte-compiled at setup (player code runs with `-B`), and the server imports the
+scientific stack once at start-up to warm the operating system's cache of their shared libraries; without
+that, the first SciPy import after a reboot can take several seconds.
+
+## 8. Assessment inside the sandbox
+
+Checks are ordinary Python in each challenge's `checks.py`, written against `qcheck` (see
+[Content authoring](content-authoring.md)). They run after the player's code, in the same process, with:
+
+- defensive copies of arguments, so a check cannot be confused by a function that mutates its inputs
+  (and a dedicated check can detect that it does);
+- a time limit per check, so one infinite loop fails one check rather than the whole submission;
+- messages that name the call, the expected value and the actual value, with common causes spelt out
+  (a function with no `return` gives `None`);
+- hidden checks whose inputs never leave the sandbox process: on failure the player receives only the
+  author's concept-level feedback and the kind of failure.
+
+`backend/tests/test_content.py` runs every reference solution and every starter through exactly this path,
+so the assessment the player meets is the one that was tested.

@@ -1,0 +1,92 @@
+id: A1.2.apply
+title: The 07:30 morning note
+type: programming_puzzle
+brief_mode: scaffolded
+npc: tobias
+concepts: [py.strings, py.string_methods, py.fstrings]
+revisits: [fin.simple_return, py.functions_intro]
+brief: |
+  Tobias's morning note goes to the partners at 07:30 as a plain-text email in a fixed-width font. Eleanor
+  Vale reads it on her phone between meetings. If the columns do not line up, she stops reading.
+
+  The custodian's ticker carries an exchange suffix after a dot: `HLX.L` is Helix Industrial in London,
+  `ORB.N` is Orbis Energy in New York. The note shows only the symbol; the exchange is needed elsewhere, to
+  choose the right price file. Some tickers, such as `KST`, arrive with no suffix at all.
+
+  **`symbol_of(raw_ticker)`** returns the cleaned symbol: `"  hlx.l "` gives `"HLX"`.
+
+  **`exchange_of(raw_ticker)`** returns the cleaned exchange suffix: `"  hlx.l "` gives `"L"`, and a ticker
+  with no suffix gives `""`.
+
+  **`note_line(raw_ticker, company, market_value, period_return)`** returns one line of the note, exactly
+  60 characters wide, with a single space between columns:
+
+  | Column | Content | Width | Alignment |
+  |---|---|---|---|
+  | Symbol | cleaned symbol, without the exchange | 6 | left |
+  | Company | surrounding whitespace removed, title case, cut to fit the column | 26 | left |
+  | Market value | thousands separators, two decimals | 16 | right |
+  | Return | signed percentage, two decimals | 9 | right |
+
+  `note_line("  hlx.l ", "HELIX industrial plc", 1250000.5, 0.0742)` returns
+
+  ```
+  HLX    Helix Industrial Plc           1,250,000.50    +7.42%
+  ```
+
+  You have not met `if` yet and you do not need it: slicing and the string methods in the Understand tab
+  cover every case, including the awkward ones. Print a few lines in the scratch area and check the columns
+  by eye before you submit.
+acceptance:
+  - "`symbol_of` and `exchange_of` clean the ticker and separate it at the dot"
+  - 'A ticker with no suffix has the exchange `""`'
+  - "`note_line` follows the column table and is always exactly 60 characters long"
+  - "A company name longer than 26 characters is cut so that the columns stay aligned"
+hints:
+  - "A custodian ticker is two pieces of information joined by a dot. Which string method hands you the pieces, and which one still behaves when there is no dot to find?"
+  - "`partition(\".\")` always returns three pieces: the text before the dot, the dot, and the text after. For the line, a single f-string with four `{}` fields, each with an alignment and a width, does all the layout. Slicing cuts text to a maximum length."
+  - "Clean the ticker first (strip, upper), then take piece 0 of the partition for the symbol and piece 2 for the exchange. In `note_line`, prepare the company text before the f-string: strip it, title-case it, slice it to 26 characters. Then give each field the alignment and width from the table, combined with the number format where there is one."
+  - |
+    ```
+    symbol_of:
+        clean = raw ticker, stripped and upper-cased
+        give back the piece of clean before the first dot
+
+    exchange_of:
+        the same, but the piece after the first dot
+
+    note_line:
+        symbol = symbol_of(raw ticker)
+        name   = company stripped, title-cased, first 26 characters
+        give back one f-string:
+            symbol left in 6, a space, name left in 26, a space,
+            market value right in 16 with separators and two decimals, a space,
+            return right in 9 as a signed two-decimal percentage
+    ```
+  - |
+    ```python
+    def exchange_of(raw_ticker):
+        return raw_ticker.strip().upper().partition(".")[2]
+    ```
+    In the f-string, a field such as `{market_value:>16,.2f}` carries alignment, width and number format in
+    one spec.
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.fstrings
+    prompt: "Naledi Dube wants the average return of the holdings listed in this morning's note. Where should her calculation take its numbers from?"
+    options:
+      - "From the note itself, by converting each entry such as +7.42% back into a number"
+      - "From the decimal returns that were passed to note_line: the note is a rounded picture of them, made for reading"
+      - "From either source: the figures are identical"
+      - "From the note, because it is the version the partners have seen"
+    answer: 1
+    explain: >-
+      Every return in the note has been rounded to two decimals of a percentage, so each one may be off by up
+      to half a basis point, and an average of rounded figures is not the rounded average. The note is an
+      output. Calculations start from the numbers that produced it.
+debrief: >-
+  Two design choices are worth noticing. `note_line` calls `symbol_of` instead of repeating its logic, so
+  the firm has one definition of what a symbol is. And the missing exchange suffix needed no special
+  handling, because `partition` was chosen for how it behaves when the separator is absent. Picking the tool
+  whose ordinary behaviour covers the awkward case is usually better than handling the case yourself.

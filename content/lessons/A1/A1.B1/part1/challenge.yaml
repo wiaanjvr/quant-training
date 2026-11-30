@@ -1,0 +1,52 @@
+id: A1.B1.part1
+title: "Part 1: Parse the export"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/universe.csv]
+concepts: [py.strings, py.string_methods, py.lists, py.dicts, py.sets, py.loops, py.conditionals, py.functions]
+brief: |
+  Before anything can be screened, the custodian's text has to become data. Tobias's specification for the
+  first part:
+
+  > **`parse_line(line)`** takes one data line of the export and returns a **record**: a dict with exactly
+  > these thirteen keys.
+  >
+  > | Key | Type | Rule |
+  > |---|---|---|
+  > | `ticker` | `str` | upper case, no surrounding spaces |
+  > | `name`, `sector`, `currency` | `str` | no surrounding spaces |
+  > | `price`, `market_cap_m`, `eps`, `pb`, `roe`, `dividend_yield`, `debt_to_equity`, `one_year_return` | `float` | |
+  > | `pe` | `float` or `None` | `None` when the export says `n/a` |
+  >
+  > **`parse_universe(lines)`** takes the whole export as a list of text lines and returns a list of
+  > records, in the order the companies first appear.
+  >
+  > - The first line is always the header. It is not a company.
+  > - Blank lines, whether empty or containing only spaces, are ignored.
+  > - If a ticker appears more than once, only its first record is kept.
+  >
+  > Any field may arrive with stray spaces around it, and `n/a` may arrive in any capitalisation. The
+  > custodian has been asked to fix this. The custodian has declined.
+  >
+  > T.H.
+
+  The starter code loads `universe.csv` into a list called `lines` so that you can experiment on the real
+  export. Your functions must work on **any** list of lines they are given: the checks call them with their
+  own data, not with `lines`.
+acceptance:
+  - "`parse_line` returns a dict with the thirteen keys, numbers as `float`, text stripped, ticker in upper case"
+  - "An undefined P/E becomes `None`, never `0.0` and never the text `'n/a'`"
+  - "`parse_universe` skips the header and blank lines and keeps each company once, in order"
+  - "The real export parses to exactly 60 companies"
+hints:
+  - "Split the job in two before writing any code: what turns one line of text into one record, and what decides which lines become records at all? Each question is one function, and the second can call the first."
+  - "String methods do most of the work: one to cut a line at its commas, one to remove surrounding spaces, one to change case. `float()` converts clean numeric text. For duplicates, you need to remember which tickers you have already kept: a set is built for exactly that question."
+  - "For `parse_line`: split the line on commas, strip every piece, then build the dict key by key, converting the numeric pieces with `float()`. The P/E piece needs a decision first: compare its lower-case form with `'n/a'` and store `None` if it matches. For `parse_universe`: loop over every line after the first; skip a line whose stripped form is empty; parse the rest; append a record only if its ticker is not yet in your set of seen tickers, and add it to the set when you do."
+debrief: >-
+  You normalised before you compared: the duplicate check worked because tickers were already stripped and
+  upper-cased by the time they met the set. That ordering (clean, then decide) is the single most reusable
+  idea in data engineering, and every pipeline you build for this firm will depend on it. Note also what you
+  did not do: you did not guess a value for the missing P/E. `None` says "we do not know" and forces every
+  later function to deal with that honestly.

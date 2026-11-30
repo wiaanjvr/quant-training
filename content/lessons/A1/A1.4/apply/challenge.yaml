@@ -1,0 +1,97 @@
+id: A1.4.apply
+title: How far from the peak
+type: mathematical
+brief_mode: scaffolded
+npc: naledi
+concepts: [py.loops, py.accumulators, fin.drawdown]
+revisits: [fin.portfolio_weights, py.dicts, fin.simple_return]
+brief: |
+  Naledi Dube runs the portfolio of the **Hartwell Family Office** and meets the family on Thursday. She has
+  sent Research a note, and Tobias has forwarded it to you without comment:
+
+  > Two things the Hartwells always ask. How far has each holding fallen from its high? And how much of
+  > the portfolio sits in each position, and which is the biggest? At the moment I answer the first by
+  > squinting at a chart and the second with a calculator. I would like to stop doing both.
+  >
+  > N.D.
+
+  **`max_drawdown(prices)`** takes a list of prices in date order and returns the maximum drawdown as a
+  negative decimal: `-0.25` for a 25% fall from a peak to the trough after it. A series that never falls
+  below an earlier high has a maximum drawdown of `0.0`, and so does a list with fewer than two prices.
+
+  **`position_weights(holdings)`** takes a dict of ticker to market value and returns a **new** dict of
+  ticker to weight, as decimals that sum to one. The dict you are given must not be changed.
+
+  **`largest_position(holdings)`** takes the same dict and returns the ticker with the highest market
+  value. If two positions tie, return the one that comes first. For an empty dict return `None`.
+
+  Naledi's price histories run to thousands of daily prices per holding, so `max_drawdown` should make a
+  single pass through the list.
+
+  The scratch area holds one of the Hartwell holdings and the portfolio itself. Use them: the question
+  after you pass is about what the numbers mean.
+acceptance:
+  - "`max_drawdown([100.0, 120.0, 90.0, 110.0])` returns `-0.25`: measured from the highest price so far, not from the start"
+  - "A series that only rises, or has fewer than two prices, returns `0.0`"
+  - "`position_weights` returns a new dict whose values sum to one, and leaves its input alone"
+  - "`largest_position` returns the first of any tied tickers, and `None` for an empty dict"
+  - "`max_drawdown` handles twenty thousand prices in one pass"
+hints:
+  - "Each function carries an answer through a loop. For each one, ask: what do I need to remember from the items I have already seen?"
+  - "`max_drawdown` needs two accumulators, a running maximum and a worst-so-far. `position_weights` needs a running total and then a second loop over `.items()`. `largest_position` is the best-so-far pattern, with `None` as the starting point."
+  - "`max_drawdown`: keep the highest price seen so far; at every price, raise that peak if the price is above it, work out how far the price sits below the peak, and keep the result if it is worse than the worst so far. `position_weights`: add up the values, then build a new dict by dividing each value by that total. `largest_position`: remember a ticker and its value, and replace both only when a value is strictly greater."
+  - |
+    ```
+    max_drawdown:
+        if there are fewer than two prices: give back 0.0
+        peak = the first price
+        worst = 0.0
+        for each price:
+            if price is above peak: peak = price
+            drawdown = price divided by peak, minus 1
+            if drawdown is below worst: worst = drawdown
+        give back worst
+
+    largest_position:
+        best ticker = None, best value = None
+        for each ticker and value:
+            if best value is None, or value is greater than best value:
+                remember this ticker and this value
+        give back best ticker
+    ```
+  - |
+    ```python
+    def position_weights(holdings):
+        total = 0.0
+        for value in holdings.values():
+            total += value
+        weights = {}
+        for ticker, value in holdings.items():
+            weights[ticker] = value / total
+        return weights
+    ```
+    `max_drawdown` has the same shape: variables created before the loop, updated inside it, returned
+    after it. It needs two of them, and the peak must be updated before the drawdown is measured.
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.drawdown
+    prompt: "Over the past year two Hartwell holdings both returned +9%. One had a maximum drawdown of -0.31, the other -0.04. What does that tell Naledi?"
+    options:
+      - "The first is the better holding, because it recovered from a much larger fall"
+      - "The two were equally risky, because they earned the same return"
+      - "The family had a very different year in each: the same return hides a path on which one holding was, at its worst, worth 31% less than it had been"
+      - "The second holding cannot fall by more than 4%"
+    answer: 2
+    explain: >-
+      A return is computed from two prices; a maximum drawdown is computed from the whole path between them.
+      Two holdings can start and finish in the same place while one of them spent months deep under water,
+      and it is during those months that clients telephone. Recovering from a fall says nothing about
+      quality, and the last option makes the classic mistake: the worst fall observed so far describes
+      history and places no limit on what happens next.
+debrief: >-
+  Look at what `max_drawdown` does not do: it never looks back. Each price is examined once, and everything
+  the function needs from the past travels with it in two variables. Recomputing the highest price so far
+  from scratch at every step gives the same answer, but for ten years of daily prices it does roughly a
+  thousand times the work. Carrying state forward instead of looking back is an idea you will reuse in every
+  time-series calculation from here on.

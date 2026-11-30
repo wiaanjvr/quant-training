@@ -1,0 +1,3 @@
+def prices_match(first_price, second_price, decimals):
+    """True if two prices agree when quoted to `decimals` decimal places."""
+    ...

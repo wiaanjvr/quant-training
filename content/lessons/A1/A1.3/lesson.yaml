@@ -1,0 +1,143 @@
+id: A1.3
+title: "Collections: the holdings book"
+npc: dev
+location: quant_lab
+estimated_minutes: 60
+
+ticket:
+  subject: Forty-one tabs and no answers
+  summary: >-
+    The firm's holdings live in a workbook with one tab per client, and it cannot be asked a question.
+    Build the first in-memory holdings book: position values, weights, concentration and overlap.
+  dialog:
+    - who: dev
+      text: "Come and look at this, and try not to judge me. This is where the firm's holdings live. One workbook. One tab per client. Forty-one tabs."
+    - who: dev
+      text: "Yesterday Naledi asked which clients hold Helix and what share of each portfolio it is. It took me two hours, and I am still not sure about tab seventeen."
+    - who: player
+      text: "What goes wrong?"
+    - who: dev
+      text: "Everything that can. Someone sorts one column and not the one beside it. Someone pastes a list over another list. The same share sits in one tab twice under two spellings."
+    - who: dev
+      text: "I want the holdings in a structure that code can question. What do we hold, how much of the portfolio is it, and what do two clients have in common. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.lists
+    prompt: "Two names, one list. What does this print? Type the output exactly."
+    code: |
+      values = [420_000, 310_000, 150_000]
+      snapshot = values
+      snapshot.append(90_000)
+      print(len(values), sum(values))
+    answer: "4 970000"
+    explain: >-
+      `snapshot = values` does not copy the list. It gives the same list a second name, so appending through
+      `snapshot` changes what `values` sees: four items, summing to 970000. To keep an independent snapshot
+      you must ask for a copy, with `list(values)` or `values.copy()`.
+  - id: q2
+    type: predict
+    concept: py.tuples
+    prompt: "A position is stored as a tuple and then unpacked. What does this print? Type the output exactly."
+    code: |
+      position = ("HLX", 1_500, 65.0, 84.5)
+      ticker, shares, cost_price, price = position
+      print(ticker, shares * price)
+    answer: "HLX 126750.0"
+    explain: >-
+      Unpacking assigns one name per item, in order, so `shares` is 1500 and `price` is 84.5, the fourth
+      item. An int times a float is a float, hence 126750.0. A tuple cannot be changed after it is made:
+      `position[1] = 2_000` would raise a TypeError, which is exactly what you want from a record.
+  - id: q3
+    type: mcq
+    concept: py.dicts
+    prompt: "With `holdings = {\"HLX\": 420_000, \"ORB\": 310_000}`, which expression gives 0 for a ticker that is not held, instead of stopping with an error?"
+    options:
+      - "holdings[\"KST\"]"
+      - "holdings.get(\"KST\", 0)"
+      - "holdings.find(\"KST\")"
+      - "\"KST\" in holdings"
+    answer: 1
+    explain: >-
+      Square brackets insist that the key exists and raise a KeyError when it does not. `.get(key, default)`
+      returns the default instead, which is right when absence is a normal answer: a client who does not
+      hold Kestrel has zero of it. `in` answers a different question (True or False), and dictionaries have
+      no `find` method.
+  - id: q4
+    type: predict
+    concept: py.sets
+    prompt: "Two clients' tickers as sets. What does this print? Type both lines exactly."
+    code: |
+      vale = {"HLX", "ORB", "VEX"}
+      okafor = {"ORB", "KST", "HLX"}
+      print(sorted(vale & okafor))
+      print(len(vale | okafor))
+    answer: |
+      ['HLX', 'ORB']
+      4
+    explain: >-
+      `&` keeps what is in both sets: HLX and ORB. `sorted` turns that set into a list in alphabetical order,
+      which is why the output has square brackets and a dependable order. `|` keeps what is in either set,
+      counting each ticker once: HLX, ORB, VEX and KST make four.
+  - id: q5
+    type: numeric
+    concept: fin.portfolio_weights
+    prompt: "A portfolio holds HLX worth 420,000, ORB worth 310,000 and VEX worth 270,000. What is the weight of ORB, as a decimal?"
+    answer: 0.31
+    tolerance: 0.0005
+    explain: >-
+      The portfolio is worth 420,000 + 310,000 + 270,000 = 1,000,000, so ORB's weight is 310,000 / 1,000,000
+      = 0.31. A weight is a share of the whole portfolio, written as a decimal like every other ratio at this
+      firm; the three weights here are 0.42, 0.31 and 0.27, and they sum to one.
+
+explore:
+  intro: |
+    **A weight is a share of the whole, so no weight ever moves alone.** Change one position's value in the
+    chart and watch every other weight shift while the total stays at one.
+
+    Then use the playground. Nothing here is graded. Three experiments are waiting; each is detected
+    automatically when you run code that completes it.
+  widget: weights_bar
+  widget_params:
+    holdings: {HLX: 420000, ORB: 310000, VEX: 150000, KST: 90000, MRN: 30000}
+  experiments:
+    - id: e1
+      prompt: >-
+        Buy something. Directly under the `holdings` dictionary, add the line `holdings["TRN"] = 250_000`
+        and run. Compare the weight of HLX with what it was before.
+      insight: >-
+        HLX fell from 42% of the portfolio to 33.6% without a single Helix share being sold. Weights are
+        relative: every purchase, sale and price move changes all of them at once.
+    - id: e2
+      prompt: >-
+        Walk into the aliasing trap. At the bottom, add `backup = holdings`, then `backup["HLX"] = 0`, then
+        `print(holdings["HLX"])`.
+      insight: >-
+        Zero. `backup = holdings` copied nothing: it gave the same dictionary a second name, so the "backup"
+        was the book all along. `dict(holdings)` or `holdings.copy()` makes a real copy. Delete those three
+        lines before you carry on.
+    - id: e3
+      prompt: >-
+        Answer an overlap question in one line each. Create `vale = {"HLX", "ORB", "VEX", "KST"}` and
+        `okafor = {"ORB", "KST", "MRN"}`. Then use set operators to create `common` (held by both) and
+        `only_vale` (held by Vale but not by Okafor), and print them.
+      insight: >-
+        `vale & okafor` and `vale - okafor`. The question that took Dev two hours in a workbook is one
+        operator on two sets. Notice that a set prints in no particular order; wrap it in `sorted()` when
+        the order matters.
+
+capability:
+  id: holdings_book
+  name: Holdings book
+  description: >-
+    Every client's holdings in one structure that code can question: values, weights, concentration and
+    overlap. A ledger cabinet appears in the Quant Corner.
+
+debrief:
+  - who: dev
+    text: "Forty-one tabs, one structure. I asked it Naledi's question and it answered before I had finished typing."
+  - who: dev
+    text: "Tobias ran his coverage audit too. It seems we own several things nobody in Research has read a page about. He has gone very quiet, which is worse than shouting."
+  - who: dev
+    text: "Facilities delivered a ledger cabinet for the corner. I know the holdings live in memory now. Let me have the cabinet."

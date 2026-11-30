@@ -1,0 +1,161 @@
+id: A1.4
+title: "Decisions and loops: screening rules"
+npc: tobias
+location: research
+estimated_minutes: 70
+
+ticket:
+  subject: Three analysts, three different screens
+  summary: >-
+    Research applies its screening rules by eye, and Naledi measures falls from the peak by squinting at a
+    chart. Turn both into rules a machine applies the same way every time, including when the data is missing.
+  dialog:
+    - who: tobias
+      text: "So you are the reason month-end reconciles. Tobias Harrow, Research. I read your returns code. It was adequate, which from me is praise."
+    - who: tobias
+      text: "My analysts screen two hundred companies a week by reading down a spreadsheet. Size bucket, valuation limit, nothing with negative earnings. Three people apply the same three rules and produce three different lists."
+    - who: player
+      text: "What does the spreadsheet do with a company that has negative earnings? Its P/E, I mean."
+    - who: tobias
+      text: "That is the right question. It divides anyway, gets a negative number, and sorts it to the top of the cheapest list. We very nearly wrote up a loss-making retailer as a bargain."
+    - who: tobias
+      text: "Naledi also wants to know how far each holding has fallen from its peak. The current method is squinting at a chart. Rules that are applied the same way every time, please. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.conditionals
+    prompt: "A company has a market cap of exactly 2,000 million. What does this print? Type the output exactly."
+    code: |
+      market_cap = 2_000
+      if market_cap >= 10_000:
+          print("large")
+      elif market_cap >= 2_000:
+          print("mid")
+      else:
+          print("small")
+    answer: "mid"
+    explain: >-
+      Python tests the branches from the top and runs the first one that is true. 2,000 is not at least
+      10,000, so the first branch is skipped; it is at least 2,000, because `>=` includes the boundary, so
+      "mid" is printed and the `else` is never reached. Had the test been `>`, this company would have been
+      "small". Boundaries are where two people applying the same rule disagree.
+  - id: q2
+    type: mcq
+    concept: py.conditionals
+    prompt: "A company broke even this year, so its earnings are exactly zero. What does this code print?"
+    code: |
+      earnings = 0.0
+      if earnings:
+          print("has earnings data")
+      else:
+          print("no earnings data")
+    options:
+      - "has earnings data"
+      - "no earnings data"
+      - "Nothing: a float cannot be used as a condition"
+      - "It raises a TypeError"
+    answer: 1
+    explain: >-
+      Any value can be used as a condition, and `0.0` counts as false, exactly as `None` would. The code
+      therefore reports a company that broke even as having no data. The shortcut `if earnings:` asks "is
+      this value non-zero and not missing?", which is two questions at once. Ask the one you mean:
+      `if earnings is None:` for missing, `if earnings > 0:` for profitable.
+  - id: q3
+    type: predict
+    concept: py.accumulators
+    prompt: "Two accumulators travel through this loop. What does it print? Type the output exactly."
+    code: |
+      prices = [100, 120, 90, 130]
+      peak = prices[0]
+      new_highs = 0
+      for price in prices:
+          if price > peak:
+              peak = price
+              new_highs += 1
+      print(peak, new_highs)
+    answer: "130 2"
+    explain: >-
+      `peak` starts at 100. 100 is not above it; 120 is, so the peak becomes 120 and the count becomes 1;
+      90 is not; 130 is, so the peak becomes 130 and the count becomes 2. Both variables were created before
+      the loop and updated inside it: that is the accumulator pattern.
+  - id: q4
+    type: numeric
+    concept: fin.drawdown
+    prompt: "A holding's month-end prices are 100, 125, 100, 110. What is its maximum drawdown, as a decimal?"
+    answer: -0.2
+    tolerance: 0.0005
+    explain: >-
+      The highest price reached is 125 and the lowest price after it is 100, so the worst fall from a peak
+      is 100 / 125 - 1 = -0.20. It is not zero, even though the holding ended above where it started, and
+      it is not measured from the starting price: an investor who looked at their statement at 125 has
+      since seen a fifth of that value disappear.
+  - id: q5
+    type: mcq
+    concept: py.loops
+    prompt: "Which values does this loop print?"
+    code: |
+      for pe in [12.0, None, 30.0, 8.0]:
+          if pe is None:
+              continue
+          if pe > 25:
+              break
+          print(pe)
+    options:
+      - "12.0 only"
+      - "12.0 and then 8.0"
+      - "12.0, 30.0 and 8.0"
+      - "Nothing: comparing None raises an error"
+    answer: 0
+    explain: >-
+      12.0 is printed. `None` triggers `continue`, which skips the rest of that pass and moves to the next
+      item, so the comparison with 25 is never attempted on it. 30.0 triggers `break`, which ends the loop
+      altogether, so 8.0 is never reached. `continue` steps over one item; `break` abandons all the rest.
+
+explore:
+  intro: |
+    **Drawdown is the risk a client actually feels.** Step through the widget one month at a time and watch
+    the two numbers the loop carries: the highest price so far, and how far the current price sits below it.
+    Notice that a new high resets the drawdown to zero, and that the worst drawdown is fixed by one peak and
+    the trough that followed it.
+
+    The playground underneath contains the same loop. Nothing here is graded. Three experiments are waiting;
+    each is detected automatically when you run code that completes it.
+  widget: drawdown_stepper
+  widget_params:
+    label: "HLX, 12 month-end prices"
+    prices: [100, 104, 112, 108, 96, 91, 99, 107, 118, 111, 103, 109]
+  experiments:
+    - id: e1
+      prompt: "Run the starter code. Then change the sixth price from 91 to 80 and run it again. Which lines of output change?"
+      insight: >-
+        One bad month moved the maximum drawdown from -18.75% to about -28.6%, and no later price can undo
+        it. The year still ends at 109. Maximum drawdown depends on the path, not on where the path starts
+        and ends, which is why it cannot be computed from the first and last prices alone.
+    - id: e2
+      prompt: "Add a counter. Create `months_under_water`: the number of months in which the price was below the highest price so far. You need one line before the loop and one inside it."
+      insight: >-
+        Most of the months. A risky asset spends the greater part of its life below a previous high, even in
+        a year that ends well. This is why clients experience drawdowns far more vividly than volatility,
+        and why a portfolio manager asks how long as well as how deep.
+    - id: e3
+      prompt: "Underneath, write a second loop that uses `break` to stop at the first month whose drawdown is worse than -10%, and store that month's number (counting from 1) in `first_breach`."
+      insight: >-
+        `break` leaves the loop the moment the answer is known; the later months are never examined. A risk
+        limit works the same way. The question it asks is not what the average month looked like but when
+        the line was first crossed.
+
+capability:
+  id: screening_rules
+  name: Screening rules
+  description: >-
+    Size buckets, valuation limits and drawdown measures, applied identically to every company, with
+    meaningless ratios marked as such instead of sorted to the top. A rules board appears on the Research wall.
+
+debrief:
+  - who: tobias
+    text: "I ran your screen against the list my three analysts produced by hand. It agreed with none of them. Then I checked. It was right and they were not."
+  - who: tobias
+    text: "The loss-making retailer is now marked as having no meaningful P/E instead of being the cheapest stock in the universe. I have had the rules put on the wall so that nobody can claim not to know them."
+  - who: tobias
+    text: "Eleanor has asked who built it. She would like a word about the committee pack. Do not be flattered. She will have opinions."

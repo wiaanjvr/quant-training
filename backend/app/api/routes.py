@@ -1,0 +1,554 @@
+"""HTTP API. Thin by design: every rule lives in ``app.engine``."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import config
+from app.api.payloads import challenge_payload, curriculum_payload, lesson_payload
+from app.content.loader import ContentStore, get_store, reload_store
+from app.content.models import Challenge, Lesson
+from app.db import get_session
+from app.engine import assessment
+from app.engine.executor import Job, get_executor
+from app.engine.progression import Game
+from app.models import (
+    Attempt,
+    CapabilityUnlock,
+    ChallengeProgress,
+    ConceptMastery,
+    Event,
+    LessonProgress,
+    Profile,
+    utcnow,
+)
+
+router = APIRouter(prefix="/api")
+
+SAVE_VERSION = 1
+
+
+# ----------------------------------------------------------------------------- request bodies
+
+
+class NewProfile(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class CodeBody(BaseModel):
+    code: str = Field(max_length=200_000)
+
+
+class AnswerBody(BaseModel):
+    question_id: str
+    answer: Any
+
+
+class WorldBody(BaseModel):
+    x: float
+    y: float
+
+
+class FlagBody(BaseModel):
+    key: str = Field(max_length=80)
+    value: Any = True
+
+
+class HeartbeatBody(BaseModel):
+    seconds: int = Field(ge=0, le=600)
+    lesson_id: str | None = None
+    challenge_id: str | None = None
+
+
+class AdvanceBody(BaseModel):
+    days: float = Field(ge=0, le=400)
+
+
+class ImportBody(BaseModel):
+    save: dict
+
+
+# ----------------------------------------------------------------------------- helpers
+
+
+def _profile(session: Session, profile_id: int) -> Profile:
+    profile = session.get(Profile, profile_id)
+    if profile is None:
+        raise HTTPException(404, "No such save.")
+    return profile
+
+
+def _game(session: Session, profile_id: int) -> tuple[Game, ContentStore]:
+    store = get_store()
+    return Game(session, _profile(session, profile_id), store), store
+
+
+def _lesson(store: ContentStore, lesson_id: str) -> Lesson:
+    lesson = store.lessons.get(lesson_id)
+    if lesson is None:
+        raise HTTPException(404, f"Lesson {lesson_id} has no authored content yet.")
+    return lesson
+
+
+def _challenge(store: ContentStore, challenge_id: str) -> Challenge:
+    challenge = store.challenges.get(challenge_id)
+    if challenge is None:
+        raise HTTPException(404, f"Unknown challenge {challenge_id}.")
+    return challenge
+
+
+def _require_open(game: Game, store: ContentStore, challenge: Challenge) -> None:
+    """A challenge can be worked on only when its lesson stage is unlocked (or its review is due)."""
+    if challenge.stage == "review":
+        if not any(r["drill_id"] == challenge.id for r in game.due_reviews()):
+            raise HTTPException(409, "This review is not due.")
+        return
+    lesson = store.lessons.get(challenge.lesson_id or "")
+    if lesson is None or not game.stage_unlocked(lesson, challenge.stage):
+        raise HTTPException(409, "This stage is still locked. Complete the earlier stages first.")
+
+
+def _profile_summary(profile: Profile, store: ContentStore) -> dict:
+    ranks = {r["tier"]: r["name"] for r in store.meta.get("ranks", [])}
+    return {
+        "id": profile.id,
+        "name": profile.name,
+        "xp": profile.xp or 0,
+        "rank": ranks.get(profile.rank_tier or 1, "Apprentice"),
+        "seconds_played": profile.seconds_played or 0,
+        "lessons_mastered": sum(1 for l in profile.lessons if l.mastered_at),
+        "created_at": profile.created_at.isoformat(),
+        "last_played_at": profile.last_played_at.isoformat(),
+    }
+
+
+# ----------------------------------------------------------------------------- meta
+
+
+@router.get("/health")
+def health() -> dict:
+    store = get_store()
+    executor = get_executor()
+    return {
+        "ok": True,
+        "sandbox": "seatbelt+rlimit+audit" if executor.seatbelt else "rlimit+audit",
+        "libraries": config.SANDBOX_LIBRARIES,
+        "content": {
+            "modules": len(store.modules),
+            "lessons_planned": len(store.lesson_refs),
+            "lessons_authored": len(store.lessons),
+            "challenges": len(store.challenges),
+            "problems": store.problems,
+        },
+        "debug": config.DEBUG,
+    }
+
+
+@router.get("/curriculum")
+def curriculum() -> dict:
+    return curriculum_payload(get_store())
+
+
+@router.post("/debug/reload-content")
+def reload_content() -> dict:
+    """Re-read content/ from disk without restarting the server. For authors, in debug mode only."""
+    if not config.DEBUG:
+        raise HTTPException(403, "Start the server with QUANTUM_DEBUG=1 to reload content.")
+    store = reload_store()
+    return {"lessons": len(store.lessons), "challenges": len(store.challenges), "problems": store.problems}
+
+
+# ----------------------------------------------------------------------------- profiles (save slots)
+
+
+@router.get("/profiles")
+def list_profiles(session: Session = Depends(get_session)) -> list[dict]:
+    store = get_store()
+    profiles = session.scalars(select(Profile).order_by(Profile.last_played_at.desc())).all()
+    return [_profile_summary(p, store) for p in profiles]
+
+
+@router.post("/profiles")
+def create_profile(body: NewProfile, session: Session = Depends(get_session)) -> dict:
+    profile = Profile(name=body.name.strip(), xp=0, rank_tier=1, seconds_played=0, settings={}, flags={})
+    session.add(profile)
+    session.flush()
+    return Game(session, profile, get_store()).state()
+
+
+@router.delete("/profiles/{profile_id}")
+def delete_profile(profile_id: int, session: Session = Depends(get_session)) -> dict:
+    session.delete(_profile(session, profile_id))
+    return {"deleted": profile_id}
+
+
+@router.get("/profiles/{profile_id}/state")
+def get_state(profile_id: int, session: Session = Depends(get_session)) -> dict:
+    game, _ = _game(session, profile_id)
+    game.profile.last_played_at = utcnow()
+    return game.state()
+
+
+@router.post("/profiles/{profile_id}/world")
+def save_world(profile_id: int, body: WorldBody, session: Session = Depends(get_session)) -> dict:
+    profile = _profile(session, profile_id)
+    profile.world_x, profile.world_y = body.x, body.y
+    return {"ok": True}
+
+
+@router.post("/profiles/{profile_id}/flags")
+def set_flag(profile_id: int, body: FlagBody, session: Session = Depends(get_session)) -> dict:
+    game, _ = _game(session, profile_id)
+    flags = dict(game.profile.flags or {})
+    flags[body.key] = body.value
+    game.profile.flags = flags
+    return game.state()
+
+
+@router.post("/profiles/{profile_id}/heartbeat")
+def heartbeat(profile_id: int, body: HeartbeatBody, session: Session = Depends(get_session)) -> dict:
+    game, _ = _game(session, profile_id)
+    game.heartbeat(body.seconds, body.lesson_id, body.challenge_id)
+    return {"seconds_played": game.profile.seconds_played}
+
+
+@router.post("/profiles/{profile_id}/debug/advance")
+def advance_clock(profile_id: int, body: AdvanceBody, session: Session = Depends(get_session)) -> dict:
+    """Move this save's clock forward, to exercise spaced repetition without waiting days."""
+    if not config.DEBUG:
+        raise HTTPException(403, "Start the server with QUANTUM_DEBUG=1 to use time travel.")
+    game, _ = _game(session, profile_id)
+    game.profile.clock_offset_days = (game.profile.clock_offset_days or 0.0) + body.days
+    return game.state()
+
+
+# ----------------------------------------------------------------------------- lessons
+
+
+@router.get("/profiles/{profile_id}/lessons/{lesson_id}")
+def get_lesson(profile_id: int, lesson_id: str, session: Session = Depends(get_session)) -> dict:
+    game, store = _game(session, profile_id)
+    lesson = _lesson(store, lesson_id)
+    if game.lesson_status(lesson_id) == "locked":
+        raise HTTPException(409, "This lesson is locked until its prerequisites are mastered.")
+    return lesson_payload(store, game, lesson)
+
+
+@router.post("/profiles/{profile_id}/lessons/{lesson_id}/accept")
+def accept_ticket(profile_id: int, lesson_id: str, session: Session = Depends(get_session)) -> dict:
+    game, store = _game(session, profile_id)
+    lesson = _lesson(store, lesson_id)
+    if game.lesson_status(lesson_id) == "locked":
+        raise HTTPException(409, "This lesson is locked until its prerequisites are mastered.")
+    game.accept_ticket(lesson)
+    return game.state()
+
+
+@router.post("/profiles/{profile_id}/lessons/{lesson_id}/answer")
+def answer_concept_check(
+    profile_id: int, lesson_id: str, body: AnswerBody, session: Session = Depends(get_session)
+) -> dict:
+    game, store = _game(session, profile_id)
+    lesson = _lesson(store, lesson_id)
+    if not game.stage_unlocked(lesson, "understand"):
+        raise HTTPException(409, "Collect this ticket first.")
+    question = next((q for q in lesson.questions if q.id == body.question_id), None)
+    if question is None:
+        raise HTTPException(404, "Unknown question.")
+    correct = assessment.grade_question(question, body.answer)
+    row = game.lesson_row(lesson_id)
+    row.answers = game.record_answer(row.answers or {}, question.id, correct)
+    tries = row.answers[question.id]["tries"]
+    if not correct and question.concept:
+        concept = game.concept_row(question.concept)
+        concept.fails = (concept.fails or 0) + 1
+    if all((row.answers or {}).get(q.id, {}).get("correct") for q in lesson.questions):
+        game.complete_stage(lesson, "understand")
+    return {
+        "correct": correct,
+        "tries": tries,
+        "explain": question.explain if (correct or tries >= 2) else None,
+        "lesson": lesson_payload(store, game, lesson),
+        "state": game.state(),
+    }
+
+
+@router.post("/profiles/{profile_id}/lessons/{lesson_id}/understand/complete")
+def complete_briefing(profile_id: int, lesson_id: str, session: Session = Depends(get_session)) -> dict:
+    """Lessons without concept checks (boss briefings) complete Understand by being read."""
+    game, store = _game(session, profile_id)
+    lesson = _lesson(store, lesson_id)
+    if not game.stage_unlocked(lesson, "understand"):
+        raise HTTPException(409, "Collect this ticket first.")
+    if lesson.questions:
+        raise HTTPException(409, "Answer the concept checks to complete this stage.")
+    game.complete_stage(lesson, "understand")
+    return {"lesson": lesson_payload(store, game, lesson), "state": game.state()}
+
+
+@router.post("/profiles/{profile_id}/lessons/{lesson_id}/explore/run")
+def run_explore(profile_id: int, lesson_id: str, body: CodeBody, session: Session = Depends(get_session)) -> dict:
+    game, store = _game(session, profile_id)
+    lesson = _lesson(store, lesson_id)
+    if lesson.explore is None or not game.stage_unlocked(lesson, "explore"):
+        raise HTTPException(409, "Explore is not open yet.")
+    result = get_executor().run(Job(code=body.code, checks=lesson.explore.checks_source or None))
+    row = game.lesson_row(lesson_id)
+    row.explore_code = body.code
+    found = list(row.experiments or [])
+    newly = []
+    for item in result.checks or []:
+        if item["passed"] and item["id"] not in found:
+            found.append(item["id"])
+            newly.append(item["id"])
+    row.experiments = found
+    wanted = [e.id for e in lesson.explore.experiments]
+    if wanted and all(e in found for e in wanted):
+        game.complete_stage(lesson, "explore")
+    return {
+        "execution": assessment.execution_payload(result, body.code),
+        "newly_detected": newly,
+        "lesson": lesson_payload(store, game, lesson),
+        "state": game.state(),
+    }
+
+
+@router.post("/profiles/{profile_id}/lessons/{lesson_id}/explore/skip")
+def skip_explore(profile_id: int, lesson_id: str, session: Session = Depends(get_session)) -> dict:
+    """Experienced players may skip Explore. It pays no XP; nothing can skip Master."""
+    game, store = _game(session, profile_id)
+    lesson = _lesson(store, lesson_id)
+    if lesson.explore is None or not game.stage_unlocked(lesson, "explore"):
+        raise HTTPException(409, "Explore is not open yet.")
+    row = game.lesson_row(lesson_id)
+    if not game.stage_done(lesson, "explore"):
+        row.explore_skipped = True
+        game.complete_stage(lesson, "explore")
+    return {"lesson": lesson_payload(store, game, lesson), "state": game.state()}
+
+
+# ----------------------------------------------------------------------------- challenges
+
+
+@router.get("/profiles/{profile_id}/challenges/{challenge_id}")
+def get_challenge(profile_id: int, challenge_id: str, session: Session = Depends(get_session)) -> dict:
+    game, store = _game(session, profile_id)
+    return challenge_payload(store, game, _challenge(store, challenge_id))
+
+
+@router.post("/profiles/{profile_id}/run")
+def run_scratch(profile_id: int, body: CodeBody, session: Session = Depends(get_session)) -> dict:
+    """Run code with no assessment: the scratchpad."""
+    _profile(session, profile_id)
+    result = get_executor().run(Job(code=body.code))
+    return {"execution": assessment.execution_payload(result, body.code)}
+
+
+@router.post("/profiles/{profile_id}/challenges/{challenge_id}/run")
+def run_challenge(profile_id: int, challenge_id: str, body: CodeBody, session: Session = Depends(get_session)) -> dict:
+    """Run the player's code as-is (no checks), with the challenge's datasets and limits."""
+    game, store = _game(session, profile_id)
+    challenge = _challenge(store, challenge_id)
+    _require_open(game, store, challenge)
+    row = game.challenge_row(challenge_id)
+    row.runs = (row.runs or 0) + 1
+    row.draft = body.code
+    result = get_executor().run(
+        Job(code=body.code, files=assessment.dataset_files(store, challenge), limits=assessment.limits_for(challenge))
+    )
+    return {"execution": assessment.execution_payload(result, body.code)}
+
+
+@router.put("/profiles/{profile_id}/challenges/{challenge_id}/draft")
+def save_draft(profile_id: int, challenge_id: str, body: CodeBody, session: Session = Depends(get_session)) -> dict:
+    game, store = _game(session, profile_id)
+    game.challenge_row(_challenge(store, challenge_id).id).draft = body.code
+    return {"saved": True}
+
+
+@router.post("/profiles/{profile_id}/challenges/{challenge_id}/submit")
+def submit(profile_id: int, challenge_id: str, body: CodeBody, session: Session = Depends(get_session)) -> dict:
+    game, store = _game(session, profile_id)
+    challenge = _challenge(store, challenge_id)
+    _require_open(game, store, challenge)
+    report = assessment.judge(store, get_executor(), challenge, body.code)
+    if report["internal_error"]:
+        # The assessment itself broke. That is our bug, never the player's failed attempt.
+        raise HTTPException(500, "The assessment for this challenge failed to run. Your attempt was not counted.")
+    execution = report["execution"]
+    outcome = game.record_submission(
+        challenge,
+        body.code,
+        passed=report["passed"],
+        score=report["score"],
+        status=execution["status"],
+        error_type=(execution["error"] or {}).get("type"),
+        results={"checks": report["checks"], "categories": report["categories"]},
+        duration_ms=execution["duration_ms"],
+    )
+    del report["internal_error"]
+    return {
+        "report": report,
+        "outcome": outcome,
+        "challenge": challenge_payload(store, game, challenge),
+        "state": game.state(),
+    }
+
+
+@router.post("/profiles/{profile_id}/challenges/{challenge_id}/hint")
+def hint(profile_id: int, challenge_id: str, session: Session = Depends(get_session)) -> dict:
+    game, store = _game(session, profile_id)
+    challenge = _challenge(store, challenge_id)
+    _require_open(game, store, challenge)
+    revealed = game.reveal_hint(challenge)
+    if revealed is None:
+        raise HTTPException(409, "No further hints are available for this challenge.")
+    return {"level": revealed[0], "text": revealed[1], "challenge": challenge_payload(store, game, challenge)}
+
+
+@router.post("/profiles/{profile_id}/challenges/{challenge_id}/reveal")
+def reveal(profile_id: int, challenge_id: str, session: Session = Depends(get_session)) -> dict:
+    game, store = _game(session, profile_id)
+    challenge = _challenge(store, challenge_id)
+    solution = game.reveal_solution(challenge)
+    if solution is None:
+        raise HTTPException(409, game.can_reveal_solution(challenge)[1])
+    return {"solution": solution, "challenge": challenge_payload(store, game, challenge)}
+
+
+@router.post("/profiles/{profile_id}/challenges/{challenge_id}/answer")
+def answer_understanding(
+    profile_id: int, challenge_id: str, body: AnswerBody, session: Session = Depends(get_session)
+) -> dict:
+    game, store = _game(session, profile_id)
+    challenge = _challenge(store, challenge_id)
+    row = game.challenge_row(challenge_id)
+    if not row.passed_at:
+        raise HTTPException(409, "Pass the challenge first.")
+    question = next((q for q in challenge.understanding if q.id == body.question_id), None)
+    if question is None:
+        raise HTTPException(404, "Unknown question.")
+    correct = assessment.grade_question(question, body.answer)
+    row.understanding = game.record_answer(row.understanding or {}, question.id, correct)
+    tries = row.understanding[question.id]["tries"]
+    stage_complete = game.finish_understanding(challenge)
+    return {
+        "correct": correct,
+        "tries": tries,
+        "explain": question.explain if (correct or tries >= 2) else None,
+        "stage_complete": stage_complete,
+        "challenge": challenge_payload(store, game, challenge),
+        "state": game.state(),
+    }
+
+
+@router.get("/profiles/{profile_id}/challenges/{challenge_id}/attempts")
+def attempts(profile_id: int, challenge_id: str, session: Session = Depends(get_session)) -> list[dict]:
+    _profile(session, profile_id)
+    rows = session.scalars(
+        select(Attempt)
+        .where(Attempt.profile_id == profile_id, Attempt.challenge_id == challenge_id)
+        .order_by(Attempt.created_at.desc())
+        .limit(30)
+    ).all()
+    return [
+        {
+            "id": a.id,
+            "created_at": a.created_at.isoformat(),
+            "passed": a.passed,
+            "score": a.score,
+            "status": a.status,
+            "error_type": a.error_type,
+            "code": a.code,
+        }
+        for a in rows
+    ]
+
+
+# ----------------------------------------------------------------------------- export / import
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _when(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
+def _columns(row, skip: tuple[str, ...] = ("id", "profile_id")) -> dict:
+    out = {}
+    for column in row.__table__.columns:
+        if column.name in skip:
+            continue
+        value = getattr(row, column.name)
+        out[column.name] = _iso(value) if isinstance(value, datetime) else value
+    return out
+
+
+def _restore(model, data: dict, profile_id: int):
+    values = {}
+    for column in model.__table__.columns:
+        if column.name in ("id", "profile_id") or column.name not in data:
+            continue
+        value = data[column.name]
+        if value is not None and column.type.python_type is datetime:
+            value = _when(value)
+        values[column.name] = value
+    return model(profile_id=profile_id, **values)
+
+
+@router.get("/profiles/{profile_id}/export")
+def export_save(profile_id: int, session: Session = Depends(get_session)) -> dict:
+    profile = _profile(session, profile_id)
+    return {
+        "format": "quantum-save",
+        "version": SAVE_VERSION,
+        "exported_at": utcnow().isoformat(),
+        "profile": _columns(profile, skip=("id",)),
+        "lessons": [_columns(r) for r in profile.lessons],
+        "challenges": [_columns(r) for r in profile.challenges],
+        "concepts": [_columns(r) for r in profile.concepts],
+        "capabilities": [_columns(r) for r in profile.capabilities],
+        "events": [_columns(r) for r in profile.events],
+        "attempts": [_columns(r) for r in profile.attempts[-500:]],
+    }
+
+
+@router.post("/profiles/import")
+def import_save(body: ImportBody, session: Session = Depends(get_session)) -> dict:
+    save = body.save
+    if save.get("format") != "quantum-save" or save.get("version", 0) > SAVE_VERSION:
+        raise HTTPException(400, "This file is not a QUANTUM save this version can read.")
+    try:
+        data = dict(save["profile"])
+        profile = Profile(
+            **{
+                c.name: (_when(data[c.name]) if c.type.python_type is datetime and data.get(c.name) else data.get(c.name))
+                for c in Profile.__table__.columns
+                if c.name != "id" and c.name in data
+            }
+        )
+        session.add(profile)
+        session.flush()
+        for model, key in (
+            (LessonProgress, "lessons"),
+            (ChallengeProgress, "challenges"),
+            (ConceptMastery, "concepts"),
+            (CapabilityUnlock, "capabilities"),
+            (Event, "events"),
+            (Attempt, "attempts"),
+        ):
+            for item in save.get(key, []):
+                session.add(_restore(model, item, profile.id))
+        session.flush()
+        session.refresh(profile)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(400, f"The save file is damaged: {exc}") from exc
+    return Game(session, profile, get_store()).state()
