@@ -1,0 +1,96 @@
+id: B4.9.master
+title: "Assessment: worse than the index?"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.bootstrap, stat.block_bootstrap, stat.bootstrap_ci]
+revisits: [stat.sampling_distribution, stat.confidence_intervals, ds.numpy_random, se.reproducibility, fin.drawdown]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+limits: {check_s: 8}
+brief: |
+  Ingrid Solberg has one more question about Halberd: its worst drawdown, -24.9%, was deeper than the index's,
+  -22.4%. Is Halberd's fall really worse, or did it only look that way over these three years? Her note:
+
+  > I want a tool for any comparison of two return series measured on the same days, a fund against its index or
+  > two funds against each other, not an answer for this one. How you build it is yours.
+  >
+  > **`paired_interval(a, b, statistic, block, n_boot, level, rng)`**: `a` and `b` are equal-length sequences of
+  > daily returns on the same days. `statistic(A, B)` takes two 2-D arrays of shape (trials, n), resamples of `a`
+  > and of `b`, and returns one value per row; for example `lambda A, B: A.mean(axis=1) - B.mean(axis=1)`. Return
+  > `(low, high)`: a two-sided bootstrap interval at `level` for the statistic, from `n_boot` resamples drawn only
+  > from `rng`, that stays honest when the two series move together and when days are related to their neighbours
+  > for up to about `block` days. I will judge it on pairs whose truth I know: it must contain the truth about as
+  > often as it promises, and must not be needlessly wide. It must not change what it is given.
+  >
+  > Then `FINDINGS` for Halberd's daily NAV returns (`fund_prices.csv`, `HAEF`) and the index's (`index.csv`):
+  > `"observed_difference"` (Halberd's worst drawdown minus the index's, each from a path starting at 1),
+  > `"low"` and `"high"` (your interval for that difference with `block` 21, 5,000 resamples, `level` 0.90 and
+  > `np.random.default_rng(20261201)`), `"worse_than_index"` (whether the evidence shows Halberd's worst drawdown
+  > is deeper than the index's) and `"caveat"` (a sentence or two on what this cannot show).
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On simulated pairs of correlated, dependent series, the interval for a difference in means covers the truth close to its promised rate and is not needlessly wide"
+  - "The statistic always sees each day's two returns together, so the relationship between the series survives resampling"
+  - "Halberd's observed difference is about -0.025, and the interval contains zero"
+  - "The findings draw the conclusion the evidence supports"
+hints:
+  - "Two things about the data must survive resampling: that Halberd and the index move together on the same day, and that bad days come in runs. What happens to a difference between two closely related series if each is resampled on its own?"
+  - "Draw one set of block positions and use it for both series, so that each resampled day keeps its pair. Circular blocks from the Implement challenge do the rest, and a percentile interval of the statistic's values gives the range. Resampling the two series separately treats them as unrelated, and the interval for their difference comes out several times too wide."
+  - "`positions` as in `block_bootstrap`, then `values = statistic(a[positions], b[positions])` and `np.quantile(values, [(1 - level) / 2, (1 + level) / 2])`. For the findings, a vectorised worst drawdown (B4.9's Apply) on each series, and the difference of the two inside the statistic."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.bootstrap_ci
+    prompt: "What can Ingrid fairly conclude from Halberd's interval, about -0.076 to +0.007, around a difference of -0.025?"
+    options:
+      - "That Halberd's drawdowns are 2.5 points worse than the index's"
+      - "That the evidence does not show Halberd's worst drawdown to be deeper than the index's: three years of these paired days are consistent with a gap from about 7.6 points worse to slightly better, and with none"
+      - "That Halberd is safer than the index"
+      - "That drawdowns cannot be compared"
+    answer: 1
+    explain: >-
+      The observed gap is one draw. Resampling the paired days shows how much a three-year worst drawdown moves around,
+      and here the range includes zero comfortably. What it does show is that Halberd's falls track the index's
+      closely, as a fund with a beta of 1.05 should.
+  - id: u2
+    type: mcq
+    concept: stat.bootstrap
+    prompt: >-
+      A colleague resamples Halberd's days and the index's days independently, and gets an interval more than five
+      times as wide. Why is that wrong?
+    options:
+      - "It is not wrong; it is more cautious"
+      - "Halberd and the index move together almost one for one (correlation 0.97 on daily returns). Resampling them separately pairs Halberd's crash days with the index's calm ones, inventing a gap that never existed and drowning the comparison in noise that the real pairs do not have"
+      - "Because independent resampling cannot be reproduced"
+      - "Because it uses fewer resamples"
+    answer: 1
+    explain: >-
+      The bootstrap must imitate how the data were generated. Each day produced a pair of returns, so the pair is the
+      unit to resample. Breaking the pairs throws away the information that makes a paired comparison precise; it is
+      the same reason a paired test beats an unpaired one.
+  - id: u3
+    type: mcq
+    concept: stat.block_bootstrap
+    prompt: >-
+      Ingrid wants to write "Halberd is no riskier than the index" in a client note. Does this analysis support that
+      sentence?
+    options:
+      - "Yes: the interval contains zero"
+      - "No. The interval says three years of data cannot distinguish the two worst drawdowns, not that they are equal; it cannot see a crisis these years did not contain; and the worst drawdown is one measure of risk among several. The fair sentence is that over these three years Halberd's falls closely tracked the index's, with no evidence of a deeper drawdown"
+      - "Yes, because the bootstrap used blocks"
+      - "No, because Halberd's beta is above 1"
+    answer: 1
+    explain: >-
+      Absence of evidence is not evidence of absence, and a resampled range is bounded by the history it resamples.
+      An honest client sentence states what was measured, over what period, and what it cannot rule out.
+debrief: >-
+  Halberd's worst drawdown was 2.5 points deeper than the index's, and resampling the paired days shows that gap is
+  well within what three years of these returns produce: the interval runs from about 7.6 points worse to slightly
+  better. Your function earned its trust on simulated pairs where the truth was known: it covered the true difference
+  close to the promised rate because it kept each day's two returns together and kept neighbouring days together. A
+  version that resampled the series separately, or day by day, fails one test or the other: more than five times too
+  wide, or too narrow to cover. The caveat is the bootstrap's own: it can only reshuffle the three years it was given.

@@ -1,0 +1,61 @@
+id: C1.B1.part2
+title: "Part 2: The year and the costs"
+type: boss
+brief_mode: specified
+npc: eleanor
+xp: 50
+limits: {run_s: 20, check_s: 10, cpu_s: 60, wall_s: 90}
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/funds.csv, v1/finance/fund_prices.csv, v1/finance/bonds.csv]
+concepts: [fin.fx_return, fin.total_return, fin.fees]
+revisits: [fin.corporate_actions, fin.private_market_returns, fin.pooled_vehicles, py.dicts, py.comprehensions, py.functions]
+brief: |
+  Measure the Rademeyers' year and what their holdings cost them, by the rules in the briefing. The starter
+  holds the reference code for Part 1, so `value_book` gives you the book on 30 October 2026.
+
+  **`load_statement(path)`**: the previous manager's statement as a list of dicts in file order, with
+  `"id"`, `"kind"`, `"currency"`, and `"quantity"` and `"value"` as floats.
+
+  **`load_ledger(path)`**: the cash ledger as a list of dicts in file order, with `"date"`, `"currency"`,
+  `"type"`, `"id"` and `"amount"` (a float; money into cash is positive).
+
+  **`performance(previous, book, ledger, start="2025-10-30", end="2026-10-30", base="GBP")`**: `book` is
+  `value_book`'s result on `end`. Return a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"by_currency"` | for each currency in either statement, a dict: `"start"` and `"end"` (that currency's holdings in `base`, at each date's rate), `"local"` (their return in their own currency), `"currency"` (the return on one unit of it, priced in `base`) and `"base"` (their return in `base`) |
+  | `"start"`, `"end"` | the whole family in `base` on each date |
+  | `"return"` | the family's return in `base` |
+  | `"constant_currency"` | the return with the end values converted at the **start** date's rates |
+  | `"currency_effect"` | `(1 + return) / (1 + constant_currency) - 1` |
+  | `"income"` | the ledger's dividends and coupons (types `dividend` and `coupon`), each converted to `base` at the rate on its own date |
+
+  **`fee_drag(book, private, on="2026-10-30", base="GBP")`**: a dict with `"items"` (from each fund's and
+  the private stake's id to its charges for a year, in `base`), `"total"` and `"bps"` (the total over the
+  book's value, in basis points). A fund's charge is its ongoing charge on its value in `base`; the private
+  stake's is the management fee on its commitment, from its latest statement on or before `on`.
+
+  Do not round. Every rate comes from `fx_rates.csv` through `vh.market.fx`, on the dates named.
+acceptance:
+  - "Each currency's local, currency and base returns, from the two statements' values"
+  - "The family's return is its end value over its start value in pounds, with income reported but not added"
+  - "The constant-currency return and the currency effect reconcile with the total"
+  - "Fund charges on their values, the private fee on its commitment, and the total in pounds and basis points"
+hints:
+  - "The income is already in the cash. What would adding it again do to the return, and what is the 'income' figure for, then?"
+  - "Group the previous statement's values and the book's local values by currency. The price of one unit of a currency in pounds on a date is `rates[currency] / rates['GBP']`, from `market.fx` on that date. For the private fee, `latest_statement` from Part 1 finds the right statement."
+  - |
+    ```
+    for each currency: start_local = sum of previous values; end_local = sum of the book's local values
+        local = end_local / start_local - 1; fx = price on end / price on start - 1
+        start, end in base at each date's price
+    return = sum of end / sum of start - 1
+    constant = sum of (end_local x price on start) / sum of start - 1
+    income = sum over dividend and coupon rows of amount x price on that row's date
+    fees: ongoing_charge x fund's base value; management_fee x commitment x price of its currency
+    ```
+debrief: >-
+  Plus 2.1% in pounds, of which the currencies were 1.6 points and the investments 0.4: the dollar rose
+  against the pound while the dollar holdings fell. The income the family received, about GBP 115,000, was
+  in the cash all along. And GBP 31,755 a year was going to fund managers and the private fund before any
+  adviser was paid, 40 basis points that no statement showed.

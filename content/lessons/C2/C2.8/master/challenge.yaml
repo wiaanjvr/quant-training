@@ -1,0 +1,95 @@
+id: C2.8.master
+title: "Assessment: Ribble's lucky penny"
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [fin.accrual_ratio, fin.red_flags, fin.one_offs]
+revisits: [fin.accruals, fin.cash_flow_statement, fin.working_capital]
+brief: |
+  Eleanor's question, in full: are Ribble Instruments' profits real? The investor-relations team has sent
+  twelve quarters of figures, now in `ribble_quarters.csv`, and she wants the firm's view built from them.
+
+  > **`quarterly_quality(quarters)`** takes a DataFrame like `ribble_quarters.csv`: one row per quarter,
+  > labelled `"2024Q1"` and so on, in any row order, with `revenue_m`, `operating_profit_m`,
+  > `other_operating_income_m` (one-off gains), `impairment_m`, `net_income_m`, `cash_from_operations_m`,
+  > `receivables_m` and `total_assets_m` (quarter-end balances), `shares_m`, `consensus_eps` and `eps`.
+  > Money is in millions of GBP and EPS in GBP per share.
+  >
+  > Return a new DataFrame indexed by `quarter` (sorted), with these columns, in order:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `beat` | `eps` - `consensus_eps` |
+  > | `revenue_growth` | revenue over revenue in the same quarter a year earlier, minus one |
+  > | `receivables_growth` | the same for receivables |
+  > | `dso` | receivables / revenue x 365 / 4 (a quarter is a quarter of a 365-day year) |
+  > | `accrual_ratio` | (net income - operating cash flow) / the mean of this quarter's and the previous quarter's total assets |
+  > | `underlying_operating_profit` | operating profit + impairment - other operating income |
+  > | `underlying_beat` | underlying EPS - `consensus_eps`, where underlying net income is net income + (impairment - other operating income) x (1 - 0.25), one-off items carrying a 25% tax rate, divided by `shares_m` |
+  > | `receivables_flag` | `True` when `receivables_growth` exceeds `revenue_growth` by more than 0.05 |
+  >
+  > "A year earlier" and "the previous quarter" mean the quarters with those labels: if one is not in the
+  > data, the measure that needs it is undefined (`NaN`), and an undefined comparison raises no flag. Do not
+  > change the table you are given.
+  >
+  > E.V.
+
+  This is an independent assessment: three hint levels, hidden cases, and no solution to reveal. Hidden
+  cases include other companies' quarterly files, some with quarters missing.
+acceptance:
+  - "One row per quarter, sorted, with the eight columns in order"
+  - "Growth compares each quarter with the quarter of the same label a year earlier; accruals use the previous quarter's assets"
+  - "Underlying figures take out one-off gains and add back impairments, after tax for EPS"
+  - "Ribble's flags start in 2025 and its underlying beat in 2025Q4 is a miss"
+hints:
+  - "Every column is one quarter compared with something: the forecast, the same quarter last year, the previous quarter, or itself without its one-off items. For the two comparisons across time, how will you find the right other quarter if a quarter is missing from the file?"
+  - "Turn each label into a year and a quarter number (`int(label[:4])`, `int(label[-1])`). From them, build the label of the same quarter a year earlier and of the previous quarter, then look those labels up with `reindex` on a table indexed by quarter. `shift` assumes no gaps; a lookup by label does not."
+  - "Index the quarters by label and sort. For each label make two new labels: same quarter last year, and the quarter before (Q1's previous quarter is Q4 of the year before). Reindex revenue, receivables and total assets by those labels to get the comparison values (NaN where absent), then compute each column; the flag is `receivables_growth - revenue_growth > 0.05`, which is False when either is NaN."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.red_flags
+    prompt: "Ribble beat consensus by exactly 0.01 in nine consecutive quarters, its DSO rose from about 58 to about 68 days, its accrual ratio turned positive, and the quarter it would have missed was rescued by a disposal gain. What should Eleanor conclude?"
+    options:
+      - "The accounts are fraudulent and the families should sell immediately"
+      - "The evidence is consistent with earnings being managed towards the forecast and deserves direct questions to management and a close reading of the notes; it is not proof of wrongdoing"
+      - "Nothing: each signal on its own has an innocent explanation"
+      - "Ribble is a high-quality business, because it always beats its forecasts"
+    answer: 1
+    explain: >-
+      Each signal alone has innocent explanations. Together they form a pattern: profit growing faster than
+      cash, sales being collected more slowly, and a one-off gain arriving in exactly the quarter the business
+      would otherwise have missed. That pattern is how managed earnings look. It justifies questions, a hold on
+      adding to positions and a reading of the receivables notes. It does not justify an accusation, and the
+      firm should say so plainly to the families.
+  - id: u2
+    type: numeric
+    concept: fin.one_offs
+    prompt: "In 2025Q4, by how much did Ribble's underlying EPS miss the consensus? Give `underlying_beat` in GBP per share to three decimal places."
+    answer: -0.043
+    tolerance: 0.0006
+    explain: >-
+      Net income of 8.72 million included a 1.80 million gain. Taking it out after 25% tax leaves 8.72 - 1.35
+      = 7.37 million, or about 0.307 per share against a consensus of 0.35: a miss of about 0.043. The reported
+      EPS of 0.36 beat by exactly 0.01 only because of the gain.
+  - id: u3
+    type: mcq
+    concept: fin.red_flags
+    prompt: "Ribble's finance director replies that DSO rose because a large new customer was given 90-day terms. Which evidence would test that explanation best?"
+    options:
+      - "Recomputing DSO to more decimal places"
+      - "The ageing of receivables and the customer concentration disclosed in the notes, and whether cash from those receivables arrives in the following quarters"
+      - "The share price reaction to the last results"
+      - "The consensus forecast for next quarter"
+    answer: 1
+    explain: >-
+      A precise ratio is not a correct explanation. If one customer on 90-day terms explains the rise, the
+      notes should show a concentration of receivables with that customer, an ageing profile consistent with
+      the terms, and the cash should arrive when the terms say it will. Receivables that keep ageing, or are
+      settled with credit notes, tell a different story.
+debrief: >-
+  You built Eleanor's case from twelve rows, and every column in it is a comparison: with the forecast, with
+  last year, with the previous quarter, with the company stripped of what will not recur. That is all
+  earnings quality analysis is. The decision to look up "a year earlier" by its label rather than four rows
+  back matters too: in a real file a quarter goes missing, and `shift(4)` would silently compare a quarter
+  with the wrong one.

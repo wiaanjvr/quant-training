@@ -28,8 +28,10 @@ $(n-1)/\sqrt{n}$, so in a 10-day window a rule of $|z| > 3$ can never fire, howe
 **A robust score** replaces the mean with the **median** and the standard deviation with the **median
 absolute deviation** (MAD), neither of which one bad price can move far:
 
-$$\text{MAD} = \operatorname{median}\left(\lvert r_t - \operatorname{median}(r)\rvert\right) \qquad
-\text{score}_t = \frac{r_t - \operatorname{median}(r)}{1.4826 \times \text{MAD}}$$
+$$
+\text{MAD} = \operatorname{median}\left(\lvert r_t - \operatorname{median}(r)\rvert\right) \qquad
+\text{score}_t = \frac{r_t - \operatorname{median}(r)}{1.4826 \times \text{MAD}}
+$$
 
 For normally distributed data $1.4826 \times \text{MAD}$ estimates the standard deviation, so the score reads
 like a z-score. The **interquartile range** does the same job: $\text{IQR} = Q_3 - Q_1$, the width of the

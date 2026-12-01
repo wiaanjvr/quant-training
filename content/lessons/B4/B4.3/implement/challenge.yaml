@@ -1,0 +1,57 @@
+id: B4.3.implement
+title: The range of true skill
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.confidence_intervals, stat.t_distribution]
+revisits: [prob.standard_error, prob.clt, stat.annualisation]
+brief: |
+  Tobias wants the firm's interval for a manager's skill built once and checked, before Eleanor puts it in front
+  of anyone. `thursley_record.csv` in your workspace holds Thursley's 36 monthly returns, `fund_return` and
+  `benchmark_return`, as decimals.
+
+  > **`mean_interval(x, level=0.95)`**: the two-sided confidence interval for the mean of the observations `x`
+  > (a list, array or Series) at confidence level `level`, using the t distribution with n - 1 degrees of
+  > freedom and the sample standard deviation (`ddof=1`). Return a tuple `(low, high)`. You may use
+  > `scipy.stats.t.ppf` for the multiplier; build the interval itself.
+  >
+  > **`active_interval(fund, benchmark, periods_per_year, level=0.95)`**: the interval for the *annualised*
+  > mean active return, where the active return each period is the fund's return minus the benchmark's and
+  > the annual mean is the period mean times `periods_per_year`. Return `(low, high)`.
+  >
+  > Neither function may change its inputs. T.H.
+
+  Then print Thursley's annualised 95% interval.
+acceptance:
+  - "`mean_interval` agrees with `scipy.stats.t.interval` at any level, for samples as small as two"
+  - "The interval is centred on the sample mean"
+  - "Thursley's annualised 95% interval is about (-0.051, 0.091)"
+  - "Lists, arrays and Series are all accepted, and nothing passed in is changed"
+hints:
+  - "An interval for a mean is the estimate plus and minus a multiplier times its standard error. Which distribution supplies the multiplier when the standard deviation is itself estimated, and which quantile of it gives a two-sided interval at `level`?"
+  - "The standard error is the sample standard deviation (`ddof=1`) over the square root of n. The multiplier is `stats.t.ppf(1 - (1 - level) / 2, n - 1)`. An arithmetic mean annualises by multiplying, so both ends of its interval do too."
+  - "Convert `x` with `np.asarray(x, dtype=float)`. Compute the mean, the standard error and the multiplier; return the mean minus and plus their product. For `active_interval`, subtract the two return series as arrays, call `mean_interval` on the result, and multiply both ends by `periods_per_year`."
+  - |
+    ```
+    mean_interval(x, level):
+        x = as a float array; n = its length
+        se = sample sd of x / sqrt(n)
+        t = the t quantile at 1 - (1 - level) / 2 with n - 1 degrees of freedom
+        give back (mean - t * se, mean + t * se)
+
+    active_interval(fund, benchmark, periods_per_year, level):
+        low, high = mean_interval(fund - benchmark, level)
+        give back (low * periods_per_year, high * periods_per_year)
+    ```
+  - |
+    ```python
+    def active_interval(fund, benchmark, periods_per_year, level=0.95):
+        active = np.asarray(fund, dtype=float) - np.asarray(benchmark, dtype=float)
+        low, high = mean_interval(active, level)
+        return low * periods_per_year, high * periods_per_year
+    ```
+debrief: >-
+  Thursley's 2% sits in the middle of an interval that runs from about -5% to +9% a year. Notice how little of
+  that width comes from the t distribution: at 36 observations its multiplier, 2.03, is barely above the normal's
+  1.96. Almost all of it is the tracking error, 6% a year, divided by the square root of only three years. A
+  multiplier fixes the interval's coverage; only a longer record narrows it.

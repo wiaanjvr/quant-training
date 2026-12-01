@@ -1,0 +1,163 @@
+id: B4.1
+title: "Descriptive statistics: summarising a return history"
+npc: eleanor
+location: quant_lab
+estimated_minutes: 75
+
+ticket:
+  subject: Three advisers, three numbers
+  summary: >-
+    The Growth model portfolio's fact sheet has three drafts, quoting average returns of 5.2%, 4.3% and 4.5% a
+    year and risk of 13.8%, 14.1% and 18.3%, all from the same record. Eleanor wants one definition of each
+    figure, and one number.
+  dialog:
+    - who: eleanor
+      text: "I have three drafts of the Growth fact sheet on my desk. Henrik, Lerato and Sophie. Same portfolio, same three years."
+    - who: eleanor
+      text: "Average return: five point two, four point three and four and a half. Risk: thirteen point eight, fourteen point one and eighteen point three."
+    - who: player
+      text: "Has one of them made a mistake?"
+    - who: eleanor
+      text: "Naledi says nobody has. They have each used a different definition, and each one can be defended. That is precisely the problem."
+    - who: eleanor
+      text: "I want one definition of every figure on a fact sheet, written down, computed one way. Then I want to know which of my three numbers a client should actually see."
+
+questions:
+  - id: q1
+    type: predict
+    concept: stat.location_spread
+    prompt: "Five daily returns, one of them a bad day. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      r = pd.Series([0.004, -0.002, 0.001, 0.003, -0.090])
+      print(round(r.mean(), 4), r.median())
+    answer: "-0.0168 0.001"
+    explain: >-
+      The mean adds every return, so the -0.090 drags it down to -0.0168, below four of the five days. The median
+      is the middle value once they are sorted (-0.090, -0.002, 0.001, 0.003, 0.004), and the size of the bad day
+      does not move it at all. Neither is wrong: they answer different questions, and a summary that reports one
+      should say which.
+  - id: q2
+    type: predict
+    concept: stat.quantiles
+    prompt: "Two quantiles of five returns, with numpy's default method. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      r = np.array([0.03, -0.02, 0.01, -0.05, 0.00])
+      print(np.quantile(r, 0.5), np.quantile(r, 0.2))
+    answer: "0.0 -0.026"
+    explain: >-
+      Sorted, the returns are -0.05, -0.02, 0.00, 0.01, 0.03, at positions 0 to 4. The q-quantile sits at position
+      h = (n - 1) q. For q = 0.5, h = 2: exactly 0.0, the median. For q = 0.2, h = 0.8, so numpy interpolates 80%
+      of the way from -0.05 to -0.02: -0.05 + 0.8 x 0.03 = -0.026. Other methods would give -0.05 or -0.02; the
+      default is linear interpolation, and a fact sheet should say which it used.
+  - id: q3
+    type: numeric
+    concept: stat.annualisation
+    prompt: >-
+      A portfolio's value rose by 15% in total over a record of 782 daily returns. Using the firm's convention of 252
+      trading days a year, what is its annualised (compound) return? Give a decimal to four places.
+    answer: 0.0461
+    tolerance: 0.00005
+    explain: >-
+      The record is 782 / 252 = 3.10 firm years, so the annual growth factor is 1.15 raised to 252 / 782:
+      1.15^0.3223 = 1.0461, an annualised return of 0.0461. Dividing 0.15 by 3.10 (0.0484) ignores compounding: it
+      is the simple-interest rate that would have produced 15%, and it overstates the growth.
+  - id: q4
+    type: numeric
+    concept: stat.annualisation
+    prompt: >-
+      The Growth portfolio's daily returns, annualised, have an arithmetic mean of 0.0515 and a volatility of 0.138.
+      Use the volatility-drag approximation to estimate its compound annual return. Give a decimal to three places.
+    answer: 0.042
+    tolerance: 0.0005
+    explain: >-
+      Compound is about arithmetic minus half the variance: 0.0515 - 0.138^2 / 2 = 0.0515 - 0.0095 = 0.042. The
+      record's actual compound figure is 0.0429; the approximation is close because daily returns are small. The
+      gap is the cost of volatility: a portfolio that goes up and down by the same percentages ends lower than it
+      started.
+  - id: q5
+    type: mcq
+    concept: stat.quantiles
+    prompt: >-
+      The 5th percentile of Growth's 782 daily returns is -0.0142. Which statement is a correct reading of that
+      number?
+    options:
+      - "Growth will lose at most 1.42% on 95% of days from now on"
+      - "On about one day in twenty of the three-year record, Growth lost 1.42% or more; it describes that record, and the worst day was far worse"
+      - "Growth's average loss on a bad day is 1.42%"
+      - "There is a 5% chance that Growth loses exactly 1.42% tomorrow"
+    answer: 1
+    explain: >-
+      A quantile of the empirical distribution describes the sample: 40 of the 782 returns were at or below it. It
+      says nothing about how far below: the worst day was -4.74%. And it becomes a statement about the future only
+      on the assumption that the future is drawn from the same distribution as these three years, which contained a
+      bear market and two high-volatility spells.
+  - id: q6
+    type: mcq
+    concept: stat.location_spread
+    prompt: >-
+      Growth's daily standard deviation is 1.32 times its robust estimate, 1.4826 times the median absolute
+      deviation. For normally distributed returns the ratio would be close to 1. What does 1.32 tell you?
+    options:
+      - "That the standard deviation has been computed with the wrong ddof"
+      - "That a minority of large days carry much of the standard deviation: the bulk of days are calmer than the standard deviation suggests, and the extremes are wilder than a normal distribution with that standard deviation"
+      - "That the portfolio's returns are skewed to the right"
+      - "That the robust estimate is the correct volatility and the standard deviation should be discarded"
+    answer: 1
+    explain: >-
+      The standard deviation squares every deviation, so the largest days dominate it; the median absolute
+      deviation ignores how far the extremes go. A ratio well above 1 is the fat-tail signature that the excess
+      kurtosis of 4.2 also shows. Neither number is the right one: they summarise different things, and the gap
+      between them is itself information.
+
+explore:
+  intro: |
+    **One record, several summaries.** The playground loads the Growth model portfolio's daily values and prints
+    the summaries the three advisers chose between: mean and median, arithmetic and compound annual returns,
+    volatility, shape and a quantile. Change them and watch which ones move together.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `drag`: the arithmetic annual return minus the compound annual return. Then create `half_variance`: the annual volatility squared and halved. Print both."
+      insight: >-
+        0.0086 against 0.0095. Volatility costs compound growth about half the variance a year, which is why
+        Henrik's arithmetic figure overstates what the portfolio actually delivered. The approximation is not
+        exact, because compounding within the year adds a little back.
+    - id: e2
+      prompt: "Create `robust_vol`: 1.4826 times the median absolute deviation of `r` from its median, times `np.sqrt(252)`. Compare it with the annual volatility."
+      insight: >-
+        About 0.104 against 0.138. For normal returns the two would agree. The standard deviation is larger
+        because a minority of violent days carry much of it: the fat tails that the excess kurtosis of 4.2 also
+        measures.
+    - id: e3
+      prompt: "Create `share_below`: the share of the returns in `r` that are at or below `np.quantile(r, 0.05)`."
+      insight: >-
+        0.0512, which is 40 of the 782 days. The empirical cdf at the 5% quantile is close to 5% but not exactly,
+        because the quantile is interpolated between two sorted returns and the sample has whole days, not
+        fractions of them.
+    - id: e4
+      prompt: "Create `monthly_vol`: the standard deviation of month-end returns (`values.resample(\"ME\").last().pct_change()`) times `np.sqrt(12)`."
+      insight: >-
+        0.141 against 0.138 from daily returns. Two different samples of the same portfolio, scaled by the square
+        root of the periods in a year, agree closely: variances of uncorrelated periods add. Thirty-five monthly
+        returns are a much smaller sample than 782 daily ones, so the monthly figure is the noisier of the two.
+
+capability:
+  id: fact_sheet_statistics
+  name: Fact-sheet statistics standard
+  description: >-
+    One written definition, and one function, for every return and risk figure on a model-portfolio fact sheet:
+    compound annualised return, annualised volatility, quantiles and shape, with records shorter than a year never
+    annualised.
+
+debrief:
+  - who: eleanor
+    text: "Four point three per cent and thirteen point eight. Compound return, daily volatility, and the period written beside both."
+  - who: eleanor
+    text: "Sophie's eighteen per cent is now on the sheet as what it always was, the maximum drawdown. Clients will be told what it means."
+  - who: naledi
+    text: "And nobody gets to annualise a three-month record again. I have that in writing now."

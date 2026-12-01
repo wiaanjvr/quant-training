@@ -293,7 +293,7 @@ export function Workstation() {
   const lesson = lessonId ? curriculum.lessons[lessonId] : null
   const track = lesson ? trackOf(curriculum, lesson.module_id) : null
   const module = lesson ? track?.modules.find((m) => m.id === lesson.module_id) : null
-  const environment = lessonId || drillId ? module?.environment ?? track?.environment ?? 'programming' : 'markets'
+  const environment = lessonId || drillId ? lesson?.environment ?? module?.environment ?? track?.environment ?? 'programming' : 'markets'
   const toQueue = () => {
     void refresh()
     open({ kind: 'workstation' })

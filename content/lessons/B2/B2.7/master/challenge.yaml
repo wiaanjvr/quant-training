@@ -1,0 +1,112 @@
+id: B2.7.master
+title: "Assessment: betas by stochastic descent"
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [calc.momentum_sgd, calc.gradient_descent, calc.learning_rate]
+revisits: [ds.numpy_random, se.reproducibility, calc.gradient]
+datasets: [v1/market/prices.csv, v1/market/index.csv]
+limits: {check_s: 6}
+brief: |
+  Ingrid Solberg wants the beta of six US-listed holdings against the firm's universe index: the slope of each
+  stock's daily return on the index's daily return. Tobias wants them computed by the routine his later models
+  will use, mini-batch stochastic gradient descent with momentum, so that it is tested where the exact answer is
+  known.
+
+  > **`standardise(values)`**: a tuple `(z, mean, sd)`, with `z = (values - mean) / sd` and `sd` the standard
+  > deviation over all the values (`ddof=0`).
+  >
+  > **`least_squares_line(x, y)`**: the least-squares `(intercept, slope)` of `y` on `x`, from the closed form.
+  >
+  > **`sgd_line(x, y, learning_rate, momentum, batch_size, epochs, rng)`**: `(intercept, slope)` of `y` on `x`, in the
+  > original units, by Tobias's recipe:
+  > 1. standardise `x` and `y`, and fit the line $a + b z$ to the standardised values, starting from
+  >    $a = b = 0$ with a velocity of zeros;
+  > 2. in each epoch, draw `order = rng.permutation(n)` and take the indices in that order in consecutive batches
+  >    of `batch_size`, the last batch holding whatever is left;
+  > 3. for each batch, compute the gradient of the mean squared error on that batch alone, then
+  >    `v = momentum * v + g` and `params = params - learning_rate * v`;
+  > 4. after the last epoch, convert back: slope $= b\, s_y / s_x$ and intercept $= \bar{y} + s_y a - \text{slope} \cdot \bar{x}$.
+  >
+  > It draws only from `rng`, and changes nothing it is given.
+  >
+  > Then, from the closes in `prices.csv` and the index levels in `index.csv`, with simple daily returns from the
+  > second date on: `BETAS`, a dict of `sgd_line`'s slope for each ticker in `TICKERS`, with learning rate 0.0005,
+  > momentum 0.9, batches of 32 and 60 epochs, and a fresh `np.random.default_rng(20261201)` for each ticker;
+  > `LS_BETAS`, the least-squares slopes; and `LARGEST_GAP`, the largest absolute difference between the two.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`sgd_line` follows the recipe draw for draw: the same seed gives the same line, and the checks reproduce it to many digits"
+  - "With Ingrid's settings the SGD betas land within a few hundredths of least squares, and not exactly on it"
+  - "Measuring returns in per cent instead of decimals changes the slope by exactly the factor of 100 and nothing else"
+  - "`BETAS`, `LS_BETAS` and `LARGEST_GAP` follow from your functions and the two files"
+hints:
+  - "Why does the recipe standardise both variables first? Think about the curvature of the loss in each direction when daily returns are about 0.01 in size. What does `rng.permutation` give you that drawing indices one batch at a time would not?"
+  - "In standardised units the loss's Hessian is twice the identity, so one learning rate suits both parameters. Loop over epochs; inside, loop `for start in range(0, n, batch_size)` and slice `order[start:start + batch_size]`. The batch gradient is (2 mean(r), 2 mean(r z)) over that batch's residuals r = a + b z - t, where t is the standardised y."
+  - |
+    ```
+    sgd_line(x, y, learning_rate, momentum, batch_size, epochs, rng):
+        z, mean_x, sd_x = standardise(x); t, mean_y, sd_y = standardise(y)
+        params = (0, 0); v = (0, 0)
+        for each epoch:
+            order = rng.permutation(n)
+            for each start in 0, batch_size, 2 batch_size, ...:
+                batch = order[start : start + batch_size]
+                g = batch gradient; v = momentum v + g; params = params - learning_rate v
+        slope = params.b * sd_y / sd_x; intercept = mean_y + sd_y params.a - slope mean_x
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.momentum_sgd
+    prompt: "Ingrid asks why the SGD betas differ from least squares by up to about 0.017, and change a little with the seed. What is the right answer?"
+    options:
+      - "The routine has a bug, because a correct optimiser would match least squares exactly"
+      - "Each step uses one batch's gradient, which is right on average but never exactly zero at the optimum, so with a constant learning rate the estimate keeps being nudged and ends somewhere near the least-squares line. A smaller final learning rate, larger batches or a few full-data steps would shrink the gap; the seed fixes which nudges happen"
+      - "Least squares is the approximate one; SGD is exact"
+      - "The index returns are too small to fit"
+    answer: 1
+    explain: >-
+      Stochastic gradients trade exactness for cheap steps. The least-squares line is where the full-data gradient is
+      zero; any one batch disagrees about where that is. The noise is controlled by the learning rate and the batch
+      size, and reproduced exactly by the seed, which is what makes the routine testable.
+  - id: u2
+    type: mcq
+    concept: calc.learning_rate
+    prompt: "Why does Tobias's recipe standardise the returns before descending, rather than fitting the raw decimals?"
+    options:
+      - "To make the betas larger"
+      - "Daily index returns are about 0.01 in size, so the Hessian of the loss is roughly 2 x [[1, 0], [0, 0.0001]]: the slope direction is ten thousand times flatter than the intercept direction. Any learning rate stable for the intercept would leave the slope crawling. Standardised, both curvatures are 2"
+      - "Because SGD only works on numbers between 0 and 1"
+      - "To remove outliers"
+    answer: 1
+    explain: >-
+      This is Tobias's raw-years problem in another form. Conditioning depends on the scale and the centre of the inputs,
+      not on the data being right or wrong. Rescaling is free and exact, since the slope converts back by sd_y / sd_x, and
+      a hidden check confirms that per cent and decimal returns then give the same beta.
+  - id: u3
+    type: mcq
+    concept: calc.gradient_descent
+    prompt: >-
+      Lindisfarne Retail's SGD beta is 1.179 and its least-squares beta 1.162; the standard error of a beta from these
+      782 days is about 0.07. Ingrid drafts: "LDR will move 1.18 times the market." What should she write?
+    options:
+      - "Keep it: two optimisers agree to two decimals"
+      - "That over these three years LDR moved about 1.16 times the index, give or take about 0.07 from sampling alone, and that betas shift between calm and stressed markets. The gap between the optimisers is a quarter of the statistical uncertainty: agreement between two methods of computing an estimate says nothing about whether the estimate will hold"
+      - "That LDR's beta is exactly 1.162, because least squares is exact"
+      - "Nothing, because betas cannot be estimated"
+    answer: 1
+    explain: >-
+      An optimiser's precision is about the arithmetic: how close it gets to the minimum of this loss on this sample.
+      The estimate's accuracy is about the world: 782 noisy days pin a beta down only to within about 0.07, and the
+      relationship itself changes with the market regime. A backward-looking description is not a forecast.
+debrief: >-
+  Six betas, each reproducible from its seed and within about 0.02 of least squares: close, but never exactly on the
+  minimum, because every step listened to 32 days at a time. The standardisation is what made a single learning rate
+  work, and it makes the routine indifferent to whether returns are quoted in per cent or decimals. The optimiser's
+  noise is a quarter of the estimate's own standard error, which is the comparison worth putting in front of Ingrid. A
+  beta measured over three years describes three years. Tobias can now use the routine on models with no closed form,
+  having seen it behave on one that has.

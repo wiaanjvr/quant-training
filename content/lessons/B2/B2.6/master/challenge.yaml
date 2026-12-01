@@ -1,0 +1,107 @@
+id: B2.6.master
+title: "Assessment: two goals, two pots"
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [calc.stationary_points, calc.local_global, calc.objective_design]
+revisits: [calc.gradient, calc.hessian, ds.scipy_optimize]
+limits: {check_s: 6}
+brief: |
+  The Callahan family (USD) keep two pots: one for school fees, one for retirement. They want to know how much of
+  their income to save into each, and Camille wants the answer shown to be the best one, not merely a good one.
+
+  > They save a share $s_1$ of income into the school pot and $s_2$ into the retirement pot. Research's curves give
+  > the chance of funding each goal: $p_1(s_1)$ and $p_2(u)$, each logistic as in the Abiodun case,
+  > $p(x) = 1/(1 + e^{-(x - x_{50})/w})$. School money the fees turn out not to need rolls into retirement, so
+  > research counts each unit saved for school as `spill` units for retirement: $u = s_2 + \text{spill} \cdot s_1$.
+  > The family weigh the goals by `value` and the cost of saving by the trade-off $\lambda$:
+  >
+  > $$
+  > U(s_1, s_2) = v_1\, p_1(s_1) + v_2\, p_2(s_2 + \text{spill} \cdot s_1) - \lambda\,(s_1 + s_2)
+  > $$
+  >
+  > on the box $0 \le s_1 \le \bar{s}_1$, $0 \le s_2 \le \bar{s}_2$. A case is a dict like `CALLAHAN` in the starter:
+  > `"s50"` and `"width"` hold the two curves' parameters (school first), `"value"` the pair $(v_1, v_2)$,
+  > `"spill"`, `"trade_off"` $\lambda$, and `"upper"` the pair $(\bar{s}_1, \bar{s}_2)$. A point is a NumPy array
+  > `[s1, s2]`.
+  >
+  > **`objective(x, case)`**, **`gradient(x, case)`** and **`hessian(x, case)`**: $U$, its exact gradient (shape
+  > `(2,)`) and its exact Hessian (shape `(2, 2)`).
+  >
+  > **`stationary_points(case)`**: every stationary point of $U$ inside the box, as a list of `(point, kind)` pairs
+  > in any order, `kind` being `"minimum"`, `"maximum"` or `"saddle"`. Exact, to about one part in a billion.
+  >
+  > **`global_best(case)`**: the point of the box with the largest $U$, and that value, as a tuple `(point, value)`,
+  > to the same precision.
+  >
+  > Then set `CALLAHAN_BEST` to `global_best(CALLAHAN)`, and `SCIPY_POINT` to the point
+  > `scipy.optimize.minimize` reaches when it maximises $U$ for the Callahans from the start `[0.1, 0.2]` with
+  > your exact gradient, and no bounds.
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`gradient` and `hessian` are exact; the Hessian has a cross term, because school saving spills into retirement"
+  - "`stationary_points(CALLAHAN)` finds four points: a maximum, a minimum and two saddles"
+  - "`global_best` compares the interior maximum with the best point on every edge of the box"
+  - "`SCIPY_POINT` is a point where the gradient is nearly zero and the value matches your global best"
+hints:
+  - "Where can the best point of a smooth function on a box be? Inside, where the whole gradient is zero; on an edge, where one variable is fixed and the other is free; or at a corner. For the interior, write the two partial derivatives in terms of u = s2 + spill s1: one of them involves only u."
+  - "dU/ds2 = v2 p2'(u) - lambda and dU/ds1 = v1 p1'(s1) + spill v2 p2'(u) - lambda. At a stationary point the first is zero, so the second becomes v1 p1'(s1) = lambda (1 - spill): two one-variable equations of the Abiodun kind, each with up to two roots, and every pair of roots is a stationary point once s2 = u - spill s1. Classify each with the Hessian's eigenvalues; keep only points inside the box."
+  - "Candidates for the global best: the interior maxima; on each of the four edges, the stationary points of U along that edge (the partial derivative in the free variable changes sign: scan and refine with brentq) and the edge's two corners. Compare U at all of them. For SCIPY_POINT, minimise the negative of U with `jac` returning the negative gradient."
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.objective_design
+    prompt: >-
+      The global best is about 13.7% into the school pot and 20.3% into retirement, 34.0% of income in all. Camille
+      drafts: "Save exactly 34.0% of income: this is mathematically optimal." What should she say instead?
+    options:
+      - "Keep the sentence: the optimum is exact to a billionth"
+      - "That about a third of income, split roughly 14 and 20, is the best plan under research's curves and the values the family gave. Near the maximum U is flat: moving either rate by a percentage point costs at most about 0.6 of a point of chance, so the decimals carry no information. The curves are research's model, and the values are the family's own, to revisit when either changes"
+      - "That the plan is uncertain, so no rate should be quoted"
+      - "That 34.0% is optimal for any family with two goals"
+    answer: 1
+    explain: >-
+      The optimiser solved the problem that was written down to many digits. A precise optimum is not an accurate
+      recommendation: the curves summarise simulations under assumptions, and the values and trade-off are
+      judgements. At a maximum the gradient is zero, so small moves change U only to second order. That is why the
+      plan should be quoted roughly, with its assumptions.
+  - id: u2
+    type: mcq
+    concept: calc.stationary_points
+    prompt: "One stationary point is a saddle at about (0.137, 0.015). What is it, in the family's terms?"
+    options:
+      - "A second-best plan worth showing the family"
+      - "A plan that funds school fees at their best rate but sits at the worst retirement rate: along the school axis it is a maximum, along the retirement axis a minimum, so it is neither a maximum nor a minimum of U, only a point where the gradient happens to vanish"
+      - "The global minimum"
+      - "A rounding error in the gradient"
+    answer: 1
+    explain: >-
+      Each pot's equation has a root that bends down (the good rate) and one that bends up (the worst rate in the
+      middle). Pairing them gives four stationary points: both good (the maximum), both bad (the minimum), and two
+      mixed pairs, which are saddles. The Hessian's eigenvalues, one negative and one positive, say so.
+  - id: u3
+    type: mcq
+    concept: calc.local_global
+    prompt: >-
+      For a family that values school fees at 0.15 instead of 1.0, `minimize` started at (0.1, 0.2) returns
+      (0.104, 0.213) with `success: True`, but `global_best` returns (0, 0.244). Which is right?
+    options:
+      - "The optimiser, because it reported success"
+      - "global_best: the optimiser found the interior local maximum, U = 0.929, the best point in its valley. On the edge s1 = 0, U is 0.950. For this family the school pot is not worth funding at all at this trade-off, and only a search that includes the edges of the box can see it"
+      - "Both, because they are both stationary points"
+      - "Neither, because U is not concave"
+    answer: 1
+    explain: >-
+      A local optimiser certifies its own neighbourhood. On a bounded domain the global optimum may sit on an edge,
+      where the gradient is not zero and no unconstrained optimiser will stop. Comparing every candidate, interior
+      and edge, is what turns a good answer into the best one.
+debrief: >-
+  The Callahans' surface has the four stationary points the two S-curves promise: the plan where both goals are
+  funded at their good rates, the worst plan, and two saddles that are good for one goal and bad for the other. The
+  interior maximum is the global best for them, but for a family that values school fees less the best point moves
+  to an edge, where no gradient is zero and an unconstrained optimiser would never look. The decimals of the optimum
+  are the least important thing you computed. The flatness around it, and the values that produced it, matter
+  more to the family.

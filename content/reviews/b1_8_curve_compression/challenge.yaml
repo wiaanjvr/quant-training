@@ -1,0 +1,35 @@
+id: R.b1_8_curve_compression
+title: Three years of curves in a few numbers a day
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [la.svd, la.low_rank]
+datasets: [v1/finance/yield_curves.csv]
+brief: |
+  > I keep every day's government curve for the bond desk: 783 days, seven tenors, four currencies. Camille
+  > wants a monthly chart of how the dollar curve moved, and I suspect most of those seven columns say the
+  > same thing. How few numbers a day would do, and how far off would the chart be?
+  >
+  > Dev
+
+  `yield_curves.csv` holds `date`, `currency`, `tenor` and `yield` (a decimal). Arrange one currency as a
+  `(T, 7)` array `Y`, one row per date and one column per tenor from `3M` to `30Y`.
+
+  Write **`compress(Y, r)`**. Centre each column on its mean, take the best rank-`r` approximation of the
+  centred matrix from its SVD, and add the means back. Return `(approximation, share)`: the `(T, 7)`
+  approximation of `Y`, and the share of the centred matrix's sum of squared entries that the rank-`r`
+  approximation keeps.
+acceptance:
+  - "The approximation is the column means plus the best rank-`r` approximation of the centred curves"
+  - "The share kept matches the squared singular values: about 0.90 for one direction of the dollar curve and 0.99 for two"
+  - "With every direction kept, the curves come back exactly"
+hints:
+  - "Seven tenors that move together are a matrix of low rank, nearly. Which decomposition finds the best approximation of a given rank, and what does it say about the error?"
+  - "`Y.mean(axis=0)` is the row of means. `np.linalg.svd(Yc, full_matrices=False)` gives `U, s, Vt`, and `U[:, :r] * s[:r] @ Vt[:r]` is the best rank-`r` approximation."
+  - "Centre, decompose, rebuild with the first `r` terms, add the means back; the share is `(s[:r] ** 2).sum() / (s ** 2).sum()`."
+debrief: >-
+  One direction keeps about 90% of the dollar curve's movement over three years and two keep about 99%: the
+  curve mostly shifted up and down together, and then tilted. With two numbers a day the chart is never more
+  than about 23 basis points from the real curve, and with three never more than about 10. Those directions
+  are statistical summaries of this history. They are not a model of how the curve must move, and a curve in a
+  new regime can move in a way the last three years never did.

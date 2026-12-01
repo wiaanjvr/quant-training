@@ -1,0 +1,157 @@
+id: B4.6
+title: "Correlation"
+npc: tobias
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Watch oil, the broker says
+  summary: >-
+    A broker's note shows a 0.87 correlation between Stanmore Construction, a client's favourite share, and the price
+    of Brent crude, and suggests watching oil to anticipate the share. Both prices drifted down for three years.
+    Find out what the correlation measures, how much of it survives, and what is actually driving it.
+  dialog:
+    - who: tobias
+      text: "Camille has forwarded a broker's note. One of her clients is very attached to Stanmore Construction, and the broker says it tracks the oil price. Correlation nought point eight seven."
+    - who: player
+      text: "Over what period?"
+    - who: tobias
+      text: "Three years of daily prices. Stanmore went down and oil went down. I suspect that is the whole of the analysis."
+    - who: tobias
+      text: "But suspicion is not an answer. I want to know what a correlation of nought point eight seven measures, what is left of it when it is measured properly, and why."
+    - who: tobias
+      text: "Ingrid has a related question about whether our diversification survives a bad market. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: stat.pearson_spearman
+    prompt: "Two correlations of the same five pairs. What does this print? Type the output exactly."
+    code: |
+      from scipy import stats
+
+      x = [1, 2, 3, 4, 5]
+      y = [1, 4, 9, 16, 100]
+      print(round(stats.spearmanr(x, y).statistic, 2), round(stats.pearsonr(x, y).statistic, 2))
+    answer: "1.0 0.8"
+    explain: >-
+      Every time x rises, so does y, so their ranks agree perfectly and Spearman's correlation is exactly 1. Pearson's
+      measures closeness to a straight line, and these points curve sharply, the last one far above any line through
+      the others, so it is only 0.8. A monotonic relationship is not the same as a linear one, and one extreme value
+      moves Pearson's measure far more than Spearman's.
+  - id: q2
+    type: mcq
+    concept: stat.spurious_correlation
+    prompt: "Why is the broker's correlation of daily price levels misleading?"
+    options:
+      - "Because daily data are too noisy; weekly levels would be better"
+      - "Because any two series that trend over the same period have highly correlated levels, linked or not; whether two investments move together is a question about their returns"
+      - "Because price levels cannot be negative"
+      - "Because Pearson's correlation should never be used for prices"
+    answer: 1
+    explain: >-
+      A level is the sum of all the past changes, so two series that both drifted down share a common shape whatever
+      happened day to day. Two independent random walks with drift often show level correlations above 0.8. The
+      returns, the day-to-day changes, are what a client experiences and what diversification depends on.
+  - id: q3
+    type: numeric
+    concept: stat.correlation_inference
+    prompt: >-
+      A correlation of 0.30 is measured from 39 independent pairs. Using Fisher's transformation, what is the upper
+      end of its 95% confidence interval? Give a decimal to two places.
+    answer: 0.56
+    tolerance: 0.005
+    explain: >-
+      artanh(0.30) = 0.3095, and the standard error on that scale is 1 / sqrt(39 - 3) = 1/6. The upper end is
+      0.3095 + 1.96 / 6 = 0.636, and tanh(0.636) = 0.56. The lower end is tanh(-0.017) = -0.02: from 39 pairs, a
+      correlation of 0.3 is consistent with none at all.
+  - id: q4
+    type: mcq
+    concept: stat.spurious_correlation
+    prompt: >-
+      STC's and Brent's daily returns have a correlation of 0.20, and each is correlated with the market index (0.59
+      and 0.34). Their partial correlation given the index is -0.006. What does that mean?
+    options:
+      - "That the 0.20 was a calculation error"
+      - "That once the market's moves are held fixed, nothing links the two: the 0.20 came entirely from both responding to the same market"
+      - "That oil and STC move in opposite directions"
+      - "That oil causes the market to move"
+    answer: 1
+    explain: >-
+      The partial correlation removes what both series share with a third. Here the third, the market, accounts for
+      all of the association. Watching oil would tell the client nothing about STC that watching the market does
+      not. A common cause is the first explanation to rule out before reading a correlation as a link.
+  - id: q5
+    type: numeric
+    concept: stat.spurious_correlation
+    prompt: >-
+      Two holdings' returns have a correlation of 0.50; their correlations with the market are 0.60 and 0.70. What is
+      their partial correlation given the market? Give a decimal to two places.
+    answer: 0.14
+    tolerance: 0.005
+    explain: >-
+      (0.50 - 0.60 x 0.70) / sqrt((1 - 0.36)(1 - 0.49)) = 0.08 / 0.571 = 0.14. Most of the 0.50 is the market; a
+      small positive link remains. Subtracting the product of the two market correlations is the step that removes
+      the common cause.
+  - id: q6
+    type: mcq
+    concept: stat.correlation_inference
+    prompt: >-
+      STC-Brent's return correlation of 0.20 has a two-sided p-value of about 2e-8 (significant at 5%) and a 95% interval of (0.13, 0.27). How should
+      Camille describe it to the client?
+    options:
+      - "As strong evidence that oil drives Stanmore's share price"
+      - "As a small but real association: oil's moves account for about 4% of the variance of the share's, and it comes from both following the market, not from oil itself"
+      - "As not significant, because 0.20 is below 0.5"
+      - "As proof that the broker was right"
+    answer: 1
+    explain: >-
+      With 782 days even a small correlation is measured precisely, so it is significant. Significant is not the
+      same as large: r squared, 0.04, is the share of one variance the other accounts for. And the partial correlation
+      shows the association is the market's. The honest summary says how strong, how sure, and why.
+
+explore:
+  intro: |
+    **Two prices that fell together.** The playground loads Stanmore Construction's closes, Brent and the firm's
+    index, and prints the broker's level correlation. Then it is your turn to measure what moves together.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/finance/commodities.csv, v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `return_corr`: the correlation of STC's and Brent's daily simple returns."
+      insight: >-
+        0.20, against 0.87 for the levels. Most of the broker's number was the shared downward drift. What is left is
+        a modest day-to-day association, and the next experiments ask where it comes from.
+    - id: e2
+      prompt: "With `rng = np.random.default_rng(20261201)`, simulate 500 pairs of independent random walks of 782 days (daily returns N(-0.0004, 0.015) and N(-0.0006, 0.02), compounded) and create `share_above`: the share of pairs whose level correlation is above 0.5 in absolute value."
+      insight: >-
+        About half. These walks have nothing to do with each other, by construction, and half of them would pass for
+        "highly correlated" on a level chart. A level correlation between trending series is evidence of nothing.
+    - id: e3
+      prompt: "Copy STC's returns, set the 101st (`.iloc[100]`) to 9.9 as if a price had been mistyped, and create `pearson_bad` and `spearman_bad`: the two correlations with Brent's returns."
+      insight: >-
+        Pearson falls from 0.20 to 0.03; Spearman stays at 0.19. One bad print dominates every product of deviations,
+        while in ranks it is merely the largest value. When the two measures disagree, look at the data before
+        believing either.
+    - id: e4
+      prompt: "Create `partial`: the partial correlation of STC's and Brent's returns given the index's returns, from the three pairwise correlations."
+      insight: >-
+        -0.006. The whole of the 0.20 is the market moving both. The broker's indicator is the market, seen through
+        an oil price.
+
+capability:
+  id: correlation_audit
+  name: Correlation audit
+  description: >-
+    Any claimed relationship between two prices measured properly: returns rather than levels, Pearson beside
+    Spearman, a confidence interval, the partial correlation that removes the market, and how the relationship
+    changes across market regimes.
+
+debrief:
+  - who: tobias
+    text: "Nought point eight seven on the levels, nought point two on the returns, and nothing at all once the market is held fixed."
+  - who: tobias
+    text: "Camille's client has been told, kindly, that oil is the market wearing a disguise. She is keeping Stanmore, which was never the question."
+  - who: tobias
+    text: "Ingrid has your regime table pinned above her desk. Correlations triple when markets panic. She says she knew, and now she can prove it."

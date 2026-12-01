@@ -1,0 +1,157 @@
+id: B4.4
+title: "Hypothesis testing and p-values"
+npc: tobias
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Dividend raisers outperform
+  summary: >-
+    Tobias believes that companies which raise their dividend outperform over the following year, and last year's
+    numbers agree with him: an 8.6-point gap. Test the claim properly, and say what the test can and cannot show,
+    before it goes anywhere near a client portfolio.
+  dialog:
+    - who: tobias
+      text: "I have a confession. I have believed for twenty years that companies which raise their dividend go on to outperform."
+    - who: tobias
+      text: "Last year's universe agrees with me. Raisers returned ten point six per cent over the following year. The rest, two per cent."
+    - who: player
+      text: "That is a big gap."
+    - who: tobias
+      text: "It is. Eleanor's question is whether it is a big gap or a lucky one, and she wants it answered by someone who is not me."
+    - who: tobias
+      text: "Test it as you would test anyone else's idea. If it fails, I want to know why. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: stat.p_values
+    prompt: "The FY2023 test gives p = 0.42. Which statement is correct?"
+    options:
+      - "There is a 42% probability that raising a dividend makes no difference"
+      - "There is a 58% probability that raisers outperform"
+      - "If raising a dividend made no difference, a gap at least this many standard errors from zero, in either direction, would appear in about 42% of cohorts like this one"
+      - "The gap of 8.6 points is 42% likely to be correct"
+    answer: 2
+    explain: >-
+      A p-value is computed by assuming the null hypothesis is true and asking how often data at least this extreme
+      would turn up. It is a probability of data given a hypothesis, not of a hypothesis given data. Turning it round
+      needs the base rate of true ideas (Bayes' theorem, B3.3), which the test does not use.
+  - id: q2
+    type: numeric
+    concept: stat.t_tests
+    prompt: >-
+      Thirty-six monthly active returns have a mean of 0.0017 and a sample standard deviation of 0.0175. What is the
+      one-sample t statistic for the null hypothesis that the true mean is zero? Give it to two decimal places.
+    answer: 0.58
+    tolerance: 0.005
+    explain: >-
+      The standard error is 0.0175 / sqrt(36) = 0.00292, and t = 0.0017 / 0.00292 = 0.58. The mean is about half a
+      standard error from zero, which is what chance produces constantly. Dividing by the standard deviation instead
+      of the standard error gives 0.097 and confuses the spread of single months with the uncertainty of their mean.
+  - id: q3
+    type: predict
+    concept: stat.t_tests
+    prompt: "A two-sided p-value for t = 2.0 on 30 degrees of freedom. What does this print? Type the output exactly."
+    code: |
+      from scipy import stats
+
+      print(round(2 * stats.t.sf(2.0, 30), 3))
+    answer: "0.055"
+    explain: >-
+      `sf` is the survival function, P(T > 2.0), about 0.0273 with 30 degrees of freedom. Doubling it counts the other
+      tail too, as a two-sided test must: 0.055. A t of 2 is not quite significant at 5% here, because the t
+      distribution's tails are heavier than the normal's (which would give 0.046).
+  - id: q4
+    type: mcq
+    concept: stat.null_alternative
+    prompt: >-
+      After seeing that raisers did better in FY2023, an analyst switches to a one-sided test of "raisers outperform"
+      and reports p = 0.21 instead of 0.42. What is wrong?
+    options:
+      - "Nothing: Tobias's claim is directional, so a one-sided test is always right"
+      - "The side was chosen after looking at the data, so the reported p-value halves without any new evidence; had the gap gone the other way, the analyst would have tested that side instead"
+      - "One-sided tests are not allowed with t statistics"
+      - "The one-sided p-value should be 0.84"
+    answer: 1
+    explain: >-
+      A one-sided test spends all of alpha on one tail, which is legitimate only if the tail was fixed in advance and
+      a result in the other direction would genuinely count as no evidence. Picking the tail that the data point to
+      makes the true false-positive rate twice the stated one. The firm tests two-sided unless the direction is set
+      before the data are seen.
+  - id: q5
+    type: mcq
+    concept: stat.type_errors
+    prompt: "What happens if the firm lowers its significance level from 0.05 to 0.01 for every test?"
+    options:
+      - "Fewer false positives and fewer false negatives"
+      - "Fewer false positives, at the price of more false negatives: real effects need to be larger, or the data longer, to be detected"
+      - "More false positives, because the threshold is stricter"
+      - "Nothing changes except the p-values"
+    answer: 1
+    explain: >-
+      Alpha is the false-positive rate the firm accepts when the null is true. Demanding stronger evidence means some
+      real effects that would have cleared 0.05 no longer clear 0.01, so the false-negative rate rises and the power
+      falls. The two errors trade against each other for a given amount of data; only more data reduces both.
+  - id: q6
+    type: numeric
+    concept: stat.p_values
+    prompt: >-
+      One in five of the ideas a research team tests is real. Its tests detect a real effect 80% of the time, and use
+      alpha = 0.05. What share of its significant results are real? Give a decimal to two places.
+    answer: 0.80
+    tolerance: 0.005
+    explain: >-
+      Of 1,000 ideas, 200 are real and 160 of them are detected; of the 800 that are not, 5%, which is 40, are
+      significant by chance. So 160 of 200 significant results are real: 0.80. With one real idea in ten and 50%
+      power it would be about 0.53. The same p < 0.05 means very different things depending on how often the ideas
+      being tested are true.
+
+explore:
+  intro: |
+    **One cohort, one test.** The playground builds the FY2023 cohort from the universe's fundamentals and prices:
+    every company that paid a dividend for FY2022, whether it raised it for FY2023, and its share-price return from
+    the first trading day of March 2024 (when FY2023 accounts are known) to the end of February 2025. Then it runs
+    Welch's two-sample t-test, two-sided.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/fundamentals.csv, v1/market/prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `fiscal_year = 2024` and run again."
+      insight: >-
+        The gap reverses: raisers returned 9.9 points less than the others, p = 0.26. Neither year is significant,
+        and together they look like what they probably are, noise. A claim built on one cohort needs another one
+        before anybody believes it, and the second cohort here disagrees with the first.
+    - id: e2
+      prompt: "Back on 2023, create `p_without_ardm`: the Welch p-value with Arden Motors (`ARDM`) removed from the raisers."
+      insight: >-
+        0.83. One company returning 217% supplied most of the gap: without it the raisers' mean falls from 10.6% to
+        3.7%. A t-test treats every observation equally and a mean is not robust; a result one observation can make
+        or unmake is fragile, significant or not.
+    - id: e3
+      prompt: "Create `p_one_sided`: the p-value of the one-sided test that raisers outperform (`alternative=\"greater\"`)."
+      insight: >-
+        0.21, half the two-sided figure. Nothing about the evidence changed; only the question did. That is exactly
+        why the side of a one-sided test must be chosen before the data are seen.
+    - id: e4
+      prompt: "With `rng = np.random.default_rng(20261201)`, draw 2,000 pairs of groups of 31 and 23 returns from the same normal distribution (mean 0.05, sd 0.35), and create `false_positive_rate`: the share of Welch tests with p below 0.05."
+      insight: >-
+        About 0.05. When there is truly nothing to find, a test at alpha = 0.05 still finds something one time in
+        twenty. That is the type I error rate, and it applies to every test you run, which is the subject of the next
+        lesson.
+
+capability:
+  id: claim_testing
+  name: Claim testing
+  description: >-
+    One-sample and Welch two-sample t-tests, built by hand and checked against scipy, with stated hypotheses, a
+    two-sided default and a p-value read for what it is, applied to the firm's own investment beliefs.
+
+debrief:
+  - who: tobias
+    text: "Nought point four two. And the next year, the other way round. I am told this is what noise looks like."
+  - who: tobias
+    text: "I would like it noted that the test does not say I am wrong. It says my twenty years of belief were built on a gap that chance produces all the time."
+  - who: tobias
+    text: "Which is worse. Thank you. Eleanor says the idea stays out of client portfolios, and I agree with her."

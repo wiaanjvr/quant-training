@@ -1,0 +1,167 @@
+id: B1.2
+title: Matrix operations and multiplication
+npc: tobias
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: What do the families actually own?
+  summary: >-
+    Clients hold funds and funds hold companies, so no statement shows a family's real exposure to any one
+    company. Eleanor wants it for every family, which is one matrix multiplied by another.
+  dialog:
+    - who: tobias
+      text: "Eleanor asked a simple question at the partners' meeting. How much of the Marchetti family's money is in Pennant Financial?"
+    - who: player
+      text: "Their statement shows four funds and no shares at all."
+    - who: tobias
+      text: "Precisely. Two index funds, a property trust and a gold product. Pennant is inside both index funds, and nobody had added the two together."
+    - who: tobias
+      text: "Families by funds, funds by companies. Multiply one table by the other and the funds disappear. Do it for every family, and show me first that you know what the multiplication is doing."
+    - who: tobias
+      text: "And mind the order. Matrices are not numbers: A times B is not B times A, and a product that happens to have the right shape is not necessarily the right product."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.matmul_shapes
+    prompt: "A returns matrix (782 days by 60 tickers) and a weights matrix (72 accounts by 60 tickers). What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      X = np.ones((782, 60))
+      W = np.ones((72, 60))
+      print((X @ W.T).shape)
+    answer: "(782, 72)"
+    explain: >-
+      `X @ W` would fail: the inner sizes, 60 and 72, do not match. Transposing `W` gives `(60, 72)`, so
+      `(782, 60) @ (60, 72)` has matching inner sizes and the result takes the outer ones: 782 days by 72
+      accounts. Entry `[t, i]` is account `i`'s return on day `t` under its weights, every account on every
+      day in one product.
+  - id: q2
+    type: predict
+    concept: la.matrix_multiplication
+    prompt: "A shear and a scaling, applied in both orders. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      S = np.array([[1, 1], [0, 1]])
+      K = np.array([[2, 0], [0, 3]])
+      print((S @ K)[0, 1], (K @ S)[0, 1])
+    answer: "3 2"
+    explain: >-
+      Entry `[0, 1]` is row 0 of the left matrix dotted with column 1 of the right. For `S @ K`: (1, 1) with
+      (0, 3) gives 3. For `K @ S`: (2, 0) with (1, 1) gives 2. `S @ K` scales first and then shears;
+      `K @ S` shears first and then scales. Different orders of the same two steps are different maps, so
+      matrix multiplication does not commute.
+  - id: q3
+    type: mcq
+    concept: la.transpose
+    prompt: "For matrices whose shapes allow the product $\\mathbf{A}\\mathbf{B}$, what is $(\\mathbf{A}\\mathbf{B})^\\top$?"
+    options:
+      - "$\\mathbf{A}^\\top\\mathbf{B}^\\top$"
+      - "$\\mathbf{B}^\\top\\mathbf{A}^\\top$"
+      - "$\\mathbf{A}\\mathbf{B}$, because transposing a product changes nothing"
+      - "It only exists when both matrices are square"
+    answer: 1
+    explain: >-
+      Transposing swaps rows and columns, so entry $(i, k)$ of $(\mathbf{A}\mathbf{B})^\top$ is entry $(k, i)$ of
+      $\mathbf{A}\mathbf{B}$: row $k$ of $\mathbf{A}$ dotted with column $i$ of $\mathbf{B}$. That is row $i$ of
+      $\mathbf{B}^\top$ dotted with column $k$ of $\mathbf{A}^\top$, which is entry $(i, k)$ of
+      $\mathbf{B}^\top\mathbf{A}^\top$. The order reverses. The shapes confirm it: if $\mathbf{A}$ is $2 \times 3$ and
+      $\mathbf{B}$ is $3 \times 4$, then $\mathbf{A}^\top\mathbf{B}^\top$ would be $(3 \times 2)(4 \times 3)$, which
+      cannot even be multiplied.
+  - id: q4
+    type: mcq
+    concept: la.matrix_multiplication
+    prompt: >-
+      $\mathbf{F}$ holds each family's dollars in each fund (families by funds) and $\mathbf{H}$ each fund's weight
+      in each company (funds by companies). What is entry $(i, k)$ of $\mathbf{E} = \mathbf{F}\mathbf{H}$?
+    options:
+      - "The weight of company k in fund i"
+      - "Family i's dollars in company k, added up over every fund that holds it"
+      - "The number of funds through which family i owns company k"
+      - "Family i's dollars in its largest fund that holds company k"
+    answer: 1
+    explain: >-
+      $E_{ik} = \sum_f F_{if} H_{fk}$: for each fund, the family's money in it times the share of that fund in
+      company $k$, added over the funds. The sum over the shared index, funds, is what makes the funds
+      disappear: the product maps families-to-funds and funds-to-companies into families-to-companies.
+  - id: q5
+    type: numeric
+    concept: la.matrix_multiplication
+    prompt: >-
+      A family holds USD 1,000,000 in a fund with 5% in Aldermoor Systems and USD 2,000,000 in a fund with 2%
+      in Aldermoor. What is its look-through exposure to Aldermoor, in USD?
+    answer: 90000
+    tolerance: 0.5
+    explain: >-
+      1,000,000 x 0.05 + 2,000,000 x 0.02 = 50,000 + 40,000 = 90,000. This is one entry of
+      $\mathbf{F}\mathbf{H}$: the family's row of fund values dotted with Aldermoor's column of fund weights.
+  - id: q6
+    type: mcq
+    concept: la.transpose
+    prompt: "`X` is a returns matrix of shape `(782, 60)`. What can you say about `X.T @ X`?"
+    options:
+      - "It has shape `(782, 782)` and compares days with days"
+      - "It has shape `(60, 60)`, and it is symmetric: entry `[j, k]` equals entry `[k, j]`"
+      - "It has shape `(60, 60)`, but it is symmetric only if the returns are"
+      - "It cannot be computed, because `X` is not square"
+    answer: 1
+    explain: >-
+      `(60, 782) @ (782, 60)` gives `(60, 60)`. Entry `[j, k]` is column `j` of `X` dotted with column `k`,
+      and a dot product does not care about order, so the matrix equals its own transpose:
+      $(\mathbf{X}^\top\mathbf{X})^\top = \mathbf{X}^\top(\mathbf{X}^\top)^\top = \mathbf{X}^\top\mathbf{X}$. Lesson B1.4 builds the
+      covariance matrix from exactly this product, after subtracting each column's mean.
+
+explore:
+  intro: |
+    **A matrix is a map, and a product is one map after another.** Above, a 2 by 2 matrix moves the whole
+    plane. Try the shear, then the scaling, and watch where the two basis vectors land: the columns of the
+    matrix. Then use the playground, where the same two matrices are multiplied in both orders, and the
+    holdings book is multiplied by the price history.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  widget: matrix_transform
+  widget_params:
+    matrix: [[1, 1], [0, 1]]
+    presets: [identity, shear, scaling, rotation, reflection]
+  datasets: [v1/market/prices.csv, v1/market/holdings.csv]
+  experiments:
+    - id: e1
+      prompt: "Multiply the two maps in both orders: `SK = shear @ scale` and `KS = scale @ shear`. Print both."
+      insight: >-
+        They differ. `shear @ scale` applies the scaling first and the shear second (the matrix nearest the
+        vector acts first); `scale @ shear` does the reverse. Type each product into the widget's matrix
+        and the unit square lands in two different places.
+    - id: e2
+      prompt: "Check that a product is one map after another: compute `step_by_step = scale @ (shear @ v)` and `at_once = (scale @ shear) @ v` and print both."
+      insight: >-
+        Identical. Multiplying the matrices first and applying the product once is the same as applying them
+        one at a time. That is what makes a look-through possible: families-to-funds after funds-to-companies
+        is one families-to-companies matrix.
+    - id: e3
+      prompt: "Ask for every account's return on every day the wrong way round: `X @ W`. Read the error."
+      insight: >-
+        `(782, 60) @ (72, 60)`: the inner sizes, 60 and 72, do not match. The fix is not to try products until
+        one runs, but to write the shapes down: days by tickers, times tickers by accounts, gives days by
+        accounts. `W` has tickers in its columns, so it must be transposed.
+    - id: e4
+      prompt: "Compute the history the right way: `history = X @ W.T`. Print `history.shape` and check one entry against a dot product, `X[100] @ W[5]`."
+      insight: >-
+        `(782, 72)`: every account on every day under today's weights. Entry `[100, 5]` is day 100's returns
+        dotted with account 5's weights. A matrix product is a table of dot products, rows of the left matrix
+        against columns of the right.
+
+capability:
+  id: fund_look_through
+  name: Fund look-through
+  description: >-
+    Every family's fund holdings looked through to the companies underneath, in dollars, from one matrix
+    product the firm has tested against faults it would otherwise miss.
+
+debrief:
+  - who: tobias
+    text: "Pennant Financial: seven hundred and thirty-two thousand dollars of the Marchettis' money, through two index funds that look different on the statement and hold exactly the same thing."
+  - who: tobias
+    text: "Eleanor has asked for the same table every quarter. I told her it is one line. She asked why it had taken twenty years. I said nobody had written the tests."

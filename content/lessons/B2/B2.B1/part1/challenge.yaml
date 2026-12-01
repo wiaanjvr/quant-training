@@ -1,0 +1,54 @@
+id: B2.B1.part1
+title: "Part 1: The commitments"
+type: boss
+brief_mode: specified
+npc: camille
+xp: 50
+limits: {check_s: 6}
+concepts: [calc.numerical_integration, calc.exp_log]
+revisits: [calc.integral, calc.limits, fin.compounding, se.unit_tests]
+brief: |
+  Turn the briefing's rules into code, and pin them down with tests before anyone optimises against them.
+
+  **`stream_value(amount, growth, years, r)`**: the value at its start of an income paid continuously for `years`
+  years, `amount` a year at first and rising continuously at `growth` (so $\text{amount} \cdot e^{\text{growth} \cdot s}$ a year at
+  time $s$), discounted continuously at $\ln(1 + r)$. It must work for every `growth`, including one equal to
+  $\ln(1 + r)$.
+
+  **`commitments(r)`**: the O'Riordans' three commitments as a list of `(time, amount)` tuples in date order, the
+  income as its value at $t = 10$.
+
+  **`funding_constraints(r, commitments, n_years)`**: a tuple `(A, b)` of NumPy arrays, one row per commitment and one
+  column per contribution date $t = 0, \ldots,$ `n_years - 1`, such that a schedule `c` never overdraws the fund exactly
+  when `A @ c >= b`, with both sides in today's money at the fund's rate.
+
+  **`fund_balances(contributions, r, commitments)`**: the fund's balance just after each commitment is paid, as an
+  array in date order, following the briefing's timing.
+
+  **Tests**: at least three `test_` functions that check `fund_balances` on cases you can work out by hand. They are
+  run against your function and against faulty versions of it, and must pass on a correct one and catch the faulty
+  ones.
+acceptance:
+  - "`stream_value(40_000, 0.025, 15, 0.04)` is about EUR 540,324, and agrees with numerical integration"
+  - "`A @ c - b` is each balance in `fund_balances`, discounted to today: the two describe the same rule"
+  - "Your tests pass on a correct `fund_balances` and fail on versions that get the timing on a commitment date, the compounding, or the running total wrong"
+hints:
+  - "Each function is one rule of the briefing. For the stream, what is the value of the payment between s and s + ds, seen from the stream's start? For the constraints, what does a euro contributed at t become by the date of commitment j, and what must the fund hold then?"
+  - "The stream's value is the integral from 0 to years of amount e^(growth s) e^(-ln(1 + r) s) ds: an exponential with exponent (growth - ln(1 + r)) s, which integrates in closed form unless that rate is zero, when the integrand is constant (`scipy.integrate.quad` confirms either). Constraint j: the sum over t <= tau_j of c_t (1 + r)^(-t) must be at least the sum over k <= j of L_k (1 + r)^(-tau_k)."
+  - |
+    ```
+    fund_balances(contributions, r, commitments):
+        balance = 0; out = []
+        for t in 0, 1, ..., last commitment date:
+            if t < number of contributions: balance += contributions[t]
+            if a commitment falls at t: balance -= its amount; record balance
+            balance *= 1 + r
+    tests: one contribution and one commitment, compounded by hand; a contribution on the commitment's own date;
+           two commitments, so the second balance includes the first payment
+    ```
+debrief: >-
+  The income stream is worth about EUR 540,000 at its start, and the value depends on r through its discount rate,
+  so the third commitment itself moves when the assumed return does. The constraints and the balances are two views
+  of one rule: each row of A @ c - b is a balance after a payment, brought back to today. Your tests now fix the
+  three conventions the plan rests on: contributions before payments on the same date, compound growth, and a fund
+  that remembers what it has already paid out.

@@ -1,0 +1,62 @@
+id: B4.9.apply
+title: Halberd's worst drawdown, resampled
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [stat.bootstrap, stat.block_bootstrap, stat.bootstrap_ci]
+revisits: [fin.drawdown, ds.numpy_vectorisation, ds.numpy_random, stat.confidence_intervals]
+datasets: [v1/finance/fund_prices.csv]
+limits: {memory_mb: 1024}
+brief: |
+  Ingrid Solberg reviews a holding when it falls further than a limit, and she wants Halberd's limit set from the
+  range of falls its own history implies, not from the one fall it happened to have. Her note:
+
+  > **`max_drawdowns(returns)`**: a 2-D array of daily simple returns, shape (trials, n), one path per row. Return
+  > an array of each path's worst drawdown. A path's value starts at 1 before its first return and grows by each
+  > return; its drawdown on a day is its value over the highest value so far, the start included, less one; the
+  > worst drawdown is the most negative of those (0 for a path that never falls). Work on all the rows at once.
+  >
+  > **`drawdown_range(returns, block, n_boot, level, rng)`**: `returns` a 1-D sequence of daily returns. Draw
+  > `n_boot` circular block resamples with blocks of `block` days, as in the Implement challenge (a block of 1 is
+  > the ordinary bootstrap), only from `rng`, and return a dict: `"observed"` (the worst drawdown of `returns`
+  > itself), `"median"` (of the resampled worst drawdowns), `"low"` and `"high"` (their percentile interval at
+  > `level`) and `"share_beyond_30"` (the share of resampled worst drawdowns at or below -0.30).
+  >
+  > Do not change what you are given. I.S.
+
+  Print the range for Halberd's daily NAV returns (`fund_prices.csv`, `HAEF`) with single days (`block` 1) and with
+  blocks of 21 days, each with 5,000 resamples, `level` 0.90, and its own `np.random.default_rng(20261201)`.
+acceptance:
+  - "`max_drawdowns` agrees with a day-by-day calculation, counts the starting value as a peak, and handles 8,000 paths at once quickly"
+  - "Halberd's observed worst drawdown is -0.2486"
+  - "Single days: a median of about -0.265 and a 90% range of about -0.46 to -0.15; blocks of 21: about -0.28, with a range of about -0.49 to -0.16"
+  - "About 37% of single-day resamples, and 43% of block resamples, fall 30% or more"
+hints:
+  - "A worst drawdown needs the path, the running peak and the ratio of the two, for every row. Which NumPy functions build a running product and a running maximum along an axis? And where does the starting value of 1 go?"
+  - "`np.cumprod(1 + returns, axis=1)` gives each path's values; put a column of ones in front with `np.concatenate`; `np.maximum.accumulate(values, axis=1)` gives the running peak. For the range, `block_bootstrap(returns, max_drawdowns, block, n_boot, rng)` from the Implement challenge does the resampling, and `np.quantile` the interval."
+  - "`max_drawdowns`: values with the leading ones, then `(values / np.maximum.accumulate(values, axis=1) - 1).min(axis=1)`. `drawdown_range`: `observed = max_drawdowns(np.asarray(returns)[None, :])[0]`; `worst = block_bootstrap(...)`; the median, the two quantiles at `(1 - level) / 2` and `(1 + level) / 2`, and `(worst <= -0.30).mean()`."
+  - |
+    ```
+    max_drawdowns(returns):
+        values = 1, then the running product of (1 + return), along each row
+        peaks = running maximum of values along each row
+        give back the minimum of values / peaks - 1 along each row
+
+    drawdown_range(returns, block, n_boot, level, rng):
+        worst = block_bootstrap(returns, max_drawdowns, block, n_boot, rng)
+        observed, median(worst), the (1 - level)/2 and (1 + level)/2 quantiles, share of worst <= -0.30
+    ```
+  - |
+    ```python
+    def max_drawdowns(returns):
+        returns = np.asarray(returns, dtype=float)
+        values = np.concatenate([np.ones((returns.shape[0], 1)), np.cumprod(1 + returns, axis=1)], axis=1)
+        ...
+    ```
+debrief: >-
+  Halberd fell 24.9% once. Days like Halberd's, resampled, give a median worst fall of about 26% and a 90% range
+  from about 15% to 46%; keep the bad weeks together in 21-day blocks and the median deepens to 28%, the range runs to
+  almost 50%, and more than four paths in ten fall 30% or more. The observed fall sits near the middle of what this
+  history implies, which is the useful finding: a review limit at 25% would be triggered by ordinary luck about half
+  the time. Two cautions go with the numbers. The bootstrap cannot produce a day worse than the worst of these three
+  years, and three years hold one bear market; the range is a floor on what is possible.

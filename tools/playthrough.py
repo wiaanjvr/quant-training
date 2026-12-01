@@ -85,7 +85,19 @@ def main() -> int:
             failures.append(lesson_id)
             print(f"  FAILED   {lesson_id:6} {exc}", flush=True)
 
+    # Firm stages: every completed stage is signed off by the Managing Partner, as a player would.
     state = call("GET", f"/profiles/{pid}/state")
+    for stage in state.get("stages", []):
+        if stage["complete"] and not stage["signed_off"]:
+            call("POST", f"/profiles/{pid}/stages/{stage['id']}/sign-off")
+            print(f"  signed off stage {stage['id']} {stage['name']}", flush=True)
+
+    state = call("GET", f"/profiles/{pid}/state")
+    for stage in state.get("stages", []):
+        if any(m["mastered"] for m in stage["modules"]) or stage["complete"]:
+            missing = [m["id"] for m in stage["modules"] if not m["mastered"]] + [c["id"] for c in stage["capstones"] if not c["done"]]
+            print(f"stage {stage['id']} {stage['name']}: {'signed off' if stage['signed_off'] else 'open'}"
+                  + (f", still to master: {missing}" if missing else ""))
     unreached = sorted(l for l, info in state["lessons"].items() if info["status"] == "locked")
     print(f"\nsave {pid} '{args.name}': {len(played)} lessons mastered in {time.perf_counter() - started:.0f}s, "
           f"{state['profile']['xp']} XP, rank {state['profile']['rank']['name']}, stage {state['profile']['stage']['name']}")

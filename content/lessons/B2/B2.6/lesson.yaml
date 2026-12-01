@@ -1,0 +1,159 @@
+id: B2.6
+title: "Optimisation: finding the best"
+npc: dev
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: The best savings rate, precisely
+  summary: >-
+    The Abiodun family want the savings rate that gives them the best chance of paying school fees and retiring
+    on time. Camille needs the rate, and first someone has to say what "best" means, write it as an objective,
+    and show that the answer is the best one rather than merely a good one.
+  dialog:
+    - who: dev
+      text: "Camille has a family asking for the savings rate that gives them the best chance of school fees and retirement both. She wants a number by Friday."
+    - who: camille
+      text: "The Abiodun family. Two children at school from September, retirement in twenty years. I promised them one rate, not a range of opinions."
+    - who: player
+      text: "The best chance is to save everything they earn. So 'best' has to weigh the chance against what saving costs them today."
+    - who: camille
+      text: "Then write down exactly what it weighs, in words they would agree with, and show me the answer is the best and not just a good one."
+    - who: dev
+      text: "Tobias says every optimisation he has seen go wrong went wrong in the first line, where someone wrote down the wrong thing to optimise. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: calc.stationary_points
+    prompt: "$f(x) = x^3 - 6x^2 + 9x + 2$ has $f'(x) = 3(x - 1)(x - 3)$. Which stationary point is a local minimum, and how do you know?"
+    options:
+      - "$x = 1$, because it comes first"
+      - "$x = 3$: $f''(x) = 6x - 12$ is $6 > 0$ there, so the curve bends up; at $x = 1$ it is $-6$, a local maximum"
+      - "Both, because $f'$ is zero at both"
+      - "Neither: a cubic has no minimum"
+    answer: 1
+    explain: >-
+      A zero derivative only says the tangent is flat. The second derivative decides: positive means the curve
+      bends up, a local minimum; negative means a local maximum. The cubic has no global minimum on the whole
+      line, since it falls without limit as x goes to minus infinity, which is why the word "local" matters.
+  - id: q2
+    type: mcq
+    concept: calc.stationary_points
+    prompt: "At a stationary point of a function of two variables the Hessian is $\\begin{bmatrix} 2 & 3 \\\\ 3 & 2 \\end{bmatrix}$. What is the point?"
+    options:
+      - "A local minimum, because both diagonal entries are positive"
+      - "A saddle: the determinant is $2 \\times 2 - 3^2 = -5 < 0$, so the eigenvalues ($5$ and $-1$) have opposite signs"
+      - "A local maximum"
+      - "Inconclusive, because the matrix is not diagonal"
+    answer: 1
+    explain: >-
+      The diagonal gives the curvature along each axis, which is positive, but the curvature along the direction
+      (1, -1) is 2 - 3 - 3 + 2 = -2. The determinant is the product of the eigenvalues; a negative product means one
+      positive and one negative, so the function rises in one direction and falls in another.
+  - id: q3
+    type: numeric
+    concept: calc.local_global
+    prompt: >-
+      With $p(s)$ logistic, $s_{50} = 0.15$, $w = 0.03$ and $\lambda = 4.5$, the objective $U(s) = p(s) - \lambda s$ has a
+      local maximum at $s = 0.1996$, where $U = -0.059$. $U(0) = 0.0067$. What is the global maximiser of $U$ on
+      $[0, 0.35]$?
+    answer: 0
+    tolerance: 0.0001
+    explain: >-
+      On a closed interval the candidates are the stationary points and the two ends. The local maximum's value,
+      -0.059, is below U(0) = 0.0067, and U(0.35) = -0.576 is lower still, so the best point is the end s = 0. A
+      family that values today's spending this highly gets more from not chasing both goals than from saving 20%
+      of income for an 84% chance. The useful conversation is about the goals, not the rate.
+  - id: q4
+    type: mcq
+    concept: calc.objective_design
+    prompt: "A colleague proposes the objective \"maximise $p(s)$, the chance that both goals are funded\". What will the optimiser recommend?"
+    options:
+      - "The rate where the chance is exactly 50%"
+      - "The largest rate the domain allows: the chance rises with every extra unit saved, so an objective with no cost of saving has its best point at the end of the range"
+      - "The rate where p(s) is steepest"
+      - "It cannot be optimised, because p is a probability"
+    answer: 1
+    explain: >-
+      p(s) is increasing, so its maximum on [0, s_max] is s_max. That is the right answer to the question written
+      down and the wrong answer to the family's question, which weighs the chance against what saving costs them.
+      An objective must contain every consideration that should pull the answer back.
+  - id: q5
+    type: predict
+    concept: ds.scipy_optimize
+    prompt: "What does this print? Type the output exactly."
+    code: |
+      from scipy.optimize import minimize
+
+      res = minimize(lambda x: (x[0] - 3) ** 2 + 2 * (x[1] + 1) ** 2, x0=[0.0, 0.0])
+      print(round(res.x[0], 4), round(res.x[1], 4))
+    answer: "3.0 -1.0"
+    explain: >-
+      The function is a sum of squares, smallest where both are zero: x0 = 3 and x1 = -1. minimize stops when the
+      gradient is nearly zero, so its point is close to (3, -1), within about 1e-8 here, not exactly on it. That is
+      why the code rounds before printing, and why results from an optimiser are compared with a tolerance.
+  - id: q6
+    type: mcq
+    concept: calc.local_global
+    prompt: "`minimize` returns `success: True` at a point. What has it established?"
+    options:
+      - "That the point is the global minimum"
+      - "That it stopped normally at a point where its estimate of the gradient is nearly zero, which may be the bottom of the valley it started in, another stationary point, or a saddle it started on"
+      - "That the function is convex"
+      - "Nothing at all"
+    answer: 1
+    explain: >-
+      A local optimiser walks downhill from x0 and stops when the slope vanishes. Success means the stopping rule
+      was met. Whether that point is a minimum, and whether it is the best one, is for you to check with the
+      Hessian and by comparing it with the other candidates, including the edges of the domain.
+
+explore:
+  intro: |
+    **One rate, two curves, three candidates.** The playground writes the Abiodun family's objective
+    $U(s) = p(s) - \lambda s$, finds its stationary points by sign changes and `brentq`, and compares them with
+    the two ends of the range. Change what the family values, take the cost out, let an optimiser loose with no
+    domain, and start one exactly on a saddle.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "A family that values today's spending more: set `trade_off = 4.5` and run again."
+      insight: >-
+        Both stationary points are still there, a local minimum at 0.100 and a local maximum at 0.200, but the
+        maximum's value is -0.059, below U(0) = 0.007. The global best on the range is to save nothing towards
+        this plan. A local maximum is not a recommendation until it has beaten every other candidate.
+    - id: e2
+      prompt: "Take the cost out: set `trade_off = 0`, so that the objective is the chance alone."
+      insight: >-
+        No stationary points at all: the slope is p(1 - p)/w, which is never zero, so the chance rises all the way
+        and the best rate is the end of the range, 0.35. That is the objective a careless brief would have written,
+        and it recommends saving as much as the domain allows.
+    - id: e3
+      prompt: "Let an optimiser loose with no domain: `res_free = minimize(lambda x: -objective(x[0]), x0=[0.05])`, then print `res_free.x`."
+      insight: >-
+        It heads for a large negative savings rate and gives up with a warning. From 0.05 the slope points down,
+        and nothing told the optimiser that rates below zero are not allowed; there, -lambda s grows without
+        limit. The domain is part of the problem, and an optimiser only knows the parts you give it.
+    - id: e4
+      prompt: "Start an optimiser exactly on a stationary point: `res_saddle = minimize(lambda v: g(v[0], v[1]), x0=[-1.0, 0.0])`. Print `res_saddle.success` and `np.linalg.eigvalsh(g_hessian(-1.0, 0.0))`."
+      insight: >-
+        Success, after zero iterations: the gradient is zero at (-1, 0), so the stopping rule is met at once. The
+        Hessian's eigenvalues are -6 and 2, so the point is a saddle, a maximum along x and a minimum along y.
+        "Success" is a statement about the stopping rule, not about the point.
+
+capability:
+  id: optimum_finder
+  name: Optimum finder
+  description: >-
+    Business goals written as objective functions with their trade-offs stated, every stationary point found and
+    classified by its second-order condition, and the global optimum chosen from the stationary points and the
+    edges of the domain, cross-checked against scipy's optimisers.
+
+debrief:
+  - who: camille
+    text: "Twenty-three per cent of income, for a ninety-four per cent chance, at the trade-off Mr and Mrs Abiodun chose themselves. They liked that it was their number."
+  - who: camille
+    text: "And they understood the middle. Saving seven per cent is the worst plan on the page. Either commit or change the goals."
+  - who: dev
+    text: "Tobias read your objective before he read your answer. He said that was the right order."

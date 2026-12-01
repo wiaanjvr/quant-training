@@ -1,0 +1,61 @@
+id: B2.6.implement
+title: Every candidate, classified
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [calc.stationary_points, calc.local_global]
+revisits: [calc.second_derivative, calc.hessian, ds.scipy_optimize]
+brief: |
+  Before anyone answers Camille, Tobias wants three tools that every later optimisation in the lab will lean
+  on: one that finds stationary points, one that says what kind they are, and one that picks the best point on
+  an interval without forgetting its ends.
+
+  **`stationary_points(df, a, b, n)`** finds every point in $[a, b]$ where the derivative `df` changes sign.
+  Split $[a, b]$ into `n` equal sub-intervals; wherever `df` has opposite signs at the two ends of one, locate
+  the root inside it with `scipy.optimize.brentq`. Return the roots as a sorted list of floats, empty if there
+  are none. A point where `df` touches zero without changing sign is neither a maximum nor a minimum and is not
+  wanted. (The checks never put a root exactly on a grid point.)
+
+  **`classify(curvature, tol=1e-9)`** takes a second derivative (a number) or a symmetric Hessian (a square NumPy
+  array) at a stationary point and returns `"minimum"` if every eigenvalue is above `tol`, `"maximum"` if every
+  one is below `-tol`, `"saddle"` if some are above `tol` and some below `-tol`, and `"inconclusive"` otherwise.
+
+  **`best_on_interval(f, df, a, b, n, goal)`** returns the global best of `f` on $[a, b]$ as a tuple `(x, f(x))`:
+  the smallest value when `goal` is `"min"`, the largest when it is `"max"`. Any other `goal` raises
+  `ValueError`. The candidates are the stationary points and both ends.
+acceptance:
+  - "`stationary_points` finds -1, 0 and 2 for the derivative of $3x^4 - 4x^3 - 12x^2 + 5$, to about one part in a billion"
+  - "`classify` reads a second derivative or a Hessian of any size by the signs of its eigenvalues"
+  - "`best_on_interval` finds a minimum at a stationary point and a maximum at an end of the interval when that is where it is"
+  - "No candidate is forgotten: a monotone function has its best point at an end"
+hints:
+  - "Where can the best point of a smooth function on a closed interval be? Which of those places does a zero derivative find, and which does it miss? For the kind of stationary point, what does the curvature say in every direction at once?"
+  - "Evaluate `df` on `np.linspace(a, b, n + 1)` and look for neighbouring values whose product is negative; `brentq(df, left, right)` refines each. For `classify`, `np.linalg.eigvalsh` gives the eigenvalues of a symmetric matrix; a number can be treated as a 1 x 1 matrix with `np.atleast_2d`."
+  - "`stationary_points`: one `brentq` call per sign change, collected in a list. `classify`: count eigenvalues above `tol` and below `-tol`; all of one sign is a minimum or a maximum, both signs a saddle, anything else inconclusive. `best_on_interval`: candidates = [a, *stationary_points(df, a, b, n), b], then `min` or `max` with `key=f`."
+  - |
+    ```
+    classify(curvature, tol):
+        eigenvalues = eigenvalues of curvature as a square matrix
+        up = how many are above tol; down = how many are below -tol
+        if up == number of eigenvalues: "minimum"
+        if down == number of eigenvalues: "maximum"
+        if up > 0 and down > 0: "saddle"
+        otherwise: "inconclusive"
+    ```
+  - |
+    ```python
+    def stationary_points(df, a, b, n):
+        grid = np.linspace(a, b, n + 1)
+        values = [df(x) for x in grid]
+        roots = []
+        for i in range(n):
+            if values[i] * values[i + 1] < 0:
+                roots.append(float(brentq(df, grid[i], grid[i + 1])))
+        return roots
+    ```
+debrief: >-
+  Three small tools, and between them the whole of the closed-interval method: find where the slope changes sign,
+  say what the curvature makes each point, and compare every candidate, ends included. The quartic's minimum is at
+  a stationary point, but its maximum on the interval is an endpoint where the derivative is not zero at all. A
+  routine that only solves f' = 0 would have missed it. Every optimiser in the next lessons is judged against these
+  same conditions.

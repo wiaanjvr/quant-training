@@ -1,0 +1,164 @@
+id: C2.1
+title: The income statement
+npc: tobias
+location: research
+estimated_minutes: 75
+
+ticket:
+  subject: Busier, or better?
+  summary: >-
+    Tobias hands you five years of Tamar Homeware's accounts and one question: is the business becoming more
+    or less profitable as it grows? Answer it with margins and growth rates the whole research team can reuse.
+  dialog:
+    - who: tobias
+      text: "Tamar Homeware. A homewares retailer, on the buy list since spring. Revenue up fourteen per cent last year, and the broker's note is breathless about it."
+    - who: player
+      text: "Fourteen per cent sounds good."
+    - who: tobias
+      text: "Growth is a number. Profitability is a ratio. A shop that sells twice as much at half the margin has made itself busier, not better."
+    - who: tobias
+      text: "Five years of their accounts are in the research files. One question: is this business becoming more or less profitable as it grows? And no EBITDA unless you can tell me what it leaves out."
+    - who: player
+      text: "And if the answer is neither?"
+    - who: tobias
+      text: "Then say neither, and say why. That is still an answer."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fin.margins
+    prompt: "Two years of a company's accounts, in millions. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      income = pd.DataFrame(
+          {"revenue_m": [200.0, 250.0], "operating_profit_m": [20.0, 30.0]},
+          index=[2024, 2025],
+      )
+      margin = income["operating_profit_m"] / income["revenue_m"]
+      print(round(margin[2025] - margin[2024], 3))
+    answer: "0.02"
+    explain: >-
+      The operating margin was 20 / 200 = 0.10 in 2024 and 30 / 250 = 0.12 in 2025, so it rose by 0.02: two
+      percentage points. Operating profit grew 50% while revenue grew 25%, and the margin is what shows that
+      each unit of revenue now leaves more profit behind. The division is vectorised: one line gives a margin
+      for every year.
+  - id: q2
+    type: numeric
+    concept: fin.growth_rates
+    prompt: >-
+      A company's revenue was 100.00 million in FY2021 and 146.41 million in FY2025. What is its compound
+      annual growth rate over that span, as a decimal?
+    answer: 0.10
+    tolerance: 0.0005
+    explain: >-
+      FY2021 to FY2025 is four years of growth, so CAGR = (146.41 / 100)^(1/4) - 1 = 1.4641^0.25 - 1 = 0.10.
+      Dividing the span into five years (counting the years in the table, not the gaps between them) gives
+      0.0792, too low. Dividing the total growth of 0.4641 by four gives 0.116, too high, because it ignores
+      compounding: 10% a year for four years is 46.41%, not 40%.
+  - id: q3
+    type: mcq
+    concept: fin.ebitda
+    prompt: >-
+      Two companies report the same EBITDA margin, 0.30. One is a power utility whose depreciation is 0.12 of
+      revenue; the other is a software company whose depreciation is 0.02 of revenue. Neither has impairments.
+      What does the EBITDA margin hide?
+    options:
+      - "Nothing: equal EBITDA margins mean equally profitable businesses"
+      - "The utility must keep replacing plant and cables that wear out, so its operating margin is 0.18 against the software company's 0.28: EBITDA leaves out a real cost of staying in business"
+      - "The software company is less profitable, because it owns fewer assets"
+      - "Depreciation is not cash, so it should be left out of every comparison"
+    answer: 1
+    explain: >-
+      Operating margin = EBITDA margin minus depreciation as a share of revenue: 0.30 - 0.12 = 0.18 for the
+      utility and 0.30 - 0.02 = 0.28 for the software company. Depreciation spreads the cost of assets the
+      company has already paid for over their lives, and those assets must be replaced to keep earning. It is
+      not a cash payment this year, but it stands for cash paid in the past and the future, which is why an
+      asset-heavy business always looks best on EBITDA.
+  - id: q4
+    type: mcq
+    concept: fin.growth_rates
+    prompt: >-
+      Elmstead Biosciences (ELB) reported EBITDA of -248.18 million in FY2024 and -255.11 million in FY2025.
+      `pct_change` on those two values gives about +0.028. What happened to EBITDA?
+    options:
+      - "It grew by about 2.8%"
+      - "The loss got about 2.8% deeper. A growth rate on a negative base has the wrong sign, so it should be reported as not meaningful"
+      - "`pct_change` has made an error"
+      - "It fell by 2.8% but stayed positive"
+    answer: 1
+    explain: >-
+      (-255.11) / (-248.18) - 1 = +0.028: dividing one negative number by another gives a positive ratio, so
+      a deeper loss reads as growth. The arithmetic is right and the meaning is wrong. Growth rates and CAGRs
+      need a positive starting value; from or to a loss, report the change in money and leave the rate
+      missing.
+  - id: q5
+    type: predict
+    concept: fin.growth_rates
+    prompt: >-
+      Two companies' revenue sits in one column, AAA's two years above BBB's. What does this print? Type the
+      output exactly.
+    code: |
+      import pandas as pd
+
+      income = pd.DataFrame({
+          "ticker": ["AAA", "AAA", "BBB", "BBB"],
+          "fiscal_year": [2024, 2025, 2024, 2025],
+          "revenue_m": [100.0, 110.0, 50.0, 60.0],
+      })
+      growth = income["revenue_m"].pct_change()
+      print(round(growth.iloc[2], 2))
+    answer: "-0.55"
+    explain: >-
+      Row 2 is BBB's 2024 revenue, and `pct_change` compared it with the row above, AAA's 2025: 50 / 110 - 1
+      = -0.545. BBB did not shrink by 55%; it was compared with another company. `income.groupby("ticker")
+      ["revenue_m"].pct_change()` compares each company only with itself and gives NaN for BBB's first year.
+
+explore:
+  intro: |
+    **Tamar Homeware's five income statements are in your workspace as `income_statement.csv`**, beside the
+    other 59 companies the firm follows. The playground computes TMH's margins, its year-on-year revenue
+    growth and a compound annual growth rate, which is wrong as shipped.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/income_statement.csv]
+  experiments:
+    - id: e1
+      prompt: "The CAGR line uses `periods = 5`. Count the growth periods between FY2021 and FY2025, correct `periods`, and run."
+      insight: >-
+        Four periods: FY2021 to FY2022 is one, and so on up to FY2025. The rate rises from 0.0576 to 0.0726. Five
+        values in a table make four gaps between them, and every CAGR in a research pack depends on counting
+        the gaps.
+    - id: e2
+      prompt: "Set `ticker` to `\"GRB\"` (Garrowby Bank) and run. Read the gross margin column."
+      insight: >-
+        Exactly 1.0 every year. A bank has no cost of sales in this template: its revenue is total operating
+        income, so its gross profit is its revenue. The number is correct arithmetic and meaningless analysis,
+        which is why sector comparisons of margins leave Financials out or say why they are there.
+    - id: e3
+      prompt: "Set `ticker` to `\"SBT\"` (Sable Therapeutics) and run. Compare the EBITDA margin with the operating margin in FY2025."
+      insight: >-
+        An EBITDA margin of about 0.21 beside an operating margin of about -0.10. The 2,177.51m impairment is
+        below EBITDA, so EBITDA carried on as if nothing had happened. An impairment is not cash this year, but
+        it is the company admitting that assets it paid for will not earn what it expected.
+    - id: e4
+      prompt: "Build the analyst's layout: create `view = company[[\"revenue_m\", \"gross_profit_m\", \"ebitda_m\", \"operating_profit_m\", \"net_income_m\"]].T` and print it."
+      insight: >-
+        Lines down the side, fiscal years across: the transpose of the tidy table. The tidy shape is the one to
+        compute with (one column per line, so a margin is one division); the transposed one is the one people
+        read, because a year's change sits beside the year before.
+
+capability:
+  id: margin_and_growth_analysis
+  name: Margin and growth analysis
+  description: >-
+    Margins, growth rates and CAGRs for every company the firm follows, computed the same way for each, with
+    losses reported as missing growth rather than as misleading numbers.
+
+debrief:
+  - who: tobias
+    text: "About the same. Operating margin moved by two hundredths of a percentage point in four years, and net margin slipped because interest grew faster than sales. That is an answer I can use."
+  - who: tobias
+    text: "The broker's fourteen per cent was true and told me nothing. Something is paying for that growth, and the interest line says it is borrowed."
+  - who: tobias
+    text: "Next, the balance sheet. I want to see what they borrowed it against."

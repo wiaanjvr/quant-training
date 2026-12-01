@@ -1,0 +1,165 @@
+id: B1.3
+title: Linear systems, inverses and determinants
+npc: dev
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Fourteen hundred per cent in a balanced fund
+  summary: >-
+    Naledi needs the mix of three funds that gives a client exactly 60% equities, 30% bonds and 10% cash.
+    One trio gives sensible weights; another gives weights in the thousands of per cent. Find out why, and
+    make the firm's solver say so.
+  dialog:
+    - who: dev
+      text: "Naledi has a new client who wants sixty, thirty, ten: equities, bonds, cash. Three funds on the approved list, and the question is how much of each."
+    - who: dev
+      text: "My script answered in a second. With Kingsmere, Otterburn and Rydal it says put fifteen hundred per cent in Rydal and sell fourteen hundred per cent of Otterburn."
+    - who: player
+      text: "Otterburn and Rydal are almost the same fund. The script is being asked to tell them apart."
+    - who: dev
+      text: "And when Naledi tried both share classes of Otterburn, which are identical, it crashed outright. Tobias says I should never have inverted the matrix in the first place, and I would like to know what he means before he explains it to me."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.determinant
+    prompt: >-
+      Two assets that are perfect copies, each with a daily variance of 0.04, have the covariance matrix
+      [[0.04, 0.04], [0.04, 0.04]]. What does this print? Type the output exactly.
+    code: |
+      a, b = 0.04, 0.04
+      c, d = 0.04, 0.04
+      print(a * d - b * c)
+    answer: "0.0"
+    explain: >-
+      The determinant of a 2 by 2 matrix is $ad - bc$, here exactly zero. The two columns are identical, so the
+      matrix squashes the plane onto a line and has no inverse. Any calculation that needs to solve a system
+      with this matrix, such as finding the least risky mix of the two assets, has no unique answer: every
+      split between two identical assets is equally good.
+  - id: q2
+    type: predict
+    concept: la.linear_systems
+    prompt: "Two equations, two unknowns: $2u + v = 3$ and $u + 3v = 5$. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      A = np.array([[2.0, 1.0], [1.0, 3.0]])
+      b = np.array([3.0, 5.0])
+      print(np.linalg.solve(A, b))
+    answer: "[0.8 1.4]"
+    explain: >-
+      `np.linalg.solve(A, b)` finds the vector $\mathbf{w}$ with $\mathbf{A}\mathbf{w} = \mathbf{b}$. Subtracting twice the
+      second equation from the first eliminates $u$: $-5v = -7$, so $v = 1.4$, and then $u = 5 - 3 \times 1.4 = 0.8$.
+      Elimination, one unknown at a time, is what `solve` does inside, without ever forming an inverse.
+  - id: q3
+    type: mcq
+    concept: la.linear_systems
+    prompt: >-
+      Each fund's equity, bond and cash shares add up to one, and so does the target. Naledi notices that the
+      solved fund weights always add up to one as well, even the absurd ones. Why?
+    options:
+      - "Coincidence: it happened for the trios she tried"
+      - "`np.linalg.solve` normalises its answer"
+      - "Adding up the three equations gives $\\mathbf{1}^\\top\\mathbf{A}\\mathbf{w} = \\mathbf{1}^\\top\\mathbf{b}$; every column of $\\mathbf{A}$ adds up to one, so the left side is $\\mathbf{1}^\\top\\mathbf{w}$, and the right side is 1"
+      - "Because the weights are all positive"
+    answer: 2
+    explain: >-
+      $\mathbf{1}^\top\mathbf{A} = \mathbf{1}^\top$ when every column adds up to one, so
+      $\mathbf{1}^\top\mathbf{w} = \mathbf{1}^\top\mathbf{A}\mathbf{w} = \mathbf{1}^\top\mathbf{b} = 1$. The weights of -14.33, 0.33 and
+      15.0 add up to one as well. Adding up to one is no evidence that a mix makes sense, only that the
+      arithmetic was consistent.
+  - id: q4
+    type: mcq
+    concept: la.inverse
+    prompt: "Which statement about a square matrix $\\mathbf{A}$ that has no inverse is true?"
+    options:
+      - "Some entry of $\\mathbf{A}$ is zero"
+      - "One of its columns is a combination of the others, so some non-zero vector $\\mathbf{w}$ has $\\mathbf{A}\\mathbf{w} = \\mathbf{0}$ and its determinant is zero"
+      - "Its determinant is small, say below 0.001"
+      - "It is not symmetric"
+    answer: 1
+    explain: >-
+      A matrix fails to be invertible exactly when its columns are linearly dependent: some combination of them
+      is the zero vector, and two different weight vectors then give the same result, so the map cannot be
+      undone. For funds this means one fund's mix can be built from the others, as two share classes of one
+      fund can. Zeros in the entries are irrelevant (the identity has plenty), and a small determinant is not
+      the same as a zero one: scale a matrix down and its determinant shrinks without the matrix becoming any
+      harder to invert.
+  - id: q5
+    type: mcq
+    concept: la.conditioning
+    prompt: "Why does the firm solve $\\mathbf{A}\\mathbf{w} = \\mathbf{b}$ with `np.linalg.solve(A, b)` rather than `np.linalg.inv(A) @ b`?"
+    options:
+      - "`inv` gives the wrong answer for every matrix"
+      - "`solve` does less work and its answer reproduces $\\mathbf{b}$ to rounding error, while forming the inverse costs more and can leave a much larger residual on a badly conditioned matrix; neither cures bad conditioning itself"
+      - "`solve` works for singular matrices and `inv` does not"
+      - "There is no difference; it is a matter of style"
+    answer: 1
+    explain: >-
+      `solve` performs elimination once and back-substitutes; the inverse needs that work for every column of
+      the identity and then a multiplication, about three times the arithmetic for one system. More
+      importantly, `solve`'s answer always fits the equations to within rounding (it is backward stable),
+      whereas `inv(A) @ b` on a badly conditioned matrix can miss $\mathbf{b}$ by many orders of magnitude more.
+      Neither helps with the real problem of an ill-conditioned matrix: the error in the weights still grows
+      with the condition number.
+  - id: q6
+    type: numeric
+    concept: la.conditioning
+    prompt: >-
+      A system has condition number 300, and its inputs are known to a relative accuracy of 0.001 (a tenth of a
+      per cent). Roughly how large can the relative error in the solution be, as a decimal?
+    answer: 0.3
+    tolerance: 0.001
+    explain: >-
+      The condition number bounds how much a relative error in the inputs can be magnified in the solution:
+      $300 \times 0.001 = 0.3$, so the weights could be wrong by up to 30% of their size. Four decimal places
+      in the output would be decoration; only the first digit or so means anything.
+
+explore:
+  intro: |
+    **The playground solves Naledi's fund mix.** It builds the matrix of asset-class shares from
+    `factsheets.csv`, with one column per fund, and solves for the weights that hit 60% equities, 30% bonds
+    and 10% cash. The determinant and the condition number are printed beside the answer.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Change `third` to `\"RBF\"`, the Rydal Balanced Fund, and run. Compare the weights, the determinant and the condition number with the first run."
+      insight: >-
+        Weights of -14.33 and +15.00: sell short fourteen times the client's money in Otterburn and buy fifteen
+        times as much Rydal. Otterburn and Rydal differ by one percentage point, so only a huge long-short
+        bet between them can move the mix. The condition number has risen from about 15 to about 250.
+    - id: e2
+      prompt: "Keep `third = \"RBF\"`. Copy `A` into `bumped`, add 0.001 to `bumped[0, 2]` (Rydal's equity share, as if the factsheet were rounded differently), solve again, and store the largest change in any weight as `moved`."
+      insight: >-
+        A change of one tenth of a percentage point in one factsheet entry moves two of the weights by about
+        0.49 and 0.51, half of the client's money each. That is what a condition number of about 250 means in practice. With
+        the Fallowfield trio the same bump moves no weight by more than 0.0004.
+    - id: e3
+      prompt: "Set `third = \"OBI\"`, the income share class of Otterburn, whose factsheet is identical to OBA's, and run."
+      insight: >-
+        The determinant prints as something like -1.8e-19 instead of 0 and the condition number as about 1e17:
+        the matrix is singular, because two identical columns cannot be told apart, and only rounding error
+        hides it. What happens next depends on that rounding. Here `solve` returns weights in the quadrillions;
+        with the columns in another order it raises `LinAlgError: Singular matrix`. Never rely on either: test
+        the condition number, and never test a computed determinant for equality with zero.
+    - id: e4
+      prompt: "Compare the two ways to solve on a notoriously ill-conditioned matrix: `H = scipy.linalg.hilbert(10)`, `y = H @ np.ones(10)`. Compute `res_solve = np.linalg.norm(H @ np.linalg.solve(H, y) - y)` and `res_inv = np.linalg.norm(H @ (np.linalg.inv(H) @ y) - y)`, and print both."
+      insight: >-
+        `solve` reproduces `y` to about 1e-16; the inverse-based answer misses it by something like 1e-4, a
+        trillion times worse. Both answers are far from the true vector of ones, because the condition number is
+        about 1e13, but only one of them even fits the equations. Solve; do not invert.
+
+capability:
+  id: fund_mix_solver
+  name: Fund mix solver
+  description: >-
+    Fund weights that hit a target asset-class mix exactly, solved without inverting, with every candidate
+    set of funds labelled singular, fragile, short or usable before anyone shows it to a client.
+
+debrief:
+  - who: dev
+    text: "Naledi took Kingsmere, Otterburn and Fallowfield. Thirty-nine, twenty-two and thirty-nine per cent, and a condition number of fifteen."
+  - who: dev
+    text: "I have also stopped inverting matrices. Tobias nodded at me in the corridor. I believe that was the nod."

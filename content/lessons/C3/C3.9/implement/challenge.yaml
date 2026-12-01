@@ -1,0 +1,67 @@
+id: C3.9.implement
+title: Five guesses, twenty thousand times
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [val.monte_carlo_valuation, val.false_precision]
+revisits: [ds.numpy_random, se.reproducibility, ds.seaborn_distributions, val.value_drivers]
+brief: |
+  Tobias has written down how wrong he thinks each of the note's five inputs could be. Turn his view into a
+  distribution of values for Juniper. Research's vectorised model is in `juniper_model.py`:
+  `value_per_share(growth, ebitda_margin, capex_pct, wacc, terminal_growth)` accepts arrays and returns one
+  value per set of inputs.
+
+  | Input | Tobias's view |
+  |---|---|
+  | `growth` | normal, mean 0.07, standard deviation 0.02 |
+  | `ebitda_margin` | normal, mean 0.175, standard deviation 0.012 |
+  | `capex_pct` | uniform between 0.035 and 0.05 |
+  | `wacc` | uniform between 0.06 and 0.08 |
+  | `terminal_growth` | uniform between 0.02 and 0.035 |
+
+  The inputs are independent of each other in this view.
+
+  **`draw_inputs(n, rng)`** returns a DataFrame of `n` rows with exactly those five columns, in that order:
+  one joint draw of the inputs per row. `rng` is a `numpy.random.Generator`; draw only from it.
+
+  **`simulate_values(n, rng)`** returns a NumPy array of `n` values per share: the model applied to
+  `draw_inputs(n, rng)`.
+
+  Then make one generator with `np.random.default_rng(20261201)`, simulate 20,000 values, print the 10th,
+  50th and 90th percentiles, and draw their distribution with Seaborn, marking the price (`PRICE`) and the
+  note's value.
+acceptance:
+  - "`draw_inputs` returns `n` rows and the five named columns, drawn from the stated distributions"
+  - "The same seed gives the same draws, another seed different ones; nothing is drawn from global random state"
+  - "`simulate_values` is the model applied to `draw_inputs`; the mean of the model's values is about USD 108.6, and a run of 20,000 draws lands within a few tenths of it"
+  - "About 83% of simulated values lie below the price of 132.57"
+hints:
+  - "Each column is one call on the generator, with the parameters of its distribution and `size=n`. Which method gives a normal draw and which a uniform one?"
+  - "`rng.normal(loc, scale, size)` and `rng.uniform(low, high, size)` draw from the generator you were given. A dict of five arrays becomes a DataFrame with `pd.DataFrame(...)`. The model accepts arrays, so `value_per_share(**inputs)` values every row at once."
+  - "In `draw_inputs`, build a dict with the five keys in the order of the table, each from `rng.normal` or `rng.uniform`, and return `pd.DataFrame(dict)`. In `simulate_values`, call `draw_inputs(n, rng)` and pass each column to `value_per_share` by name, returning `np.asarray(...)`. In the script, `np.percentile(values, [10, 50, 90])` and `sns.histplot(values)` with `plt.axvline` for the two marks."
+  - |
+    ```
+    draw_inputs(n, rng):
+        growth = normal draws with mean 0.07, sd 0.02, n of them
+        ebitda_margin = normal draws with mean 0.175, sd 0.012
+        capex_pct, wacc, terminal_growth = uniform draws between their bounds
+        give back a DataFrame with the five columns in order
+
+    simulate_values(n, rng):
+        inputs = draw_inputs(n, rng)
+        give back value_per_share applied to the five columns, as an array
+    ```
+  - |
+    ```python
+    def simulate_values(n, rng):
+        inputs = draw_inputs(n, rng)
+        return np.asarray(value_per_share(**inputs))
+    ```
+    `**inputs` passes each column as the keyword argument of the same name, which is why the column names
+    must match the model's argument names exactly.
+debrief: >-
+  Twenty thousand valuations took a fraction of a second because the model never looped over them. Look at the
+  histogram: skewed to the right, with a longer upper tail, because value rises faster as the WACC falls
+  towards terminal growth than it falls as the WACC rises. That skew is why the mean (about 108.6 in theory; your 20,000 draws give about 108.3) sits above
+  the median (about 105), and why a symmetric "plus or minus" range would misdescribe it. The note's 147.32 sits
+  above nine in ten of the outcomes on Tobias's view; the price sits above roughly four in five.

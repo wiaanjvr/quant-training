@@ -1,0 +1,97 @@
+id: B4.B1.part3
+title: "Part 3: The verdict"
+type: boss
+brief_mode: specified
+npc: eleanor
+xp: 50
+limits: {check_s: 8}
+concepts: [stat.multiple_testing, stat.shrinkage, stat.economic_significance]
+revisits: [stat.population_sample, stat.confidence_intervals, stat.power, stat.p_values, stat.block_bootstrap, se.reproducibility]
+brief: |
+  Turn the review into the findings Eleanor takes to the investment committee. The starter holds the reference code
+  for Parts 1 and 2.
+
+  Build `FINDINGS`, a dict with exactly these keys. The review is `review(buy_list, managers, rng)` with
+  `np.random.default_rng(20261201)`; Halberd's interval is `alpha_interval` with blocks of 6, 5,000 resamples, a 90%
+  level and its own `np.random.default_rng(20261201)`.
+
+  | Key | Value |
+  |---|---|
+  | `"halberd_alpha"`, `"halberd_years_needed"`, `"halberd_verdict"` | from the review's row for Halberd Active Equity |
+  | `"halberd_interval_low"`, `"halberd_interval_high"` | Halberd's 90% bootstrap interval for alpha |
+  | `"skill_count"`, `"luck_count"` | how many of the twenty have each verdict |
+  | `"star_manager"` | the manager with the highest alpha on the list |
+  | `"star_verdict"`, `"star_probability"` | its verdict, and its posterior probability of a positive alpha (value added after its fee, since the returns are net) |
+  | `"limitations"` | a few sentences in your own words: what this review cannot show |
+
+  `"limitations"` is checked for presence and length only (at least 12 words); it is your statement, and Eleanor will
+  read it to the committee.
+acceptance:
+  - "Halberd: alpha about -0.011, a 90% interval of about -0.053 to 0.034, about 74 years needed, cannot tell"
+  - "One manager with skill and one with luck"
+  - "The star is Shearwater Global Growth: luck, with a posterior probability of about 0.91 of adding value after its fee"
+  - "Every figure reproduces from the functions and seeds the brief names"
+hints:
+  - "Everything you need already exists: the findings are one call to `review`, one call to `alpha_interval`, and a few lookups. Which manager is the star depends on alpha alone, not on p."
+  - "`table = review(buy, managers, np.random.default_rng(20261201))`; Halberd's row is `table.loc[\"Halberd Active Equity\"]`; the star is `table[\"alpha\"].idxmax()`; counts come from `(table[\"verdict\"] == \"skill\").sum()`."
+  - |
+    ```
+    table = review(...);  halberd = rows of the buy list for Halberd
+    low, high = alpha_interval(halberd fund, halberd benchmark, 6, 5000, 0.90, its own rng)
+    star = manager with the largest alpha
+    FINDINGS = Halberd's figures, the two counts, the star's verdict and probability, and your limitations
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.economic_significance
+    prompt: >-
+      Greenshank Equity Income is the one manager with evidence of skill that survives the review. A client asks
+      whether it will therefore beat its benchmark over the next five years. What should Eleanor say?
+    options:
+      - "Yes: its skill is statistically proven"
+      - "That twenty years of an alpha of about 4% a year against its benchmark, after its fee, is strong evidence the manager has had an edge, which is the best reason we have to hold it; but a track record is not a forecast: managers change, edges fade as money arrives, and five years is short enough that even a skilled manager can trail its benchmark"
+      - "That it will beat its benchmark by exactly 4% a year"
+      - "That nothing can be said, because statistics cannot judge managers"
+    answer: 1
+    explain: >-
+      Significance after Holm says the past record is very unlikely to be luck. It does not say the future will look
+      like the past, and with a tracking error of 3%, any five years can disappoint. An honest recommendation
+      separates the strength of the evidence from a promise about outcomes.
+  - id: u2
+    type: mcq
+    concept: stat.population_sample
+    prompt: "Every manager on the buy list reached it because its record looked good. What does that do to the review?"
+    options:
+      - "Nothing: each record is tested on its own data"
+      - "The twenty are a selected sample. Managers whose records looked poor were never added, or were removed, so the list overstates how good managers are in general, and correcting for twenty tests understates the search: the real number of managers looked at to choose these twenty was far larger"
+      - "It makes the regressions biased towards zero"
+      - "It means the benchmarks are wrong"
+    answer: 1
+    explain: >-
+      Selection on past results is the survivorship bias of B4.2 again. A Holm correction counts the hypotheses in the
+      table, not the ones filtered out before the table existed, so even 'luck' verdicts are generous. The honest
+      report says how the list was formed.
+  - id: u3
+    type: mcq
+    concept: stat.power
+    prompt: >-
+      Halberd would need about 74 years of data to tell whether it earns its fee (to detect an edge the size of the
+      fee), and most managers on the list would need over a century. What follows for the firm?
+    options:
+      - "That it should wait for longer records before deciding"
+      - "That records alone cannot settle whether most active managers earn their fees, so the decision must also rest on things that are not noise: the fee itself, which is certain, the process and its capacity, and the cheap index alternative; 'cannot tell' should push towards lower costs, not towards the best recent record"
+      - "That Halberd has no skill"
+      - "That the power calculation is too conservative and can be ignored"
+    answer: 1
+    explain: >-
+      When the evidence cannot answer a question in any realistic time, the decision has to weigh what is known. The
+      fee is a known cost; the skill is an uncertain benefit. That asymmetry, not a p-value, is the core of the case
+      for index funds in most client portfolios.
+debrief: >-
+  The review in a dozen numbers. One manager, Greenshank, shows evidence of skill that survives a correction for
+  looking at twenty, and it took twenty years. The star, Shearwater, has the highest alpha on the list, and its four
+  years would pass a single test; beside nineteen others, a record that strong is what luck often produces. Eleanor's prior still gives it
+  about a 91% probability of having added value after its fee: likely, not proven, and not a forecast. Halberd's record says nothing either way, and could not
+  for about 74 years. Your limitations are the part the committee most needs: these are selected records of the past,
+  read by a method fixed in advance, and they are evidence, not forecasts.

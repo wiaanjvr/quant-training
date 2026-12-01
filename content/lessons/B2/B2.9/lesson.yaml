@@ -1,0 +1,153 @@
+id: B2.9
+title: "Constrained optimisation"
+npc: tobias
+location: quant_lab
+estimated_minutes: 95
+
+ticket:
+  subject: What the ten per cent rule costs
+  summary: >-
+    The Goldfarb Family Office's mandate says fully invested, no short positions and no more than a tenth in any
+    holding. Naledi builds their US equity sleeve at the lowest volatility those rules allow, and the trustees want
+    to know what the last rule is costing them: in volatility, and per unit of the rule.
+  dialog:
+    - who: tobias
+      text: "Naledi has a question from the Goldfarb trustees that deserves a better answer than 'some'. Their mandate caps every holding at ten per cent. What does the cap cost them?"
+    - who: player
+      text: "Solve the sleeve twice, with and without the cap, and compare the volatilities. And the multiplier on each cap says how much loosening it would buy."
+    - who: tobias
+      text: "Multipliers. Lagrange, then. I have not thought about him since university, and I did not think about him much then."
+    - who: player
+      text: "He is the one who says every holding should carry the same marginal risk, unless a rule stops it. The rules that stop it are the ones with a price."
+    - who: tobias
+      text: "Then derive it by hand for two or three funds first, so I can follow it, and only then let the solver loose on sixteen stocks. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: calc.lagrange_multipliers
+    prompt: "At the minimum-variance portfolio with only the budget constraint (no bounds), what is true of each holding's marginal variance $2(\\boldsymbol{\\Sigma}\\mathbf{w})_i$?"
+    options:
+      - "It is zero for every holding"
+      - "It is the same for every holding, equal to the multiplier: otherwise moving a little money from a holding with higher marginal variance to one with lower would reduce the risk"
+      - "It is proportional to each holding's weight"
+      - "It is largest for the largest holding"
+    answer: 1
+    explain: >-
+      Lagrange: the gradient of the variance must be parallel to the gradient of the budget, which is all ones, so every
+      partial derivative equals the same lambda. If two marginal variances differed, a small switch between them would
+      keep the budget and lower the variance, so the point would not be optimal.
+  - id: q2
+    type: numeric
+    concept: calc.lagrange_multipliers
+    prompt: "Two uncorrelated assets with volatilities 0.20 and 0.10. What weight in the first does the minimum-variance portfolio hold?"
+    answer: 0.2
+    tolerance: 0.0001
+    explain: >-
+      With rho = 0, w1 = sigma2 squared / (sigma1 squared + sigma2 squared) = 0.01 / 0.05 = 0.2. Uncorrelated assets are
+      held in inverse proportion to their variances, so the asset with four times the variance gets a quarter of the
+      weight of the other.
+  - id: q3
+    type: mcq
+    concept: calc.kkt
+    prompt: "At the optimum, a holding sits at its 10% cap with marginal variance 0.030, while the free holdings' marginal variance is $\\lambda = 0.036$. What is its cap's multiplier, and what does it mean?"
+    options:
+      - "Zero, because the holding is in the portfolio"
+      - "0.006: the holding would lower risk if it could have more, and raising its cap by one percentage point would lower the minimum variance by about 0.006 x 0.01 = 0.00006"
+      - "0.036, the same as the budget's"
+      - "-0.006, because it lowers risk"
+    answer: 1
+    explain: >-
+      For a capped holding, mu = lambda - its marginal variance, which is at least zero: its marginal variance is below
+      everyone else's, so the optimiser wanted more of it and the cap stopped it. The multiplier is the cap's shadow
+      price, the fall in the minimum variance per unit of extra cap.
+  - id: q4
+    type: mcq
+    concept: calc.kkt
+    prompt: "A holding at the optimum has a weight of 4%, below its 10% cap. What is the multiplier on its cap?"
+    options:
+      - "Zero: the cap does not bind, so loosening it a little changes nothing. This is complementary slackness"
+      - "0.04, its weight"
+      - "Positive, because every cap has a cost"
+      - "It cannot be known without re-solving"
+    answer: 0
+    explain: >-
+      A constraint that the optimum does not touch has no influence on it locally, so its price is zero. Each KKT
+      multiplier is either zero or attached to a constraint that binds; it cannot be positive while the constraint is slack.
+  - id: q5
+    type: predict
+    concept: calc.constrained_solvers
+    prompt: "Minimise $(x - 3)^2 + (y - 1)^2$ with $x + y = 2$ and $y \\ge 0.5$. What does this print? Type the output exactly."
+    code: |
+      from scipy.optimize import minimize
+
+      res = minimize(lambda v: (v[0] - 3) ** 2 + (v[1] - 1) ** 2, x0=[1.0, 1.0], method="SLSQP",
+                     bounds=[(None, None), (0.5, None)],
+                     constraints=[{"type": "eq", "fun": lambda v: v[0] + v[1] - 2}])
+      print(round(res.x[0], 4), round(res.x[1], 4))
+    answer: "1.5 0.5"
+    explain: >-
+      With only x + y = 2, Lagrange gives x - 3 = y - 1, so x = 2 and y = 0. That breaks y >= 0.5, so the bound binds:
+      y = 0.5 and the budget gives x = 1.5. The bound's multiplier is positive, because the objective would fall further
+      if y could go lower.
+  - id: q6
+    type: mcq
+    concept: calc.constrained_solvers
+    prompt: "Your SLSQP run and a colleague's both report success, but their weights differ in the third decimal place. What should you do?"
+    options:
+      - "Average the two"
+      - "Tighten `ftol`, and compare the two by their variances and their KKT conditions, not their digits. Better, polish: keep the active set the solver found and solve the equality conditions exactly"
+      - "Use whichever finished first"
+      - "Nothing: optimisers are approximate"
+    answer: 1
+    explain: >-
+      A solver stops when its own test is met. With the default tolerance, weights can be out in the third decimal while
+      the variance agrees to six digits, because the variance is flat at its minimum. The KKT conditions, checked with
+      a tolerance, say whether a point is optimal. Polishing on the active set removes the solver's stopping error
+      altogether.
+
+explore:
+  intro: |
+    **Prices on the rules.** The playground solves the two-asset minimum-variance split from the Lagrange
+    conditions, then three asset classes long-only with SLSQP. Make the formula sell short, check that the budget's
+    multiplier is a derivative, cap the weights, and price the cap by re-solving.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Make Lagrange sell short: set `sd1, sd2, rho = 0.10, 0.20, 0.9` and run again."
+      insight: >-
+        w1 is 1.571 and w2 is -0.571: with two highly correlated assets, shorting the riskier one hedges the other. The
+        conditions hold perfectly; the portfolio breaks a no-shorts rule that nobody told them about. Constraints you
+        do not write down do not exist for the mathematics.
+    - id: e2
+      prompt: "The budget's price: `numeric = (v_star(1.001) - v_star(0.999)) / 0.002`, and print it next to `lam`."
+      insight: >-
+        The same number to ten digits. Investing c instead of 1 scales every weight by c and the variance by c squared, so
+        dV*/dc = 2 c V*, which at c = 1 is 2 V*, the multiplier. A multiplier is the rate at which the optimum moves as its
+        constraint is loosened.
+    - id: e3
+      prompt: "Cap every holding at 60%: `capped = solve(0.6)`, and print `capped.x` and the marginal variances `2 * cov @ capped.x`."
+      insight: >-
+        Bonds stop at exactly 0.6; equities and gold share the rest and have equal marginal variances, about 0.0112. The
+        bonds' marginal variance, 0.0054, is lower: the optimiser wants more of them and the cap forbids it. The gap,
+        0.0058, is the cap's multiplier.
+    - id: e4
+      prompt: "Price the cap by re-solving: `slope = (solve(0.61).fun - solve(0.59).fun) / 0.02`, and print it."
+      insight: >-
+        About -0.00584: loosening the cap lowers the minimum variance by the multiplier per unit of cap, as the KKT
+        conditions said. The derivative and the multiplier agree because the same constraints bind at 0.59 and 0.61; a
+        bigger change would bring in a new set of binding constraints and a new price.
+
+capability:
+  id: constrained_optimiser
+  name: Constrained optimiser
+  description: >-
+    Portfolios built under budgets, bounds and return targets with Lagrange's method and SLSQP, polished to exact
+    optimality, with the KKT conditions checked and every constraint's multiplier reported as the price of the rule.
+
+debrief:
+  - who: tobias
+    text: "About 1.7 points of volatility, and a price on each of the seven caps that binds. The trustees kept the rule anyway. That was always going to be their call, and now they made it knowing the price."
+  - who: tobias
+    text: "Naledi wants the multipliers on every mandate report from now on. Ingrid wants to know why nobody did this years ago."

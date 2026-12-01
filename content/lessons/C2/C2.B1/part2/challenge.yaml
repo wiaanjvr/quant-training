@@ -1,0 +1,53 @@
+id: C2.B1.part2
+title: "Part 2: What the headlines hide"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/market/securities.csv, v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+concepts: [fin.red_flags, fin.one_offs, fin.point_in_time_fundamentals]
+revisits: [fin.accruals, fin.buybacks, fin.working_capital, val.multiple_pitfalls]
+brief: |
+  The filings are verified. Now the two views the committee needs side by side. Tobias's specification:
+
+  > **`headline_screen(income, securities, as_of, sector="Technology")`** reproduces the committee's growth
+  > screen as it stood on `as_of` (an ISO date string). `income` is `income_statement.csv` as read. Use the
+  > latest fiscal year L known on `as_of` (FY t is known from 1 March of t + 1) and the year before it.
+  > Return a DataFrame indexed by `ticker` (the companies of `sector`, sorted) with these columns: growth
+  > from L - 1 to L in `revenue_growth`, `ebitda_growth`, `operating_profit_growth`, `net_income_growth` and
+  > `eps_growth`, where EPS is `net_income_m` / `shares_weighted_m` (unrounded, not the rounded
+  > `eps_basic`). Growth is undefined (`NaN`) when the earlier figure is not positive: growth from a loss
+  > means nothing.
+  >
+  > **`dossier(statements)`** takes the dict from `load_filings` (part 1) and returns a DataFrame indexed by
+  > `fiscal_year` (the income statement's years) with these columns, using the briefing's definitions:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `revenue_growth`, `ebitda_growth` | on the year before (undefined in the first year) |
+  > | `dso`, `dpo` | trade receivables x 365 / revenue; trade and other payables x 365 / cost of sales |
+  > | `capitalisation_rate` | capitalised development / (operating expenses + capitalised development), capitalised development as a positive amount |
+  > | `one_off_gain` | other operating income |
+  > | `underlying_ebitda` | EBITDA - other operating income - capitalised development (as a positive amount) |
+  > | `underlying_ebitda_growth` | on the year before (undefined in the first year) |
+  > | `fcf_conversion` | free cash flow / profit for the year, where free cash flow = operating cash flow + capital expenditure + capitalised development (both negative) |
+  > | `buybacks` | cash spent buying back shares, as a positive amount |
+  >
+  > T.H.
+
+  The starter includes the reference solution to part 1. The committee meets on Thursday 12 March 2026.
+acceptance:
+  - "On 12 March 2026 the screen shows FY2025 growth; a fortnight earlier, FY2024 growth"
+  - "Brightwater leads its sector on EBITDA, operating profit, net income and EPS growth, but not on revenue"
+  - "The dossier separates the gain, the capitalised development and the working capital from the headline"
+  - "Underlying EBITDA grew more slowly than revenue in FY2025"
+hints:
+  - "The screen and the dossier ask different questions of different data: one year across a sector from the firm's statements, five years of one company from its filings. For the screen, which year is the latest on the date it is run?"
+  - "Pivot or filter `income` to the two fiscal years and divide; `.where(earlier > 0)` leaves growth from a loss undefined. For the dossier, reindex the balance sheet and cash flow onto the income statement's years and compute each column from the parsed statements; `pct_change` or `shift(1)` gives the growth on the year before."
+  - "Known year L is the date's year minus 1 from 1 March, otherwise minus 2. Take each company's L and L - 1 rows, divide, and blank where the earlier figure is not positive. In the dossier, capitalised development is `-capitalised_development_m`; underlying EBITDA is EBITDA minus the gain minus it; buybacks are `-shares_issued_repurchased_m`."
+debrief: >-
+  Two tables, two stories. The screen is right: on FY2025 figures nobody in Technology grew profits faster.
+  The dossier says why: a 6.60 million gain that will not recur, development spending moving onto the balance
+  sheet at nearly twice the rate of four years ago, customers taking twenty-four days longer to pay, and suppliers
+  being paid seventy-four days later. Strip out the gain and the capitalisation and EBITDA grew 5.7%, below
+  revenue. Part 3 writes that down.

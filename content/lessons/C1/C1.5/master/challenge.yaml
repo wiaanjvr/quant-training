@@ -1,0 +1,103 @@
+id: C1.5.master
+title: What each yield is paying for
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [fin.credit_ratings, fin.price_yield, fin.bond_basics]
+revisits: [fin.total_return, fin.time_value, py.comprehensions]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  Eleanor wants two pages for the advisers. The first shows, for every corporate bond the firm can buy, how
+  much more it yields than its own government, by rating. The second shows the Sinclair Trust's gilt fund
+  through a year in which gilt yields rise. The starter holds the firm's bond library, the reference
+  solution of the Apply, so you can price anything in `bonds.csv`; settlement is 30 October 2026.
+
+  **`spread_table(bonds, settle)`**: one dict per corporate bond (`kind` other than `government`), in file
+  order, with `"bond_id"`, `"issuer"`, `"currency"`, `"rating"`, `"grade"` (`"investment grade"` for AAA,
+  AA, A and BBB; `"high yield"` for BB and B), `"ytm"`, `"benchmark"` and `"spread_bps"`. The benchmark is
+  the government bond **in the same currency** whose maturity date is nearest the corporate bond's (if two
+  are equally near, the one maturing first), and the spread is the difference between the two yields to
+  maturity, in basis points.
+
+  **`median_spreads(table)`**: rating to the median `spread_bps` of the rows with that rating. With an even
+  number of rows the median is the mean of the middle two.
+
+  **`fund_return(holdings, bonds, settle, end, shift)`**: `holdings` maps a bond id to the face value held
+  (in the bond's currency; every holding matures after `end`). Value the fund on `settle` at each bond's
+  yield to maturity, and again on `end` with every yield `shift` higher, using dirty prices: a holding is
+  worth face / 100 times its dirty price. Count the coupons paid after `settle` up to and including `end`
+  (face times coupon rate over coupons per year, each; not reinvested). Return a dict with `"start_value"`,
+  `"end_value"`, `"coupons"`, `"price_return"` (end value over start value, less one) and `"total_return"`
+  (end value plus coupons, over start value, less one).
+
+  Do not round.
+acceptance:
+  - "Every corporate bond is compared with the nearest-maturity government bond in its own currency"
+  - "Ratings map to investment grade or high yield, and medians handle an even count"
+  - "The fund is valued with dirty prices on both dates, with each yield shifted on the later one"
+  - "Total return adds the coupons received; price return does not"
+hints:
+  - "A spread only means something against a borrower in the same currency over a similar horizon. And a fund's year has two sources of return: what its bonds are worth at the end, and what they paid along the way."
+  - "`min(candidates, key=...)` picks the benchmark: a key of `(distance in days, maturity date)` breaks ties towards the earlier bond. For the median, sort the spreads and look at the middle. For the fund, `dirty_price(bond, ytm, settle)` values each holding on either date, and `coupon_dates` lists the coupons to count."
+  - |
+    ```
+    spread_table: ytm of every bond once; for each corporate bond:
+        governments = same currency, kind == government
+        benchmark = min(governments, key=(abs(days between maturities), maturity))
+        spread_bps = (ytm - benchmark ytm) x 10,000
+    fund_return: for each holding, y = yield_to_maturity(bond, settle)
+        start += face / 100 x dirty_price(bond, y, settle)
+        end += face / 100 x dirty_price(bond, y + shift, end)
+        coupons += face x coupon_rate / coupons_per_year for each coupon date in (settle, end]
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.credit_ratings
+    prompt: "Highveld Utilities' BB-rated rand bond yields 12.24%, 343 bps more than the South African government bond nearest to it. An adviser tells a client it 'earns 3.4% a year more than the government'. What is wrong with that?"
+    options:
+      - "Nothing: the spread is the extra return, and the rating guarantees it"
+      - "The spread is a promised extra yield, not an expected one: part of it pays for the defaults some BB issuers will suffer, and the benchmark itself, a BB-rated government, is not free of risk"
+      - "The spread should be measured against the US Treasury, the true risk-free rate"
+      - "Rand bonds have no credit risk because the currency is floating"
+    answer: 1
+    explain: >-
+      The 12.24% is what the bond pays if nothing goes wrong. A BB issuer has a real chance of default, and
+      the holder then recovers only part of the money, so the expected return is the yield less the expected
+      loss. A spread over a ZAR government that is itself rated BB measures Highveld's risk over the
+      sovereign's, not over a risk-free rate. Comparing with a dollar Treasury instead would mix in the
+      rand's currency risk.
+  - id: u2
+    type: mcq
+    concept: fin.price_yield
+    prompt: "In your scenario the Sinclair fund's bonds lose about 15% of their value while paying about 3% in coupons, a total of about -12%. Which sentence explains this to the trustees?"
+    options:
+      - "The UK government paid less than it promised"
+      - "The fund's managers sold at the wrong time"
+      - "The fund holds long gilts whose fixed coupons and repayments lie decades away; when yields rose, each of those distant payments was worth less today, and a year's coupons could not make up for it"
+      - "Coupons were cut because rates rose"
+    answer: 2
+    explain: >-
+      Every coupon was paid and every promise stands. What changed was the rate at which the market values
+      those promises. A bond maturing in 2057 is mostly a payment thirty years away, and a 1.5-point rise in
+      its yield cuts that payment's value today by a large fraction. Held to maturity, the gilts still pay
+      exactly what they promised; it is the value along the way that fell.
+  - id: u3
+    type: mcq
+    concept: fin.total_return
+    prompt: "A trustee reads your scenario and asks: 'So you expect gilt yields to rise 1.5 points next year and the fund to lose 12%?' What is the right answer?"
+    options:
+      - "Yes: the model has priced every bond exactly, so the 12% is reliable"
+      - "No: it is a what-if, not a forecast. It shows how sensitive the fund is to a rise in yields of that size; yields could rise, fall or stay put, and with no change the same fund would have returned about 3.6%"
+      - "No: the true loss would be exactly 15%, because coupons do not count"
+      - "Yes, but only if the Bank of England raises rates"
+    answer: 1
+    explain: >-
+      The repricing is exact about a hypothetical and silent about its likelihood. Its value is in showing the
+      size of the bet: a 1.5-point rise costs about 12%, an unchanged year earns about 3.6%. A precise number
+      for a scenario is not a prediction that the scenario will happen.
+debrief: >-
+  The spreads line up with the ratings, from about 130 bps for A to about 485 for B, and every one of them
+  is a promise priced for its risk. The gilt fund needed no default to lose 12%: a 1.5-point rise in yields
+  against payments decades away was enough. Credit risk and rate risk are different risks, and a client
+  deserves to be told which one they are holding.

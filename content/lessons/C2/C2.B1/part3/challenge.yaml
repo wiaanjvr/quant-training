@@ -1,0 +1,105 @@
+id: C2.B1.part3
+title: "Part 3: The committee note"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/market/securities.csv, v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+concepts: [fin.three_statement_model, fin.red_flags, fin.one_offs]
+revisits: [fin.buybacks, fin.roe_dupont, val.multiple_pitfalls]
+brief: |
+  Last, the committee note. Tobias's specification:
+
+  > **`restate_expensed(statements)`** shows Brightwater as it would look had it expensed its development
+  > spending instead of capitalising it. From the dict that `load_filings` returns, return a DataFrame
+  > indexed by `fiscal_year` with these columns: `ebitda_reported`, `ebitda_restated`, `cfo_reported`,
+  > `cfo_restated`, `cfi_reported`, `cfi_restated`, `fcf_reported` and `fcf_restated`. Expensing moves the
+  > spending out of EBITDA and out of investing cash flow into operating cash flow; free cash flow is
+  > operating cash flow plus capital expenditure plus capitalised development, which in the restated
+  > version is zero. Operating profit is not restated: the filings do not say how much of D&A amortises
+  > past development, so it cannot be done honestly.
+  >
+  > Then a dict named **`FINDINGS`**, every number computed by your own code from the filings:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `dso_change` | DSO in FY2025 minus DSO in FY2021, in days |
+  > | `dpo_change` | DPO in FY2025 minus DPO in FY2021, in days |
+  > | `capitalisation_rate_2025` | the FY2025 capitalisation rate |
+  > | `one_off_gain` | the FY2025 gain on disposal, GBP millions |
+  > | `headline_ebitda_growth` | FY2025 EBITDA growth as reported |
+  > | `underlying_ebitda_growth` | FY2025 underlying EBITDA growth |
+  > | `revenue_growth` | FY2025 revenue growth |
+  > | `buybacks_total` | cash spent on buy-backs, FY2021 to FY2025, GBP millions |
+  > | `verdict` | `"headlines are fair"`, `"headlines overstate the business"` or `"cannot tell"` |
+  > | `summary` | two or three sentences for the committee: what the headlines show, what they leave out |
+  >
+  > T.H.
+
+  The verdict must follow from your figures. The summary is checked for presence and length only; write it
+  for the committee. The starter includes the reference solutions to parts 1 and 2.
+acceptance:
+  - "Restated EBITDA and operating cash flow fall by the development spending; investing cash flow rises by it"
+  - "Free cash flow and cash are the same in both versions"
+  - "`FINDINGS` reproduces from your own functions and from an independent computation"
+  - "The verdict follows from underlying growth against revenue and headline growth"
+hints:
+  - "Expensing changes where the spending is recorded, not whether the cash leaves. Which totals must therefore be unchanged, and what does that let you check?"
+  - "Capitalised development is negative in the cash flow statement. Adding it to EBITDA and to operating cash flow, and subtracting it from investing cash flow, moves it. The findings are all in your `dossier` table, plus a sum of the buy-backs."
+  - "Build the restated table column by column from the parsed statements and assert that restated free cash flow equals reported. For the findings, read FY2025 and FY2021 rows of the dossier; the verdict is 'headlines overstate the business' when underlying growth is below revenue growth and well below headline growth."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.red_flags
+    prompt: "A committee member points out that Brightwater's filings articulate to the thousand pounds and were signed by its auditors. Does that settle the question?"
+    options:
+      - "Yes: audited statements that articulate are correct, so the headlines can be trusted"
+      - "No: articulation shows the statements are consistent with each other, and an audit that they follow the rules. Capitalising development, the timing of a disposal and longer supplier terms are all within the rules, and together they make the headline growth overstate the business"
+      - "No: the filings must contain an error the identities missed"
+      - "Yes, but only for FY2025"
+    answer: 1
+    explain: >-
+      A clean number is not a correct picture. Every figure in the dossier is accurate; the question was never
+      whether the arithmetic was right, but what the figures say about the business. Choices that are entirely
+      permitted moved about 18.6 million pounds of FY2025 EBITDA (the 6.60 million gain and 12.00 million of
+      capitalised development) and stretched suppliers' credit, and the headline ratios report the result as
+      growth.
+  - id: u2
+    type: mcq
+    concept: fin.buybacks
+    prompt: "Brightwater's EPS grew 20.0% in FY2025 while its net income grew 17.7%. What accounts for the difference, and what does it mean for shareholders?"
+    options:
+      - "Higher margins; it is extra profit for shareholders"
+      - "Buy-backs: the weighted share count fell about 1.9%, so each share's slice of the same profit grew faster. It is not growth in the business, and whether it added value depends on the price paid for the shares"
+      - "A rounding error in the reported EPS"
+      - "The disposal gain, which only affects EPS"
+    answer: 1
+    explain: >-
+      EPS growth = (1 + profit growth) / (1 + share-count growth) - 1 = 1.177 / 0.981 - 1, about 20%. The
+      company spent 47.52 million on its shares in FY2025 and 155.28 million over five years. That returns cash
+      to the shareholders who sell; for those who stay, it creates value only if the shares were bought for less
+      than they were worth.
+  - id: u3
+    type: mcq
+    concept: fin.roe_dupont
+    prompt: "Brightwater's FY2025 ROE of about 0.27 splits into a net margin of about 0.19, an asset turnover of about 0.89 and an equity multiplier of about 1.58, the lowest leverage in its sector. What does the DuPont split tell the committee?"
+    options:
+      - "The ROE is earned through leverage, so it is fragile"
+      - "The ROE rests on the net margin, not on debt, and that margin is lifted by the Ledgerline gain and by development costs kept off the income statement: without the gain, after tax, ROE is about 0.25, and expensing the year's development could take it as low as about 0.21"
+      - "Asset turnover below one means the business is shrinking"
+      - "Nothing: ROE cannot be decomposed for a software company"
+    answer: 1
+    explain: >-
+      With net cash and an equity multiplier of 1.58, debt is not doing the work; the margin is. So the
+      question about the ROE is the same as the question about the margin. The 6.60 million gain is about 5.05
+      million after tax at the 23.5% effective rate: without it, net income is about 55.7 million and ROE about
+      0.25. Expensing the year's 12.00 million of development would cost up to about 9.2 million more after
+      tax, less the amortisation of past development that D&A already charges, which the filings do not split
+      out. So net income would be at least about 46.5 million and ROE at least about 0.21. Brightwater's return
+      on equity is still good, but it is not the 27% the headline shows.
+debrief: >-
+  The committee got a note in which every number traces to a line of Brightwater's own filings, and a verdict
+  that follows from them: the headlines overstate the business. Notice what the note did not say. It did not
+  say the accounts were wrong, that the company was failing or that the shares should be sold. Brightwater is
+  profitable, holds more cash than debt and grows. It is simply not growing in the way its headline ratios
+  suggest, and the committee now knows by how much.

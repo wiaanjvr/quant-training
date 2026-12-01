@@ -1,0 +1,104 @@
+id: C3.8.master
+title: "Assessment: three stories and their odds"
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [val.scenarios, val.value_drivers, val.sensitivity_tables]
+revisits: [val.wacc, val.terminal_growth, py.functions]
+brief: |
+  The committee has agreed three stories for Aldermoor and the odds it gives each. Eleanor wants one
+  function that turns stories and odds into the page she will read to the Okafors, and that refuses to
+  produce a page from a story it cannot trust.
+
+  > **`scenario_summary(model, base, scenarios, probabilities, price)`** returns a dict with four keys:
+  >
+  > - `"table"`: a DataFrame indexed by scenario name, in the order given, with the columns `value` (the
+  >   model's value per share), `upside` (value over price, less one) and `probability`;
+  > - `"weighted_value"`: the probability-weighted value per share;
+  > - `"probability_of_loss"`: the total probability of the scenarios whose value is below `price`;
+  > - `"worst"`: the name of the scenario with the lowest value.
+  >
+  > `scenarios` maps each name to a dict of the drivers that story changes; every other driver stays at
+  > `base`. `probabilities` maps the same names to their odds.
+  >
+  > Refuse, with a `ValueError` that says why, three things: a scenario that names a driver `base` does
+  > not have (the model would quietly ignore it, and the page would be wrong without a sign); probabilities
+  > that do not name exactly the scenarios, are negative, or do not add up to one (within 1e-9); and a
+  > scenario the model itself cannot value (its `ValueError` should reach me with the scenario's name in
+  > it). Do not change any argument.
+  >
+  > E.V.
+
+  The model and base case are in `aldermoor_model.py`. The committee's stories, with odds of 0.25, 0.5 and
+  0.25:
+
+  | Scenario | growth | ebitda_margin | capex_pct | wacc | terminal_growth |
+  |---|---|---|---|---|---|
+  | `bear` | 0.02 | 0.20 | 0.05 | 0.095 | 0.02 |
+  | `base` | | | | | |
+  | `bull` | 0.08 | 0.245 | | 0.08 | 0.035 |
+
+  A blank means the base case. This is an independent assessment: hints stop at level 3 and there is no
+  solution to reveal.
+acceptance:
+  - "The table has one row per scenario in the given order, with value, upside and probability"
+  - "Each scenario changes only the drivers it names; the base case and the arguments are unchanged"
+  - "Weighted value, probability of loss and the worst scenario follow from the table"
+  - "Unknown drivers, bad probabilities and scenarios the model cannot value raise `ValueError` with the reason"
+hints:
+  - "Before valuing anything, decide what could make the page wrong without anyone noticing. A misspelt driver is the classic: what does the model do with a key it does not read?"
+  - "Validate first: compare each scenario's keys with `base`'s keys, and the probabilities' keys with the scenarios' keys, and check their sum with a tolerance. Then value each scenario at `{**base, **overrides}`, catching the model's `ValueError` with `try`/`except` and raising a new one that names the scenario."
+  - "Raise `ValueError` for unknown keys (`set(overrides) - set(base)`), for probabilities whose keys differ from the scenarios', for any negative probability, and when `abs(sum - 1) > 1e-9`. Value each scenario; build the table with `value`, `upside = value / price - 1` and `probability`. The weighted value is the sum of value times probability; the probability of loss is the sum of probabilities where value is below the price; the worst scenario is the index of the smallest value (`idxmin`)."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.scenarios
+    prompt: >-
+      Your summary gives Aldermoor a probability of loss of 0.25. Mrs Okafor asks: "So there is a one-in-four
+      chance we lose money?" What is the honest answer?
+    options:
+      - "Yes: the committee's probabilities are a forecast, so the chance of loss is exactly 25%"
+      - "Not quite: 0.25 is the weight the committee put on one story in which the family loses money. Losses can also come from combinations no story describes, and the odds are judgements, not measurements, so it is a rough guide to the risk, not a probability anyone has measured"
+      - "No: the chance is zero, because the weighted value is above the price"
+      - "No: the chance is 50%, because the price lies between the bear and base cases"
+    answer: 1
+    explain: >-
+      Three scenarios are three points chosen to tell distinct stories, not a sample from the distribution of
+      outcomes. A margin squeeze without a higher discount rate, or a higher rate without a margin squeeze,
+      could also put the value below 66.43, and neither is in the table. The weights are the committee's
+      judgement. The figure is useful for comparing holdings and for forcing the committee to say what it
+      believes; it is not the chance that the shares fall.
+  - id: u2
+    type: numeric
+    concept: val.scenarios
+    prompt: "In the bear scenario, what is the upside (negative for a loss) from today's price, as a decimal? Give four decimal places."
+    answer: -0.3855
+    tolerance: 0.0002
+    explain: >-
+      40.82 / 66.43 - 1 = -0.3855: the family would lose more than a third of the holding's value if every
+      bear assumption came true together. That is the number Eleanor reads out, beside the 0.25 the committee
+      puts on it, because a family deciding whether to keep a holding needs the size of the bad outcome as
+      well as its odds.
+  - id: u3
+    type: mcq
+    concept: val.value_drivers
+    prompt: >-
+      The weighted value is 78.37 and the base case is 78.68, so a colleague says the scenarios add nothing.
+      Why is that wrong?
+    options:
+      - "Because the weighted value should always equal the base case, so the small difference is an error"
+      - "Because the page's purpose is not a better central estimate but the spread around it: a quarter of the weight sits on a 39% loss and a quarter on a 74% gain, which the base case alone conceals"
+      - "Because scenarios are always more accurate than a base case"
+      - "Because the bull case should have been given a higher probability"
+    answer: 1
+    explain: >-
+      Two very different holdings can have the same weighted value: one whose outcomes cluster near 78 and one
+      that will either nearly halve or nearly double. The family's question is which of those Aldermoor is. The
+      weighted value differs slightly from the base case because value is not a straight-line function of the
+      drivers, but that is a footnote; the spread is the finding.
+debrief: >-
+  The check that rejects an unknown driver is the one that would have saved a real committee. A scenario
+  dict with `"wac": 0.095` in it runs without complaint, values the base case, and puts a reassuring number
+  on the bear-case line. The model cannot know what you meant; only the code that builds the scenario can.
+  The same is true of probabilities that sum to 1.05, which inflate every weighted figure by 5% and look
+  perfectly plausible. Validation that fails loudly is part of the analysis, not decoration around it.

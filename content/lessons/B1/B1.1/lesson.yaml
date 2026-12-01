@@ -1,0 +1,160 @@
+id: B1.1
+title: "Scalars, vectors and matrices: a portfolio is a vector"
+npc: dev
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Seventy-two tabs and a calculator
+  summary: >-
+    Naledi Dube works out every account's daily return in its own spreadsheet tab. Turn the holdings book
+    into vectors and matrices, so that one line of code gives the whole book's return for any day.
+  dialog:
+    - who: dev
+      text: "Naledi has seventy-two spreadsheet tabs open. One per account. Every morning she copies yesterday's prices into each of them."
+    - who: dev
+      text: "She asked me whether a computer could do it. I said a computer already is doing it, one tab at a time, very slowly, with Naledi as the loop."
+    - who: player
+      text: "Every account is a list of weights, and every day is a list of returns. That is a matrix and a vector."
+    - who: dev
+      text: "Tobias says the same thing, but with Greek letters. Naledi wants it in one line, and Ingrid has already asked whether the same line can run her stress scenarios."
+    - who: dev
+      text: "I would start by building it by hand, so we both know what the one line is actually doing."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.vectors
+    prompt: "A three-asset portfolio and one day's returns. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      w = np.array([0.5, 0.3, 0.2])
+      r = np.array([0.02, -0.01, 0.03])
+      print(round(w @ r, 4))
+    answer: "0.013"
+    explain: >-
+      `w @ r` is the dot product: multiply matching entries and add them up, 0.5 x 0.02 + 0.3 x (-0.01) +
+      0.2 x 0.03 = 0.010 - 0.003 + 0.006 = 0.013. It is the portfolio's return for the day, as a decimal. Each
+      weight scales its own asset's return, which is exactly what a weighted average of returns means.
+  - id: q2
+    type: predict
+    concept: la.vectors
+    prompt: "A weight vector stored as a 1-D array, and its transpose. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      w = np.array([0.6, 0.4])
+      print(w.shape, w.T.shape, round(w @ w.T, 4))
+    answer: "(2,) (2,) 0.52"
+    explain: >-
+      A 1-D array has a single axis, so there is nothing for `.T` to swap: `w.T` is the same shape-`(2,)`
+      array. On paper $\mathbf{w}$ is a column and $\mathbf{w}^\top$ a row, but NumPy does not store that
+      distinction for 1-D arrays; `@` between two 1-D arrays is always the dot product. Here that is
+      0.36 + 0.16 = 0.52, the squared length of the weight vector.
+  - id: q3
+    type: numeric
+    concept: la.vectors
+    prompt: >-
+      A fund holds five shares with weights 0.4, 0.2, 0.2, 0.1 and 0.1. Its effective number of holdings is
+      one over the sum of the squared weights. What is it, to two decimal places?
+    answer: 3.85
+    tolerance: 0.006
+    explain: >-
+      The squared weights sum to 0.16 + 0.04 + 0.04 + 0.01 + 0.01 = 0.26, the squared Euclidean length of
+      the weight vector, and 1 / 0.26 = 3.85. Five names, but the risk is spread as if over fewer than four
+      equal positions. An equally weighted fund of five scores exactly 5, and a single holding scores 1.
+  - id: q4
+    type: mcq
+    concept: la.matrices
+    prompt: >-
+      `W` has shape `(72, 60)`: one row of weights per account, one column per ticker. `r` has shape `(60,)`:
+      one day's return for each ticker. What is `W @ r`?
+    options:
+      - "A `(72, 60)` table: every weight multiplied by its ticker's return"
+      - "A `(72,)` vector: each account's return that day, the dot product of its row of weights with `r`"
+      - "A `(60,)` vector: each ticker's average weight across the accounts"
+      - "An error, because 72 and 60 are different"
+    answer: 1
+    explain: >-
+      A matrix times a vector takes the dot product of every row with the vector, so each of the 72 accounts
+      gets one number: its return. The shapes line up on the inner size, `(72, 60)` with `(60,)`, and the
+      result keeps the outer one, 72. Multiplying element by element, `W * r`, would give the `(72, 60)`
+      table of contributions, which still has to be summed across each row.
+  - id: q5
+    type: mcq
+    concept: la.linear_combinations
+    prompt: >-
+      Two model portfolios over the same three assets have weight vectors $\mathbf{a} = (0.6, 0.4, 0)$ and
+      $\mathbf{b} = (0, 0.5, 0.5)$. Which target can be built as a combination $c_1\mathbf{a} + c_2\mathbf{b}$?
+    options:
+      - "(0.30, 0.45, 0.25)"
+      - "(0.50, 0.20, 0.30)"
+      - "(0.20, 0.20, 0.60)"
+      - "None of them: two vectors cannot produce a third one"
+    answer: 0
+    explain: >-
+      With $c_1 = c_2 = 0.5$: 0.5 x (0.6, 0.4, 0) + 0.5 x (0, 0.5, 0.5) = (0.30, 0.45, 0.25). For
+      (0.50, 0.20, 0.30) the first entry forces $c_1 = 5/6$ and the third forces $c_2 = 0.6$, and then the
+      middle entry is 0.633, not 0.20; the third option fails the same way. Two vectors in three
+      dimensions span a plane, and most targets do not lie on it.
+  - id: q6
+    type: numeric
+    concept: la.linear_combinations
+    prompt: >-
+      A client holds 60% in model A and 40% in model B, both rebalanced to their weights daily. Today model A
+      returned 0.01 and model B returned -0.005. What did the client's blend return, as a decimal?
+    answer: 0.004
+    tolerance: 0.00001
+    explain: >-
+      The blend's weight vector is $0.6\,\mathbf{a} + 0.4\,\mathbf{b}$, and the dot product is linear, so its
+      return is $0.6\,\mathbf{a}^\top\mathbf{r} + 0.4\,\mathbf{b}^\top\mathbf{r}$ = 0.6 x 0.01 + 0.4 x (-0.005)
+      = 0.004. You never need the blend's 60 individual weights: the same combination of the models' returns
+      gives the answer.
+
+explore:
+  datasets: [v1/market/prices.csv, v1/market/holdings.csv]
+  intro: |
+    **The whole holdings book as one matrix.** The playground turns `prices.csv` into the returns matrix
+    `X` (782 days by 60 tickers) and `holdings.csv` into the weights matrix `W` (72 accounts by 60
+    tickers), then computes one account's return on the last day with a single dot product.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Compute every account's return on the last day in one line, `day = W @ r`. Print `day.shape` and `day.max()`."
+      insight: >-
+        `(72,)`: one return per account, from one matrix-vector product. Each entry is the dot product of an
+        account's row of weights with the day's returns. This is Naledi's seventy-two tabs, and it takes
+        microseconds.
+    - id: e2
+      prompt: "Blend the first two accounts half and half, `blend = 0.5 * W[0] + 0.5 * W[1]`, and print `blend @ r` next to `0.5 * (W[0] @ r) + 0.5 * (W[1] @ r)`."
+      insight: >-
+        The two numbers agree to the last digit or two. The return of a combination of portfolios is the same
+        combination of their returns, because the dot product is linear. That is why a client invested in two
+        models never needs a third set of calculations.
+    - id: e3
+      prompt: "Compute each account's effective number of holdings, `effective = 1 / (W ** 2).sum(axis=1)`, and print it beside `(W > 0).sum(axis=1)`, the number of names held."
+      insight: >-
+        The effective number is never above the count, and equals it only when every holding has the same
+        weight. One over the squared length of the weight vector measures how evenly the money is spread,
+        which is a better guide to concentration than counting names.
+    - id: e4
+      prompt: "Provoke a shape error: multiply the weights by the returns of only the first 59 tickers, `W @ r[:59]`, and read the message."
+      insight: >-
+        NumPy refuses: the inner sizes, 60 and 59, must agree, because every weight needs a return to
+        multiply. Read the message as a shape equation: `(72, 60) @ (59,)` has no answer. A refusal is the good
+        outcome; the dangerous case is shapes that agree by accident with the columns in a different order.
+
+capability:
+  id: book_return_engine
+  name: Book return engine
+  description: >-
+    Every account's weights held as one matrix, so the whole book's return for any day, or under any stress
+    scenario, is a single matrix-vector product the firm can check by hand.
+
+debrief:
+  - who: dev
+    text: "Naledi closed sixty-eight tabs this morning. She kept four, she says, out of sentiment."
+  - who: dev
+    text: "Ingrid has been typing sector shocks into your scenario function all afternoon. She says the numbers are reassuringly boring, which from her is a compliment."

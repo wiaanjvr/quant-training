@@ -1,0 +1,104 @@
+id: B3.4.master
+title: "Assessment: a tail report for any holding"
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [prob.random_variables, prob.pmf_pdf_cdf, prob.common_distributions, prob.fat_tails]
+revisits: [ds.scipy_stats, prob.simulation]
+datasets: [v1/market/prices.csv, v1/market/index.csv]
+brief: |
+  Ingrid wants the index analysis turned into a standard tail report that risk can run on any holding, starting
+  with Juniper Foods (JNF), a large position for several families.
+
+  > For a series of daily returns and a loss threshold, I want to know how many days were at or below the
+  > threshold, what the normal and the Student t each say the daily probability is, and whether the observed
+  > count is plausible under each. Then simulate years from the t, so that I can quote how often a year contains
+  > at least one such day.
+  >
+  > **`tail_report(returns, threshold)`** returns a dict with exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"days"` | the number of returns |
+  > | `"observed"` | the number of returns at or below `threshold` |
+  > | `"p_normal"` | P(a day at or below `threshold`) under a normal with the mean and sample standard deviation (`ddof=1`) of the returns |
+  > | `"p_t"` | the same under a Student t fitted with `scipy.stats.t.fit` |
+  > | `"at_least_normal"`, `"at_least_t"` | the probability of at least `observed` such days among `days` independent days, under each model |
+  > | `"normal_plausible"`, `"t_plausible"` | `True` when the matching `at_least` probability is 0.01 or more |
+  >
+  > **`simulate_bad_years(returns, threshold, years, rng)`** returns an integer NumPy array of length `years`:
+  > for each simulated year of 252 independent days drawn from the t fitted to `returns`, the number of days at
+  > or below `threshold`. Draw only from `rng`, a `numpy.random.Generator`.
+  >
+  > Run it for JNF at -5%, with 10,000 simulated years from `np.random.default_rng(20261201)`, and tell me the
+  > share of years with at least one such day.
+  >
+  > I.S.
+
+  `returns` may be a list, a NumPy array or a pandas Series. This is an independent assessment. Hints stop at
+  level 3 and there is no solution to reveal.
+acceptance:
+  - "For JNF at -5%: 4 days observed, the normal implausible and the t plausible"
+  - "The probabilities come from the fitted distributions and the binomial count of independent days"
+  - "`simulate_bad_years` is reproducible from `rng`, and its average count and share of years with a bad day agree with the t's daily probability"
+  - "The report works for any series and threshold, including one no day reached"
+hints:
+  - "Two random variables are involved: a day's return, which is continuous, and the count of bad days, which is discrete. Each model gives the first a distribution; independence turns that into a distribution for the second."
+  - "Tail probabilities come from each fitted model's `cdf`; P(at least k) from `stats.binom(days, p).sf(k - 1)`. To simulate, draw from the fitted t with your generator (`stats.t.rvs(df, loc, scale, size=..., random_state=rng)`) and count per row."
+  - "Convert the returns to a float array. Count the days at or below the threshold; fit both models and take each cdf at the threshold; turn each into P(K >= observed) for a binomial count over the number of days, and compare with 0.01. For the simulation, draw a `(years, 252)` array from the fitted t, compare it with the threshold, and sum along each row."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.fat_tails
+    prompt: >-
+      The t fitted to JNF puts a day of -5% or worse at about 0.0037, which is about 0.94 such days a year. A family
+      asks whether that means they should expect roughly one such day next year. What should Ingrid say?
+    options:
+      - "Yes: the model says 0.94, so about one"
+      - "It is a reasonable description of the last three years under a model that treats days as independent. Bad days come in clusters, so next year could easily bring none or several; it is a scale for planning, not a forecast"
+      - "No: the observed rate was 4 in three years, so it is 1.33"
+      - "It cannot be answered without a normal model"
+    answer: 1
+    explain: >-
+      A fitted daily probability summarises the sample it came from. Turning it into "about one a year" assumes the
+      next year behaves like an average of the last three, with independent days, while volatility clusters in
+      spells and regimes. The honest message gives the scale and the reasons it may be wrong in either direction.
+  - id: u2
+    type: mcq
+    concept: prob.fat_tails
+    prompt: >-
+      Run on Kimber Paper (KMP) at -5%, the report says the normal is plausible. Kimber Paper has some of the
+      fattest-tailed returns in the universe. How do you reconcile the two?
+    options:
+      - "Kimber Paper's returns must be normal after all"
+      - "Plausible at one threshold is not normal everywhere. Failing to reject a model is weaker than confirming it, and the tail that is fat may be elsewhere, for instance in large gains, or further out than -5%"
+      - "The report has a bug"
+      - "Plausibility checks are meaningless"
+    answer: 1
+    explain: >-
+      The report asks one narrow question: was this count of bad days surprising under the model? A "no" means the
+      evidence at that threshold is not strong enough to reject the model, which is not the same as showing it fits.
+      Lesson B3.6 measures the whole shape with kurtosis, which catches fat tails on either side.
+  - id: u3
+    type: mcq
+    concept: prob.random_variables
+    prompt: >-
+      Your 10,000 simulated years from the fitted t give about 61% of years with at least one -5% day for JNF.
+      What does the simulation leave out?
+    options:
+      - "Nothing: 10,000 years is plenty"
+      - "Everything the model leaves out: days are drawn independently, so clusters of bad days and changes of regime are missing, and the t's parameters are estimates from three years, treated as if they were known"
+      - "Only the normal distribution"
+      - "The simulation error, which makes 61% meaningless"
+    answer: 1
+    explain: >-
+      A simulation reproduces its model faithfully, flaws included. With 10,000 years the simulation error is
+      about half a percentage point; the model error, from independence and from fitting three parameters to three
+      years, is much larger and cannot be reduced by simulating more.
+debrief: >-
+  The same report, run on the index and on Juniper Foods, gave the same verdict: three or four bad days in three
+  years are close to impossible under a normal and unremarkable under a t. Run on Kimber Paper at the same
+  threshold, it gave the normal a pass, which is a reminder that the report answers one narrow question per run.
+  The simulated years turn a daily probability into something a family can picture, a bad day in roughly three
+  years out of five, as long as everyone remembers that the days in it are independent and the real ones are
+  not.

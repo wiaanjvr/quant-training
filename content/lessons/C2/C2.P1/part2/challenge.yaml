@@ -1,0 +1,66 @@
+id: C2.P1.part2
+title: "Part 2: Ratios and peers"
+type: data
+brief_mode: specified
+npc: tobias
+xp: 50
+limits: {run_s: 10, check_s: 8, cpu_s: 40, wall_s: 60}
+datasets: [v1/market/securities.csv, v1/market/prices.csv, v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+concepts: [fin.margins, fin.roe_dupont, fin.roic, val.pe, val.ev_ebitda]
+revisits: [fin.leverage_ratios, fin.free_cash_flow, fin.dividends, fin.accrual_ratio, val.multiple_pitfalls, fin.point_in_time_fundamentals]
+brief: |
+  The figures are checked; now the numbers every analyst reads first. Tobias's specification:
+
+  > **`ratios(company)`** takes a dict from `load_company` and returns a DataFrame indexed by `fiscal_year`
+  > (the income statement's years) with these float columns, in order. Balances are the same year's
+  > year-end figures unless stated; NOPAT, net debt and invested capital are as in C2.4, the accrual ratio
+  > as in C2.8.
+  >
+  > | Column | Definition |
+  > |---|---|
+  > | `revenue_growth` | revenue / last year's revenue - 1 (undefined in the first year) |
+  > | `gross_margin`, `ebitda_margin`, `net_margin` | gross profit, EBITDA, net income / revenue |
+  > | `asset_turnover` | revenue / total assets |
+  > | `equity_multiplier` | total assets / total equity |
+  > | `roe` | net income / total equity (so that `net_margin` x `asset_turnover` x `equity_multiplier` = `roe`) |
+  > | `roic` | NOPAT / (total equity + net debt); NOPAT = operating profit x (1 - t), t = tax / pre-tax income, or 0 without a pre-tax profit |
+  > | `net_debt_to_ebitda` | (short-term debt + long-term debt - cash) / EBITDA |
+  > | `interest_cover` | operating profit / interest expense |
+  > | `fcf_margin` | free cash flow / revenue |
+  > | `earnings_cover` | basic EPS (`eps_basic`) / dividend per share, as in C2.5; undefined without a dividend |
+  > | `accrual_ratio` | (net income - CFO) / the mean of this year's and last year's total assets |
+  >
+  > A ratio is undefined (`NaN`) when its denominator is zero, negative or missing. For **Financials**,
+  > `gross_margin`, `ebitda_margin`, `roic`, `net_debt_to_ebitda`, `interest_cover`, `fcf_margin` and
+  > `accrual_ratio` are undefined in every year: the template has no cost of sales, its EBITDA, interest
+  > line and free cash flow are modelling quantities, and a bank's debt is its raw material.
+  >
+  > **`peer_table(ticker, folder=".")`** compares the company with its sector. Take the latest date in
+  > `prices.csv`, each company's close on that date, and the latest fiscal year **known** on that date (FY t
+  > is known from 1 March of t + 1). For every company in the ticker's sector compute, from that year's
+  > statements: `net_margin`, `roe`, `roic`, `net_debt_to_ebitda`, `fcf_margin` (as above, Financials'
+  > ones undefined), `pe` (market cap / net income), `pb` (market cap / total equity) and `ev_ebitda`
+  > ((market cap + net debt) / EBITDA, undefined for Financials), with market cap = close x year-end shares
+  > and the same rule for non-positive denominators. Return a DataFrame indexed by `metric` (those eight,
+  > in that order) with the columns `company` (the ticker's value), `sector_median` (the median of the
+  > defined values across the sector, the company included) and `difference` (company - median).
+  > An unknown ticker raises `ValueError`.
+  >
+  > T.H.
+
+  The starter includes the reference solution to part 1.
+acceptance:
+  - "`ratios` gives thirteen ratios for each year, and the DuPont product reproduces ROE"
+  - "Financials have the seven template-dependent ratios undefined; nothing is infinite"
+  - "`peer_table` uses the latest close and the latest fiscal year known on its date"
+  - "Each metric's sector median ignores undefined values and includes the company"
+hints:
+  - "Two tables with different shapes: one company over five years, and one year across a sector. Which figures does each need, and from which statements and which year?"
+  - "For `ratios`, reindex the balance sheet and cash flow onto the income statement's years and write each ratio as `(top / bottom).where(bottom > 0)`; `shift(1)` gives last year's revenue. For `peer_table`, filter each statement to one fiscal year, index by ticker and `reindex` onto the sector's tickers; `DataFrame.median()` skips NaN."
+  - "`ratios`: compute every column for every company, then set the seven columns to NaN when the sector is Financials. `peer_table`: the price date is `prices['date'].max()`; the known year is that date's year minus 1 from 1 March onwards, minus 2 before; build an eight-column table for the sector's tickers, blank the four columns for Financials, take `.median()`, and assemble `company`, `sector_median` and `difference` in the specified metric order."
+debrief: >-
+  Look at a bank's two tables: ROE, P/E and P/B are there, and seven ratios that look perfectly computable
+  are blank. They are blank on purpose. A number such as a bank's EBITDA margin can always be calculated, and
+  the pack's job is to decline to show the ones that would mislead. Notice too that the peer table is dated:
+  on a price from February it would quietly switch to the year before, because the latest accounts would not
+  yet exist.

@@ -1,0 +1,60 @@
+id: B4.4.implement
+title: Two tests, built by hand
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.t_tests, stat.p_values, stat.null_alternative]
+revisits: [stat.t_distribution, ds.scipy_stats, stat.confidence_intervals]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+brief: |
+  Tobias will not accept a test he cannot see inside. Before you run anything on his dividend idea, he wants the two
+  tests the firm will use written out, and checked against scipy's.
+
+  > **`one_sample_t(x, mu0=0.0)`**: the one-sample t-test of the null hypothesis that the mean of the population
+  > behind `x` is `mu0`, against the two-sided alternative. Return a tuple `(t, p)`: the t statistic, with the
+  > sample standard deviation (`ddof=1`), and its two-sided p-value on n - 1 degrees of freedom.
+  >
+  > **`welch_t(x, y)`**: Welch's two-sample t-test of the null hypothesis that the two population means are equal,
+  > two-sided, without assuming equal variances. Return `(t, df, p)` with `t` for the mean of `x` minus the mean of
+  > `y`, `df` the Welch-Satterthwaite degrees of freedom, and `p` the two-sided p-value.
+  >
+  > Compute the statistics yourself. You may use `scipy.stats.t` for the distribution, and the p-value must stay
+  > accurate when it is very small. Inputs may be lists, arrays or Series, and must not be changed. T.H.
+
+  Then test whether Halberd's (HAEF's) mean daily active return against the index differs from zero.
+acceptance:
+  - "Both functions agree with `scipy.stats.ttest_1samp` and `ttest_ind(..., equal_var=False)` to many decimal places"
+  - "The p-value is two-sided: swapping the sign of t leaves it unchanged"
+  - "A very strong effect gives a tiny p-value, not zero"
+  - "Halberd's daily active return gives t of about -0.25 and p of about 0.81"
+hints:
+  - "Both statistics are an estimate minus its null value, divided by its standard error. What is the standard error of one mean, and of a difference between two independent means? And which tail areas make up a two-sided p-value?"
+  - "One mean: the sample standard deviation over the square root of n. A difference of independent means: the square root of the sum of the two squared standard errors. `stats.t.sf(abs(t), df)` is the upper tail area, accurate even when it is tiny; double it for two sides."
+  - "Convert inputs with `np.asarray(x, dtype=float)`. For Welch, call the two squared standard errors `a` and `b`; then `t = (mean_x - mean_y) / sqrt(a + b)` and `df = (a + b) ** 2 / (a ** 2 / (n_x - 1) + b ** 2 / (n_y - 1))`. Both p-values are `2 * stats.t.sf(abs(t), df)`."
+  - |
+    ```
+    one_sample_t(x, mu0):
+        n = length of x
+        se = sample sd of x / sqrt(n)
+        t = (mean of x - mu0) / se
+        p = 2 * upper tail of t with n - 1 degrees of freedom, beyond |t|
+
+    welch_t(x, y):
+        a = var(x, ddof=1) / n_x ;  b = var(y, ddof=1) / n_y
+        t = (mean x - mean y) / sqrt(a + b)
+        df = (a + b)^2 / (a^2 / (n_x - 1) + b^2 / (n_y - 1))
+        p = 2 * upper tail beyond |t| with df degrees of freedom
+    ```
+  - |
+    ```python
+    def one_sample_t(x, mu0=0.0):
+        x = np.asarray(x, dtype=float)
+        t = (x.mean() - mu0) / (x.std(ddof=1) / np.sqrt(len(x)))
+        return float(t), float(2 * stats.t.sf(abs(t), len(x) - 1))
+    ```
+debrief: >-
+  Halberd's t of -0.25 puts its mean daily active return a quarter of a standard error below zero: p = 0.81, and no
+  evidence in either direction, exactly what its confidence interval from the last lesson said. Two details in your
+  code matter more than they look. `sf` keeps a p-value of 1e-30 as 1e-30 where `1 - cdf` rounds it to zero, and a
+  report that says "p = 0" claims a certainty no data can give. And Welch's degrees of freedom are a compromise
+  between the two sample sizes, falling towards the smaller group's when that group is the noisier one.

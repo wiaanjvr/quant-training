@@ -1,0 +1,104 @@
+id: B4.2.master
+title: "Assessment: could the closures alone do it?"
+type: research
+brief_mode: open
+npc: tobias
+concepts: [stat.population_sample, stat.estimators, stat.sampling_distribution]
+revisits: [prob.simulation, prob.lln, prob.standard_error, stat.location_spread]
+brief: |
+  The vendor's reply arrived this morning: "Our database is complete for every fund still available to investors.
+  Closed funds are not investable and are excluded by design." Tobias wants to answer it with numbers. The two
+  tables are in your workspace again.
+
+  > The archive gives us the facts of this market: an ongoing charge of about 1% a year, a tracking error of
+  > about 5% a year, and a fund closes at the end of the first year in which the sum of its active returns since
+  > 2016 is below -10%. My question is whether those closures, acting on managers with no skill at all, would
+  > produce the database's +0.48% on their own. How you find out is yours. This is what I will check.
+  >
+  > **`no_skill_survivors(n_funds, years, fee, tracking_error, closure, rng)`**: a simulated industry of
+  > `n_funds` funds with no skill. Each fund's active return in each year is `-fee` plus `tracking_error` times
+  > a standard normal draw, and every draw comes from `rng`, a `numpy.random.Generator`. A fund closes at the end
+  > of the first year in which the sum of its active returns so far is below `closure`; a fund that never closes
+  > survives. Return the average annual active return over the surviving funds' fund-years, or NaN if no fund
+  > survives.
+  >
+  > Then `FINDINGS`, a dict with:
+  >
+  > - `"database_average"`: the database's average annual active return, every fund-year counted once;
+  > - `"no_skill_average"`: what survivors average in a no-skill industry with the archive's facts over ten
+  >   years, estimated from at least 100,000 simulated funds;
+  > - `"no_skill_spread"`: the standard deviation of the survivors' average across at least 500 simulated
+  >   industries of 300 funds, the size of this market;
+  > - `"explained_by_survivorship"`: whether the database's figure is what such an industry would typically
+  >   produce;
+  > - `"limitations"`: a sentence or two on what this result cannot show.
+  >
+  > Seed every simulation from `np.random.default_rng` with a date-style seed. T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your function is run
+  on parameters you have not seen; your free text is checked only for being there.
+acceptance:
+  - "`no_skill_survivors` draws only from `rng`, and with the archive's facts its survivors average about +0.005 a year"
+  - "Stricter closure rules raise the survivors' average; a rule that never bites gives about `-fee`; nobody surviving gives NaN"
+  - "`FINDINGS` reports the database's figure, the no-skill average, and its spread across at least 500 industries of 300 funds (about 0.0009)"
+  - "The verdict follows from comparing the database's figure with that spread"
+hints:
+  - "There are two different sampling distributions in this question: the survivors' average in one enormous simulated industry, which pins down what no-skill survivors average, and the spread of that average from one 300-fund industry to the next, which says how far the real market's figure could wander by luck."
+  - "One `(n_funds, years)` array of draws holds a whole industry. `cumsum(axis=1)` gives each fund's running sum, and a fund survives when every running sum is at or above the closure level, which `.all(axis=1)` tests. For the spread, call your function at least 500 times with `n_funds=300` and take the sample standard deviation of the results."
+  - "`active = -fee + tracking_error * rng.standard_normal((n_funds, years))`; `alive = (active.cumsum(axis=1) >= closure).all(axis=1)`; the result is `active[alive].mean()`, with NaN when `alive` has no True in it. The database's figure comes from the database table alone. The figure is explained if it lies within about two spreads of the no-skill average."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.population_sample
+    prompt: >-
+      A colleague proposes a fix: "Use only the funds with a full ten-year record. Then every fund is measured over
+      the same period and the comparison is fair." What does that do to the bias?
+    options:
+      - "It removes it: equal periods make the comparison fair"
+      - "It is the bias: requiring a full ten-year record keeps exactly the funds that were never closed, so it selects on the outcome just as the vendor did"
+      - "It halves it, because half the closed funds had short records"
+      - "It reverses it, because long records include more bad years"
+    answer: 1
+    explain: >-
+      Any rule that keeps a fund because of what happened to it later is a selection on the outcome. A full record is
+      a survivor's record. A fair sample is defined before the outcome is known: every fund that existed at the start,
+      followed for as long as it lasted, which is what the archive makes possible.
+  - id: u2
+    type: mcq
+    concept: stat.estimators
+    prompt: >-
+      Your no-skill industry reproduces the database's +0.48% almost exactly. What may Tobias conclude?
+    options:
+      - "That none of the managers in the database has any skill"
+      - "That the database's average outperformance needs no skill to explain it: closures acting on luck alone produce it, under the stated fee, tracking error and closure rule. Individual managers may still have skill, or lack it; this result does not tell them apart"
+      - "That the vendor's database is fraudulent"
+      - "That active funds will trail their benchmarks by 1% next year"
+    answer: 1
+    explain: >-
+      A model that reproduces the data shows that a simple explanation is sufficient, not that it is the only one.
+      The figure is consistent with no skill, which is a weaker and more honest claim than proving no skill. It also
+      depends on the assumptions fed in: a different closure rule, or closures driven by outflows rather than returns,
+      would give a different benchmark. Saying which assumptions carry the conclusion is part of the conclusion.
+  - id: u3
+    type: mcq
+    concept: stat.sampling_distribution
+    prompt: >-
+      Suppose the database had shown +2.0% a year instead, with everything else the same. What would the no-skill
+      simulation then tell you?
+    options:
+      - "Nothing different: the database is biased either way"
+      - "That survivorship alone could not plausibly produce it: +2.0% is about sixteen spreads above what no-skill survivors average, so something more is going on, such as genuine skill, a harsher selection than the archive states, or another bias such as backfill"
+      - "That the managers have 2% of skill a year"
+      - "That the simulation is wrong and should be run with a different seed"
+    answer: 1
+    explain: >-
+      The spread across 300-fund industries, about 0.09%, is the yardstick for luck. A figure inside it is what
+      survivorship produces; a figure far outside it needs another explanation. Even then the excess is not a measure
+      of skill, because the database is still a selected sample: it only says the no-skill story is not enough, and
+      sends you to look for what else is different.
+debrief: >-
+  The closures alone, acting on managers with no skill and a 1% charge, produce survivors who beat their benchmark by
+  almost exactly the half a per cent the vendor advertises. The industry-to-industry spread, under a tenth of a per
+  cent, says that is not luck in the comparison either. The vendor's defence, that closed funds are not investable,
+  is true and beside the point: the question was never which funds a client can buy today, but what the average fund
+  achieved, and that question needs the funds that did not survive to answer it.

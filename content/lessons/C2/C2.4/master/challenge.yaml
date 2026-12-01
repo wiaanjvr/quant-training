@@ -1,0 +1,103 @@
+id: C2.4.master
+title: "Assessment: what did the reinvested profit earn?"
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [fin.capital_allocation, fin.roic, fin.roe_dupont]
+revisits: [fin.net_debt, fin.margins, ds.pandas_groupby]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv]
+limits: {check_s: 4}
+brief: |
+  Naledi Dube has heard Eleanor's question for management teams and wants the numbers before her next round
+  of company meetings.
+
+  > For each company I meet, I want to know how well it earns on its capital now, how much of its profit it
+  > has ploughed back over a period, and what the new capital earned. Anything below our hurdle rate is
+  > profit that would have been better paid out.
+  >
+  > **`capital_allocation(income, balance, securities, tickers, first_year, last_year, hurdle)`**: the
+  > tables as `pd.read_csv` gives them; `tickers` a list; `first_year < last_year`; `hurdle` a decimal.
+  > One row per ticker, indexed by ticker in the order given, with these columns in order:
+  >
+  > - `roic_first`, `roic_last`: return on invested capital in `first_year` and in `last_year`, as the
+  >   research team defines it;
+  > - `reinvestment_rate`: the increase in invested capital from `first_year` to `last_year`, divided by
+  >   the total NOPAT earned in the years after `first_year` up to and including `last_year`. `NaN` when that
+  >   total is zero or negative;
+  > - `incremental_roic`: the increase in NOPAT from `first_year` to `last_year`, divided by the increase in
+  >   invested capital. `NaN` when invested capital did not increase: there is no new capital to judge;
+  > - `value_creating`: `True` only when the incremental ROIC is above `hurdle`.
+  >
+  > Return on invested capital means nothing for a bank or an insurer, so a ticker in the Financials sector
+  > raises `ValueError`, as does a ticker missing a statement for any year in the period.
+  >
+  > N.D.
+
+  No table may be changed. This is an independent assessment: hints stop at level 3 and there is no solution
+  to reveal.
+acceptance:
+  - "One row per ticker in the order given, five columns in the stated order"
+  - "Reinvestment rate and incremental ROIC follow the definitions, with `NaN` where the brief says"
+  - "`value_creating` is a bool, `True` only above the hurdle"
+  - "Financials, and gaps in the statements, raise `ValueError`"
+hints:
+  - "Everything comes from NOPAT and invested capital per company-year, which you have built before. What does each new column compare: which years, and which differences?"
+  - "Build NOPAT and invested capital for every company-year, then pivot to one column per year (or index by ticker and year). The window's NOPAT total is a sum over a slice of years; `isin` on the sector finds Financials. `Series.where` gives NaN where a condition fails."
+  - "With NOPAT and invested capital as ticker-by-year tables: ROIC in the two years; the change in invested capital over the total NOPAT of the later years for the reinvestment rate; the change in NOPAT over the change in invested capital for the incremental ROIC, kept only where invested capital rose; `value_creating` is the comparison with the hurdle, with NaN counting as False."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.capital_allocation
+    prompt: >-
+      From FY2021 to FY2025 Mersey Grid's reinvestment rate was about 1.25 and its incremental ROIC about 0.036.
+      What should Naledi conclude?
+    options:
+      - "Mersey Grid is a strong compounder: it reinvests more than all of its profit"
+      - "It added more capital than it earned, about 13.7bn rand mostly funded by debt, and the new capital earned under 4%, less than its borrowing cost and far below the hurdle: growth that has made the company bigger and its owners no better off"
+      - "Nothing, because utilities are regulated"
+      - "A reinvestment rate above 1 is impossible, so the data is wrong"
+    answer: 1
+    explain: >-
+      A reinvestment rate above 1 means invested capital grew by more than the NOPAT earned: the difference was
+      borrowed (C2.2 found net debt rising from 30.4bn to 42.8bn rand). Reinvestment creates value only when the
+      new capital earns more than it costs. Here NOPAT rose by about 489m on 13.7bn of new capital. Bigger is
+      not better when each new rand earns less than the rand it cost.
+  - id: u2
+    type: mcq
+    concept: fin.roic
+    prompt: >-
+      Over the same period Calder Semiconductors shows an incremental ROIC of about 9.6, nearly 960%, on an
+      increase in invested capital of about 0.7m. How should that figure be read?
+    options:
+      - "As evidence that Calder's new investments earn 960%"
+      - "As noise: a ratio of two differences with a denominator close to zero can be almost any number. Calder barely added capital at all, and its ROIC level (0.29 to 0.46) and its low reinvestment rate are the meaningful facts"
+      - "As proof that the hurdle rate is too low"
+      - "As a reason to raise the forecast for Calder's growth"
+    answer: 1
+    explain: >-
+      Incremental ROIC divides a change in NOPAT by a change in invested capital. When capital hardly moves, the
+      ratio explodes, and its size says nothing about any investment. A clean number is not a meaningful one:
+      before quoting an incremental return, look at the size of the base it is measured on.
+  - id: u3
+    type: mcq
+    concept: fin.roe_dupont
+    prompt: >-
+      A company's ROE rose from 0.15 to 0.22 over four years. Its ROIC stayed at about 0.12, and it borrowed to buy
+      back shares. A broker calls this "improving returns". What is the right reading?
+    options:
+      - "The business improved: higher ROE means better operations"
+      - "The operations earn what they always earned; the higher ROE comes from a larger equity multiplier, which also makes the shareholders' return more fragile in a bad year"
+      - "ROIC must be wrong, since it did not rise with ROE"
+      - "Buy-backs always create value"
+    answer: 1
+    explain: >-
+      With ROIC flat, the operations did not get better. Buying back shares with borrowed money shrinks equity
+      and adds debt, so the equity multiplier rises and with it ROE: the same DuPont arithmetic as Selwood Bank.
+      The extra return is real in good years and is paid for with extra risk in bad ones.
+debrief: >-
+  The table sorts management teams into those whose new capital earns its keep and those who simply got
+  bigger. The hidden cases covered the edges where the arithmetic misleads: invested capital that shrank
+  (a company returning capital has no new capital to judge), losses that make the window's NOPAT negative,
+  and banks, where ROIC is not a measure at all. The understanding questions covered the edge the code
+  cannot: a ratio on a tiny base. Every number here describes five past years of accounting. It is the start
+  of the conversation with management, not a forecast of what their next investment will earn.

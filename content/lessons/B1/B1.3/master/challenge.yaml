@@ -1,0 +1,108 @@
+id: B1.3.master
+title: "Assessment: Naledi's shortlist"
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [la.linear_systems, la.inverse, la.determinant, la.conditioning]
+revisits: [la.matrix_multiplication, py.float_precision]
+brief: |
+  Naledi Dube now has a shortlist of fund trios for every new client, and she wants each one assessed before
+  it reaches a client meeting:
+
+  > For each trio I give you the matrix `A` (asset classes by funds, one column per fund, from the
+  > factsheets) and the client's target mix `b`. I need the weights, the condition number, how far the
+  > weights could move just because a factsheet was rounded, and a verdict I can act on. Factsheets are
+  > rounded to a tenth of a percentage point.
+  >
+  > N.D.
+
+  Write three functions. `factsheets.csv` is in your workspace if you want to build matrices to try.
+
+  - **`solve_mix(A, b)`** returns the weights $\mathbf{w}$ with $\mathbf{A}\mathbf{w} = \mathbf{b}$, solved without inverting.
+    It raises `ValueError` when `A` is not square, or is singular: NumPy reports it singular, or its
+    condition number `np.linalg.cond(A)` exceeds `1e12`.
+  - **`rounding_sensitivity(A, b, unit=0.001)`** returns, as a float, the largest absolute change in any
+    weight when a single entry of `A` is increased by `unit` and the system is solved again: every entry in
+    turn, one at a time, each time starting from the original `A`. `A` itself must not change.
+  - **`assess(A, b)`** returns a dictionary with exactly the keys `"status"`, `"weights"`, `"condition"` and
+    `"sensitivity"`. `"condition"` is `np.linalg.cond(A)`. The status is the first of these that applies:
+    - `"singular"`: `solve_mix` refuses; `"weights"` and `"sensitivity"` are `None`;
+    - `"fragile"`: the condition number is above 100, so rounding alone can move weights by whole
+      percentage points or more;
+    - `"short"`: some weight is below `-1e-9`, which would mean selling a fund short;
+    - `"ok"`: none of these.
+
+    Otherwise `"weights"` is the solution and `"sensitivity"` is `rounding_sensitivity(A, b)`. `assess`
+    raises `ValueError` for a matrix that is not square.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`solve_mix` reproduces the target exactly for a well-conditioned trio and refuses singular and non-square matrices"
+  - "`rounding_sensitivity` re-solves once per entry of `A`, from the original `A` each time, and leaves `A` unchanged"
+  - "`assess` returns the four keys and applies the statuses in the order given"
+  - "Hidden cases include funds that are three different products yet nearly dependent, and a trio that is both fragile and short"
+hints:
+  - "Each function is one idea from the lesson: solving without inverting, measuring conditioning by experiment, and turning both into a decision in a stated order."
+  - "`np.linalg.solve`, `np.linalg.cond` and `np.linalg.LinAlgError` are all you need from NumPy. For the sensitivity, `A.copy()` gives a matrix you can nudge without touching the original, and `np.abs(new - old).max()` is the largest move."
+  - "`solve_mix`: refuse a non-square shape, refuse a condition number above 1e12, and turn a `LinAlgError` from `solve` into a `ValueError`. `rounding_sensitivity`: solve once, then for every `(i, j)` copy `A`, add `unit` to entry `[i, j]`, solve again, and keep the largest absolute difference. `assess`: compute the condition number, try `solve_mix` (a `ValueError` on a square matrix means singular), then test fragile before short."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.conditioning
+    prompt: >-
+      For Kingsmere, Otterburn and Rydal, `solve_mix` gives 0.33, -14.33 and 15.00, and `A @ w` reproduces the
+      target to within 1e-15. Naledi says that so small a residual proves the weights are right. What do you
+      tell her?
+    options:
+      - "She is right: a residual of 1e-15 means the answer is accurate to fifteen decimal places"
+      - "The residual only says the weights fit these rounded factsheets exactly. With a condition number near 250, a 0.001 rounding difference in one entry moves a weight by about 2.3, so the weights are fixed by rounding error, not by the funds, and the short position is unavailable to a client anyway"
+      - "The residual is small because `solve` was used; with the inverse it would be large and the weights wrong"
+      - "The weights are right but should be rounded to two decimal places before use"
+    answer: 1
+    explain: >-
+      A small residual is what any good solver delivers: the answer fits the equations it was given. It says
+      nothing about the equations it should have been given. An ill-conditioned system turns tiny
+      uncertainties in the inputs into enormous changes in the answer, so a precise answer can be precisely
+      meaningless. A clean number is not a correct number.
+  - id: u2
+    type: mcq
+    concept: la.determinant
+    prompt: >-
+      Wenlock, Fallowfield and Sandford give a determinant of -0.892 and a condition number of 1.13. If the
+      factsheets were written in per cent (92 instead of 0.92), what would the two numbers become?
+    options:
+      - "Both would be multiplied by 100"
+      - "The determinant would become about -892,400 (every 3 by 3 determinant scales by $100^3$) and the condition number would stay 1.13"
+      - "The determinant would stay -0.892 and the condition number would become 113"
+      - "Neither would change"
+    answer: 1
+    explain: >-
+      Multiplying a 3 by 3 matrix by 100 multiplies its determinant by $100^3 = 10^6$, because every one of
+      the three dimensions is stretched. The condition number is a ratio of the largest stretch to the
+      smallest, and both grow by the same factor, so it is unchanged. The problem is identical in either unit,
+      which is why the firm judges trouble by the condition number and not by the size of the determinant.
+  - id: u3
+    type: mcq
+    concept: la.conditioning
+    prompt: >-
+      Tolland Growth, Wenlock Strategic Bond and Fallowfield Global Equity are three quite different funds, yet
+      the trio is fragile, with a condition number near 260. Why?
+    options:
+      - "Because Tolland has the highest equity share"
+      - "Because Tolland's mix is almost exactly 88% Fallowfield and 13% Wenlock, so its column lies very nearly in the span of the other two: the three columns are close to dependent"
+      - "Because the bond fund holds no equities, and a zero entry makes a matrix ill-conditioned"
+      - "Because three funds can never hit a three-asset target reliably"
+    answer: 1
+    explain: >-
+      $0.876 \times$ Fallowfield $+ 0.130 \times$ Wenlock gives 85.0% equities, 11.9% bonds and 3.7% cash,
+      within 0.7 of a percentage point of Tolland in every asset class. Conditioning is about dependence among
+      the columns, not about any one fund looking unusual, and it can arise among products that look nothing
+      alike on a fund list. Zeros are harmless: Wenlock, Fallowfield and Sandford are full of them and have a
+      condition number of 1.13.
+debrief: >-
+  Naledi's shortlist now arrives with a verdict on every trio, and the order of the verdicts matters: a
+  fragile trio's weights are not worth inspecting for short positions, because rounding has decided them.
+  Notice what you measured. `rounding_sensitivity` is the condition number made concrete in the firm's own
+  units, a percentage point of client money per tenth of a percentage point of factsheet. Across the trios
+  the two rise and fall broadly together, though not in lockstep: the condition number bounds the worst case,
+  and the sensitivity measures what these particular nudges did.

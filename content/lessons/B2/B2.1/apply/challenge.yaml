@@ -1,0 +1,66 @@
+id: B2.1.apply
+title: A savings plan at zero per cent
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [calc.limits, calc.functions, calc.exp_log]
+revisits: [py.lambda, ds.numpy_vectorisation]
+brief: |
+  Camille Laurent's illustration tool shows clients what a regular savings plan grows to. It crashes at a 0%
+  rate, prints nonsense at 0.0000001%, and some euro products are paying negative rates again. She needs the
+  two functions underneath it rebuilt.
+
+  > A client pays `payment` into the plan at the end of each period, `m` periods a year for `years` years, and
+  > the balance earns `rate / m` per period (`rate` is the annual rate, a decimal).
+  >
+  > **`plan_value(payment, rate, years, m)`**: the value of the plan straight after the last payment. `rate` may
+  > be a number or a NumPy array of rates (then return an array of values). It must be right at exactly 0%
+  > and accurate to one part in a billion (relative error below `1e-9`) at every rate the plan can have,
+  > including rates within `1e-15` of zero. Raise `ValueError` for any rate at or below `-m`.
+  >
+  > **`rate_for_target(payment, target, years, m)`**: the annual rate at which the plan is worth `target` at
+  > the end, to within `5e-7`. Search between -50% and +50% a year with `scipy.optimize.brentq`, handing it a
+  > `lambda` of the rate, and raise `ValueError` if no rate in that range reaches the target.
+  >
+  > C.L.
+
+  Then print the plan value for GBP 500 a month over ten years at -0.5%, 0%, 0.0000001% and 4%, and the rate
+  that turns it into GBP 80,000.
+acceptance:
+  - "GBP 500 a month for ten years is worth GBP 60,000.00 at exactly 0% and about GBP 73,624.90 at 4%"
+  - "Values within `1e-15` of a 0% rate are accurate to one part in a billion, and an array of rates gives an array of values"
+  - "Negative rates work down to the edge of the domain; a rate at or below `-m` raises `ValueError`"
+  - "`rate_for_target(500, 80_000, 10, 12)` is about 0.0556, and a target equal to the total paid in gives 0"
+hints:
+  - "What is the plan worth at 0%, and why does the formula fail to say so? Near 0%, which step of the calculation subtracts two numbers that are almost equal?"
+  - "The formula is A((1 + rate/m) to the n, minus 1) / (rate/m), with n = m times years payments. `np.expm1` computes e to the x minus 1 without the subtraction, and `np.log1p` computes ln(1 + x); `np.where` chooses between the formula and its limit element by element. For the target: `brentq(lambda r: ..., -0.5, 0.5)`."
+  - "With the per-period rate `rate / m`, compute the numerator as `np.expm1(n * np.log1p(rate / m))`, which equals (1 + rate/m) to the n minus 1 without ever forming it, then divide by the per-period rate where it is not zero and use the limit, n, where it is. For the target, the gap between the plan value and the target is a continuous, increasing function of the rate: check that it changes sign between -0.5 and 0.5 before calling `brentq`, and raise `ValueError` if it does not."
+  - |
+    ```
+    plan_value(payment, rate, years, m):
+        rates = rate as a float array; if any rate <= -m: raise ValueError
+        per_period = rates / m; n = m * years
+        growth = expm1(n * log1p(per_period))             # (1 + per_period)^n - 1, accurate near 0
+        factor = n where per_period is 0, otherwise growth / per_period
+        give back payment * factor
+
+    rate_for_target(payment, target, years, m):
+        gap = a lambda of r: plan_value(...) - target
+        if gap(-0.5) > 0 or gap(0.5) < 0: raise ValueError
+        give back brentq(gap, -0.5, 0.5)
+    ```
+  - |
+    ```python
+    per_period = rates / m
+    growth = np.expm1(m * years * np.log1p(per_period))
+    safe = np.where(per_period == 0, 1.0, per_period)           # never divide by zero
+    factor = np.where(per_period == 0, m * years, growth / safe)
+    ```
+    `rate_for_target` is four lines around `brentq`.
+debrief: >-
+  The plan at 0% is worth what was paid in, and a continuous function says so. At 0.0000001% the textbook
+  formula was half a penny out, an error that looks harmless until a client asks why a rate rise lowered
+  their illustration. Notice what made `brentq` safe: the plan value is continuous and strictly increasing in
+  the rate, so a sign change between -50% and +50% guarantees exactly one root, and the intermediate value
+  theorem does the rest. A function that returned nan at 0% would have broken the search for every target
+  near the total paid in.

@@ -1,0 +1,66 @@
+id: B2.3.apply
+title: Sixty-four bonds in one column
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [calc.taylor, calc.second_derivative, calc.chain_rule]
+revisits: [calc.derivative]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  Ingrid Solberg wants her morning stress test as a column of arithmetic, and to know which bonds the column
+  cannot be trusted for.
+
+  > For every bond in `bonds.csv` (priced on 30 October 2026), at the yield its dirty price implies:
+  >
+  > **`risk_table(bonds)`**: a DataFrame indexed by `bond_id` in the table's order, with columns `yield`,
+  > `dirty_price` (per 100 of face), `modified_duration` ($-P'/P$) and `convexity` ($P''/P$), from the exact
+  > derivatives with respect to the yield at each bond's own frequency.
+  >
+  > **`shock_table(bonds, shock)`**: a DataFrame indexed the same way, with columns `first_order`,
+  > `second_order` and `repriced`: the proportional change in each bond's price (a decimal) if every yield
+  > moves by `shock`, estimated from duration, from duration and convexity, and by full repricing.
+  >
+  > **`needs_repricing(bonds, shock, tolerance)`**: the sorted list of `bond_id`s whose second-order estimate
+  > misses the repriced change by more than `tolerance` (a decimal: 0.001 is a tenth of a percentage point).
+  >
+  > Then set `WORST_FIRST_ORDER` to the `bond_id` whose first-order estimate is furthest from the repriced
+  > change at +200 basis points.
+  >
+  > I.S.
+
+  `bond_tools.py` in your workspace gives `schedule(coupon_rate, coupons_per_year, maturity_date, price_date)`,
+  returning `(times, flows, accrued)`, and `bond_yield(dirty_price, times, flows, m)`. A buyer pays the clean
+  price plus the accrued interest.
+acceptance:
+  - "`risk_table` gives each bond's yield, dirty price, modified duration and convexity at its own coupon frequency"
+  - "`shock_table` gives the first-order, second-order and repriced change for any parallel shock, up or down"
+  - "`needs_repricing` lists the bonds whose second-order estimate is out by more than the tolerance; at +100 basis points and a tolerance of 0.001 it is four long government bonds"
+  - "`WORST_FIRST_ORDER` names the bond where duration alone is most wrong at +200 basis points"
+hints:
+  - "Which two numbers, per bond, turn a shock into an estimate? They are derivatives of the price with respect to the yield, divided by the price, and the chain rule gives both."
+  - "For each row: `schedule`, then `bond_yield` on clean plus accrued, then the price, its slope and its curvature at that yield (the formulas from the Implement stage, with the bond's own m). The proportional estimate is -D shock to first order, plus half C shock squared to second; repricing is P(y + shock) / P(y) - 1."
+  - "Build `risk_table` row by row into a list of dicts and `set_index('bond_id')`. `shock_table` can call `risk_table` for D and C and re-use each schedule for the repricing. `needs_repricing`: compare `second_order` with `repriced`, keep the ids whose absolute gap exceeds the tolerance, and sort them. `WORST_FIRST_ORDER`: `idxmax` of the absolute first-order gap at 0.02."
+  - |
+    ```
+    for each bond:
+        times, flows, accrued = schedule(...); m = coupons_per_year
+        y = bond_yield(clean + accrued, times, flows, m)
+        P, P1, P2 = price, slope and curvature at y
+        D = -P1 / P; C = P2 / P
+    shock_table: first = -D * shock; second = first + C * shock**2 / 2; repriced = P(y + shock) / P - 1
+    ```
+  - |
+    ```python
+    def curvature(y, times, flows, m):
+        base = 1 + y / m
+        return float((times * (times + 1 / m) * flows * base ** (-m * times - 2)).sum())
+    ```
+    The slope and the price have the same shape.
+debrief: >-
+  At +100 basis points the second-order column is within a tenth of a point for 60 of the 64 bonds; only four
+  long government bonds, the two longest euro bonds, the 2057 gilt and the 2056 Treasury, need repricing. At
+  +200 the list grows to nineteen, every one maturing in 2036 or later, and duration alone is out by nearly
+  eight points on the 2056 euro bond, whose annual coupons and long life give it the most convexity on the
+  list. That is the bound Ingrid asked for, and it has a shape: Taylor's error grows with the cube of the shock
+  and with the bond's length, so a short bond can be estimated for almost any shock and a long one only for
+  small ones.

@@ -1,0 +1,159 @@
+id: B2.5
+title: "Partial derivatives and gradients"
+npc: tobias
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Which holding, if we added a little?
+  summary: >-
+    Naledi wants to know which of the flagship balanced portfolio's four funds would raise its volatility most
+    if increased a little. Volatility depends on every weight at once, so the answer is a vector of partial
+    derivatives, and it depends on what is sold to pay for the purchase.
+  dialog:
+    - who: tobias
+      text: "Naledi has a question for the investment committee. Which of the flagship's four funds would add the most risk if we bought a little more of it?"
+    - who: player
+      text: "The most volatile one, surely. Halberd."
+    - who: tobias
+      text: "That is the answer she expects to hear and does not trust. A fund adds risk according to how it moves with the rest of the portfolio, not on its own."
+    - who: tobias
+      text: "Volatility is a function of four weights. I would like its derivative with respect to each, derived, checked, and tested so that the next person to touch it cannot break it quietly."
+    - who: tobias
+      text: "And Camille has a family whose value depends on share prices and exchange rates at the same time. Same mathematics. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: calc.partial_derivatives
+    prompt: "A trust in rand holds 1,000 shares priced at USD 50, converted at $s$ = 18 rand per dollar, so it is worth $V = 1000 \\times p \\times s$. What is $\\partial V/\\partial s$, in rand per unit of $s$?"
+    answer: 50000
+    tolerance: 0.5
+    explain: >-
+      Hold p fixed at 50 and differentiate in s: the derivative of 1000 x 50 x s is 50,000. It is the holding's
+      value in dollars: each extra rand per dollar adds that many rand. A one per cent rise in s, 0.18, adds about
+      9,000 rand.
+  - id: q2
+    type: numeric
+    concept: calc.gradient
+    prompt: >-
+      The flagship's volatility gradient is about (0.161, 0.172, -0.013, 0.003) for MWEI, HAEF, SGBE and KGLD.
+      Naledi moves one point of weight from SGBE into MWEI, the change $(0.01, 0, -0.01, 0)$. By about how much
+      does the volatility change, as a decimal?
+    answer: 0.00174
+    tolerance: 0.00001
+    explain: >-
+      To first order the change is the gradient dotted with the change in weights: 0.161 x 0.01 + (-0.013) x
+      (-0.01) = 0.00161 + 0.00013 = 0.00174, about 0.17 of a percentage point. Selling the bond fund adds risk too,
+      because the bonds were lowering it.
+  - id: q3
+    type: mcq
+    concept: calc.hessian
+    prompt: "For $V = q\\,p\\,s$, what is the cross partial $\\partial^2 V / \\partial p\\,\\partial s$, and what does it say?"
+    options:
+      - "Zero, because V is linear in each of p and s"
+      - "q: the sensitivity to the exchange rate grows with the price, so a fall in both compounds, adding q times the product of the two changes"
+      - "q p s, the value itself"
+      - "It depends on the order: differentiating in p first gives a different answer"
+    answer: 1
+    explain: >-
+      dV/dp = q s, and its derivative in s is q. V is linear in p alone and in s alone, so the diagonal of the
+      Hessian is zero, but not in the two together. The second-order Taylor term q x (change in p) x (change in s)
+      is the interaction a first-order estimate misses. For a smooth function the order of differentiation does
+      not matter, which is why the Hessian is symmetric.
+  - id: q4
+    type: predict
+    concept: calc.partial_derivatives
+    prompt: "A central difference along the second coordinate only. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      f = lambda x: x[0] ** 2 * x[1]
+      x = np.array([3.0, 2.0])
+      e = np.array([0.0, 1.0])
+      h = 1e-3
+      print(round((f(x + h * e) - f(x - h * e)) / (2 * h), 6))
+    answer: "9.0"
+    explain: >-
+      Moving along e changes only x[1], so this estimates the partial derivative with respect to x[1], which is
+      x[0] squared = 9. Because f is linear in x[1], the central difference is exact up to rounding. The partial
+      with respect to x[0] would be 2 x[0] x[1] = 12.
+  - id: q5
+    type: mcq
+    concept: calc.multivariable_chain
+    prompt: "Every share price moves with a market factor $\\theta$ as $p_i(1 + \\beta_i \\theta)$. What is $dV/d\\theta$ at $\\theta = 0$ for a portfolio worth $V = \\sum_i q_i p_i$?"
+    options:
+      - "The sum of the betas"
+      - "$\\sum_i q_i p_i \\beta_i$: each holding's value times its beta, the partial derivative in each price times that price's rate of change"
+      - "The average beta"
+      - "$V$ times the largest beta"
+    answer: 1
+    explain: >-
+      Multivariable chain rule: dV/d(theta) is the sum over the prices of the partial derivative of V in p_i,
+      which is q_i, times the rate at which p_i moves with theta, which is p_i beta_i. The result is the beta-weighted value of the portfolio: a 1% market
+      move changes V by about 1% of that beta-weighted value, not 1% of V.
+  - id: q6
+    type: mcq
+    concept: calc.gradient
+    prompt: "Multiply each weight by its partial derivative of the portfolio's volatility, and add the four products. What do you get, and why?"
+    options:
+      - "Zero, because the weights add up to one"
+      - "The portfolio's volatility itself: scaling every weight by c scales the volatility by c, and Euler's identity then says the weighted partials add up to the function"
+      - "The average volatility of the four funds"
+      - "The variance"
+    answer: 1
+    explain: >-
+      Volatility is homogeneous of degree one in the weights. Differentiating sigma(c w) = c sigma(w) in c at c = 1
+      gives the sum of w_i times the partial derivative equal to sigma. So the products are contributions to risk
+      that add up exactly to the total, and the identity is a check on any gradient you compute.
+
+explore:
+  intro: |
+    **Four weights, one volatility.** The playground computes the flagship's volatility from the daily returns
+    of its four funds, its gradient from the chain rule, and the same partial derivatives by central
+    differences. Check Euler's identity, take a step that sells the other holdings to pay for one, estimate a
+    cross partial from four points, and ask the question two ways.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Check Euler's identity: compute `euler = (w * analytic).sum()` and print it next to `sigma(w)`."
+      insight: >-
+        Identical. Each product w_i times the partial derivative is fund i's contribution to the volatility, and
+        the contributions add up exactly: MWEI about 0.064, HAEF 0.026, SGBE -0.005 and KGLD 0.0003. The bond
+        fund's contribution is negative: it lowers the risk of the portfolio that holds it.
+    - id: e2
+      prompt: "Buy MWEI by selling the others in proportion: `d = -w / (1 - w[0])`, then `d[0] = 1.0`, and `along = (analytic * d).sum()`."
+      insight: >-
+        About 0.125, less than MWEI's own partial derivative of 0.161. That partial assumes the money comes from
+        cash, which adds nothing to risk; selling the other holdings to pay for it also removes some of their
+        contribution. The directional derivative is the honest answer to "if we added a little".
+    - id: e3
+      prompt: "Estimate the cross partial of `V` at p = 50, s = 18 from four points with h = 0.01: `cross = (V(50 + h, 18 + h) - V(50 + h, 18 - h) - V(50 - h, 18 + h) + V(50 - h, 18 - h)) / (4 * h**2)`."
+      insight: >-
+        1,000, the number of shares, to many digits. The value is linear in the price and in the rate separately,
+        so its only curvature is the interaction, and that is the same everywhere. A price fall and a currency
+        fall together cost q times the product of the two changes on top of their separate effects.
+    - id: e4
+      prompt: "Ask Naledi's question both ways: `from_cash = analytic` and `pro_rata`, an array holding the directional derivative for each fund i when it is bought by selling the other three in proportion."
+      insight: >-
+        From cash, Halberd adds the most risk; paid for by selling the others, the index fund does. Almost half
+        the money for more Halberd comes from selling the index fund, which takes out nearly half the risk
+        Halberd adds; more of the index fund is paid for mostly by selling SGBE and KGLD, which removes their
+        diversification. The question "which holding?" has an answer only once "instead of
+        what?" has one.
+
+capability:
+  id: risk_gradients
+  name: Risk and value gradients
+  description: >-
+    Partial derivatives, gradients and Hessians of the firm's valuations and portfolio risk, exact and checked
+    numerically, with marginal risk contributions that add up to the total and sensitivities to prices and
+    exchange rates together.
+
+debrief:
+  - who: tobias
+    text: "Naledi took both answers to the committee: Halberd if the money comes from cash, the index fund if it comes from the rest of the portfolio. Nobody had thought to ask the second question."
+  - who: tobias
+    text: "Your tests caught both broken gradients I tried on them. Ingrid wants the Euler check in every risk report from now on."

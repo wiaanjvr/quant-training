@@ -1,0 +1,92 @@
+id: C3.3.master
+title: "Assessment: a WACC for a company with no share price"
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [val.wacc, val.capital_structure_weights, val.wacc_pitfalls]
+revisits: [val.cost_of_equity, val.cost_of_debt, fin.net_debt, val.currency_consistency]
+brief: |
+  The Nkosi Family Trust owns all of **Tamboti Cold Storage**, a private rand business that runs refrigerated
+  warehouses. A buyer has asked about a stake, and the trustees want to know what the business is worth. There is
+  no share price, so there are no market weights: the equity value the WACC needs is the answer being computed.
+
+  > Two functions. I want the consistent answer, and the shortcut the last adviser used, side by side.
+  >
+  > **`consistent_valuation(fcff_next, growth, debt, cost_of_equity, pre_tax_cost_of_debt, tax_rate)`**
+  > The business's free cash flow to the firm is `fcff_next` next year, growing at `growth` for ever; it owes
+  > `debt`, at market value. Find the enterprise value at which the WACC, weighted with that value's own equity
+  > (enterprise value minus debt) and debt, gives back the same enterprise value as a growing perpetuity:
+  > `enterprise_value = fcff_next / (wacc - growth)`. Return a dict with exactly the keys `"wacc"`,
+  > `"enterprise_value"` and `"equity_value"`. If no such value with positive equity exists, or `cost_of_equity`
+  > is not above `growth`, raise `ValueError`.
+  >
+  > **`book_weight_valuation(fcff_next, growth, debt, book_equity, cost_of_equity, pre_tax_cost_of_debt, tax_rate)`**
+  > The shortcut: weight the WACC with `book_equity` and `debt`, then value the same perpetuity. Same three keys;
+  > raise `ValueError` if that WACC is not above `growth`.
+  >
+  > I will test heavily indebted companies as well as Tamboti. The answers must hold to a millionth of a rand
+  > million. T.H.
+
+  Tamboti (ZAR millions): next year's FCFF 64.0, growth 5% a year, debt 300.0, book equity 250.0. Its cost of
+  equity is 0.15397 (the rand risk-free rate plus 1.2, the average beta of the listed rand logistics companies,
+  times 5%), its pre-tax cost of debt 0.11130 (rand 10-year plus the BBB spread), and its tax rate 27%.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The consistent value is a fixed point: its own weights give the WACC that gives the value"
+  - "Tamboti is worth about ZAR 825 million on the consistent route; book weights give a higher figure"
+  - "Heavily indebted companies are valued correctly too"
+  - "No consistent value with positive equity, or a cost of equity at or below growth, raises `ValueError`"
+hints:
+  - "Write down the two conditions the answer must satisfy at once: the value is the perpetuity at the WACC, and the WACC uses that value's equity and debt. Two equations, one unknown."
+  - "You can repeat value, weights, value until it settles, but that can overshoot and run away when debt is large next to the cash flow. A root-finder on the enterprise value (`brentq` on the gap between the perpetuity at the implied WACC and the value itself), or a little algebra, cannot run away."
+  - "Multiply the perpetuity condition by the WACC: `V * wacc = (V - D) * r_E + D * r_D * (1 - t)`, and `V * wacc = F + V * g`. Equate and solve for V: `V = (F + D * (r_E - r_D * (1 - t))) / (r_E - g)`. Check that `V > D` and `r_E > g` before returning; the WACC is then `g + F / V`."
+understanding:
+  - id: u1
+    type: numeric
+    concept: val.wacc_pitfalls
+    prompt: "Using your functions: by how much does the book-weight shortcut overstate Tamboti's enterprise value, as a decimal (book value divided by consistent value, minus one)? Give it to two places."
+    answer: 0.21
+    tolerance: 0.006
+    explain: >-
+      The consistent value is about ZAR 825 million and the book-weight value about 995 million: 21% higher. Book
+      equity, 250, is less than half the consistent equity value, about 525, so the shortcut gives the cheaper,
+      tax-shielded debt far too much weight, the WACC falls from 12.75% to 11.43%, and the perpetuity balloons.
+  - id: u2
+    type: mcq
+    concept: val.capital_structure_weights
+    prompt: "The trustees ask why the WACC should depend on a value that is not yet known. What is the honest answer?"
+    options:
+      - "It should not: use book weights, which are known"
+      - "Because the required return on the business depends on how much of it is financed by cheaper debt, and that share is debt divided by what the business is worth. The consistent answer is the one value whose own financing mix produces the rate that produces it"
+      - "Because the buyer's offer sets the weights"
+      - "It is a convention with no economic reason"
+    answer: 1
+    explain: >-
+      Weights describe the claims on the business at their values, and the equity claim is worth whatever the
+      business is worth less the debt. A valuation that uses some other weight is internally inconsistent: its
+      answer implies a financing mix that differs from the one it assumed. The circle is real, and solving it is
+      the only way to give a number that agrees with itself.
+  - id: u3
+    type: mcq
+    concept: val.wacc
+    prompt: >-
+      Your consistent value for Tamboti is ZAR 825.39 million. The trustees would like to quote it to the buyer as
+      the fair value of the business. What should Tobias tell them?
+    options:
+      - "That 825.39 is the fair value, because it is internally consistent"
+      - "That the consistency removes one error, not the uncertainty: the cost of equity rests on a borrowed beta and an assumed premium, and growth of 5% for ever is a judgement. A range, with the assumptions that drive it, is the honest answer"
+      - "That they should quote the book-weight figure, as it is higher"
+      - "That private companies cannot be valued"
+    answer: 1
+    explain: >-
+      Solving the circularity guarantees the number agrees with its own assumptions. It says nothing about whether
+      those assumptions are right. A point of cost of equity or of growth moves the value by far more than the
+      decimals quoted. A self-consistent number is not an accurate one, and two decimal places of rand millions
+      suggest a precision that does not exist.
+debrief: >-
+  The consistent value has a closed form, and its shape is worth a second look: the numerator adds to the cash flow
+  the debt times the gap between the cost of equity and the after-tax cost of debt. Subtract the debt and you get
+  next year's cash flow to shareholders (after interest, and with debt growing alongside the business) divided by
+  the cost of equity less growth. Two routes to one number again; when you meet free cash flow to equity in C3.4,
+  this is why the two approaches agree only when their debt assumptions agree.

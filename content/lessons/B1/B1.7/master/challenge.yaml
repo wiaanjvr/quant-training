@@ -1,0 +1,104 @@
+id: B1.7.master
+title: "Assessment: forty regressions, one factorisation"
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [la.least_squares, la.orthogonality, la.lu_qr]
+revisits: [la.cholesky, la.conditioning, ds.numpy_vectorisation]
+datasets: [v1/finance/fund_prices.csv, v1/market/prices.csv]
+limits: {check_s: 6}
+brief: |
+  Tobias Harrow wants to know how much of the equity sleeve is exposure the firm could buy in a fund:
+
+  > For each of the forty names in the sleeve, I want its sensitivity to four drivers we can buy: the
+  > Meridian World Equity Index ETF (MWEI), the Stonebridge government bond ETF (SGBE), Kestrel gold (KGLD)
+  > and the Corran property trust (CPIT). One regression per name, each with an intercept, all on the same
+  > days. I want the betas, the share of each name's variance the drivers explain, and what they leave
+  > unexplained. And I want the answers to be accurate whatever drivers I pass in, including two that are
+  > almost copies of each other: the arithmetic must not be the weak point.
+  >
+  > T.H.
+
+  `F` is a `(T, k)` array of the drivers' daily returns and `Y` a `(T, m)` array of the assets' daily returns
+  on the same days.
+
+  - **`factor_betas(F, Y)`** returns shape `(k, m)`: column `j` holds the least-squares slopes of `Y[:, j]` on an
+    intercept and the columns of `F`. The intercepts are not returned.
+  - **`r_squared(F, Y)`** returns shape `(m,)`: for each asset, $1 - \|\mathbf{r}\|^2 / \|\mathbf{y} - \bar{y}\|^2$.
+  - **`residuals(F, Y)`** returns shape `(T, m)`: each asset's returns less its fitted values.
+
+  Neither `F` nor `Y` may be modified. For the sleeve, the names are in `equity_sleeve.csv` and the closes in
+  `prices.csv` (simple daily returns in each share's own currency); the drivers are the funds' `nav` in
+  `fund_prices.csv`, all on the same 782 days. The funds are dealt in dollars, except CPIT in sterling, and the
+  regressions ignore currency, as B1.5 did.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The betas and the R squared agree with research's figures for the forty names: Garrowby Bank's R squared is about 0.65"
+  - "The residuals add up to zero for every name and are orthogonal to every driver"
+  - "Adding a constant to the returns changes no beta and no R squared"
+  - "Hidden cases include two drivers that are almost exact copies, an asset the drivers explain exactly, and a single driver"
+hints:
+  - "Forty regressions share one design matrix: a column of ones beside the drivers. What can you compute once from that matrix and then reuse for every name?"
+  - "Factorise the design matrix as Q R with `np.linalg.qr`, then solve R B = Q' Y for every column of Y at once (`scipy.linalg.solve_triangular` handles a matrix right-hand side). The fitted values are the projection Q Q' Y. Avoid forming X'X: it squares the condition number."
+  - "Build `X = np.column_stack([np.ones(T), F])`; `Q, R = np.linalg.qr(X)`; the coefficients are `solve_triangular(R, Q.T @ Y)`, and their rows after the first are the betas. The residuals are `Y - Q @ (Q.T @ Y)`, and R squared is one minus their sum of squares over the sum of squares of `Y - Y.mean(axis=0)`, column by column."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.least_squares
+    prompt: >-
+      Garrowby Bank's R squared on the four drivers is about 0.65. An analyst's note says: "the four funds
+      predict 65% of Garrowby's returns, so we can forecast it from them". What is wrong with the note?
+    options:
+      - "Nothing: 65% is high for a single share"
+      - "The regression is fitted on the same days the returns happened: it says that 65% of the variance of Garrowby's daily returns moved with the drivers on those days, in that sample. It forecasts nothing, because next year's driver returns are no better known than Garrowby's own"
+      - "R squared should be quoted as a correlation, about 0.81, not as 65%"
+      - "The figure is too low to be trusted"
+    answer: 1
+    explain: >-
+      Least squares describes co-movement: the projection of Garrowby's returns onto the span of the drivers'
+      returns, day by day. To predict Garrowby you would need to know the drivers' returns in advance, which is
+      the same problem. And the fit is in-sample: a different three years would give a different R squared. A
+      high R squared is a good description, not a forecast.
+  - id: u2
+    type: mcq
+    concept: la.orthogonality
+    prompt: >-
+      Every name's residuals are orthogonal to all four drivers, by construction. Does that mean the drivers
+      capture all the risk the forty names have in common?
+    options:
+      - "Yes: whatever is orthogonal to the drivers is specific to each company"
+      - "No: orthogonality to the drivers says nothing about how the residuals of different names move with each other. Residuals of names in the same sector still correlate at about 0.15 on average, against about 0.02 across sectors: shared risk the four drivers do not span"
+      - "Yes, provided R squared is above one half"
+      - "No, because the residuals are not normally distributed"
+    answer: 1
+    explain: >-
+      Each regression is a separate projection. It removes what lies along the drivers and leaves everything
+      else, including any common factor the drivers do not contain. Within sectors the residuals still move
+      together: average correlation about 0.15, down from 0.42 in the raw returns. Finding those remaining
+      common directions without naming them in advance is what principal component analysis does in B1.9.
+  - id: u3
+    type: mcq
+    concept: la.cholesky
+    prompt: >-
+      A colleague proposes solving the normal equations $\mathbf{X}^\top\mathbf{X}\boldsymbol{\beta} = \mathbf{X}^\top\mathbf{Y}$ by Cholesky instead
+      of using QR, because $\mathbf{X}^\top\mathbf{X}$ is only 5 by 5 and Cholesky is fast. When does that give worse
+      answers?
+    options:
+      - "Never: the two are algebraically identical"
+      - "When the drivers are nearly dependent: $\\kappa(\\mathbf{X}^\\top\\mathbf{X}) = \\kappa(\\mathbf{X})^2$, so the normal equations lose twice as many digits. With two near-copies and $\\kappa(\\mathbf{X})$ around $10^8$ they lose all sixteen, while QR, working on $\\mathbf{X}$ itself, still gets most of them right"
+      - "Only when there are more than 1,000 days"
+      - "When $\\mathbf{X}^\\top\\mathbf{X}$ is not symmetric"
+    answer: 1
+    explain: >-
+      In exact arithmetic the two give the same answer. In floating point the error grows with the condition
+      number of the matrix actually factorised, and $\mathbf{X}^\top\mathbf{X}$ has the square of $\mathbf{X}$'s. For the four
+      drivers here $\kappa(\mathbf{X}) \approx 400$, so either method works. The hidden check with two near-copies is
+      where the normal equations break, and it is the case Tobias asked for.
+debrief: >-
+  One QR of the design matrix served all forty regressions, and the orthogonality of the residuals was the
+  definition of the fit, not a coincidence. The drivers explain about a quarter of the median name's variance,
+  and less than a tenth for some. The residuals of names in the same sector still move together, which is
+  the opening for B1.9. The hidden case with two near-copies of one driver asked for accuracy, not meaning.
+  The betas there ran into the hundreds and thousands, plus and minus, because the data can barely tell the two apart, and
+  B1.8 is about what to do when the arithmetic is right and the question is not.

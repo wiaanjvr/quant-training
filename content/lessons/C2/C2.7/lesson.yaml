@@ -1,0 +1,141 @@
+id: C2.7
+title: Financial statement analysis
+npc: tobias
+location: research
+estimated_minutes: 95
+
+ticket:
+  subject: Forty-two companies and one Head of Research
+  summary: >-
+    Tobias cannot read forty-two annual reports every March. Build a monitor that finds the companies whose
+    economics changed most against their own history and their sector, using only what was published on
+    the day it runs.
+  dialog:
+    - who: tobias
+      text: "Forty-two companies, one of me, and every set of accounts lands on the same morning in March."
+    - who: tobias
+      text: "I do not want a summary of each. I want to know which three changed most, against what they usually look like and against what their sector did that year."
+    - who: player
+      text: "So a steelmaker whose margin fell with the steel price does not count, but one that fell while its peers held up does."
+    - who: tobias
+      text: "Exactly. And one more thing. Last year someone ran a monitor like this 'as of January' and it knew the full year's results. Nobody knew them in January. I want it to know only what we knew."
+    - who: tobias
+      text: "Common size first, then the comparison, then the calendar. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fin.point_in_time_fundamentals
+    prompt: "The firm's rule says FY t accounts become known on 1 March of year t + 1. What does this print? Type the output exactly."
+    code: |
+      from datetime import date
+
+      def latest_known_year(as_of):
+          return as_of.year - 1 if as_of >= date(as_of.year, 3, 1) else as_of.year - 2
+
+      print(latest_known_year(date(2026, 2, 28)), latest_known_year(date(2026, 3, 1)))
+    answer: "2024 2025"
+    explain: >-
+      On 28 February 2026 the FY2025 accounts are not yet published, so the latest known year is FY2024. From
+      1 March 2026 FY2025 is known. Code that simply subtracts one from the calendar year would claim FY2025
+      in January and February, two months before anyone had it.
+  - id: q2
+    type: numeric
+    concept: fin.peer_comparison
+    prompt: "A brewer's operating margin averaged 0.140 over its earlier years and is 0.125 this year. The median change in its sector was -0.020. What is its change relative to its peers, as a decimal?"
+    answer: 0.005
+    tolerance: 0.0001
+    explain: >-
+      Its own change is 0.125 - 0.140 = -0.015, a fall of 1.5 percentage points. The sector's typical company
+      fell 2.0 points, so relative to its peers it did 0.5 points better: -0.015 - (-0.020) = 0.005. A fall in
+      the margin was the sector's story, not the company's.
+  - id: q3
+    type: mcq
+    concept: fin.common_size
+    prompt: "Why put two companies' income statements into common size before comparing them?"
+    options:
+      - "To convert them into the same currency"
+      - "To express every line as a share of revenue, so that companies of different sizes and currencies can be compared line by line"
+      - "To remove one-off items from the accounts"
+      - "To adjust for inflation between the two years"
+    answer: 1
+    explain: >-
+      Dividing each line by revenue turns the statement into margins and cost ratios, which do not depend on
+      the company's size or currency. It does not adjust for inflation or remove one-off items: a write-down
+      is still in a common-size statement, just as a share of revenue.
+  - id: q4
+    type: mcq
+    concept: fin.point_in_time_fundamentals
+    prompt: "A colleague's backtest buys, every 2 January, the ten companies with the highest ROE for the year that ended two days earlier, and reports excellent results. What is wrong?"
+    options:
+      - "Nothing: ROE for a year is fixed once the year has ended"
+      - "It uses accounts that would not be published for two months, so its returns include information no investor had; the results are inflated by look-ahead bias"
+      - "It should use the year with the lowest ROE instead"
+      - "Backtests cannot use accounting data"
+    answer: 1
+    explain: >-
+      The year has ended but its accounts are not known until they are published, here on 1 March. A strategy
+      that trades on them in January is trading on the future. Prices often move when results are published,
+      so a backtest with look-ahead captures moves it could never have earned.
+  - id: q5
+    type: mcq
+    concept: ds.winsorisation
+    prompt: "In Energy, one company's operating margin fell by 47 percentage points after a write-down; the other five moved by a few points. You need the sector's typical change to measure each company against. Which is defensible?"
+    options:
+      - "The mean of all six changes, because every company counts"
+      - "The median, or a winsorised mean that says it is one, so that one extreme company cannot set the benchmark for the other five"
+      - "Delete the company with the write-down from the data permanently"
+      - "Replace its change with zero"
+    answer: 1
+    explain: >-
+      The mean would fall by almost eight points because of one company, and every other Energy company would
+      look like an outperformer. The median or a winsorised mean describes the typical company while keeping
+      the extreme one in the data. Deleting or zeroing it hides the one change that most needs reading.
+
+explore:
+  intro: |
+    **The coverage in one picture.** The playground computes every covered company's operating margin, its
+    change in FY2025 against its own earlier years, and its sector's median change. Run it, then work
+    through the experiments. Nothing here is graded.
+  datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `tmh_common`: Tamar Homeware's (TMH) balance sheet in common size, each money column divided by `total_assets_m`, one row per fiscal year. Look at `inventory_m` year by year."
+      insight: >-
+        Inventory rises from about 11.5% of total assets to 17.8% in FY2025. In the raw statement that looks
+        like ordinary growth; in common size it is a change in what the company's assets are made of, which is
+        exactly what lesson C2.8 will ask about.
+    - id: e2
+      prompt: "Draw the distribution of `own_change` by sector with seaborn, for example `sns.stripplot(data=changes, x=\"own_change\", y=\"sector\")`."
+      insight: >-
+        Most companies sit within a few points of zero. Four sit far out: Helix Renewables and Sable
+        Therapeutics, which wrote down assets in FY2025, and Halcyon Data and Elmstead Biosciences, loss-makers
+        whose losses shrank as their revenue grew. Any statistic of the coverage that is not robust to those
+        four will mostly be about them.
+    - id: e3
+      prompt: "Create `winsorised`: `own_change` clipped at its 5th and 95th percentiles. Compare `own_change.mean()` with `winsorised.mean()`."
+      insight: >-
+        Clipping pulls the extremes in to the edge of the bulk, and the mean change moves from about -1.8
+        points to about -1.0. A winsorised statistic is fine for describing the typical company, as long as it says
+        so; the clipped values themselves must never be reported as the companies' figures.
+    - id: e4
+      prompt: "Using the `latest_known_year` function from the Understand tab, create `known`: the rows of `income` known on `date(2026, 2, 27)`. What is the latest fiscal year in it?"
+      insight: >-
+        FY2024. Friday 27 February 2026 is the last business day before the FY2025 accounts are published, and
+        a monitor run that day must not know them. One business day later, on Monday 2 March, it must.
+
+capability:
+  id: statement_change_monitor
+  name: Statement change monitor
+  description: >-
+    A monitor that ranks the covered companies by how far their margins and returns on capital moved against
+    their own history and their sector, built from common-size statements and run only on the accounts
+    published by the date it is run.
+
+debrief:
+  - who: tobias
+    text: "Helix and Sable at the top, both write-downs, and Halcyon third because it is losing less money than it used to. That is a reading list I can use."
+  - who: tobias
+    text: "I ran it as of last February and it would not tell me FY2025. Good. The one we had before would have."
+  - who: tobias
+    text: "Next question is whether the numbers that moved are worth believing. Eleanor has a holding she wants you to look at."

@@ -1,0 +1,71 @@
+id: B4.7.apply
+title: The market's share, and the vendor's betas
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [stat.ols, stat.coefficient_inference]
+revisits: [stat.pearson_spearman, stat.t_tests, prob.conditional_distributions]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv, v1/market/prices.csv, v1/market/securities.csv]
+brief: |
+  Naledi Dube wants two things from the regression: Halberd's split between the market and the leftover, and a
+  second opinion on the betas in the vendor's data, which her risk reports have used for years. Her note:
+
+  > **`market_model(asset_returns, market_returns)`**: two Series of daily simple returns indexed by date, which
+  > may cover different dates and may contain NaN. Use the dates on which both have a value. Regress the asset on
+  > the market with an intercept and return a dict: `"alpha"` (the intercept times 252), `"alpha_se"` (its
+  > standard error times 252), `"beta"`, `"beta_se"`, `"r2"`, `"residual_vol"` (the residual standard deviation,
+  > the square root of RSS / (n - 2), times the square root of 252) and `"n"` (the number of days used).
+  >
+  > **`beta_table(prices, index_levels, securities)`**: `prices` as read from `prices.csv` (`date` parsed),
+  > `index_levels` the index's daily levels as a Series indexed by date, `securities` as read from
+  > `securities.csv`. For every ticker, regress the share's daily simple returns, in its listing currency as the
+  > closes are, on the index's daily simple returns (the index is in USD). Return a DataFrame indexed by ticker, in
+  > alphabetical order, with the columns `vendor_beta` (the `beta` column of `securities.csv`), `beta`,
+  > `beta_se`, `low` and `high` (the two-sided 95% t-interval for beta on n - 2 degrees of freedom) and
+  > `vendor_inside` (whether the vendor's beta lies inside that interval, ends included).
+  >
+  > Do not change anything you are given. N.D.
+
+  Print the market model for Halberd (`HAEF`) and for the Meridian index fund (`MWEF`), both from daily NAV
+  returns, and how many of the sixty vendor betas lie inside the firm's intervals.
+acceptance:
+  - "Halberd: alpha about -0.0087 (standard error 0.0235), beta 1.050, R-squared 0.947, residual volatility about 0.041"
+  - "MWEF: alpha about -0.0037 with a standard error of 0.0011, beta 1.000"
+  - "`market_model` uses only the dates both series have"
+  - "Only 12 of the 60 vendor betas lie inside the firm's 95% intervals"
+hints:
+  - "The two questions are the same regression with different inputs. What has to happen to the two series before they can be paired day by day? And what does a 95% interval for a coefficient need besides the coefficient?"
+  - "`pd.concat([a, b], axis=1).dropna()` keeps the dates both have. Your `ols` from the Implement challenge, or `scipy.stats.linregress`, gives the coefficients and their standard errors. A t-interval for beta is `beta` plus and minus `stats.t.ppf(0.975, n - 2)` times its standard error. `prices.pivot(index=\"date\", columns=\"ticker\", values=\"close\")` puts each share in a column."
+  - "`market_model`: align, then `linregress(market, asset)` gives `intercept`, `intercept_stderr`, `slope`, `stderr` and `rvalue`; multiply the intercept and its standard error by 252; the residual volatility is the square root of the residuals' sum of squares over n - 2, times the square root of 252. `beta_table`: pivot the closes, take `pct_change`, and call `market_model` for each ticker against the index's returns; build the columns from its beta and beta_se."
+  - |
+    ```
+    market_model(asset, market):
+        pair = the two series side by side, rows with any NaN dropped
+        fit asset = a + b market by least squares
+        residuals = asset - (a + b market);  n = number of rows
+        alpha = 252 a;  alpha_se = 252 se(a);  residual_vol = sqrt(sum(residuals^2) / (n - 2)) * sqrt(252)
+
+    beta_table(prices, index_levels, securities):
+        returns = daily simple returns of each ticker's closes;  market = the index's
+        for each ticker, alphabetically:
+            fit = market_model(returns[ticker], market)
+            low, high = fit beta -+ t quantile(0.975, n - 2) * beta_se
+    ```
+  - |
+    ```python
+    def market_model(asset_returns, market_returns):
+        pair = pd.concat([asset_returns, market_returns], axis=1).dropna()
+        y, x = pair.iloc[:, 0].to_numpy(), pair.iloc[:, 1].to_numpy()
+        fit = stats.linregress(x, y)
+        residuals = y - fit.intercept - fit.slope * x
+        ...
+    ```
+debrief: >-
+  Halberd is 95% market by variance, with a beta of 1.050 and a leftover of -0.9% a year that its standard error,
+  2.3%, cannot tell from zero. The index fund's -0.37% is its fee, measured to a tenth of a point. The vendor's betas
+  are the surprise: only 12 of 60 lie inside the firm's 95% intervals, and the firm's betas are lower by about 0.18 on
+  average, yet the two rank the shares almost identically (correlation 0.93). That is not sampling error, which
+  would scatter the vendor's figures on both sides. It is a different benchmark: the vendor measures each share
+  against its own market factor in the share's own currency, and the firm's index is in US dollars, so it also moves
+  with exchange rates, which in this data rise and fall with share prices. A beta is a beta against something; state
+  which.

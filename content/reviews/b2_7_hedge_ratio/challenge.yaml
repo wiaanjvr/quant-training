@@ -1,0 +1,32 @@
+id: R.b2_7_hedge_ratio
+title: A hedge ratio that will not settle
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [calc.learning_rate, calc.gradient_descent]
+brief: |
+  > I find the hedge ratio for the Delacroix family's dollar exposure by gradient descent: the h that minimises the
+  > variance of the hedged daily return, $\sigma_s^2 - 2h\,\sigma_{sf} + h^2 \sigma_f^2$, where $\sigma_f^2 = 0.000036$ is
+  > the variance of the hedge's daily return and $\sigma_{sf} = 0.0000306$ its covariance with the exposure. With a
+  > learning rate of 30,000 the answer swings further out every step; with 10 it barely moves. What rate should I use?
+  >
+  > Dev
+
+  Write **`variance_slope(h, cov, var_f)`**: the derivative of the hedged variance with respect to `h`. Then
+  **`stable_rate(var_f)`**: the learning rate above which gradient descent on it diverges. Then
+  **`one_step_rate(var_f)`**: the learning rate that lands on the minimum in a single step from anywhere. Then
+  **`descend(h0, rate, cov, var_f, steps)`**: `h` after `steps` steps of plain gradient descent from `h0`.
+acceptance:
+  - "`stable_rate(0.000036)` is about 27,778, which is why 30,000 diverges"
+  - "`descend` from any start with `one_step_rate` lands on the hedge ratio 0.85 after one step"
+  - "A rate of 10 moves h by less than one part in a thousand of the way per step"
+hints:
+  - "The hedged variance is a quadratic in h. What is its curvature, the second derivative? On a quadratic, how does one gradient step change the distance to the minimum?"
+  - "The slope is -2 cov + 2 h var_f and the curvature is a = 2 var_f. A step multiplies the distance to the minimum by 1 - rate x a, so it diverges once the rate exceeds 2/a, and lands exactly when the rate is 1/a."
+  - "`stable_rate` returns `1 / var_f` (that is 2 / (2 var_f)); `one_step_rate` returns `1 / (2 * var_f)`. `descend` loops `steps` times: `h = h - rate * variance_slope(h, cov, var_f)`."
+debrief: >-
+  The curvature is twice the hedge's variance, 0.000072, so every rate above about 27,800 diverges and 13,889 lands on
+  the answer, 0.85, in one step. A rate of 10 shrinks the distance by only 0.07% a step: thousands of steps for one
+  digit. Daily variances are tiny numbers, so a "normal looking" learning rate is wrong by orders of magnitude, and
+  the same descent on returns in per cent would want rates ten thousand times smaller. For a one-variable quadratic
+  the minimum is simply cov / var_f; descent earns its place on problems with no closed form.

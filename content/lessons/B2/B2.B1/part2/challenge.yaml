@@ -1,0 +1,52 @@
+id: B2.B1.part2
+title: "Part 2: The plan"
+type: boss
+brief_mode: specified
+npc: camille
+xp: 50
+limits: {check_s: 8}
+concepts: [calc.constrained_solvers, calc.lagrange_multipliers]
+revisits: [calc.kkt, calc.objective_design, calc.convexity_tests, ds.scipy_optimize]
+brief: |
+  Find the plan, and prove it is the cheapest. The starter holds the reference code for Part 1.
+
+  **`plan_cost(contributions, d)`**: the present value at the family's rate `d` of contributions at
+  $t = 0, 1, \ldots$: what the plan costs them today.
+
+  **`cheapest_plan(r, d, cap)`**: the ten contributions, an array, with the least `plan_cost` that never overdraws
+  the fund, with $0 \le c_t \le$ `cap`, for the O'Riordans' commitments at the fund's return `r`. Its cost must be
+  right to about one part in a million. If no schedule within the limit can fund the commitments, raise `ValueError`.
+
+  **`kkt_prices(contributions, r, d, cap, tol=0.01)`**: a tuple `(funding, caps, floors)` of KKT multipliers at
+  `contributions`: one per commitment for the funding constraints, and one per year for the upper and lower limits,
+  zero wherever a constraint does not bind. A contribution within `tol` euros of a limit is on it; a funding
+  constraint is binding when its slack, `(A @ c - b)[j]`, is at most `tol`. The binding constraints' multipliers solve
+  the stationarity equations of the years strictly inside their limits (by least squares, `np.linalg.lstsq`, if
+  there are more years than multipliers). Raise `ValueError` if any multiplier is below `-1e-9`, because then
+  `contributions` is not the cheapest plan.
+acceptance:
+  - "The cheapest plan costs about EUR 1,110,533 today and leaves the fund at exactly zero after every commitment"
+  - "Every funding constraint binds and its multiplier is positive; the limits that bind have positive multipliers too"
+  - "`kkt_prices` refuses a plan that is affordable but not the cheapest"
+  - "The plan changes shape when the family's money is cheaper than the fund's return, and an impossible limit is refused"
+hints:
+  - "What is linear here, and what does that make the feasible set and the objective? Which years are cheapest per euro of funding, when money in the business earns more than money in the fund? Each commitment can only be funded by contributions on or before its date."
+  - "SLSQP with the cost vector (1 + d)^-t as the objective and its gradient, bounds (0, cap), and one `\"ineq\"` constraint `A @ c - b` with jacobian A, from Part 1's funding_constraints. Stationarity for this linear problem: (1 + d)^-t = (A' mu)_t - nu_t + eta_t, with mu for the funding constraints, nu for the caps and eta for the floors, all at least zero. Years strictly inside their limits have nu = eta = 0."
+  - |
+    ```
+    kkt_prices(c, r, d, cap, tol):
+        A, b from Part 1; cost = (1 + d)^-t
+        capped = c >= cap - tol; empty = c <= tol; free = neither; binding = A c - b <= tol
+        funding[binding] = least squares of A[binding][:, free]' mu = cost[free]
+        pull = A' funding
+        caps = pull - cost where capped; floors = cost - pull where empty
+        raise if any is below -1e-9
+    To polish a solver's plan: fix capped and empty years, then solve A[binding, free] c_free = b - (capped part)
+    ```
+debrief: >-
+  The plan contributes nothing today, puts the money in as late as each promise allows, and fills the years before
+  each commitment to the limit, with one part-filled year for each: years 1, 5 and 7. Money in the O'Riordans'
+  business earns 6% and money in the fund 4%, so every euro is cheaper later, and the commitments and the limits
+  decide how late is possible. The proof is the KKT conditions: three positive funding prices, positive prices on the
+  five limits that bind, positive floors on the two empty years. Because the objective and every constraint are linear,
+  the problem is convex, so those conditions certify the global optimum, not a good local one.

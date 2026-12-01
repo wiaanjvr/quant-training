@@ -1,0 +1,96 @@
+id: B2.4.master
+title: "Assessment: what the Sinclair income is worth"
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [calc.integral, calc.fundamental_theorem, calc.numerical_integration]
+revisits: [calc.derivative]
+limits: {run_s: 20, check_s: 15, cpu_s: 90, wall_s: 90}   # a nested quad (correct, slower) must fit
+brief: |
+  Camille Laurent needs the present value of the income the Sinclair Trust has promised its beneficiaries over
+  the next ten years. It is paid continuously, at a rate that Tobias expects to dip with markets in years two
+  and three and then grow.
+
+  Two files are in your workspace:
+  - `income_path.csv`: `time_years`, `income_gbp_per_year`. Tobias's projection of the income rate, quarterly.
+  - `rate_path.csv`: `time_years`, `rate`. Ingrid's projection of the continuously compounded short rate. It is
+    a teaching model of where rates may go, not a market curve.
+
+  Between their points, both paths are straight lines; neither file is used beyond its last point.
+
+  > **`discount_factor(t, rate_times, rates)`**: $\text{DF}(t) = \exp\!\left(-\int_0^t r(\tau)\,d\tau\right)$, for any
+  > `t` from 0 to the last rate time.
+  >
+  > **`average_rate(t, rate_times, rates)`**: the average rate from 0 to `t`, the accumulated rate divided by
+  > `t`. At `t = 0` it is the limit, the rate at time 0.
+  >
+  > **`pv_income(years, income_times, income, rate_times, rates)`**: $\int_0^{T} c(t)\,\text{DF}(t)\,dt$ with
+  > $T$ = `years`, in GBP, to within one part in a million.
+  >
+  > Then give me the present value over ten years, and say what a rate path 50 basis points higher at every
+  > point would do to it.
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`discount_factor` is 1 at time 0 and is the exponential of minus the accumulated rate at any time"
+  - "`average_rate` approaches the starting rate as `t` tends to 0, and the slope of `-ln(discount_factor)` is the rate in force"
+  - "`pv_income(10, ...)` is about GBP 1,158,211, to within one part in a million"
+  - "Hidden cases include constant paths with a closed form, a zero rate path and horizons between the given points"
+hints:
+  - "There are two accumulations here: the rate accumulates into a discount factor, and the discounted income accumulates into a present value. Which one sits inside the other?"
+  - "`np.interp` evaluates a straight-line path at any time. The integral of a straight-line path is exact with the trapezoid rule on its points, including the point where you stop. The outer integral can go to `scipy.integrate.quad`, given the income and rate points as `points=` so it knows where the kinks are, or to a fine Simpson's rule."
+  - "`discount_factor`: take the rate points before t, add t itself, interpolate the rates there, integrate with `np.trapezoid`, and return exp of minus the result. `average_rate`: the accumulated rate over t, and `np.interp(0, ...)` at t = 0. `pv_income`: integrate `np.interp(t, income_times, income) * discount_factor(t, ...)` from 0 to years."
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.integral
+    prompt: >-
+      Your present value is GBP 1,158,211.04. Moving Ingrid's whole rate path up by 50 basis points lowers it by
+      about 2.4%. What should Camille tell the trustees?
+    options:
+      - "That the income is worth GBP 1,158,211.04"
+      - "That it is worth about GBP 1.16 million on these projections, that the figure moves by about GBP 28,000 for every half-point on the rate path, and that both paths are projections, so the precision of the integral is not the precision of the answer"
+      - "That it is worth GBP 1,385,212, the undiscounted total, because the trust pays every pound"
+      - "That nobody can say, because the future is uncertain"
+    answer: 1
+    explain: >-
+      The integral is accurate to a fraction of a penny; the inputs are a forecast of income and a model of rates.
+      A sensitivity tells the trustees how much the answer depends on the assumption they can least control. A
+      precise valuation is not an accurate one, and the honest report states the assumptions beside the number.
+  - id: u2
+    type: mcq
+    concept: calc.fundamental_theorem
+    prompt: "The average rate to ten years is about 3.55%, while the path's rate at year ten is 3.80%. What does each number describe?"
+    options:
+      - "They should be equal, so one of them is wrong"
+      - "The average is the accumulated rate over the decade divided by ten, which sets the ten-year discount factor; 3.80% is the instantaneous rate in force at year ten, which is the slope of the accumulated rate there"
+      - "3.80% is the correct discount rate for every cash flow"
+      - "The average is the rate on the trust's bank account"
+    answer: 1
+    explain: >-
+      The discount factor at T is e to the minus T times the average rate up to T, so the average rate summarises
+      the whole path to T. Its slope at T, by the fundamental theorem, is the rate in force at T. The path dips
+      before it rises, so the average sits below the rate at the end.
+  - id: u3
+    type: mcq
+    concept: calc.numerical_integration
+    prompt: "`quad` reports an error estimate of about 1e-8 pounds for the present value. What does that estimate cover?"
+    options:
+      - "The uncertainty in the trust's future income"
+      - "How far the numerical integration may be from the exact integral of the two paths you gave it, and nothing else"
+      - "The difference between continuous and monthly payment"
+      - "The error in Ingrid's rate projection"
+    answer: 1
+    explain: >-
+      A numerical method's error estimate is about the method: given these functions, the computed area is within
+      that amount of the true area. It knows nothing about whether the functions describe the future. Here the
+      method's error is a millionth of a penny and the assumptions' uncertainty is tens of thousands of pounds.
+debrief: >-
+  An integral inside an integral: the rate accumulated into a discount factor, and the discounted income
+  accumulated into a present value. Because both paths are straight lines between points, the inner integral
+  is exact with the trapezoid rule, and the outer one only needed a method told where the kinks are. The
+  fundamental theorem gave you a check that needed no expected value: the slope of minus the log discount
+  factor is the rate itself. The present value is about GBP 1.16 million against GBP 1.39 million of income,
+  and the half-point sensitivity, about GBP 28,000, is the number the trustees should remember.

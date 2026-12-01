@@ -1,0 +1,79 @@
+id: C2.4.implement
+title: Returns, taken apart
+type: data
+brief_mode: scaffolded
+npc: eleanor
+concepts: [fin.roe_dupont, fin.roic]
+revisits: [fin.margins, fin.net_debt, ds.pandas_groupby, ds.pandas_merge]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv]
+limits: {check_s: 4}
+brief: |
+  Before Eleanor looks at the two pitched banks she wants the same decomposition for every company the firm
+  already follows, so that the two can be put in context.
+
+  `income_statement.csv`, `balance_sheet.csv` and `securities.csv` (which has each ticker's `sector`) are in
+  your workspace.
+
+  **`returns_table(income, balance)`**
+  Both tables as `pd.read_csv` gives them, rows in any order. One row for every company and year with both
+  statements, sorted by `ticker` then `fiscal_year`, numbered from 0, with these columns in order:
+
+  | Column | Definition (year-end balance-sheet figures) |
+  |---|---|
+  | `ticker`, `fiscal_year` | as in the files |
+  | `net_margin` | net income / revenue |
+  | `asset_turnover` | revenue / total assets |
+  | `equity_multiplier` | total assets / total equity |
+  | `roa` | net income / total assets |
+  | `roe` | net income / total equity |
+  | `tax_rate` | tax expense / pre-tax income when pre-tax income is above zero, otherwise 0.0 |
+  | `nopat` | operating profit x (1 - tax rate) |
+  | `invested_capital` | total equity + net debt |
+  | `roic` | NOPAT / invested capital |
+
+  **`sector_medians(returns, securities, year, columns)`**
+  For a table shaped like the one above, the median of each column named in the list `columns` across the
+  companies of each sector, for `year` only. Indexed by sector, in alphabetical order; columns in the order
+  given.
+
+  Neither function may change the tables it is given. ROIC is computed for every company, including the
+  six Financials, but for a bank or an insurer it measures nothing useful: their debt and deposits are the
+  raw material of the business, not a way of financing it.
+acceptance:
+  - "300 rows with the eleven columns; net margin x asset turnover x equity multiplier equals ROE in every row"
+  - "Tamar Homeware's FY2025 ROE is about 0.1364 and its ROIC about 0.1253"
+  - "A year with a pre-tax loss has a tax rate of 0.0"
+  - "`sector_medians(..., 2025, [\"equity_multiplier\"])` puts Financials at about 8.29"
+hints:
+  - "Every column is a ratio of lines from one year's two statements. Which lines come from which statement, and which ratio needs the rule for loss-making years?"
+  - "Merge on `[\"ticker\", \"fiscal_year\", \"currency\"]` with `validate=\"one_to_one\"`. `Series.where(condition, 0.0)` keeps values where the condition holds and puts 0.0 elsewhere. For the medians: filter the year, merge the `sector` from `securities`, `groupby(\"sector\")[columns].median()`."
+  - "Merge the statements, then add the columns one at a time in the order of the table: three DuPont factors, ROA, ROE, the tax rate (with the rule for losses), NOPAT, invested capital (equity plus short-term and long-term debt less cash), ROIC. Sort, reset the index, select. For the medians, merge the sectors on ticker, keep the year, group, take the median, select the columns."
+  - |
+    ```
+    returns_table(income, balance):
+        both = income merged with balance, one to one
+        add net_margin, asset_turnover, equity_multiplier, roa, roe
+        tax_rate = tax / pre-tax income where pre-tax income > 0, otherwise 0.0
+        nopat = operating profit x (1 - tax_rate)
+        invested_capital = equity + short-term debt + long-term debt - cash
+        roic = nopat / invested_capital
+        give back the eleven columns, sorted by ticker and year, index reset
+
+    sector_medians(returns, securities, year, columns):
+        rows of returns for year, with each ticker's sector attached
+        median of columns within each sector
+    ```
+  - |
+    ```python
+    both["tax_rate"] = (both["tax_expense_m"] / both["pre_tax_income_m"]).where(both["pre_tax_income_m"] > 0, 0.0)
+    both["nopat"] = both["operating_profit_m"] * (1 - both["tax_rate"])
+    ```
+debrief: >-
+  Look down the sector medians. Financials have the lowest asset turnover and an equity multiplier nearly
+  three times anyone else's; Technology has the highest ROIC by a distance, because software needs little
+  capital. Then look at the gap between ROE and ROIC by company: where ROE runs well ahead of ROIC, debt is
+  supplying part of the return. Juniper Foods is the clearest example among the industrial companies, every
+  year; Mersey Grid carries the most debt of them all yet shows a small gap, because its operations earn
+  barely more than the debt costs. The
+  tax rule matters at the edges: dividing a zero tax charge by a loss gives -0.0, harmless here, but a loss
+  year with any tax charge would give a negative rate and a NOPAT loss larger than the operating loss itself.

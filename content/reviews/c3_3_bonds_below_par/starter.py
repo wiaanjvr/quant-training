@@ -1,0 +1,3 @@
+def wacc_market_debt(shares, price, debt_face, debt_price, cost_of_equity, cost_of_debt, tax_rate):
+    """WACC with equity and debt both at market value."""
+    ...

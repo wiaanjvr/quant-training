@@ -1,0 +1,141 @@
+id: C2.8
+title: Earnings quality
+npc: eleanor
+location: research
+estimated_minutes: 95
+
+ticket:
+  subject: Nine quarters, one penny each time
+  summary: >-
+    A company several families hold has beaten its earnings forecast by exactly one penny for nine
+    quarters while its receivables outgrew its sales. Eleanor wants to know whether the profits are real:
+    measure how well earnings are backed by cash, find the red flags, and strip out what will not recur.
+  dialog:
+    - who: eleanor
+      text: "Ribble Instruments. Nine quarters in a row it has beaten the consensus by exactly one penny a share. Not two. Not a miss. One."
+    - who: player
+      text: "That is either a remarkably steady business or a remarkably steady accountant."
+    - who: eleanor
+      text: "And its receivables have grown about twice as fast as its sales. I founded this firm on reading accounts until they confess. I would like these to confess faster."
+    - who: tobias
+      text: "We should not start with Ribble. Build the measurements on the companies we know first: cash against profit, working capital in days, what the write-downs did. Then turn them on Ribble."
+    - who: eleanor
+      text: "Agreed. And remember that a red flag is a question for management, not a conclusion for a client. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fin.accrual_ratio
+    prompt: "A company reports net income of 120 and operating cash flow of 90 (millions). Its total assets were 1,400 at the start of the year and 1,600 at the end. What is its accrual ratio, as a decimal?"
+    answer: 0.02
+    tolerance: 0.0001
+    explain: >-
+      (120 - 90) / ((1,400 + 1,600) / 2) = 30 / 1,500 = 0.02. Profit ran 30 million ahead of cash, about 2% of
+      the company's assets. On its own the number says little; what matters is whether it is rising against
+      the company's history and its peers.
+  - id: q2
+    type: predict
+    concept: fin.one_offs
+    prompt: "A company's operating profit includes a gain on selling a division. What does this print? Type the output exactly."
+    code: |
+      operating_profit = 81.0
+      impairment = 0.0
+      gain_on_disposal = 6.5
+      print(operating_profit + impairment - gain_on_disposal)
+    answer: "74.5"
+    explain: >-
+      Underlying operating profit adds back non-cash write-downs and takes out one-off gains: 81.0 + 0.0 - 6.5
+      = 74.5. The division will not be sold twice, so the business that continues earns 74.5, not 81.0.
+  - id: q3
+    type: mcq
+    concept: fin.red_flags
+    prompt: "A distributor's revenue grew 5% while its days sales outstanding rose from 45 to 70. What is the most useful next step?"
+    options:
+      - "Conclude that the revenue is fraudulent"
+      - "Ignore it: receivables always grow with revenue"
+      - "Ask why customers are taking longer to pay: new payment terms, a large customer in difficulty, or sales recognised before they are really earned. The notes on receivables and their ageing are where to look"
+      - "Recompute revenue using cash received instead"
+    answer: 2
+    explain: >-
+      Receivables growing far faster than revenue means the company is booking sales whose cash has not
+      arrived. There are innocent explanations, such as longer terms for a big customer, and worrying ones,
+      such as channel stuffing or doubtful debts. The ratio raises the question; the notes and management
+      answer it.
+  - id: q4
+    type: mcq
+    concept: fin.red_flags
+    prompt: "A company starts capitalising development spending it used to expense. Which measure is NOT flattered by the change?"
+    options:
+      - "EBITDA"
+      - "Operating cash flow"
+      - "Free cash flow, which subtracts the capitalised spending"
+      - "Operating profit"
+    answer: 2
+    explain: >-
+      Capitalising moves the cost from the income statement to the balance sheet, so EBITDA rises, and
+      operating profit rises by the spending less its amortisation. It also moves the cash outflow from
+      operating to investing activities, so CFO rises. Free cash flow subtracts capitalised development along
+      with capital expenditure, so the same cash leaves it either way. The CFO-based accrual ratio barely
+      moves, because net income and CFO rise together: it cannot see the change, which is why free cash flow
+      is the measure to watch.
+  - id: q5
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: "Across a peer group, the changes in accrual ratio have a 25th percentile of -0.010 and a 75th percentile of 0.004. Which change is above the upper interquartile fence?"
+    options:
+      - "0.012"
+      - "0.020"
+      - "0.031"
+      - "None of them: a fence needs the mean and standard deviation"
+    answer: 2
+    explain: >-
+      The fence is Q3 + 1.5 x (Q3 - Q1) = 0.004 + 1.5 x 0.014 = 0.025. Only 0.031 lies above it. The rule uses
+      quartiles, so the extreme values it is testing cannot drag the fence towards themselves, as they would a
+      fence built from the mean and standard deviation.
+
+explore:
+  intro: |
+    **Profit, cash and the gap between them.** The playground loads the three statements. Tamar Homeware,
+    Sable Therapeutics and Helix Renewables each have a story in FY2025; the experiments find them. Nothing
+    here is graded.
+  datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `tmh_days`: a DataFrame of Tamar Homeware's (TMH) DSO, DIO and DPO by fiscal year, on year-end balances and a 365-day year. Which two move, and together?"
+      insight: >-
+        DIO climbs from 63 to 103 days while DPO climbs from 32 to 72: forty more days of stock, financed by
+        forty more days of credit from suppliers. Cash flow barely registers it, which is exactly why days
+        measures exist. When suppliers want their forty days back, the cash will register it all at once.
+    - id: e2
+      prompt: "Create `sbt_underlying`: Sable Therapeutics' (SBT) FY2025 operating profit plus its impairment minus its other operating income. Compare it with the reported operating profit."
+      insight: >-
+        Reported: a loss of EUR 809.68 million. Underlying: a profit of EUR 1,367.83 million. The write-down is
+        a judgement that past investments are worth less; it does not say the business that continues has
+        stopped making money, and its operating cash flow was positive throughout.
+    - id: e3
+      prompt: "Create `accruals`: the FY2025 accrual ratio of every company, (net income - CFO) over the average of FY2024 and FY2025 total assets, as a Series indexed by ticker. Look at both ends."
+      insight: >-
+        The most negative is Helix Renewables, about -0.136, because its impairment is a loss with no cash. The
+        highest are Marlow Mutual and Pennant Financial, the only positive values, both financials whose
+        template makes the ratio meaningless. Ranking a whole universe on a raw accrual ratio mostly ranks
+        business models; the signal is in changes against a company's own history and its peers.
+    - id: e4
+      prompt: "Create `hxr_conversion`: Helix Renewables' FY2025 CFO divided by its net income. What sign does it have, and what does that mean?"
+      insight: >-
+        About -0.17: positive cash over a negative profit. Cash conversion is meaningless for a loss, so a
+        careful table leaves it undefined rather than letting a negative number sort as 'poor conversion'.
+
+capability:
+  id: earnings_quality_flags
+  name: Earnings quality flags
+  description: >-
+    Accrual ratios, cash conversion and working-capital days for every company, red flags measured against
+    each company's history and its peers, and profits restated without one-off items.
+
+debrief:
+  - who: eleanor
+    text: "Nine pennies, a receivables book growing twice as fast as sales, cash falling behind profit for eight quarters running, and the one quarter it would have missed rescued by selling something. That is not luck."
+  - who: eleanor
+    text: "It is also not proof. I have written to their finance director with your questions, and I am telling the families' advisers to hold rather than add until we have answers."
+  - who: tobias
+    text: "Tamar's suppliers worry me more than Ribble does. Forty days of credit is a loan someone will call."

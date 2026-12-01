@@ -1,0 +1,68 @@
+id: B4.5.apply
+title: Forty rules, counted as forty
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [stat.multiple_testing, stat.economic_significance]
+revisits: [stat.p_values, stat.type_errors, stat.t_tests]
+brief: |
+  Eleanor wants research's forty rules reported the way they should have been. `screen_backtests.csv` has a `month`
+  column and one column per rule (`R01` to `R40`) of monthly active returns, as decimals; `screen_rules.csv` has each
+  rule's `rule_id`, `name` and estimated `annual_cost` of trading, as a decimal.
+
+  > **`screen_report(backtests, rules)`**: a DataFrame indexed by rule id, in the order of the rule columns of
+  > `backtests`, with exactly these columns:
+  >
+  > | Column | |
+  > |---|---|
+  > | `gross_annual` | the mean monthly active return times 12 |
+  > | `net_annual` | `gross_annual` minus the rule's `annual_cost` |
+  > | `p_value` | the two-sided one-sample t-test of a zero mean monthly active return |
+  > | `raw` | `p_value` below 0.05 |
+  > | `bonferroni` | `p_value` at most 0.05 divided by the number of rules |
+  > | `holm` | rejected by Holm's step-down procedure, family-wise error rate 0.05 |
+  > | `bh` | rejected by the Benjamini-Hochberg procedure, false discovery rate 0.05 |
+  >
+  > **`chance_discoveries(m, alpha=0.05)`**: for `m` independent tests of true null hypotheses, a tuple of the
+  > expected number of false positives and the probability of at least one.
+  >
+  > Do not change the tables. E.V.
+
+  Print the rules with the smallest p-values, and what chance alone would produce from forty.
+acceptance:
+  - "Two rules are significant before correction (R28 and R03, p of about 0.021); none survives Bonferroni, Holm or Benjamini-Hochberg"
+  - "R03, the dividend-yield screen, earns about 5.5% a year gross and 3.4% after costs"
+  - "`chance_discoveries(40)` is about (2.0, 0.871)"
+  - "Holm rejects everything Bonferroni does and can reject more; Benjamini-Hochberg can reject more again"
+hints:
+  - "Every column after the p-value is a rule for turning forty p-values into decisions. Which of them look at one p-value at a time, and which need all forty sorted?"
+  - "`stats.ttest_1samp(returns, 0.0)` tests every column at once. Holm compares the k-th smallest p-value (counting from 1) with alpha / (m - k + 1) and stops at the first failure; Benjamini-Hochberg finds the largest k whose k-th smallest p-value is at most k alpha / m and rejects the k smallest. `scipy.stats.false_discovery_control(p)` gives adjusted p-values to check yours against."
+  - "Take the rule columns with `backtests.drop(columns=\"month\")`, and the costs with `rules.set_index(\"rule_id\")[\"annual_cost\"]` aligned to them. For Holm and BH, `np.argsort(p)` gives the order; walk it, setting flags at the original positions. The chance figures are `m * alpha` and `1 - (1 - alpha) ** m`."
+  - |
+    ```
+    holm(p, alpha):
+        order = positions of p from smallest to largest
+        flags = all False
+        for k = 0, 1, ...:   (k counts from zero)
+            if p[order[k]] <= alpha / (m - k): flag it
+            else: stop
+    bh(p, alpha):
+        sorted p; find the largest k (from 1) with p_(k) <= k * alpha / m
+        flag the k smallest
+    ```
+  - |
+    ```python
+    def holm(p, alpha=0.05):
+        flags = np.zeros(len(p), dtype=bool)
+        for k, i in enumerate(np.argsort(p)):
+            if p[i] > alpha / (len(p) - k):
+                break
+            flags[i] = True
+        return flags
+    ```
+debrief: >-
+  Two raw discoveries, no corrected ones. The report now says what research's note should have: forty rules with no
+  edge would produce two significant results on average, and at least one 87% of the time. Notice also the
+  net-of-cost column. Even had R03's 5.5% a year survived correction, 2.1% of it would go in trading costs, and the
+  remaining 3.4% would rest on 36 months with a 95% interval about nine points wide. A significant result is the start of
+  the questions about a rule, not the end of them.

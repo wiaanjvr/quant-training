@@ -1,0 +1,162 @@
+id: B3.4
+title: "Random variables and probability distributions"
+npc: tobias
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Once in 660 years, three times in three
+  summary: >-
+    The risk report says a day as bad as 12 March 2024 should come once in about 660 years. The index has had
+    three in the three years of data the firm holds. Find out what is wrong with the model, and what a better one
+    says.
+  dialog:
+    - who: tobias
+      text: "Ingrid's risk report has a sentence I cannot get past. A day like 12 March 2024 should happen once in six hundred and sixty years."
+    - who: player
+      text: "The index fell four and a half per cent that day."
+    - who: tobias
+      text: "And again in November last year, and again the week after. Three in three years. Either we are the unluckiest firm in the country or the model is wrong."
+    - who: tobias
+      text: "Ingrid agrees, which is unusual. She wants to know how wrong, in which direction, and what we should use instead."
+    - who: tobias
+      text: "The index is on the shared drive. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: prob.random_variables
+    prompt: "A day's return on the index, X, is modelled as a continuous random variable. What is P(X = -0.0455) exactly?"
+    options:
+      - "About 6 in a million, the normal model's tail probability"
+      - "Zero: a continuous variable gives probability to ranges, not to single values, so tail questions are about P(X <= -0.0455)"
+      - "1/782, because it happened once in the data"
+      - "The height of the pdf at -0.0455"
+    answer: 1
+    explain: >-
+      For a continuous variable, probability is area under the density, and a single point has no width. The pdf's
+      height at a point is a density, not a probability; it can even exceed 1. That is why risk questions are
+      always about ranges: a loss of 4.55% or more.
+  - id: q2
+    type: predict
+    concept: prob.pmf_pdf_cdf
+    prompt: "A normal model of a day's return with mean 0 and standard deviation 1%. What does this print? Type the output exactly."
+    code: |
+      from scipy import stats
+
+      day = stats.norm(loc=0, scale=0.01)
+      print(round(day.cdf(-0.02), 4), round(day.ppf(0.5), 4))
+    answer: "0.0228 0.0"
+    explain: >-
+      A loss of 2% is two standard deviations below the mean, and the normal puts 2.28% of its probability below
+      that: the cdf. `ppf` is the quantile function, the inverse of the cdf, and the 50% quantile of a symmetric
+      distribution centred on 0 is 0. Note that `scale` is the standard deviation, 0.01, not the variance.
+  - id: q3
+    type: numeric
+    concept: prob.common_distributions
+    prompt: >-
+      Each trading day, independently, has a 1% chance of a fall of 2.4% or worse. What is the probability of at
+      least one such day in a month of 20 trading days? Give a decimal to three places.
+    answer: 0.182
+    tolerance: 0.0005
+    explain: >-
+      The count of such days is Binomial(20, 0.01). At least one is the complement of none: 1 - 0.99^20 = 0.182.
+      A 1-in-100 day turns up in almost one month in five, which is why a "99% one-day" risk figure is not a
+      reassurance about a whole month.
+  - id: q4
+    type: numeric
+    concept: prob.common_distributions
+    prompt: >-
+      A year's price relative X (next year's price over today's) is lognormal: ln X is normal with mean 0.05 and
+      standard deviation 0.20. What is P(X < 1), the probability of losing money over the year? Give a decimal to
+      three places.
+    answer: 0.401
+    tolerance: 0.0005
+    explain: >-
+      X < 1 exactly when ln X < 0, and ln X is normal, so P = Phi((0 - 0.05) / 0.20) = Phi(-0.25) = 0.401. The
+      lognormal's parameters belong to ln X, which is why scipy writes it `stats.lognorm(s=0.2, scale=np.exp(0.05))`.
+      A price relative can never fall below zero, and a lognormal never does.
+  - id: q5
+    type: numeric
+    concept: prob.pmf_pdf_cdf
+    prompt: >-
+      A model gives a daily loss of a certain size a probability of 0.0004. Using the firm's 252 trading days a
+      year, once in how many years should such a day occur? Give one decimal place.
+    answer: 9.9
+    tolerance: 0.05
+    explain: >-
+      The expected number of such days in a year is 252 x 0.0004 = 0.1008, so one every 1 / 0.1008 = 9.9 years on
+      average. A "return period" like this is a restatement of a daily probability, and it inherits every flaw of
+      the model that produced it.
+  - id: q6
+    type: mcq
+    concept: prob.fat_tails
+    prompt: >-
+      A normal and a Student t with 4 degrees of freedom are fitted to the same daily returns. At the 1% quantile
+      they nearly agree; at the 0.1% quantile the t's loss is much larger. What does that tell you?
+    options:
+      - "The two models are equivalent for risk purposes"
+      - "Fat tails show up far out in the tail: the further you look, the more the normal understates how bad rare days are, which is exactly where risk limits and stress tests operate"
+      - "The t distribution is biased and should be avoided"
+      - "The normal is more conservative"
+    answer: 1
+    explain: >-
+      Near the centre and in the shoulders, any reasonable model fits daily returns. The difference is in the
+      extremes, where the normal's probabilities fall away much faster than real markets' do. A model judged on
+      everyday days will look fine and fail on the days that matter.
+
+explore:
+  intro: |
+    **Five distributions, one threshold.** The widget starts on a normal model of a day's return with a threshold
+    at -4.5%. Read off P(X <= threshold), then switch to the Student t and lower its degrees of freedom: watch
+    the tail probability grow by orders of magnitude while the centre barely changes. The binomial and Poisson
+    show the counts of such days.
+
+    The playground below fits the normal to the index's real daily returns and counts the days at or below the
+    threshold. Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  widget: distribution_explorer
+  widget_params:
+    distributions: [normal, t, lognormal, binomial, poisson]
+    initial: normal
+    threshold: -0.045
+  datasets: [v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Fit a Student t with `df, loc, scale = stats.t.fit(returns)` and create `p_t`: the t model's probability of a day at or below `threshold`."
+      insight: >-
+        About 0.002, against 0.000006 for the normal: more than three hundred times as likely. The t fitted to the
+        same returns has about 3.7 degrees of freedom, and its tail falls away slowly enough to make a day like
+        12 March 2024 a once-in-two-years event. The data had three in three years.
+    - id: e2
+      prompt: "Move `threshold` to -0.02 and run. Compare `observed` with `len(returns) * p_normal`."
+      insight: >-
+        26 days observed against about 21 expected: the normal is not far off for a 2% loss. Fat tails do not show
+        up in the shoulders of the distribution; they show up in its far tail, which is why a model can pass every
+        everyday check and still fail on the worst days.
+    - id: e3
+      prompt: "Draw the evidence: a Seaborn histogram of `returns` with `stat=\"density\"`, and the fitted normal's pdf on the same axes (`ax.plot(x, stats.norm(mean, sd).pdf(x))` for a grid `x`)."
+      insight: >-
+        The histogram is taller and narrower than the curve in the middle and sticks out beyond it at both ends:
+        more quiet days and more extreme days than the normal allows, fewer moderate ones. That is the shape of
+        fat tails, visible before any statistic is computed.
+    - id: e4
+      prompt: "Simulate what the normal model expects: with `rng = np.random.default_rng(20261201)`, draw 782 days with `stats.norm(mean, sd).rvs(size=782, random_state=rng)` and create `simulated_count`, the number at or below `threshold`. Try a few seeds."
+      insight: >-
+        Almost always 0. Three years drawn from the normal model essentially never contain a 4.5% loss, while the
+        real three years contained three. Simulating the model and comparing with the data is one of the most
+        honest tests of a model you can run.
+
+capability:
+  id: tail_risk_models
+  name: Tail-risk models
+  description: >-
+    Tail probabilities, quantiles and return periods for daily losses under normal, Student t and empirical
+    models, with counts of extreme days and a test of whether the observed count is plausible under each model.
+
+debrief:
+  - who: tobias
+    text: "The risk report no longer says six hundred and sixty years. It says 'about once every two years on a fat-tailed model, and three times in our three years of data'."
+  - who: tobias
+    text: "Ingrid also added a sentence of her own: that the bad days came in clusters, so even that is optimistic. I did not have to ask."
+  - who: tobias
+    text: "I have looked at the normal curve rather differently since. It is a beautiful shape. It just is not the shape of the market."

@@ -1,0 +1,158 @@
+id: B3.3
+title: "Bayes' theorem: updating a view"
+npc: tobias
+location: quant_lab
+estimated_minutes: 75
+
+ticket:
+  subject: Flagged is not guilty
+  summary: >-
+    Tobias's accounting red-flag screen has flagged Brightwater Software, which the firm's families own. Eleanor
+    wants to know how likely it is that the accounts are actually misstated, given how rarely that happens.
+  dialog:
+    - who: tobias
+      text: "My red-flag screen has flagged Brightwater. Three of our families hold it."
+    - who: tobias
+      text: "Eleanor asked me whether that means the accounts are wrong. I told her the screen catches three in four bad sets of accounts. She asked me a better question."
+    - who: player
+      text: "How often a flagged company turns out to be one of them?"
+    - who: tobias
+      text: "Exactly that. And she pointed out that misstated accounts are rare, perhaps two companies in a hundred in a year. I have no idea how those two facts combine."
+    - who: tobias
+      text: "I would like a number I can defend in front of her, and a way to add evidence as we find it. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: prob.bayes
+    prompt: >-
+      A test fires on 90% of the cases it is looking for and on 5% of the others, and 1% of cases are the kind it
+      looks for. Given that it fired, what is the probability that this is such a case? Give a decimal to three
+      places.
+    answer: 0.154
+    tolerance: 0.0005
+    explain: >-
+      P(case | fired) = 0.9 x 0.01 / (0.9 x 0.01 + 0.05 x 0.99) = 0.009 / 0.0585 = 0.154. In 10,000 cases, 100 are
+      real and 90 of them fire; 9,900 are not, and 495 of those fire. Of 585 alarms, 90 are real. A 90% hit rate
+      still leaves most alarms false when the thing is rare.
+  - id: q2
+    type: mcq
+    concept: prob.base_rates
+    prompt: >-
+      The screen flags 75% of companies with misstated accounts. Brightwater has been flagged, and a junior
+      analyst writes "a 75% chance that its accounts are misstated". What has he done?
+    options:
+      - "Nothing wrong: that is what the screen's accuracy means"
+      - "He has confused P(flag | misstated) with P(misstated | flag), and ignored how rare misstatement is. With a 2% base rate and 8% false alarms the answer is about 16%"
+      - "He should have said 25%, the chance that the screen is wrong"
+      - "He has understated it: two independent facts point the same way"
+    answer: 1
+    explain: >-
+      The 75% describes the screen's behaviour on guilty companies. The question is about the company, given the
+      flag, and that depends on how many innocent companies the screen also flags. With 49 sound companies for
+      every misstated one, false alarms outnumber true ones about five to one.
+  - id: q3
+    type: predict
+    concept: prob.odds_updating
+    prompt: "Two pieces of evidence, in odds form. What does this print? Type the output exactly."
+    code: |
+      prior = 0.2
+      odds = prior / (1 - prior)
+      odds = odds * 4 * 0.5
+      print(round(odds, 2), round(odds / (1 + odds), 2))
+    answer: "0.5 0.33"
+    explain: >-
+      A probability of 0.2 is odds of 0.2 / 0.8 = 0.25. Evidence with a likelihood ratio of 4 multiplies them to
+      1.0; evidence against, with a ratio of 0.5, halves them to 0.5. Odds of 0.5 are a probability of
+      0.5 / 1.5 = 0.33. In odds form, each piece of evidence is one multiplication, and their order does not matter.
+  - id: q4
+    type: numeric
+    concept: prob.odds_updating
+    prompt: >-
+      A test fires on 60% of misstated companies and on 10% of sound ones. It was run on a company and did
+      **not** fire. What is the likelihood ratio of that result? Give a decimal to three places.
+    answer: 0.444
+    tolerance: 0.0005
+    explain: >-
+      The result "did not fire" has probability 1 - 0.6 = 0.4 if the accounts are misstated and 1 - 0.1 = 0.9 if
+      they are sound: a ratio of 0.4 / 0.9 = 0.444. A ratio below 1 is evidence against, and it multiplies the
+      odds down. Ignoring the tests that came back clean is as biased as ignoring the ones that fired.
+  - id: q5
+    type: mcq
+    concept: prob.odds_updating
+    prompt: >-
+      Two of Tobias's tests are "receivables growing faster than revenue" and "a rising share of development
+      costs capitalised". Both are common in fast-growing software companies with perfectly sound accounts.
+      What happens if you multiply their likelihood ratios for a growing software company?
+    options:
+      - "Nothing: multiplying likelihood ratios is always valid"
+      - "The posterior is overstated: the tests are not conditionally independent, so the second one partly repeats the first, and multiplying counts the same evidence twice"
+      - "The posterior is understated, because growth hides misstatement"
+      - "The order of multiplication changes the answer"
+    answer: 1
+    explain: >-
+      Sequential updating assumes that, among sound companies and separately among misstated ones, one test
+      firing tells you nothing about the other. When both tests respond to the same underlying fact, here growth,
+      the second firing is far less surprising than its own likelihood ratio claims. The honest posterior usually
+      lies between using one test and multiplying both.
+  - id: q6
+    type: mcq
+    concept: prob.bayes
+    prompt: >-
+      A colleague sets the prior that a long-established utility has misstated accounts to exactly 0, "because it
+      never would". What happens when evidence arrives?
+    options:
+      - "The posterior rises in proportion to the evidence"
+      - "Nothing: zero prior odds times any likelihood ratio is still zero, so no evidence can ever move the view"
+      - "The posterior becomes 0.5"
+      - "Bayes' theorem cannot be applied"
+    answer: 1
+    explain: >-
+      A prior of 0 (or 1) is a decision to ignore all future evidence. Bayes' theorem respects it exactly, which is
+      the problem. Give things that are merely unlikely a small prior, but never zero.
+
+explore:
+  intro: |
+    **Brightwater's flag in numbers.** The playground computes P(flag) and P(misstated | flag) from the base rate
+    and the screen's two error rates, and translates them into flags among 10,000 companies.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Change `base_rate` to 0.20, as it might be among companies already under investigation by a regulator, and run."
+      insight: >-
+        The same flag now means 70%. Nothing about the screen changed; the population did. A posterior always
+        belongs to the population the prior describes, which is why a red-flag screen is far more useful pointed
+        at companies already under suspicion than at the whole market.
+    - id: e2
+      prompt: "Set `base_rate` back to 0.02 and cut the false alarms: `false_positive_rate = 0.01`."
+      insight: >-
+        About 60%. With a rare condition, the false-positive rate matters far more than the hit rate: halving the
+        misses would barely move the answer, while cutting false alarms from 8% to 1% multiplies it almost four
+        times.
+    - id: e3
+      prompt: "Update in odds form. Create `posterior_odds` (the odds of `posterior`), then `posterior_two`: the probability after a second, independent test with a likelihood ratio of 10 also fires."
+      insight: >-
+        From 0.161 to 0.657 at the original settings: one multiplication of the odds. Each piece of independent
+        evidence adds its own factor. The word "independent" is doing real work there.
+    - id: e4
+      prompt: "Check by simulation. With `rng = np.random.default_rng(20261201)`, simulate 200,000 companies: misstated with probability `base_rate`, then flagged with probability `sensitivity` if misstated and `false_positive_rate` if not. Create `simulated`: the share of flagged companies that are misstated."
+      insight: >-
+        Close to your posterior, within a percentage point or so. The simulation never used Bayes' theorem: it
+        just counted the flagged companies and asked how many were guilty. That is the theorem's meaning, and a
+        useful check whenever the algebra gets complicated.
+
+capability:
+  id: red_flag_posterior
+  name: Red-flag odds
+  description: >-
+    Posterior probabilities for accounting red flags from stated base rates and the screen's error rates,
+    updated test by test in odds form, checked by simulation, and reported across a range of base rates.
+
+debrief:
+  - who: tobias
+    text: "One in six for the flag alone. Seven in ten on all four tests, if the tests were independent, which they are not. Eleanor liked that I said so before she did."
+  - who: tobias
+    text: "We are reading Brightwater's notes properly. A flag is a reason to look, and we are looking."
+  - who: tobias
+    text: "I have also stopped telling people my screen is seventy-five per cent accurate. It is not a sentence that means anything."

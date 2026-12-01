@@ -1,0 +1,77 @@
+id: C1.1.apply
+title: The Hartwell statement
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [fin.corporate_actions, fin.total_return]
+revisits: [fin.simple_return, py.fstrings, py.dicts]
+brief: |
+  Camille needs the Hartwell Family Office's Pellow Instruments line for its annual letter, and she needs it
+  right. Two files from the exchange feed are in your workspace:
+
+  - `pellow_prices.csv`: `date,close`, one row per business day from 2025-10-30 to 2026-10-30, closes in GBP
+    as printed (not adjusted).
+  - `pellow_actions.csv`: `ex_date,action,value`, where `action` is `dividend` (value: GBP per share at the
+    time) or `split` (value: new shares per old share).
+
+  The family held **4,000 shares** at the close on 2025-10-30 and never traded. Dividends were paid to them in
+  cash. Write:
+
+  **`load_closes(path)`** returning a dict from date to close as a float.
+
+  **`load_actions(path)`** returning a list of dicts with keys `"ex_date"`, `"action"` and `"value"` (a
+  float), in the file's order.
+
+  **`holding_report(closes, actions, shares, start, end)`** returning a dict with:
+
+  | Key | Meaning |
+  |---|---|
+  | `"shares_end"` | shares held at `end`, after any splits in the window |
+  | `"value_start"`, `"value_end"` | the holding's value at the two closes, GBP |
+  | `"dividend_cash"` | GBP received in dividends: each dividend times the shares held on its ex-date |
+  | `"price_return"` | the share's price return over the period in today's shares |
+  | `"total_return"` | the share's total return with dividends reinvested on their ex-dates |
+  | `"line"` | the letter's line, exactly as below |
+
+  The line reads, with returns to one decimal place and a sign, and the value to the penny:
+
+  `Pellow Instruments: price return +17.1%, total return +20.5%, 8,000 shares worth GBP 109,600.00`
+
+  Work only from the files: another holding's files, with different splits and dividends, must work too.
+  Reuse your Implement functions if you like (paste them in). Do not round the numbers in the dict, and do
+  not change the inputs.
+acceptance:
+  - "The files load into the stated shapes, with floats"
+  - "Splits in the window change the share count and are adjusted for; dividends before a split are adjusted too"
+  - "`dividend_cash` uses the shares held on each ex-date"
+  - "Price and total returns match an independent calculation, unrounded"
+  - "The letter line matches the format exactly"
+hints:
+  - "Two sources of truth disagree only if your units do. Which closes and which dividends are in old shares?"
+  - "`csv.DictReader` gives each row as a dict of text. To adjust for several splits, process them in turn: for each split, divide every earlier close and earlier dividend by its ratio. The share count multiplies by the ratio on each ex-date."
+  - "Build adjusted closes and adjusted dividends first (both in today's shares), then reuse `total_return`. For the cash, walk through the actions in date order: keep a running share count that a split multiplies, and add dividend times current shares for each dividend in the window. Format with `f\"{value:+.1%}\"` and `f\"{amount:,.2f}\"`."
+  - |
+    ```
+    adjusted closes = closes; adjusted dividends = {date: value for dividend actions}
+    for each split in the window (date order):
+        adjusted closes = split_adjusted(adjusted closes, split date, ratio)
+        divide each adjusted dividend dated before the split by the ratio
+    held = shares; cash = 0
+    for each action in date order, inside the window (after start, up to end):
+        split -> held = held * ratio
+        dividend -> cash = cash + value * held
+    price_return = adjusted close at end / adjusted close at start - 1
+    total_return = total_return(adjusted closes, adjusted dividends, start, end)
+    ```
+  - |
+    ```python
+    line = (
+        f"Pellow Instruments: price return {price:+.1%}, total return {total:+.1%}, "
+        f"{held:,.0f} shares worth GBP {value_end:,.2f}"
+    )
+    ```
+    The value at the end is the shares held at the end times the close as printed on that day.
+debrief: >-
+  Two numbers, both true: the share returned 17.1% on price and 20.5% in total, while the family, who took
+  their dividends in cash, saw their holding's value rise 17.1% and received GBP 3,160 besides. A good letter
+  says which number it is quoting and why.

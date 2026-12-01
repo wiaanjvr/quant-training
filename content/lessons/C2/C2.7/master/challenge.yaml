@@ -1,0 +1,96 @@
+id: C2.7.master
+title: "Assessment: what did we know on the day?"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.point_in_time_fundamentals, fin.peer_comparison, fin.common_size]
+revisits: [fin.margins, fin.roic, ds.pandas_groupby, ds.pandas_sorting]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv, v1/market/prices.csv]
+brief: |
+  Tobias wants to know how the monitor and the screen would have looked on past dates, so that research can
+  learn from them without fooling itself. His specification:
+
+  > Everything here obeys the firm's rule: **FY t accounts become known on 1 March of year t + 1**, and not
+  > a day before. On any date, the latest fiscal year known is the latest one published on or before it.
+  > Dates may be given as ISO strings (`"2026-02-27"`), `datetime.date` objects or pandas Timestamps.
+  >
+  > **`monitor_as_of(income, balance, securities, as_of, measure="operating_margin")`** returns the
+  > monitor of the previous challenge as it stood on `as_of`: a new DataFrame indexed by `ticker`, one row
+  > per company in `securities`, with the columns `fiscal_year` (the latest fiscal year known on `as_of`,
+  > the same for every row), `sector`, `latest`, `baseline`, `own_change`, `sector_change` and
+  > `relative_change`. `latest` is the measure in that fiscal year; `baseline` is the mean over the
+  > company's known earlier years; the rest, the definitions of the four measures, and the order of the
+  > rows are exactly as before.
+  >
+  > **`pe_as_known(income, balance, prices, ticker)`** returns a Series named `pe`, indexed by the dates
+  > on which `ticker` has a close in `prices` (a DatetimeIndex named `date`, sorted), holding the P/E an
+  > analyst would have seen that day: the close times `shares_year_end_m`, over `net_income_m`, both from
+  > the latest fiscal year known on that date. The P/E is undefined (`NaN`) when that year's net income
+  > is not positive or that year's statements are not in the data.
+  >
+  > Do not change what you are given.
+  >
+  > T.H.
+
+  This is an independent assessment: three hint levels, hidden cases, and no solution to reveal. Hidden
+  cases include dates on either side of every publication day, weekends and a leap day.
+acceptance:
+  - "On 27 February 2026 the monitor knows FY2024 and nothing later; on 2 March 2026 it knows FY2025"
+  - "The monitor's figures equal the previous challenge's for the year it knows, with the same order"
+  - "Tarn Steel's known P/E steps from about 3.9 on 29 February 2024 to about 20.3 on 1 March 2024"
+  - "A known year with a loss, or with no statements, gives an undefined P/E"
+hints:
+  - "Both functions ask one question for each date: which fiscal year was the latest published by then? Write that rule once, check it on the awkward dates, and use it everywhere."
+  - "`pd.Timestamp(as_of)` accepts a string, a date or a Timestamp. For a whole column of dates, a vectorised version of the rule (`numpy.where` on the month and year) gives each date its known fiscal year, and a merge on that year brings in the right statement figures."
+  - "Known year = the date's year minus 1 if the date is on or after 1 March of its year, otherwise its year minus 2. For the monitor, keep only the measures of known years and run the movers logic with `fiscal_year` set to the known year. For the P/E, give each price row its known year, merge in that year's shares and net income for the ticker, and divide where net income is positive."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.point_in_time_fundamentals
+    prompt: "In January and February 2025 the point-in-time P/E of Tarn Steel is about 14 to 17. A version with look-ahead shows it as undefined, because it already 'knows' the FY2024 loss. What does the difference mean for a backtest of a 'no loss-makers' rule?"
+    options:
+      - "Nothing: the loss was real, so excluding Tarn Steel early is correct"
+      - "The look-ahead backtest avoided Tarn Steel two months before anyone knew about the loss, so it credits the rule with foresight no investor had, and overstates how well it would have worked"
+      - "The point-in-time version is wrong, because the FY2024 year had already ended"
+      - "Look-ahead only matters for prices, not for accounts"
+    answer: 1
+    explain: >-
+      A backtest is a claim about what a rule would have done with the information available at the time. In
+      early 2025 Tarn Steel's latest published accounts showed a profit; the loss became public on 1 March.
+      A backtest that excludes it in January is rewarded for knowledge from the future, and the reward often
+      coincides with the price move that publication caused.
+  - id: u2
+    type: mcq
+    concept: fin.point_in_time_fundamentals
+    prompt: "Suppose that in its FY2026 accounts, published on 1 March 2027, a company restates its FY2025 net income down by 20%. The monitor is rerun as of 15 June 2026. Which FY2025 figure should it use?"
+    options:
+      - "The restated figure, because it is the correct one"
+      - "The figure originally published on 1 March 2026, because on 15 June 2026 that is what was known; the restated figure belongs to analyses as of 1 March 2027 or later"
+      - "The average of the two figures"
+      - "Neither: a company that restates should be removed from the history"
+    answer: 1
+    explain: >-
+      A point-in-time analysis reproduces what was known, not what was true. The original figure was wrong, but
+      it was the figure every investor saw for a year, and it is the one that moved prices and decisions. A
+      point-in-time database keeps both versions with their publication dates for exactly this reason.
+  - id: u3
+    type: mcq
+    concept: fin.peer_comparison
+    prompt: "A colleague reruns your monitor on 1 March of 2023, 2024, 2025 and 2026, and notices that the top three companies each time went on to underperform their sectors over the next year. What can research conclude?"
+    options:
+      - "That the monitor predicts underperformance and should drive trading"
+      - "Very little yet: twelve observations in four years, all from one universe of sixty companies, is an interesting pattern to test further, not evidence of a rule that will hold; and a clean point-in-time backtest is necessary, not sufficient"
+      - "That the result must be look-ahead bias, since point-in-time data cannot show patterns"
+      - "That the companies at the bottom of the list will outperform"
+    answer: 1
+    explain: >-
+      Removing look-ahead makes a backtest honest; it does not make it large or general. Twelve cases from four
+      dates can easily show a pattern by chance, and a pattern in one period need not survive the next. The
+      monitor's purpose is to direct reading. Turning it into a trading signal would need far more evidence and
+      a plausible reason why the market had not already priced the change.
+debrief: >-
+  You wrote the publication rule once and every result followed it, including on 29 February 2024, when
+  Tarn Steel still looked like a bargain at under four times its FY2022 peak earnings, and on the next trading day,
+  when it did not. That jump is the strongest argument for point-in-time data: every one of those daily
+  P/Es is what an analyst really saw, and a backtest built on anything else is grading itself with the
+  answers in hand.

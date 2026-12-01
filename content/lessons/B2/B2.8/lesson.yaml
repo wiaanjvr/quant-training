@@ -1,0 +1,151 @@
+id: B2.8
+title: "Convexity"
+npc: dev
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Two optimal portfolios, at most one of them real
+  summary: >-
+    Naledi ran the same allocation search from two starting points and got two different "optimal" portfolios.
+    Before anyone picks one, find out whether the problem has one answer, many, or none, and why the funds in the
+    flagship grow more slowly than their average returns suggest.
+  dialog:
+    - who: dev
+      text: "Naledi's allocation search gave her two optimal portfolios this morning. Same inputs, different starting weights. She wants to know which one to believe."
+    - who: player
+      text: "Possibly neither. If the problem is convex, every optimum is the global one, and two different answers are either equally good or one of them has not finished."
+    - who: dev
+      text: "And if it is not convex?"
+    - who: player
+      text: "Then a point with a zero gradient can be a saddle, and the search can stop anywhere. The covariance matrix decides which case we are in."
+    - who: dev
+      text: "Her correlations came from three different spreadsheets, if that helps. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: calc.convex_sets_functions
+    prompt: "Which of these rules for a portfolio does NOT define a convex set of weights?"
+    options:
+      - "Fully invested: the weights add up to one"
+      - "No short positions and at most 10% in any holding"
+      - "Volatility of at most 12% a year"
+      - "At most five holdings"
+    answer: 3
+    explain: >-
+      Mix two five-holding portfolios with different names half and half and you get a ten-holding portfolio, which
+      breaks the rule: the line between two allowed portfolios leaves the set. The other three survive mixing: sums,
+      bounds and a convex function kept below a level all give convex sets. That is why limits on the number of
+      holdings make optimisation so much harder.
+  - id: q2
+    type: mcq
+    concept: calc.convexity_tests
+    prompt: "Is $f(x) = x^4 - 2x^2$ convex on $[-1, 1]$?"
+    options:
+      - "Yes, because $x^4$ dominates"
+      - "No: $f''(x) = 12x^2 - 4$ is negative for $|x| < 1/\\sqrt{3}$, so the curve bends down near zero, and $f$ has two separate minima, at $-1$ and $1$"
+      - "Yes, because $f''(1) = 8 > 0$"
+      - "It cannot be decided without plotting it"
+    answer: 1
+    explain: >-
+      Convexity needs f'' to be non-negative everywhere on the interval, not at one point. Where f'' < 0 a chord can
+      pass below the graph: the chord from -1 to 1 is the line at -1, while f(0) = 0 is above it. Two minima with a hill
+      between them are exactly the situation in which a local optimiser's answer depends on where it started.
+  - id: q3
+    type: numeric
+    concept: calc.jensen
+    prompt: "A fund returns +50% one year and -50% the next. What is its compound growth rate per year, as a decimal?"
+    answer: -0.134
+    tolerance: 0.0005
+    explain: >-
+      100 becomes 150 and then 75, so the growth factor over two years is 0.75 and the yearly growth is the square root
+      of 0.75 minus one, about -0.134. The average return is 0. Because ln(1 + r) is concave, the average log return is
+      below the log of the average return: volatility costs compound growth even when the average is unchanged.
+  - id: q4
+    type: mcq
+    concept: calc.convexity_tests
+    prompt: "A stitched \"covariance\" matrix for two funds is $\\begin{bmatrix} 0.04 & 0.05 \\\\ 0.05 & 0.04 \\end{bmatrix}$. What is wrong with it?"
+    options:
+      - "Nothing: it is symmetric"
+      - "Its determinant is $0.04^2 - 0.05^2 < 0$, so it has a negative eigenvalue: the portfolio $(1, -1)$ has variance $0.04 + 0.04 - 2 \\times 0.05 = -0.02$. Portfolio variance is not convex with this matrix"
+      - "The diagonal should be larger than the off-diagonal entries"
+      - "Covariances cannot be 0.05"
+    answer: 1
+    explain: >-
+      The implied correlation is 0.05 / 0.04 = 1.25, which no two return series can have. A matrix estimated from one
+      common sample cannot do this, because every portfolio's sample variance is at least zero. Matrices put together
+      from pieces can, and an optimiser fed one will happily buy the impossible negative-variance portfolio.
+  - id: q5
+    type: predict
+    concept: calc.jensen
+    prompt: "Average log return minus the log of the average return, for +10% and -10%. What does this print? Type the output exactly."
+    code: |
+      import math
+      r = [0.10, -0.10]
+      print(round(sum(math.log1p(x) for x in r) / 2 - math.log1p(sum(r) / 2), 6))
+    answer: "-0.005025"
+    explain: >-
+      The average return is 0, so the second term is ln(1) = 0, and the first is (ln 1.1 + ln 0.9)/2 = ln(0.99)/2, about
+      -0.005025. Jensen says the gap is negative for the concave log; Taylor says it is about minus half the variance,
+      -0.01/2 = -0.005. The drag grows with the square of the volatility.
+  - id: q6
+    type: mcq
+    concept: calc.convex_sets_functions
+    prompt: "Two runs of a convex minimisation stop at different weights with the same objective value to ten digits, and zero gradients. What follows?"
+    options:
+      - "One of them must be wrong"
+      - "Both are global minima: for a convex function every stationary point is a global minimum. Different weights with the same value mean the function is flat along the line between them, so the optimum is not unique"
+      - "The function cannot be convex"
+      - "The optimiser should be run a third time to break the tie"
+    answer: 1
+    explain: >-
+      Convexity makes the tangent plane at a stationary point a floor for the whole function, so no point can be lower.
+      A zero eigenvalue in the Hessian allows a whole segment of minima, all equally good. The choice between them is
+      then a business decision (costs, simplicity), not a mathematical one.
+
+explore:
+  intro: |
+    **Chords, eigenvalues and drag.** The playground searches random chords of a function for one that dips below
+    the graph, builds research's correlation matrix and Naledi's stitched version of it, and compares a fund's
+    average return with its compound growth. Break convexity with a cube, find the stitched matrix's negative
+    eigenvalue and the impossible portfolio behind it, and watch volatility eat growth.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Replace `f` with `lambda x: x**3` and run again."
+      insight: >-
+        A chord gap of about -0.47: a chord that dips below the graph, so x^3 is not convex on [-1, 1]. Its second
+        derivative 6x is negative for x < 0. For x^2 the search found nothing below zero, which is consistent with
+        convexity but proves nothing; the second-derivative test, 2 >= 0, is the proof.
+    - id: e2
+      prompt: "Compute `eigs = np.linalg.eigvalsh(stitched)` and print it, then the eigenvalues of `consistent`."
+      insight: >-
+        Research's matrix has eigenvalues from 0.40 to 1.72, all positive. Naledi's has one of -0.027. Each of her three
+        changed numbers is a plausible correlation on its own; together they describe returns that cannot exist.
+    - id: e3
+      prompt: "The impossible portfolio: `d = np.linalg.eigh(cov_stitched)[1][:, 0]` (the eigenvector of the smallest eigenvalue), then `neg = d @ cov_stitched @ d`. Print both."
+      insight: >-
+        A variance of about -0.00046: short equities, long bonds and property, almost no gold. The stitched matrix
+        says property moves nearly one for one with equities but against bonds, while bonds move with equities. A
+        mean-variance search will pile into this portfolio, because to it, it looks better than riskless.
+    - id: e4
+      prompt: "Set `path = np.array([0.5, -0.5])` and run again."
+      insight: >-
+        An average return of 0% and compound growth of -13.4% a year. ln(1 + r) is concave, so by Jensen the average log
+        return sits below the log of the average return; the gap, about half the variance, is volatility drag.
+
+capability:
+  id: convexity_diagnostics
+  name: Convexity diagnostics
+  description: >-
+    Allocation problems checked for convexity before they are trusted: covariance and Hessian matrices tested for
+    positive semi-definiteness, optimisers' answers judged against the global optimality that convexity
+    guarantees, and volatility drag and diversification return measured with Jensen's inequality.
+
+debrief:
+  - who: dev
+    text: "Naledi has thrown away both portfolios and asked research for a correlation matrix estimated from one common window. She looked almost relieved."
+  - who: dev
+    text: "Eleanor liked the diversification return. She said it was the first time anyone had shown her where the extra half a per cent came from without calling it skill."

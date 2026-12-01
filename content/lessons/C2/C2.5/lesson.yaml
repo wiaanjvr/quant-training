@@ -1,0 +1,168 @@
+id: C2.5
+title: Per-share measures
+npc: tobias
+location: research
+estimated_minutes: 80
+
+ticket:
+  subject: A seven per cent dividend, paid with what?
+  summary: >-
+    Families who live on their dividends hold Cinder Gas for its 7% yield. Camille asks whether the dividend
+    is covered by the cash the business makes or is being paid out of borrowing. Tobias passes the question on.
+  dialog:
+    - who: tobias
+      text: "Camille has a question from her income clients, and it is a good one. Cinder Gas pays seven per cent. Is the dividend paid from what the company earns, or from what it borrows?"
+    - who: player
+      text: "The payout ratio would tell us."
+    - who: tobias
+      text: "The payout ratio tells you about profit. Dividends are paid in cash. A company can report the profit and borrow the cash, for years, and the yield looks wonderful the whole time."
+    - who: tobias
+      text: "Earnings per share, dividends per share, cover by earnings and by free cash flow. And they have been buying back their own shares every year, which flatters the per-share numbers and costs cash."
+    - who: player
+      text: "Which shares, though? The count changes every year."
+    - who: tobias
+      text: "Exactly the right question. Answer it before Camille's clients ask it."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fin.eps
+    prompt: "A company bought back a fifth of its shares during the year. What does this print? Type the output exactly."
+    code: |
+      net_income = 120.0
+      opening_shares, closing_shares = 50.0, 40.0
+
+      weighted = (opening_shares + closing_shares) / 2
+      print(round(net_income / weighted, 2), round(net_income / closing_shares, 2))
+    answer: "2.67 3.0"
+    explain: >-
+      The weighted average share count is 45 million, so basic EPS is 120 / 45 = 2.67. On year-end shares it is
+      120 / 40 = 3.00, 12% higher, because the profit was earned by shares that existed for part of the year
+      and are now gone. Basic EPS uses the weighted average for exactly that reason. A screen that mixes the
+      two definitions ranks companies that buy back shares too high.
+  - id: q2
+    type: numeric
+    concept: fin.eps
+    prompt: >-
+      A company earned net income of 90m on a weighted average of 30m shares. Employees hold 3m options with an
+      exercise price of 40, and the shares averaged 60 during the year. What is its diluted EPS under the
+      treasury stock method?
+    answer: 2.9032
+    tolerance: 0.0005
+    explain: >-
+      Exercising the options brings in 3m x 40 = 120m, which buys back 120 / 60 = 2m shares at the average price,
+      so the net new shares are 3 - 2 = 1m: the formula's 3 x (1 - 40 / 60). Diluted EPS = 90 / 31 = 2.9032,
+      against basic EPS of 3.00. Counting all 3m option shares (2.7273) overstates dilution, because it ignores
+      the cash the options bring in.
+  - id: q3
+    type: numeric
+    concept: fin.dividends
+    prompt: >-
+      In FY2024 Fenland Electric's free cash flow was 280.72m and it paid dividends of 352.80m. What was its
+      dividend cover by free cash flow?
+    answer: 0.7957
+    tolerance: 0.0005
+    explain: >-
+      280.72 / 352.80 = 0.7957: the dividend took about a quarter more cash than the business freed up, a gap of
+      72.08m. That year Fenland's net borrowing was 953.11m. Its earnings cover was 6.62 / 5.3954 = 1.23, which
+      looks comfortable. Profit covered the dividend; cash did not.
+  - id: q4
+    type: mcq
+    concept: fin.corporate_actions
+    prompt: >-
+      A company with EPS of 4.00 and a dividend of 2.00 a share splits its shares 2 for 1. A client holds 1,000
+      shares. What changes?
+    options:
+      - "Her dividend income halves, because the dividend per share halves"
+      - "She now holds 2,000 shares; EPS becomes 2.00 and DPS 1.00, so her dividend income is still 2,000. Past per-share figures are restated so every year is comparable"
+      - "EPS doubles, because there are more shares"
+      - "Nothing, because a split does not change the share count"
+    answer: 1
+    explain: >-
+      A split changes the number of slices, not the size of the cake. Every per-share figure halves and the
+      share count doubles, so her stake, her income and the yield are unchanged. Accounts restate earlier
+      years' per-share figures on the new basis; a table that does not would show EPS halving in the year of
+      the split, as client statements did in lesson C1.1.
+  - id: q5
+    type: mcq
+    concept: fin.dividends
+    prompt: >-
+      A share yields 7% on its current price, and over the past year its price fell 12% while it paid that
+      dividend. What did a holder earn over the year, roughly?
+    options:
+      - "+7%: the yield is the return"
+      - "About -5%: the dividend is part of total return, and the fall in the price is the other part"
+      - "-12%: dividends do not count"
+      - "+19%: the dividend and the fall add"
+    answer: 1
+    explain: >-
+      Total return = price change plus income, relative to the starting price: about -12% + 7% = -5% (a little
+      different if the yield is measured on the start or end price). A high yield is not a high return, and a
+      yield that is high because the price has fallen is often the market saying it doubts the dividend.
+  - id: q6
+    type: predict
+    concept: fin.dividends
+    prompt: >-
+      The dividend declared for a fiscal year is paid the following year. What does this print? Type the
+      output exactly.
+    code: |
+      import pandas as pd
+
+      dps = pd.Series([1.0, 1.2], index=[2024, 2025])          # declared for each fiscal year
+      shares = pd.Series([10.0, 9.0], index=[2024, 2025])      # at each year end
+      paid = (dps * shares).shift(1)                           # cash paid in each fiscal year
+      print(paid.tolist())
+    answer: "[nan, 10.0]"
+    explain: >-
+      FY2024's dividend of 1.0 on 10m shares is paid in FY2025, so FY2025's cash paid is 10.0. Nothing in this
+      table says what was paid in FY2024: that was FY2023's dividend, which is not here, so the value is
+      missing. FY2025's declared 10.8 (1.2 x 9) will be paid in FY2026. Comparing FY2025's free cash flow with
+      FY2025's declared dividend instead of the cash paid mixes two different years.
+
+explore:
+  intro: |
+    **The three statements of all sixty companies are in your workspace.** The playground builds Cinder Gas's
+    per-share figures and its dividend funding: free cash flow, dividends, buy-backs and borrowing, year by
+    year.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `ticker` to `\"FEL\"` (Fenland Electric) and run. Compare its earnings cover with its free cash flow cover, year by year."
+      insight: >-
+        Earnings cover above 1.1 every year; free cash flow cover below 1 in four years out of five. Fenland
+        reports enough profit to pay its dividend and does not generate enough cash to, and its borrowing rose
+        in the years the gap was widest. A payout ratio would never have told you.
+    - id: e2
+      prompt: "Create `year_end_eps`: Cinder Gas's net income divided by its year-end shares (`shares_year_end_m`), one value per year. Compare it with `eps_basic`."
+      insight: >-
+        Higher every year since FY2022, by about 3% in FY2025 (11.19 against 10.84), because the company kept
+        buying back shares and the year-end count is always below the year's average. 11.19 is the EPS the
+        universe and the screener use. Two correct numbers, two definitions: pick one and say which.
+    - id: e3
+      prompt: "Create `total_return`: a year's return to 30 October 2026 for a Cinder Gas holder who bought at 98.25 and received the 6.119 dividend, with the price now 85.58."
+      insight: >-
+        About -0.067. The family bought a 7% yield and lost 6.7% of their money over the year. The yield was
+        real income; the price fall was a real loss; total return counts both.
+    - id: e4
+      prompt: "Create `eps_without_buybacks`: Cinder Gas's FY2025 net income divided by its FY2021 year-end share count, as if it had bought nothing back."
+      insight: >-
+        About 8.97, against a basic EPS of 10.84. The buy-backs have propped up earnings per share by about a
+        fifth while net income fell by almost half. They used cash that, in FY2024 and FY2025, the business did
+        not generate.
+
+capability:
+  id: per_share_and_dividend_cover
+  name: Per-share and dividend cover analysis
+  description: >-
+    Basic, year-end and diluted earnings per share, payout ratios, and dividend cover by earnings and by free
+    cash flow, with buy-backs counted, for every company that pays a dividend.
+
+debrief:
+  - who: tobias
+    text: "The dividend itself is covered by free cash flow in four years of five. The dividend and the buy-backs together are not, and the last two years were paid partly with borrowed money."
+  - who: tobias
+    text: "Not a scandal. A choice, and one Camille's clients should know about: the buy-backs could stop tomorrow, the dividend is the thing they live on."
+  - who: tobias
+    text: "And seven per cent was never seven per cent. The price fell faster than the dividend paid."

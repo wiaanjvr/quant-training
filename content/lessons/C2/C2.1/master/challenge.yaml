@@ -1,0 +1,104 @@
+id: C2.1.master
+title: "Assessment: the growth ladder"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.ebitda, fin.growth_rates, fin.margins, fin.income_statement]
+revisits: [fin.compounding, ds.pandas_dataframe]
+datasets: [v1/finance/income_statement.csv]
+limits: {check_s: 4}
+brief: |
+  Tobias has watched one too many committee pages open with EBITDA growth.
+
+  > A company's page leads with whichever growth rate looks best, and that is usually EBITDA. From now on
+  > the page shows the whole ladder, so that nobody can stand on the top rung alone.
+  >
+  > **`growth_ladder(income, tickers, first_year, last_year)`**: `income` as `pd.read_csv` gives it, rows in
+  > any order; `tickers` a list; `first_year` and `last_year` fiscal years with `first_year < last_year`.
+  > Return a DataFrame with one row per ticker, indexed by ticker in the order of `tickers`, and these
+  > columns in this order:
+  >
+  > - `revenue_cagr`, `ebitda_cagr`, `operating_profit_cagr`, `net_income_cagr`: each line's compound annual
+  >   growth rate from `first_year` to `last_year`;
+  > - `ebitda_margin_change`, `operating_margin_change`: the margin in `last_year` minus the margin in
+  >   `first_year`.
+  >
+  > Everything is a decimal. Where a compound growth rate does not exist, the cell is `NaN`: no number is
+  > better than a misleading one. If a ticker has no statement for either year, raise `ValueError`.
+  >
+  > T.H.
+
+  `income` must not be changed. This is an independent assessment: hints stop at level 3 and there is no
+  solution to reveal.
+acceptance:
+  - "One row per ticker, in the order given, with the six columns in the stated order"
+  - "Each CAGR spans the right number of years for the window it is given"
+  - "A growth rate that cannot exist is NaN, never a number"
+  - "A missing year raises `ValueError`; `income` is unchanged"
+hints:
+  - "Each cell compares one company's line in two years. What does a compound rate need from those two values, and how many years of growth lie between them?"
+  - "Index the table by ticker and year (`set_index([\"ticker\", \"fiscal_year\"])`) and pick out the two years with `.loc`, or build two tables, one per year, indexed by ticker. The CAGR is the same function as before, applied to whole columns; `Series.where(condition)` turns the cells that fail a condition into NaN."
+  - "Take the rows for `first_year` and for `last_year`, each indexed by ticker and reindexed to `tickers` (a NaN row means a missing year: raise). For each of the four lines, (last / first) ** (1 / (last_year - first_year)) - 1, kept only where both values are above zero. For the margins, divide by revenue in each year and subtract."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.ebitda
+    prompt: >-
+      Your ladder for Sable Therapeutics from FY2024 to FY2025 shows EBITDA growth of about +0.135 and an EBITDA
+      margin up about four percentage points, while `operating_profit_cagr` is NaN. A committee member says the
+      FY2025 impairment of 2,177.51m "is not cash, so ignore it". What should Tobias reply?
+    options:
+      - "Agreed: EBITDA is the cleaner measure, so FY2025 was a good year"
+      - "The impairment cost no cash this year, but it records that assets the company already paid for will not earn what it expected. EBITDA's rise says nothing about that lost capital, and revenue fell by about 7.6%: the page must show both"
+      - "The NaN means data is missing, so the year cannot be assessed"
+      - "Impairments reverse in the following year, so the loss is temporary"
+    answer: 1
+    explain: >-
+      EBITDA rose from 1,539.32m to 1,746.80m, but revenue fell from 8,814.24m to 8,143.74m and operating profit
+      went from 1,129.15m to a loss of 809.68m. An impairment is a non-cash charge now for cash spent in the
+      past (on an acquisition, a plant, a drug programme) that will not come back. Ignoring it is exactly the
+      abuse the ladder exists to prevent. The NaN is not missing data: it is the honest answer to "what was
+      the growth rate of a profit that became a loss?"
+  - id: u2
+    type: mcq
+    concept: fin.growth_rates
+    prompt: >-
+      Tamar Homeware's revenue CAGR from FY2021 to FY2025 is about 0.073. A client asks whether they can expect
+      revenue to grow 7.3% a year for the next four years. What is the right answer?
+    options:
+      - "Yes: the CAGR is the best estimate of future growth"
+      - "No. The CAGR is the smooth rate that joins two historical figures. TMH's actual years ranged from 0.023 to 0.142, and none of them is a forecast; a forecast needs a view of what drove the growth and whether it continues"
+      - "Yes, provided the margins stay flat"
+      - "No, because a CAGR always understates growth"
+    answer: 1
+    explain: >-
+      The CAGR is a description: the constant rate that would turn 909.15 into 1,203.22 in four steps. The real
+      path went 0.071, 0.023, 0.057, 0.142, and the last year alone was half the total growth. Extrapolating a
+      historical CAGR is how a description is turned into a promise. Lesson C2.9 builds forecasts properly, and
+      starts with how wrong they usually are.
+  - id: u3
+    type: mcq
+    concept: fin.margins
+    prompt: >-
+      From FY2021 to FY2025, Tamar Homeware's operating margin moved by about -0.0002 and its net margin by about
+      -0.0012. Which line explains most of the difference?
+    options:
+      - "Cost of sales, because the gross margin fell"
+      - "Interest expense, which grew from about 0.0116 to 0.0130 of revenue"
+      - "Tax, because the tax rate rose"
+      - "Depreciation and amortisation"
+    answer: 1
+    explain: >-
+      Everything between operating profit and net income is interest and tax. Interest went from 10.58m on
+      revenue of 909.15m to 15.65m on 1,203.22m: 0.0116 to 0.0130 of revenue, a loss of about 0.0014 of net
+      margin. Tax fell slightly as a share of revenue (0.0150 to 0.0147), which gave a little back. The gross
+      margin did not move, and depreciation sits above operating profit. A company whose interest bill grows
+      faster than its sales is borrowing faster than it is growing.
+debrief: >-
+  The ladder puts four growth rates in a row, and the interesting companies are the ones where the rungs
+  disagree. Sable Therapeutics grew EBITDA while revenue fell and operating profit became a loss; Halcyon
+  Data's and Elmstead's EBITDA has no growth rate at all, because there is no positive base to grow from,
+  though `pct_change` would have given them one. The hidden cases also moved the window: a one-year span is
+  an ordinary growth rate, and a CAGR's exponent is the number of years between the two you were given.
+  The NaNs are the part of this table that would survive a hostile reader. Every one of them marks a number
+  that someone else's spreadsheet would have printed.

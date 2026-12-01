@@ -1,0 +1,60 @@
+id: B2.3.implement
+title: Slope, curvature and the parabola
+type: mathematical
+brief_mode: scaffolded
+npc: ingrid
+concepts: [calc.chain_rule, calc.second_derivative, calc.taylor]
+revisits: [calc.derivative, calc.differentiation_rules, calc.numerical_diff]
+brief: |
+  Ingrid Solberg wants a bond's sensitivity to its yield from two derivatives instead of a repricing. A bond is
+  described by `times` (years to each payment) and `flows` (each payment per 100 of face), both NumPy arrays,
+  and `m`, its coupons a year. The starter sets up the 1.5% gilt of 2046 (VHB021) at its yield of 3.6616%.
+
+  **`price(y, times, flows, m)`** returns $P(y) = \sum_k CF_k (1 + y/m)^{-m t_k}$, raising `ValueError` for
+  `y <= -m`.
+
+  **`price_slope(y, times, flows, m)`** and **`price_curvature(y, times, flows, m)`** return the exact first
+  and second derivatives $P'(y)$ and $P''(y)$, worked out with the chain rule. They are compared with exact
+  references to one part in a billion.
+
+  **`second_difference(f, x, h)`** estimates $f''(x)$ as $\big(f(x + h) - 2f(x) + f(x - h)\big)/h^2$, with `h` an
+  absolute step.
+
+  **`taylor_change(y, shock, times, flows, m, order)`** estimates the change in price when the yield moves
+  from `y` to `y + shock`: the first-order Taylor estimate for `order=1`, the second-order one for `order=2`.
+  Any other order raises `ValueError`.
+acceptance:
+  - "`price_slope` and `price_curvature` match exact references for semi-annual and annual bonds"
+  - "For the 2046 gilt, the modified duration -P'/P is about 16.17 and the convexity P''/P about 303.4"
+  - "`second_difference` with a step of 1e-4 agrees with `price_curvature`"
+  - "Halving the shock divides the first-order error by about four and the second-order error by about eight"
+hints:
+  - "Each term of the price is a constant times a power of 1 + y/m. What is the inside, how fast does it move when y moves, and which rule turns that into a factor?"
+  - "Chain rule: the derivative of (1 + y/m) to the -n is -n times (1 + y/m) to the -n - 1, times 1/m, the derivative of the inside. Here n = m t, so the m cancels. Differentiate the result again the same way for the curvature."
+  - "`price_slope`: the sum of -t CF (1 + y/m) to the (-m t - 1). `price_curvature`: the sum of t (t + 1/m) CF (1 + y/m) to the (-m t - 2). `taylor_change`: the slope times the shock, plus half the curvature times the shock squared when order is 2."
+  - |
+    ```
+    price_curvature(y, times, flows, m):
+        base = 1 + y / m
+        give back the sum of times * (times + 1/m) * flows * base^(-m * times - 2)
+
+    taylor_change(y, shock, times, flows, m, order):
+        if order not 1 or 2: raise ValueError
+        change = slope * shock
+        if order is 2: add curvature * shock^2 / 2
+        give back change
+    ```
+  - |
+    ```python
+    def price_slope(y, times, flows, m):
+        base = 1 + y / m
+        return float((-times * flows * base ** (-m * times - 1)).sum())
+    ```
+    The curvature has the same shape with one more factor and one more power.
+debrief: >-
+  Modified duration 16.2 and convexity 303 summarise the 2046 gilt's whole price curve near today's yield.
+  Your error-scaling check is the quantitative version of Ingrid's demand for a bound: the second-order
+  estimate's error shrinks with the cube of the shock, so it is excellent at fifty basis points, good at a
+  hundred and visibly drifting at three hundred. The chain rule did the real work. Each payment's discount
+  factor is a power of an inside that moves at 1/m of the yield, and the factor 1/m, multiplied by the m in
+  the exponent, is why the time to each payment appears in the derivative.

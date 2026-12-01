@@ -1,0 +1,64 @@
+id: C1.6.implement
+title: Three currency tools
+type: mathematical
+brief_mode: guided
+npc: dev
+concepts: [fin.fx_quotes, fin.fx_return, fin.fx_hedging_intro]
+revisits: [fin.simple_return, py.dicts, py.tuples]
+brief: |
+  Every report that crosses a currency will call the same three functions, so Dev wants them written once.
+  Rates arrive as the firm's file stores them: a dict from currency code to **US dollars per one unit** of
+  that currency. Rates, returns and yields are decimals, and nothing is rounded.
+
+  **`cross_rate(usd_per_unit, base, quote)`**: return the market quote BASE/QUOTE, the number of units of
+  `quote` that one unit of `base` buys. `usd_per_unit` may leave out `"USD"`, which is always worth 1.0
+  dollar. A code that is neither in the dict nor `"USD"` raises `ValueError` with a message naming it.
+
+  **`base_return(local_return, rate_start, rate_end)`**: a foreign holding made `local_return` in its own
+  currency. `rate_start` and `rate_end` are the prices of one unit of that currency in the family's base
+  currency at the start and the end. Return a **tuple** `(total, currency)`: the return in the base
+  currency and the currency return.
+
+  $$
+  1 + r_{\text{base}} = (1 + r_{\text{local}})(1 + r_{\text{fx}}), \qquad r_{\text{fx}} = \frac{S_1}{S_0} - 1
+  $$
+
+  **`forward_rate(spot, base, quote, rates, start, end)`**: `spot` is BASE/QUOTE (units of `quote` per one
+  `base`), `rates` maps currency codes to simple money-market rates, and `start` and `end` are ISO dates.
+  Return the forward rate for `end` by covered interest parity, with each currency's year fraction on its
+  own day count (`DAY_COUNT` in the starter: 360 for USD and EUR, 365 for GBP and ZAR):
+
+  $$
+  F = S \times \frac{1 + r_Q \, \tau_Q}{1 + r_B \, \tau_B}, \qquad \tau = \frac{\text{actual days}}{\text{basis}}
+  $$
+acceptance:
+  - "`cross_rate` inverts the rand and builds crosses between any two currencies, with USD worth 1.0"
+  - "An unknown code raises `ValueError` naming it"
+  - "`base_return` multiplies the two growth factors and returns `(total, currency)`"
+  - "`forward_rate` uses each currency's own day count, and the forward the other way round is its inverse"
+hints:
+  - "A rate is a price. Before you divide anything, ask: the price of which currency, in which currency?"
+  - "Every cross goes through the dollar: units of Q per one B is USD per B over USD per Q. `dict.get` can supply the dollar's 1.0. For the forward, `date.fromisoformat` turns ISO text into dates whose difference has `.days`."
+  - "`cross_rate`: look up both codes (treating USD as 1.0, raising `ValueError` for anything unknown) and divide the base's rate by the quote's. `base_return`: the currency return is end over start minus one, and the total multiplies `1 + local` by `1 + currency`. `forward_rate`: count the days once, then divide by each currency's own basis."
+  - |
+    ```
+    cross_rate(rates, base, quote):
+        for each of base and quote: USD -> 1.0; in rates -> its rate; otherwise raise ValueError
+        give back usd per base / usd per quote
+
+    forward_rate(spot, base, quote, rates, start, end):
+        days = (end date - start date).days
+        tau_base = days / DAY_COUNT[base], tau_quote = days / DAY_COUNT[quote]
+        give back spot * (1 + rates[quote] * tau_quote) / (1 + rates[base] * tau_base)
+    ```
+  - |
+    ```python
+    def base_return(local_return, rate_start, rate_end):
+        currency = rate_end / rate_start - 1
+        return (1 + local_return) * (1 + currency) - 1, currency
+    ```
+debrief: >-
+  Three small functions carry the whole lesson: a rate is a price with two currencies attached, returns in
+  different currencies multiply, and a forward is spot carried forward at two interest rates. The check that
+  a forward the other way round is the exact inverse is worth keeping in mind: any formula that fails it
+  has its currencies muddled.

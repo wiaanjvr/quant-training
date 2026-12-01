@@ -1,0 +1,133 @@
+id: C2.6
+title: Valuation multiples
+npc: tobias
+location: research
+estimated_minutes: 90
+
+ticket:
+  subject: The cheapest steelmaker in the sector is losing money
+  summary: >-
+    Tobias's Materials screen ranks Tarn Steel the cheapest company in the sector every week, because a
+    loss gives it a negative P/E. Build multiples that mean what they say, and a fair view of which
+    companies are cheap against their peers.
+  dialog:
+    - who: tobias
+      text: "Look at the top of the Materials screen. Tarn Steel, cheapest in the sector, P/E of minus twenty-one."
+    - who: player
+      text: "Minus twenty-one is a loss, not a price."
+    - who: tobias
+      text: "Quite. The screen sorts the column and the column cannot tell the difference. Three years ago the same company was on five times earnings, at the very top of the steel cycle, and the screen liked that too."
+    - who: tobias
+      text: "I want multiples that mean what they say. Enterprise value with the cash taken off, price to book where book is what matters, and nothing ranked that is not a number."
+    - who: tobias
+      text: "Then tell me, sector by sector, who is cheap against their peers and on which measure. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: val.multiple_pitfalls
+    prompt: "The old screen picks the 'cheapest' company like this. What does it print? Type the output exactly."
+    code: |
+      pe = {"AMM": 8.6, "TRS": -21.0, "KMP": 17.1, "GWC": 8.9}
+      print(min(pe, key=pe.get))
+    answer: "TRS"
+    explain: >-
+      `min` with `key=pe.get` returns the key whose value is smallest, and -21.0 is smaller than every positive
+      P/E. A negative P/E is not a low price for profits; it means there were no profits. The fix is to treat a
+      loss-maker's P/E as undefined, or to rank on earnings yield, where a loss is a negative yield and sorts
+      to the bottom.
+  - id: q2
+    type: numeric
+    concept: val.pb
+    prompt: "A bank trades on a P/E of 8 and earns a return on equity of 0.12 (on the same year-end equity). What is its price-to-book ratio?"
+    answer: 0.96
+    tolerance: 0.0005
+    explain: >-
+      P/B = P/E x ROE, because market cap / equity = (market cap / net income) x (net income / equity).
+      8 x 0.12 = 0.96. A bank below book value is not automatically cheap: at a modest ROE, a P/B near or below
+      one is exactly what an ordinary P/E produces.
+  - id: q3
+    type: numeric
+    concept: val.ev_ebitda
+    prompt: "A company has a market cap of 900 (millions), short-term debt of 50, long-term debt of 250 and cash of 400. What is its enterprise value, in millions?"
+    answer: 800
+    tolerance: 0.005
+    explain: >-
+      Net debt = 50 + 250 - 400 = -100: the company holds more cash than it owes. EV = 900 + (-100) = 800.
+      A buyer of the whole business pays 900 for the shares, takes on 300 of debt and receives 400 of cash, so
+      the business costs 800. Adding gross debt and forgetting the cash would give 1,200.
+  - id: q4
+    type: mcq
+    concept: val.multiple_pitfalls
+    prompt: "A steelmaker trades on 4 times this year's earnings, the lowest P/E in its sector, in a year of record steel prices. What is the most careful reading?"
+    options:
+      - "It is the cheapest company in the sector and should be bought"
+      - "Its earnings are probably near a cyclical peak; on average earnings over a cycle it may not be cheap at all"
+      - "A low P/E means the market expects its profits to grow quickly"
+      - "P/E cannot be computed for a steelmaker"
+    answer: 1
+    explain: >-
+      For a cyclical business, one year's profit is a poor guide to normal profit. At the top of the cycle
+      earnings are high, so the P/E is low, and the market is pricing in the fall it expects. A normalised P/E,
+      on earnings averaged over several years, is the fairer comparison. A low P/E signals low expected growth
+      (or high risk), not high growth.
+  - id: q5
+    type: mcq
+    concept: val.ev_ebitda
+    prompt: "Which pairing of numerator and denominator is consistent?"
+    options:
+      - "Market cap / EBITDA"
+      - "Enterprise value / net income"
+      - "Enterprise value / EBITDA"
+      - "Enterprise value / book equity"
+    answer: 2
+    explain: >-
+      EBITDA is earned before interest, so it belongs to lenders and shareholders together, and goes with
+      enterprise value, the price of the whole business. Net income and book equity belong to shareholders
+      alone, so they go with market cap. Mixing the two makes an indebted company look cheaper (market cap /
+      EBITDA) or dearer (EV / net income) than it is.
+
+explore:
+  intro: |
+    **One company, five P/Es.** The playground holds Tarn Steel's five years of net income and today's market
+    capitalisation. The same price looks like a bargain, a fair price or a loss depending on which year's
+    earnings you divide by. Run it, then work through the experiments. Nothing here is graded.
+  datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `pe_by_year`: a Series of today's market cap divided by each year's net income. Which year makes Tarn Steel look cheapest, and why is that the year to distrust?"
+      insight: >-
+        FY2022, the peak of the cycle, gives a P/E of about 3.4; FY2023 gives about 19.7 at the same price, and
+        the loss years give negative numbers that mean nothing. The lowest P/E belongs to the best year, which is
+        the year least likely to repeat.
+    - id: e2
+      prompt: "Create `normalised_pe`: today's market cap divided by the average net income of all five years."
+      insight: >-
+        About 10.7. Averaging over a cycle replaces one extreme year with a more ordinary level of profit. It is
+        still a judgement: five years may not be a full cycle, and a business can change for good.
+    - id: e3
+      prompt: "Create `earnings_yield` for FY2025 (net income over market cap) and `pe_2025` (market cap over net income). Check that one is the reciprocal of the other, and look at their signs."
+      insight: >-
+        Both are negative, about -0.048 and -21. The earnings yield says plainly 'you are buying a loss of 4.8
+        pence per pound of market value'; the P/E says 'minus twenty-one', which a sort reads as cheap.
+    - id: e4
+      prompt: "Compute `pb` (market cap over FY2025 total equity) and `roe` (FY2025 net income over the same equity). Then set `check = pb / roe` and compare it with `pe_2025`."
+      insight: >-
+        `pb / roe` equals the P/E exactly, because P/B = P/E x ROE. For a loss-maker that makes P/B hard to read:
+        a P/B of 1.1 alongside a negative ROE is a price paid for assets that are currently destroying value.
+
+capability:
+  id: valuation_multiples
+  name: Valuation multiples
+  description: >-
+    P/E, earnings yield, P/B, ROE and EV/EBITDA computed from the statements with net debt, undefined where
+    they mean nothing, normalised for cyclical earnings, and every company placed against its sector's median
+    on the multiple its sector is valued on.
+
+debrief:
+  - who: tobias
+    text: "The Materials screen now has Tarn Steel at the bottom on earnings yield, and in the middle on normalised earnings. Both are true, and the second is the one worth discussing."
+  - who: tobias
+    text: "I also noticed Healthcare's average EV/EBITDA was seventeen before you switched it to the median, which is under nine. One company priced at fifty times EBITDA did that. Medians for me from now on."
+  - who: tobias
+    text: "Remember that a discount to the sector is where a question starts. The answer is in the accounts."

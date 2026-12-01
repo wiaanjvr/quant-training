@@ -1,0 +1,77 @@
+id: B2.4.apply
+title: Reconciling three years of interest
+type: data
+brief_mode: specified
+npc: dev
+concepts: [calc.integral, calc.fundamental_theorem, calc.numerical_integration]
+revisits: [ds.numpy_aggregation, ds.scipy_interpolate, calc.exp_log]
+datasets: [v1/finance/yield_curves.csv]
+brief: |
+  The Sinclair Trust placed a cash reserve of GBP 2,000,000 on 1 November 2023 in an account that pays, on
+  every calendar day, the 3-month gilt yield (`GBP`, `3M` in `yield_curves.csv`) published that day, or on the
+  latest business day before it when markets are closed: Friday's rate covers the weekend. The rate is a
+  simple annual rate on an ACT/365 basis, so a day's interest is the balance times the rate divided by 365, and
+  it is credited to the balance every day. The bank has credited **GBP 271,924.71** up to and including
+  29 October 2026. Dev's spreadsheet says GBP 254,975.45.
+
+  > Rebuild the accrual and tell me who is right.
+  >
+  > **`rates_in_force(curves, currency, tenor)`**: a Series indexed by every calendar day from the first date in
+  > `curves` up to the day before the last, holding the rate in force on that day.
+  >
+  > **`accumulated_rate(rates, basis)`**: the integral of the rate over those days, in years, with each day's rate
+  > held for that day and `basis` days in a year.
+  >
+  > **`running_accumulation(rates, basis)`**: a Series on the same days: the accumulated rate up to the end of
+  > each day.
+  >
+  > **`interest(principal, rates, basis)`**: a dict of the interest, in pounds, under three treatments:
+  > `"daily"` (credited and compounded every day), `"continuous"` (the principal times the exponential of the
+  > accumulated rate, less the principal) and `"simple"` (the principal times the accumulated rate, never
+  > compounded).
+  >
+  > **`trapezoid_accumulation(curves, currency, tenor, basis)`**: the trapezoid rule applied to the published
+  > rates alone, with times in years from the first date (calendar days over `basis`), over the same period.
+  >
+  > Then set `RECONCILED` to the key of `interest` that reproduces the bank's figure to the penny.
+  >
+  > Dev
+
+  None of your functions may change `curves`.
+acceptance:
+  - "`rates_in_force` has 1,094 days, with each weekend carrying Friday's rate"
+  - "The accumulated rate is about 0.12749 years-at-rate: an average rate of about 4.25% a year"
+  - "The daily differences of `running_accumulation`, times the basis, give back the rates"
+  - "`interest(2_000_000, rates, 365)['daily']` reproduces the bank's GBP 271,924.71, and the trapezoid rule over business days gives a slightly different accumulated rate"
+hints:
+  - "Draw the rate against calendar time. What shape is it between one business day and the next, given how the account pays? What is the area under that shape over one day?"
+  - "`pivot` or a filter picks out the series; `reindex(pd.date_range(first, last, freq=\"D\"))` with `ffill()` holds each published rate until the next (or `interp1d(..., kind=\"previous\")`). The integral of a step function is a sum of rectangles; `cumsum` gives the running total; `np.prod` compounds; `np.trapezoid(y, x)` is the trapezoid rule."
+  - "`rates_in_force`: select the currency and tenor, index by date, reindex to every calendar day from the first date to the last, forward-fill, and drop the last day. `accumulated_rate`: the sum of rate / basis. `running_accumulation`: the cumulative sum. `interest`: daily is principal times (product of (1 + rate / basis) minus 1); continuous uses `np.expm1` of the accumulated rate; simple is principal times the accumulated rate."
+  - |
+    ```
+    rates_in_force(curves, currency, tenor):
+        published = the yields for that currency and tenor, indexed by date, sorted
+        days = every calendar day from the first date to the last
+        give back published reindexed to days, forward-filled, without the last day
+
+    trapezoid_accumulation(curves, currency, tenor, basis):
+        times = (published dates - first date) in days / basis
+        give back the trapezoid rule over (times, published rates)
+    ```
+  - |
+    ```python
+    def interest(principal, rates, basis):
+        accumulated = accumulated_rate(rates, basis)
+        return {"daily": principal * (np.prod(1 + rates / basis) - 1),
+                "continuous": principal * np.expm1(accumulated),
+                "simple": principal * accumulated}
+    ```
+    The other functions are a few lines each.
+debrief: >-
+  The bank was right to the penny, and so was the mathematics behind every one of the figures: they answer
+  different questions. Dev's spreadsheet added up the daily rates without compounding them, which is the
+  integral of the rate times the principal, about GBP 17,000 short of interest earned on interest. Continuous
+  compounding of the same accumulated rate lands GBP 17 above the daily figure, the limit of B2.1 seen from the
+  other side. The trapezoid rule over business days is off by about half a basis-point-year, roughly GBP 90 here,
+  because it lets the rate glide over each weekend. The rule has to match how the money accrues, and the
+  running total's slope is the rate: the fundamental theorem in a bank statement.

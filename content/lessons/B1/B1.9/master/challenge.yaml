@@ -1,0 +1,107 @@
+id: B1.9.master
+title: "Assessment: which components survive a change of regime"
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [la.pca, la.pca_interpretation, la.explained_variance]
+revisits: [la.svd, la.symmetric_eigen, se.reproducibility, la.orthogonality]
+datasets: [v1/market/prices.csv, v1/market/regimes.csv]
+limits: {check_s: 4}
+brief: |
+  Ingrid Solberg will not let anyone use Eleanor's components until she knows how they behave in different
+  markets:
+
+  > Three years of data, four kinds of market. For each regime in `regimes.csv` I want the components and their
+  > variances, measured on that regime's days alone. I want to know how closely each leading component of one
+  > period lines up with the component of the same rank in another. And because I am told that components
+  > with similar variances can swap places from one sample to the next, I want a measure for a whole group of
+  > components that does not care how the group is rotated or signed.
+  >
+  > I.S.
+
+  `X` is a `(T, n)` returns array and `labels` a length-`T` array saying which regime each day belongs to (any
+  labels, not only the four in the file). Components follow the house conventions of the Implement stage:
+  centred on the rows used, variances with `ddof=1` largest first, unit components as columns, each signed so
+  that its loadings add up to a positive number. `Va` and `Vb` are two such `(n, n)` arrays.
+
+  - **`pca_by_regime(X, labels)`** returns a dict with one entry per distinct label: `(variances, components)`
+    from that label's days.
+  - **`alignment(Va, Vb, k)`** returns shape `(k,)`: for each of the first `k` components, the absolute value of
+    the dot product of component `i` of `Va` with component `i` of `Vb`.
+  - **`subspace_overlap(Va, Vb, columns)`** returns a number between 0 and 1: the mean, over the principal
+    angles between the spans of `Va[:, columns]` and `Vb[:, columns]`, of their squared cosines. It is 1 when
+    the two groups span the same space, however they are rotated or signed.
+
+  The sleeve is `equity_sleeve.csv` with `prices.csv` (simple daily returns, local currency); a day's regime is
+  its row in `regimes.csv`. This is an independent assessment. Hints stop at level 3 and there is no solution
+  to reveal.
+acceptance:
+  - "The first component's share of the variance is about 0.20 in bull and calm spells, 0.32 in the bear market and 0.54 in the high-volatility spells"
+  - "The first component lines up with the full-sample market component at 0.98 or better in every regime"
+  - "`subspace_overlap` is 1 for the same space in any rotation, and does not change when a component is negated"
+  - "Hidden cases use other labels, rotated components and negated columns"
+hints:
+  - "Each regime is a smaller dataset; the decomposition is the Implement stage's. For the overlap, think of the cosines of the angles between two subspaces: which decomposition of which small matrix gives all of them at once?"
+  - "A boolean mask `labels == label` selects a regime's rows. With orthonormal columns `A` and `B`, the singular values of `A.T @ B` are the cosines of the principal angles, and the sum of their squares is `((A.T @ B) ** 2).sum()`."
+  - "`pca_by_regime`: loop over `np.unique(labels)`, centre the selected rows, SVD, variances `s ** 2 / (T_r - 1)`, signed components `Vt.T * np.where(Vt.sum(axis=1) < 0, -1.0, 1.0)`. `alignment`: `np.abs((Va[:, :k] * Vb[:, :k]).sum(axis=0))`. `subspace_overlap`: `((Va[:, columns].T @ Vb[:, columns]) ** 2).sum() / len(columns)`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.pca_interpretation
+    prompt: >-
+      The first component carries about 20% of the forty names' variance in calm spells and about 54% in the
+      high-volatility spells, and its direction barely changes. What does that mean for the model portfolios?
+    options:
+      - "Nothing: the direction is stable, so the risk is stable"
+      - "The common market bet is always the same combination of names, but in stress it carries a far larger share of all the movement: the diversification across forty names that works in calm markets largely disappears when markets fall hard"
+      - "The model portfolios should hold fewer names in calm markets"
+      - "The high-volatility figure is an outlier and should be excluded"
+    answer: 1
+    explain: >-
+      A stable direction with an unstable share is the classic pattern: what moves together does not change, but
+      how much of everything it explains does, because correlations rise in stress. For a long-only portfolio,
+      which already sits mostly on the market component, the consequence is that its risk rises with the market's,
+      not that diversification rescues it. Excluding the stressed spell would remove the evidence that matters
+      most.
+  - id: u2
+    type: mcq
+    concept: la.pca_interpretation
+    prompt: >-
+      The full sample's second component, led by Halcyon Data and the technology names, lines up at only 0.04
+      with the second component of the high-volatility days. A colleague concludes that technology risk vanishes
+      in a crisis. What is the better reading?
+    options:
+      - "The colleague is right: the component is gone"
+      - "Components 2 to 5 have similar variances, so they rotate into one another between samples, and 57 days for 40 names leaves much of the estimate noise. The space of components 2 to 5 still overlaps at about 0.48 against about 0.10 for unrelated spaces of that size: the risks are partly there, in a different arrangement. No hedge should be built on a component's label"
+      - "Technology risk doubles in a crisis"
+      - "The high-volatility PCA must contain an error"
+    answer: 1
+    explain: >-
+      Individual components with close variances are not well defined: a small change in the data can rotate them
+      into each other, so comparing them one by one measures rotation as much as change. The subspace overlap is
+      indifferent to rotation and signs. Two random four-dimensional spaces in forty dimensions overlap at about
+      4/40 = 0.10 on average, so 0.48 is real but partial. And with fewer days than twice the number of names,
+      sampling noise alone moves the small components a long way.
+  - id: u3
+    type: mcq
+    concept: la.explained_variance
+    prompt: >-
+      Over the full sample, eighteen components are needed to explain 80% of the forty names' variance. A
+      presentation says the sleeve therefore holds eighteen independent bets. What is wrong with that?
+    options:
+      - "Nothing: eighteen uncorrelated components means eighteen bets"
+      - "The components are uncorrelated in this sample, not independent; most of the small ones are single companies' news and estimation noise that change from one period to the next; and a portfolio's bets depend on its weights: for a long-only model, nearly all the variance sits on the first component"
+      - "It should be twenty-five bets, using the 90% threshold"
+      - "PCA cannot count bets at all"
+    answer: 1
+    explain: >-
+      The count of components to a threshold describes the forty names as a collection, under a convention, in one
+      sample. Uncorrelated is weaker than independent, and the small components are the least stable estimates.
+      The question Eleanor really asked is about her portfolios, and for those the answer is far closer to one bet
+      than to eighteen, which B1.B1 measures model by model.
+debrief: >-
+  Ingrid now has her answer in two parts: the market direction survives every regime almost unchanged while
+  its weight more than doubles in stress, and the smaller components survive only as a loose group, rotated
+  and partly replaced. The hidden checks that rotated and negated components are why the overlap is built from
+  `A.T @ B`. Any rotation or sign change within a group leaves the cosines of the principal angles alone, so a
+  measure built from them reports what changed in the data, not what changed in a solver's arbitrary choices.

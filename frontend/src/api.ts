@@ -15,14 +15,14 @@ export interface ModuleInfo {
 }
 export interface TrackInfo { id: string; name: string; short: string; colour: string; environment: string; modules: ModuleInfo[] }
 export interface LessonBrief {
-  id: string; title: string; kind: string; npc: string; location: string; module_id: string; estimated_minutes: number
+  id: string; title: string; kind: string; npc: string; location: string; module_id: string; environment?: string; estimated_minutes: number
   ticket: { subject: string; summary: string }; dialog: DialogLine[]; debrief: DialogLine[]
   capability: Capability | null; stages: { id: string; label: string; kind: string }[]
 }
 export interface Curriculum {
   firm: { name: string; short: string }
   ranks: { tier: number; id: string; name: string; independence: string; gate: { modules: string[]; capstones: string[] } }[]
-  stages: { id: number; name: string; summary: string; modules: string[]; builds: string[] }[]
+  stages: { id: number; name: string; summary: string; modules: string[]; builds: string[]; sign_off?: DialogLine[] }[]
   independence: Record<string, string>
   locations: { id: string; name: string; early_name?: string; opens_stage: number }[]
   cast: CastMember[]
@@ -37,8 +37,14 @@ export interface Curriculum {
 
 export type LessonStatus = 'planned' | 'locked' | 'available' | 'active' | 'mastered'
 export interface Notice {
-  kind: 'stage' | 'lesson_mastered' | 'capability' | 'promotion'
-  lesson?: string; stage?: string; xp?: number; title?: string; concepts?: string[]; id?: string; name?: string; description?: string; rank?: string
+  kind: 'stage' | 'lesson_mastered' | 'capability' | 'promotion' | 'stage_complete' | 'stage_signed_off'
+  lesson?: string; stage?: string | number; xp?: number; title?: string; concepts?: string[]; id?: string; name?: string; description?: string; rank?: string
+}
+export interface FirmStage {
+  id: number; name: string; summary: string; builds: string[]
+  modules: { id: string; name: string; mastered: boolean }[]
+  capstones: { id: string; name: string; done: boolean; authored: boolean }[]
+  complete: boolean; signed_off: boolean
 }
 export interface ReviewDue {
   drill_id: string; title: string; npc: string | null; concepts: string[]; concept_names: string[]; weak: boolean; overdue_days: number
@@ -64,6 +70,7 @@ export interface GameState {
   challenges: Record<string, { passed: boolean; submissions: number; failed_submissions: number; hints_revealed: number; solution_revealed: boolean; best_score: number; xp_awarded: number; understanding_done: boolean; submissions_to_pass: number | null }>
   concepts: Record<string, { name: string; state: string; weak: boolean; weak_reason: string | null; due_at: string | null; interval_index: number; reviews_passed: number; reviews_failed: number; max_hint_level: number }>
   modules: Record<string, { mastered: boolean; available: boolean; lessons_total: number; lessons_authored: number; lessons_mastered: number }>
+  stages: FirmStage[]
   capabilities: Capability[]
   reviews: ReviewDue[]
   stats: { lessons_mastered: number; challenges_passed: number; hints_used: number; concepts_mastered: number; concepts_weak: number; reviews_passed: number; attempts: number }
@@ -178,6 +185,7 @@ export const api = {
   state: (id: number) => request<GameState>('GET', `${p(id)}/state`),
   saveWorld: (id: number, x: number, y: number) => request<{ ok: boolean }>('POST', `${p(id)}/world`, { x, y }),
   setFlag: (id: number, key: string, value: unknown = true) => request<GameState>('POST', `${p(id)}/flags`, { key, value }),
+  signOffStage: (id: number, stageId: number) => request<GameState>('POST', `${p(id)}/stages/${stageId}/sign-off`),
   heartbeat: (id: number, seconds: number, lesson_id?: string | null, challenge_id?: string | null) =>
     request<{ seconds_played: number }>('POST', `${p(id)}/heartbeat`, { seconds, lesson_id, challenge_id }),
   advanceClock: (id: number, days: number) => request<GameState>('POST', `${p(id)}/debug/advance`, { days }),

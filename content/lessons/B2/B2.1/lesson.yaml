@@ -1,0 +1,152 @@
+id: B2.1
+title: "Functions and limits: value as a function of rates"
+npc: dev
+location: quant_lab
+estimated_minutes: 75
+
+ticket:
+  subject: Monthly, daily or every second?
+  summary: >-
+    The Ashworth family is choosing between three ten-year deposits that differ only in how often they
+    compound. Camille wants a picture of what the frequency is worth, and the firm's compounding function
+    falls apart when the frequency gets large.
+  dialog:
+    - who: dev
+      text: "Camille has a question from the Ashworths. A million pounds, ten years, four per cent. One bank compounds monthly, one daily, and one advertises interest every second."
+    - who: dev
+      text: "They want to know whether every second is worth switching banks for. Camille wants a picture rather than an opinion."
+    - who: player
+      text: "It has to settle down to something as the frequency grows."
+    - who: dev
+      text: "That is what Tobias said, and then he asked our compounding function for a trillion periods a year. It was out by nearly five hundred pounds."
+    - who: dev
+      text: "So: the picture, the limit, and a function that stays right however far you push it. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: calc.exp_log
+    prompt: "A deposit compounded 10^17 times a year, computed straight from the formula. What does this print? Type the output exactly."
+    code: |
+      m = 10**17
+      print((1 + 0.04 / m) ** m)
+    answer: "1.0"
+    explain: >-
+      The true answer is about 1.0408, which is e to the 0.04. But 0.04 / m is 4e-19, and a float holds only
+      about 16 significant digits, so 1 + 4e-19 is stored as exactly 1.0. One to any power is one. The formula is
+      right and the arithmetic has lost the quantity that mattered. Computing exp(m * log1p(0.04 / m)) keeps it.
+  - id: q2
+    type: numeric
+    concept: calc.exp_log
+    prompt: "A credit facility charges 6% a year compounded monthly. What is its effective annual rate, as a decimal? Give at least four decimal places."
+    answer: 0.061678
+    tolerance: 0.00005
+    explain: >-
+      Each month adds 0.06 / 12 = 0.005 of the balance, and twelve months compound: 1.005 to the power 12 is
+      1.061678, so the effective rate is 0.061678, or 6.17%. The quoted 6% understates what a borrower pays in a
+      year by about 0.17 percentage points.
+  - id: q3
+    type: mcq
+    concept: calc.limits
+    prompt: "As the number of compounding periods a year, m, grows, what happens to the ten-year value of a deposit at 4%?"
+    options:
+      - "It grows without limit, because interest is added more and more often"
+      - "It rises towards the continuously compounded value, the deposit times e to the 0.4, and never exceeds it"
+      - "It does not change: the frequency changes when interest is paid, not how much"
+      - "It rises up to daily compounding and falls after that"
+    answer: 1
+    explain: >-
+      More frequent compounding earns interest on interest sooner, so the value rises with m, but each step adds
+      less: yearly to monthly adds about GBP 10,600 on a million, daily to every second about GBP 33. The values
+      approach e to the rT times the deposit, because m ln(1 + r/m) tends to r, and since 1 + x is never more than
+      e to the x, no finite frequency ever exceeds the limit.
+  - id: q4
+    type: predict
+    concept: calc.exp_log
+    prompt: "Two ways to take the logarithm of one plus a very small number. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      print(np.log(1 + 1e-20), np.log1p(1e-20))
+    answer: "0.0 1e-20"
+    explain: >-
+      `1 + 1e-20` rounds to exactly 1.0 before the logarithm is taken, and the log of 1 is 0. `np.log1p` takes
+      the small number itself and returns ln(1 + x) to full precision: for tiny x that is almost exactly x.
+      Its partner `np.expm1` computes e to the x minus 1 the same way.
+  - id: q5
+    type: mcq
+    concept: calc.functions
+    prompt: "For which annual rates r is $V_0(1 + r/12)^{120}$ a meaningful value of a ten-year deposit compounded monthly?"
+    options:
+      - "Only for r of zero or more, since a deposit cannot earn a negative rate"
+      - "For r greater than -1"
+      - "For r greater than -12, where the monthly growth factor 1 + r/12 is positive"
+      - "For every real r"
+    answer: 2
+    explain: >-
+      The domain is where the growth factor is positive. Negative rates are possible, and banks have charged
+      them, so r below zero is allowed. At r = -12 the factor is zero and the deposit is wiped out in the first
+      month; below that the factor is negative, which no balance can mean. A rate of -100% a year is still
+      inside the domain here, because compounded monthly it removes a twelfth of the balance each month.
+  - id: q6
+    type: mcq
+    concept: calc.limits
+    prompt: "A savings plan paying $A$ at the end of each of $n$ months is worth $S(r) = A((1 + r/12)^n - 1)/(r/12)$, which gives 0/0 at $r = 0$. What is the honest value of the plan at a 0% rate?"
+    options:
+      - "It has no value: the formula is undefined there"
+      - "Zero, because no interest is earned"
+      - "nA, the total paid in, which is the limit of S as r tends to 0"
+      - "Infinite, because the formula divides by zero"
+    answer: 2
+    explain: >-
+      The fraction is the sum 1 + (1 + r/12) + ... + (1 + r/12) to the n - 1, which has n terms, each tending to
+      1. So S tends to nA, which is obviously right: at 0% the plan is worth what went in. The point r = 0 is a
+      gap in the formula, not in the function, and a continuous S fills it with the limit.
+
+explore:
+  intro: |
+    **One deposit, every frequency.** The playground computes the Ashworths' ten-year deposit at nine
+    compounding frequencies, from yearly to every second, twice: straight from the formula, and through
+    `log1p`. Push the frequency until the formula breaks, fill in a limit that a formula leaves undefined, and
+    draw the picture Camille asked for.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Push the formula past what a float can hold: set `m_huge = 10**17`, compute `naive_huge = value_naive(rate, m_huge)` and print it."
+      insight: >-
+        GBP 1,000,000.00 exactly: ten years of interest gone. 0.04 / 10**17 is 4e-19, and 1 + 4e-19 rounds to
+        1.0 before the power is taken. The damage starts long before this: at every second the formula is three
+        pence out, at a trillion periods a year about GBP 477.
+    - id: e2
+      prompt: "Now compute `stable_huge = value_stable(rate, m_huge)` and print it next to `limit`."
+      insight: >-
+        They agree to the penny and beyond. The stable version never forms 1 + r/m: `log1p` works on the small
+        number directly, so the limit the mathematics promises is the limit the code delivers, V0 times e to
+        the rT.
+    - id: e3
+      prompt: "Provoke a 0/0. Define `plan = lambda rate: 500 * ((1 + rate / 12) ** 120 - 1) / (rate / 12)` and call `plan(0.0)`."
+      insight: >-
+        ZeroDivisionError. Yet a plan of GBP 500 a month at 0% is worth exactly GBP 60,000 after ten years: the
+        limit of the formula as the rate tends to 0. The formula has a hole at the one rate everybody understands, and a
+        function a client tool relies on has to fill it.
+    - id: e4
+      prompt: "Draw Camille's picture: `fig, ax = plt.subplots()`, plot `value_stable(rate, frequencies)` against `frequencies`, call `ax.set_xscale(\"log\")`, and add the limit with `ax.axhline(limit)`."
+      insight: >-
+        On a log axis the curve climbs steeply from yearly to monthly and is flat on the line by daily. A log
+        scale gives each factor of ten the same width, which is the only way to show one and thirty-one million
+        on the same chart.
+
+capability:
+  id: compounding_limits
+  name: Compounding conventions
+  description: >-
+    Deposit values and rates converted between any compounding frequency and the continuous limit, accurate
+    at every frequency, with savings-plan values that stay correct at and near a 0% rate and bond yields found
+    from prices.
+
+debrief:
+  - who: dev
+    text: "Camille's picture went to the Ashworths: a steep climb, then a flat line by daily. Every second is worth about thirty pounds over ten years."
+  - who: dev
+    text: "They chose the bank with the best rate and ignored the frequency. Tobias says that is the first sensible thing anyone has done with a limit."

@@ -1,0 +1,55 @@
+id: B2.8.implement
+title: A convexity toolkit
+type: mathematical
+brief_mode: scaffolded
+npc: dev
+concepts: [calc.convex_sets_functions, calc.convexity_tests, calc.jensen]
+revisits: [calc.hessian, calc.second_derivative, ds.numpy_random]
+brief: |
+  Before anyone looks at Naledi's portfolios, Dev wants tools that test a function for convexity in the two ways
+  the lesson describes, the evidence of chords and the proof of the Hessian, and one that measures Jensen's gap.
+
+  **`chord_gap(f, x, y, theta)`**: $\theta f(x) + (1 - \theta) f(y) - f(\theta x + (1 - \theta) y)$, for numbers or for
+  points given as NumPy arrays. It is never negative for a convex `f`.
+
+  **`chord_search(f, low, high, trials, rng)`**: draw `trials` random chords, both ends uniform between `low` and
+  `high` (numbers, or arrays giving each coordinate's range) and $\theta$ uniform on $[0, 1]$, all from `rng`, and return the
+  smallest chord gap found, a float. A negative result disproves convexity.
+
+  **`curvature_verdict(hessian, tol=1e-10)`**: from a symmetric Hessian (a square array), `"convex"` if no
+  eigenvalue is below `-tol` and at least one is above `tol`; `"concave"` if no eigenvalue is above `tol` and at
+  least one is below `-tol`; `"linear"` if every eigenvalue is within `tol` of zero; `"neither"` otherwise.
+
+  **`jensen_gap(f, values, weights)`**: $\sum_i \theta_i f(x_i) - f\big(\sum_i \theta_i x_i\big)$ for numbers $x_i$
+  and weights $\theta_i$. The weights must be non-negative and add up to one (within `1e-9`); otherwise raise
+  `ValueError`.
+acceptance:
+  - "`chord_gap` is zero for a straight line and positive for $x^2$ between distinct points"
+  - "`chord_search` finds a negative gap for $x^3$ on $[-1, 1]$, never one for a convex function, and reproduces from its `rng`"
+  - "`curvature_verdict` reads the four cases from the eigenvalues, so a covariance matrix gives `\"convex\"` and a stitched one `\"neither\"`"
+  - "`jensen_gap` of $x^2$ with equal weights is the variance of the values (with `ddof=0`), and of `np.log1p` on returns it is negative"
+hints:
+  - "A chord gap compares the chord's height with the graph's at the same point. For the Hessian, what do the signs of the eigenvalues say about curvature in every direction? For Jensen, which of the two terms is the average of the function and which the function of the average?"
+  - "`rng.uniform(low, high, size)` draws uniformly; with array bounds use `size=(trials, len(low))`. `np.linalg.eigvalsh` returns the eigenvalues of a symmetric matrix in increasing order. NumPy arithmetic makes `chord_gap` work on arrays with no special case."
+  - "`chord_search`: draw arrays of x, y and theta, compute every gap and return the minimum (loop over the trials if f only takes one point at a time). `curvature_verdict`: compare the smallest eigenvalue with -tol and the largest with tol. `jensen_gap`: check the weights first, then `sum(w * f(x)) - f(sum(w * x))`."
+  - |
+    ```
+    curvature_verdict(hessian, tol):
+        eigenvalues = eigvalsh(hessian)          # increasing
+        low, high = eigenvalues[0], eigenvalues[-1]
+        if |low| <= tol and |high| <= tol: "linear"
+        if low >= -tol: "convex"
+        if high <= tol: "concave"
+        otherwise: "neither"
+    ```
+  - |
+    ```python
+    def chord_gap(f, x, y, theta):
+        return theta * f(x) + (1 - theta) * f(y) - f(theta * x + (1 - theta) * y)
+    ```
+debrief: >-
+  Two kinds of evidence, and they are not equal. A chord search can catch a function failing convexity, as it caught
+  x^3, but no number of chords that pass can prove convexity: for that you need the curvature, and for a quadratic
+  such as portfolio variance the Hessian is constant, so one eigenvalue check settles it everywhere. Jensen's gap
+  is the same inequality applied to averages. For x^2 it is exactly the variance, and for the log of growth it is
+  negative, which is the volatility drag the Master will measure.

@@ -1,0 +1,61 @@
+id: B4.10.implement
+title: Shuffles and sign flips
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.permutation_tests, stat.exchangeability]
+revisits: [stat.null_alternative, stat.p_values, ds.numpy_random, se.reproducibility]
+brief: |
+  Tobias wants the firm's two permutation tests written once and checked against exact answers, before they are
+  used on his cohorts.
+
+  > A **statistic** takes 2-D arrays of shape (trials, n), one shuffle per row, and returns one value per row.
+  >
+  > **`permutation_test(a, b, statistic, n_perm, rng)`**: two samples of sizes n_a and n_b, and a statistic of two
+  > arrays, `statistic(A, B)`, for example `lambda A, B: A.mean(axis=1) - B.mean(axis=1)`. The observed value is
+  > the statistic of the real groups, each passed as a one-row array. Then shuffle the pooled values `n_perm`
+  > times, each row an independent random permutation drawn only from `rng`; the first n_a values of each shuffle
+  > form A and the rest B. The two-sided p-value is (1 + the number of shuffles with |T*| >= |T_obs| - 1e-12) /
+  > (n_perm + 1). Return `(observed, p)`.
+  >
+  > **`sign_flip_test(x, statistic, n_perm, rng)`**: one sample, such as monthly active returns, and a statistic
+  > of one array, `statistic(X)`. Flip each value's sign independently with probability one half, `n_perm` times,
+  > drawing only from `rng`, and compute the p-value by the same rule. Return `(observed, p)`.
+  >
+  > Do not change what you are given. T.H.
+
+  Then print, from `dividend_cohorts.csv` (columns `fiscal_year`, `ticker`, `sector`, `raised`,
+  `next_year_return`), the FY2023 raisers-minus-others difference in mean returns and its permutation p-value from
+  20,000 shuffles with `np.random.default_rng(20261201)`.
+acceptance:
+  - "On small samples, both p-values agree with the exact answer from listing every relabelling or sign pattern"
+  - "The p-value is never 0, and is 1 when every shuffle is as extreme as the data"
+  - "The same seed reproduces a p-value exactly; nothing is drawn from global random state"
+  - "FY2023: a difference of about +0.086 and a p-value of about 0.48"
+hints:
+  - "Both tests build the null distribution from the data: what does the null hypothesis say can be rearranged without changing anything? For two groups it is the labels; for one sample of differences it is the signs."
+  - "`rng.permuted(np.tile(pooled, (n_perm, 1)), axis=1)` gives n_perm independent shuffles as rows. `rng.choice([-1.0, 1.0], size=(n_perm, n))` gives random signs; multiply by x. The statistic of the observed data takes `a[None, :]`, a one-row array."
+  - "`permutation_test`: pool, shuffle into rows, split each row at n_a, apply the statistic, and count `np.abs(t) >= abs(observed) - 1e-12`; p is that count plus one over n_perm plus one. `sign_flip_test`: the same with `signs * x` in place of the shuffles."
+  - |
+    ```
+    permutation_test(a, b, statistic, n_perm, rng):
+        observed = statistic(a as one row, b as one row)
+        rows = n_perm shuffles of (a then b), one per row
+        t = statistic(first n_a columns of rows, the rest)
+        p = (1 + count of |t| >= |observed| - 1e-12) / (n_perm + 1)
+
+    sign_flip_test(x, statistic, n_perm, rng):
+        signs = n_perm rows of independent random +1 / -1
+        t = statistic(signs * x);  same p
+    ```
+  - |
+    ```python
+    def p_value(t, observed, n_perm):
+        return (1 + np.sum(np.abs(t) >= abs(observed) - 1e-12)) / (n_perm + 1)
+    ```
+debrief: >-
+  Two tests that build their null distributions from the data, both checked against exact enumeration. On FY2023's
+  cohort the permutation test gives p of about 0.48 for the 8.6-point gap, a little above Welch's 0.42: with one
+  217% return in a skewed sample, the t-test's normal approximation was slightly flattering. The +1 in the p-value is
+  not pedantry. It makes the real labelling one of the permutations, so the test can never report certainty and
+  rejects a true null no more often than its level promises. Next, what may be shuffled.

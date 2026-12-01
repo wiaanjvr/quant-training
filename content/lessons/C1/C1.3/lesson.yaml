@@ -1,0 +1,149 @@
+id: C1.3
+title: "Market microstructure: liquidity and the cost of trading"
+npc: eleanor
+location: markets
+estimated_minutes: 65
+
+ticket:
+  subject: What does a sale of nine days' volume fetch?
+  summary: >-
+    The Nakamura Family Trust wants to sell its 39,700 Kestrel Capital shares, about nine days of the
+    market's entire volume. Eleanor wants to know what the sale would really fetch if it were pushed through
+    the order book today.
+  dialog:
+    - who: eleanor
+      text: "The Nakamuras want out of Kestrel Capital. All of it, and their adviser has promised them six and a half million dollars."
+    - who: player
+      text: "Thirty-nine thousand seven hundred shares at 164.90. That is the arithmetic."
+    - who: eleanor
+      text: "That is the closing price. Kestrel trades about four thousand shares a day. Who exactly is going to buy forty thousand of them this afternoon, and at what price?"
+    - who: player
+      text: "Whoever is in the order book, and then whoever turns up after them, each a little lower."
+    - who: eleanor
+      text: "Then show me the book, and show me what it would cost to push the lot through it, and what it would cost to be patient. Ticket's on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fin.bid_ask_spread
+    prompt: "Kestrel's best bid is 164.80 and its best ask 165.00. What is the spread in basis points of the mid? Give two decimal places."
+    answer: 12.13
+    tolerance: 0.01
+    explain: >-
+      The mid is (164.80 + 165.00) / 2 = 164.90, and the spread is 0.20, so 0.20 / 164.90 x 10,000 = 12.13
+      bps. Expressing the spread against the mid, in basis points, is what lets you compare a USD 165 share
+      with a GBP 8.85 one: Tarn Steel's spread of 0.02 on a quote of 8.84 to 8.86 is 22.6 bps, nearly twice
+      Kestrel's, although it is only two cents.
+  - id: q2
+    type: predict
+    concept: fin.bid_ask_spread
+    prompt: "Tarn Steel's spread on a quote of 8.84 bid, 8.86 ask, with a tick of 0.01. What does this print? Type the output exactly."
+    code: |
+      spread = 8.86 - 8.84
+      print(spread == 0.02, int(spread / 0.01), round(spread / 0.01))
+    answer: "False 1 2"
+    explain: >-
+      In binary, 8.86 - 8.84 is 0.019999999999999574, so it is not equal to 0.02, and dividing by the tick
+      gives 1.9999999999999574. `int` truncates towards zero and reports a one-tick spread; `round` gives the
+      true 2. A number that must be a whole count of ticks is rounded, never truncated, and floats are never
+      compared with `==`.
+  - id: q3
+    type: numeric
+    concept: fin.order_book
+    prompt: "Kestrel's best bids are 120 shares at 164.80, 150 at 164.65 and 200 at 164.50. What average price does a market order to sell 300 shares achieve? Give four decimal places."
+    answer: 164.695
+    tolerance: 0.0005
+    explain: >-
+      The order takes all 120 at 164.80 and all 150 at 164.65, then the last 30 at 164.50:
+      (120 x 164.80 + 150 x 164.65 + 30 x 164.50) / 300 = 49,408.50 / 300 = 164.695. The average is weighted by
+      the quantity taken at each level, not the quantity displayed there, and not a simple average of the
+      three prices (164.65).
+  - id: q4
+    type: mcq
+    concept: fin.liquidity
+    prompt: "Which of these two holdings is harder to sell?"
+    options:
+      - "USD 2.0 million of a share that trades USD 50 million a day, because it is the larger holding"
+      - "USD 0.5 million of a share that trades USD 0.4 million a day, because it is more than a whole day's volume"
+      - "Neither: any listed share can be sold at its closing price"
+      - "They are equally hard, because both are under USD 5 million"
+    answer: 1
+    explain: >-
+      Liquidity is about size relative to trading, not size alone. The first holding is 4% of a day's volume;
+      the second is 125%. Selling the smaller holding in a day would mean being more than the entire market,
+      and every buyer would know it.
+  - id: q5
+    type: mcq
+    concept: fin.trading_costs
+    prompt: "Broker A charges 5 bps commission and its fills average 12 bps below the mid. Broker B charges 10 bps and its fills average 4 bps below the mid. On a sale, which is cheaper?"
+    options:
+      - "Broker A: its commission is half of B's"
+      - "Broker B: 14 bps in all against A's 17"
+      - "They cost the same, because commission and shortfall are different things"
+      - "It cannot be compared without the client's tax position"
+    answer: 1
+    explain: >-
+      Total cost is explicit plus implicit: A costs 5 + 12 = 17 bps and B costs 10 + 4 = 14 bps. The
+      commission is the only part on the invoice, which is why choosing brokers by commission alone is a
+      classic way to pay more.
+  - id: q6
+    type: mcq
+    concept: fin.liquidity
+    prompt: "Under the square-root impact model, what happens to the estimated impact, in basis points, when an order doubles in size?"
+    options:
+      - "It doubles"
+      - "It rises by about 41%"
+      - "It halves, because the order is spread over more levels"
+      - "It is unchanged, because impact depends only on volatility"
+    answer: 1
+    explain: >-
+      Impact is proportional to the square root of Q / V, so doubling Q multiplies it by the square root of 2,
+      about 1.41. The cost in money then more than doubles: twice the shares, each at a 41% larger discount,
+      is 2.83 times the cost. Size is expensive, but less than proportionally per share, under this model.
+
+explore:
+  intro: |
+    **Kestrel's book at 15:00 on 30 October.** The playground holds the ten visible bid and ask levels, best
+    first, with the Nakamuras' holding, Kestrel's average daily volume over the last 20 business days and
+    Ingrid's daily volatility. One sale of 250 shares has been walked by hand. Your job is to make the walk a
+    loop, then push it past what the book can take.
+
+    Four experiments are waiting. Each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Store the spread as a whole number of ticks in `spread_ticks`. Try `int(...)` first and look at what you get, then fix it."
+      insight: >-
+        `int` gives 19 and `round` gives 20. The spread is 20 ticks; the float behind it is
+        19.999999999998863. Any count that must be whole, ticks, shares or days, is rounded or rounded up on
+        purpose, never truncated by accident.
+    - id: e2
+      prompt: "Write a loop that sells `quantity = 1000` shares down `bids`, taking from each level the smaller of what it holds and what is still to sell. Compute `average`, the volume-weighted price, and `shortfall_bps` against the mid."
+      insight: >-
+        164.3625, 32.6 bps below the mid. The 250-share sale cost 10.8 bps, so four times the size cost three
+        times as much per share: each extra share is sold at a worse level than the one before.
+    - id: e3
+      prompt: "Now set `quantity` to the whole holding, 39,700. Make the loop stop when the bids run out, and compute `unfilled`, the shares nobody in the book will buy."
+      insight: >-
+        37,250 shares unfilled. The entire visible book takes 2,450 shares, 6% of the holding, and pushes the
+        price down 1.5% doing it. The rest of the sale needs buyers who have not yet arrived, and nothing in
+        the book says at what price they will.
+    - id: e4
+      prompt: "Estimate what the book cannot show. Compute `model_bps`, the square-root model's impact for the whole holding in one day with `Y = 1.0`, and `days_needed`, the business days the sale takes at 20% of average daily volume (round up with `math.ceil`)."
+      insight: >-
+        About 662 bps, roughly USD 433,000 off the closing value, against 46 business days at 20%
+        participation. Neither is a quote: the first is a model far outside the range it was fitted on, and
+        the second trades a smaller impact for nine weeks of Kestrel's price risk.
+
+capability:
+  id: liquidation_cost_estimate
+  name: Liquidation cost estimate
+  description: >-
+    For any holding, the spread, the price a sale would achieve through the visible order book, its
+    participation in a day's volume and a model estimate of the cost of selling it quickly or slowly, with
+    the model and its coefficient named.
+
+debrief:
+  - who: eleanor
+    text: "The Nakamuras' adviser now says 'over about two months, at whatever Kestrel is worth by then, less roughly one per cent'. That is a sentence I can stand behind."
+  - who: eleanor
+    text: "And the six and a half million is no longer in anyone's email. Thank you for that."

@@ -1,0 +1,55 @@
+id: B2.4.implement
+title: Four ways to add up a rate
+type: mathematical
+brief_mode: scaffolded
+npc: camille
+concepts: [calc.integral, calc.numerical_integration, calc.fundamental_theorem]
+revisits: [calc.exp_log]
+brief: |
+  Camille Laurent will value the Sinclair Trust's income stream with numerical integration, and wants the rules
+  built and tested on cases with known answers first. Write them **by hand** with NumPy arithmetic, not
+  `np.trapezoid` or `scipy.integrate`; the checks compare them with exact integrals and with `quad`.
+
+  In each rule, `f` is a function that accepts a NumPy array of times, `[a, b]` is the interval and `n` the
+  number of slices, each of width $h = (b - a)/n$.
+
+  - **`left_sum(f, a, b, n)`**: each slice at the value of `f` at its left end.
+  - **`midpoint_sum(f, a, b, n)`**: each slice at the value at its midpoint.
+  - **`trapezoid_rule(f, a, b, n)`**: each slice as a trapezoid, the average of its two end values times $h$.
+  - **`simpson_rule(f, a, b, n)`**: Simpson's rule, $\tfrac{h}{3}\big(f_0 + 4f_1 + 2f_2 + 4f_3 + \cdots + 4f_{n-1} + f_n\big)$.
+    It needs an even `n`: raise `ValueError` otherwise.
+
+  Then **`pv_constant_income(income, rate, years)`**: the present value of `income` GBP a year paid continuously
+  for `years` years, discounted at the continuously compounded `rate`, from the antiderivative rather than a
+  rule. It must be right at a 0% rate and accurate to one part in a billion at rates within `1e-12` of it.
+acceptance:
+  - "The trapezoid rule is exact for straight lines and Simpson's rule for cubics"
+  - "Doubling the slices halves the left sum's error, quarters the midpoint's and the trapezoid's, and divides Simpson's by about sixteen"
+  - "`simpson_rule` refuses an odd number of slices"
+  - "`pv_constant_income(120_000, 0.04, 10)` is about GBP 989,039.86, and at 0% it is the plain total"
+hints:
+  - "Picture the slices. Where does each rule read the function, and what shape does it put on top of each slice? For the present value, which function has e to the -rt as its derivative?"
+  - "`np.linspace(a, b, n + 1)` gives the n + 1 slice edges; `f` of that array gives every value at once, and slicing (`y[:-1]`, `y[1:-1:2]`) picks out the ones each rule needs. The present value is the integral of income times e to the -rt from 0 to years; near a 0% rate, `np.expm1` keeps the digits that 1 - e to the -rT loses."
+  - "Left: h times the sum of the first n values. Midpoint: h times the sum of f at the edges plus h / 2, excluding the last edge. Trapezoid: h times (the sum of all values minus half of the two end values). Simpson: h / 3 times (the two ends + 4 times the odd-indexed interior values + 2 times the even-indexed interior values). Present value: income times (1 - e to the -rate times years) / rate, written as -expm1(-rate * years) / rate, and income times years when the rate is zero."
+  - |
+    ```
+    simpson_rule(f, a, b, n):
+        if n is odd: raise ValueError
+        h = (b - a) / n
+        y = f at n + 1 evenly spaced points from a to b
+        give back h / 3 * (y[0] + y[n] + 4 * sum of y[1], y[3], ... + 2 * sum of y[2], y[4], ...)
+    ```
+  - |
+    ```python
+    def trapezoid_rule(f, a, b, n):
+        width = (b - a) / n
+        y = f(np.linspace(a, b, n + 1))
+        return float(width * (y.sum() - (y[0] + y[-1]) / 2))
+    ```
+    The left and midpoint sums are one line each in the same frame.
+debrief: >-
+  Four rules, four rates of convergence, and the pattern is worth more than any one of them: an error
+  proportional to h to some power means doubling the work divides the error by two to that power. Simpson's
+  rule reached a tenth of a penny on a million pounds with twenty slices. The checks against polynomials are
+  the other habit to keep: a rule that is exact for cubics must give exactly the right area for a cubic, and
+  a case with a known answer is the cheapest test a numerical method has.

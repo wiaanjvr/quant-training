@@ -1,0 +1,170 @@
+id: C3.8
+title: Sensitivity and scenario analysis
+npc: eleanor
+location: research
+estimated_minutes: 80
+
+ticket:
+  subject: What has to be true for us to lose money?
+  summary: >-
+    Research values Aldermoor Systems, an Okafor family holding, at about USD 79 a share against a price of
+    66.43. Eleanor does not want the number. She wants to know which assumptions it rests on, and what has
+    to be true for the family to lose money from here.
+  dialog:
+    - who: eleanor
+      text: "Tobias tells me Aldermoor is worth seventy-nine dollars a share. I have never once in thirty years asked what a company is worth."
+    - who: player
+      text: "What do you ask instead?"
+    - who: eleanor
+      text: "What has to be true for us to lose money. The Okafors have held Aldermoor for a decade. If I tell them to keep holding, I want to know exactly which beliefs I am asking them to rely on."
+    - who: eleanor
+      text: "Show me the value as the assumptions move. Which ones matter, which ones do not, and which combinations take us below today's price."
+    - who: eleanor
+      text: "And no scenario where the economy collapses and margins expand. I have read those. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: val.sensitivity_tables
+    prompt: "Three discount rates down the side, two growth rates across the top. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      r = np.array([0.08, 0.09, 0.10])[:, None]
+      g = np.array([0.02, 0.03])[None, :]
+      print((r - g).shape)
+    answer: "(3, 2)"
+    explain: >-
+      `r` has shape (3, 1) and `g` has shape (1, 2). Broadcasting stretches each along the axis where it has
+      length one, so the difference has one cell for every pair: three rows, two columns. Any formula built
+      from `r` and `g` with array arithmetic produces the whole sensitivity grid in one evaluation.
+  - id: q2
+    type: numeric
+    concept: val.terminal_growth
+    prompt: >-
+      A perpetuity pays 100 next year and grows at 3% a year, discounted at 8%: its value is 100 / (0.08 -
+      0.03) = 2,000. By what fraction (as a decimal) does the value rise if the discount rate falls to 7.5%?
+    answer: 0.1111
+    tolerance: 0.0006
+    explain: >-
+      100 / 0.045 = 2,222.2, so the value rises by 0.1111, an 11% rise from a 6% relative fall in the discount
+      rate. What matters is the gap between the rate and growth, and here half a point is a ninth of it.
+      Narrow gaps make valuations hypersensitive, which is why terminal growth and the WACC lead most tornado
+      charts.
+  - id: q3
+    type: mcq
+    concept: val.scenarios
+    prompt: "Which of these is a coherent bear case for a software company, relative to its base case?"
+    options:
+      - "Revenue growth falls from 6% to 2%; EBITDA margin rises from 22.5% to 24%; WACC unchanged"
+      - "Revenue growth falls from 6% to 2%, the EBITDA margin falls to 20% as fixed costs are spread over less revenue, capital spending stays high, and the WACC rises as risk premiums widen"
+      - "Only the WACC rises, from 8.5% to 9.5%; everything else unchanged"
+      - "Every input is set to the worst value anyone in the team can imagine"
+    answer: 1
+    explain: >-
+      A scenario is a story in which the drivers move together for the same reason. Slower growth squeezes
+      margins when costs are partly fixed, and the conditions that slow growth usually widen risk premiums.
+      Option A mixes a recession with a margin boom. Option C is a one-way sensitivity, not a scenario. Option
+      D is a stress test of everything at once, which is useful, but it is a corner of the grid, not a story
+      with a probability.
+  - id: q4
+    type: mcq
+    concept: val.value_drivers
+    prompt: >-
+      In research's tornado for Aldermoor, the WACC (7.5% to 9.5%) swings the value by USD 31 and capital
+      spending (3.5% to 5.5% of revenue) by USD 12. A colleague concludes that capital spending hardly matters.
+      What is the right reading?
+    options:
+      - "Correct: the chart proves that capex is unimportant"
+      - "Capex matters less than the WACC over these ranges. If capital spending could plausibly double, its range is too narrow and its bar too short; the ranking is only as good as the ranges chosen for each driver"
+      - "The tornado is wrong, because capex reduces cash flow every year and must matter more than a single rate"
+      - "The WACC bar should be ignored, because the WACC is not a forecast"
+    answer: 1
+    explain: >-
+      A tornado ranks drivers by how far each moves the value across its range. Choosing the range is a
+      judgement about how uncertain each input really is, and an honest chart says what the ranges were and
+      why. Shrink the range of the most uncertain input and the chart will tell you it does not matter.
+  - id: q5
+    type: mcq
+    concept: val.sensitivity_tables
+    prompt: >-
+      In a grid of WACC against terminal growth, one cell has a WACC of 4% and terminal growth of 4%. What
+      should it show?
+    options:
+      - "A very large value, since the denominator is close to zero"
+      - "Zero, since the terminal value cannot be computed"
+      - "No value (NaN): a perpetuity growing as fast as the rate it is discounted at never converges, so the formula has no meaning there"
+      - "The value from the previous cell"
+    answer: 2
+    explain: >-
+      The Gordon formula is the sum of an infinite series that converges only when the rate exceeds growth. At
+      or below that line the sum is infinite, and the division by zero or a negative number gives nonsense, not
+      a big number. Marking such cells as missing keeps them out of every summary and makes the boundary of the
+      model visible on the heatmap.
+  - id: q6
+    type: numeric
+    concept: val.scenarios
+    prompt: >-
+      The committee gives Aldermoor's bear, base and bull scenarios (USD 40.82, 78.68 and 115.31 a share)
+      probabilities of 0.25, 0.5 and 0.25. What is the probability-weighted value per share?
+    answer: 78.37
+    tolerance: 0.01
+    explain: >-
+      0.25 x 40.82 + 0.5 x 78.68 + 0.25 x 115.31 = 78.37. It is close to the base case here because the bear
+      and bull outcomes are roughly symmetric around it. The more useful figure for Eleanor is the other one:
+      a quarter of the probability sits on a scenario in which the family loses about 39% from today's price.
+
+explore:
+  intro: |
+    **The value as a function of its assumptions.** The widget shows Aldermoor's cash flow, growing for five
+    years and then for ever, valued against the discount rate, with the share of value from the terminal
+    period and a three-by-three grid. Move the discount rate and terminal growth, and watch the share of the
+    value from beyond year five.
+
+    The playground builds the same simple DCF with NumPy and evaluates it on a whole grid at once by
+    broadcasting, then converts enterprise values to values per share with Aldermoor's net debt and shares.
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  widget: discount_sensitivity
+  widget_params:
+    cash_flow: 260
+    currency: USD
+    growth: 0.06
+    terminal_growth: 0.03
+    rate: 0.085
+    years: 5
+  experiments:
+    - id: e1
+      prompt: "Extend the grid: add a discount rate of `0.10` to `waccs` and run. How far below the price does the corner fall?"
+      insight: >-
+        At 10% with 2% terminal growth the value is about USD 56.50, 15% below the price, and three of the
+        five cells in the new row are losses. The grid's corners are where the losses live, and they are
+        reached by moving two inputs a long way at once. Whether
+        that is plausible is a judgement the grid cannot make for you.
+    - id: e2
+      prompt: "Count the losing cells. Create `cells_below_price`: the number of cells in `grid` whose value is below `price`."
+      insight: >-
+        Cells are not probabilities. A grid with a third of its cells below the price does not mean a
+        one-in-three chance of loss: each row and column is a range someone chose, and the corners are as
+        large on the page as the centre. It answers "which combinations lose money", not "how likely".
+    - id: e3
+      prompt: "Add a terminal growth rate equal to one of the discount rates, `0.085`, to `terminal_growths` and run. What happens to that cell?"
+      insight: >-
+        `NaN`. A perpetuity growing as fast as its discount rate never converges, so the cell has no value at
+        all. Setting it to missing, rather than letting a division by zero or a negative number through, keeps
+        nonsense out of every average and maximum you take of the grid.
+
+capability:
+  id: valuation_sensitivity
+  name: Sensitivity and scenario analysis
+  description: >-
+    Valuations explored as functions of their assumptions: two-way grids built by broadcasting, drivers
+    ranked by the swing they cause over stated ranges, and coherent scenarios that show what has to be true
+    for a holding to lose money.
+
+debrief:
+  - who: eleanor
+    text: "I read your page to the Okafors. Not seventy-nine dollars. A discount rate above about 9.46 per cent, or every bear assumption arriving at once."
+  - who: eleanor
+    text: "Mrs Okafor asked how likely that was. I told her that is next week's question, and that I would rather she heard it from us than from the market."
+  - who: tobias
+    text: "Eleanor quoted your tornado chart in committee. I have been trying to get her to look at a chart for six years."

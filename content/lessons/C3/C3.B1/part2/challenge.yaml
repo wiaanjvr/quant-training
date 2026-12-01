@@ -1,0 +1,56 @@
+id: C3.B1.part2
+title: "Part 2: Bridge and cross-check"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets:
+  - v1/market/securities.csv
+  - v1/market/prices.csv
+  - v1/market/fundamentals.csv
+  - v1/finance/balance_sheet.csv
+  - v1/finance/income_statement.csv
+  - v1/finance/yield_curves.csv
+concepts: [val.ev_bridge, val.dilution, val.relative_valuation]
+revisits: [val.non_operating, val.peer_selection, val.multiple_drivers, val.terminal_sanity, fin.red_flags]
+limits: {run_s: 12, check_s: 6}
+brief: |
+  The starter holds the reference solution to part 1, with Wren's cost of capital and base-case DCF already
+  computed. Tobias's specification for the next two pieces:
+
+  > **`per_share(enterprise_value, ticker, notes, balance_sheet, price)`** returns a dict with the keys
+  > `"equity_value"`, `"diluted_shares"` (both in millions) and `"value_per_share"`. Use the balance sheet of
+  > the notes' fiscal year; notes for another company raise `ValueError`. Our FCFF is before lease payments.
+  > Options dilute by the treasury-stock method at `price`.
+  >
+  > **`comps_cross_check(ticker, fiscal_year, price_date, fundamentals, balance_sheet, securities, prices)`**
+  > returns a dict with the keys `"peers"` (the peers' tickers, alphabetically), `"ev_ebitda_median"`,
+  > `"pe_median"`, `"ev_ebitda_price"` and `"pe_price"`. The peers are the companies in the target's sector,
+  > other than the target, with positive EBITDA and positive net income in `fiscal_year`. Market
+  > capitalisation is the close on `price_date` times `shares_m`; enterprise value adds `total_debt_m` and takes
+  > off `cash_m`, for every company including the target, so that the comparison is like for like. The prices
+  > are the target's price per share at the peers' median multiples, on its `shares_m`. The committee does not
+  > use this for Financials.
+  >
+  > Neither function may change its arguments.
+  >
+  > T.H.
+
+  Then put Wren's base-case enterprise value through the bridge at the close of USD 72.85, and run the
+  cross-check for FY2025 at the closes of 30 October 2026. Print both prices from the peers beside the DCF's
+  value per share, and the peers' median EV/EBITDA beside part 1's exit multiple.
+acceptance:
+  - "Wren's base case is worth about USD 83.71 a share on about 81.85m diluted shares"
+  - "Wren's peers are DNP, FNM and LKD; their medians imply about USD 47.87 (EV/EBITDA) and 59.30 (P/E) a share"
+  - "Both functions work for other companies, notes, years and dates; mismatched notes raise `ValueError`"
+hints:
+  - "The bridge is C3.6's, with the notes supplying what the balance sheet does not show. For the cross-check, every company needs the same four figures from the same year: EBITDA, net income, net debt and market capitalisation. Build them once for the whole sector."
+  - "Filter `fundamentals` to the year and the sector (via `securities`), merge in that year's `cash_m` and the closes on the date, and compute the two multiples for every row. Exclude the target and the companies with non-positive EBITDA or net income before taking the medians."
+  - "`per_share`: refuse mismatched notes; borrowings are short- plus long-term debt; equity is EV less borrowings, leases and minorities, plus cash and associates; diluted shares are year-end shares plus `number * (1 - strike / price)` for tranches struck below the price. `comps_cross_check`: peers as specified; medians of EV/EBITDA and P/E over them; the EV/EBITDA price is (median times the target's EBITDA, less its debt, plus its cash) over its `shares_m`; the P/E price is the median times its net income over `shares_m`."
+debrief: >-
+  The cross-check disagrees with the DCF, and the disagreement is the finding. Wren's peers trade at about 8.4
+  times EBITDA, which puts Wren near USD 48 a share, while the DCF's terminal value assumes nearly twelve times at
+  the end of FY2030. One of three things is true: Wren deserves a permanent premium to its peers, the peers are
+  cheap, or the terminal assumptions are generous. The peer set itself is thin, three companies in three
+  currencies, one of them in a rand rate environment. And Wren's own growth record is flattered by the Mallory
+  acquisition in FY2023. Part 3 has to say which of these the committee should worry about most.

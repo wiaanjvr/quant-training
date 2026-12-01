@@ -1,0 +1,154 @@
+id: B3.5
+title: "Expected values"
+npc: dev
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Eleven per cent, mostly
+  summary: >-
+    A bank has offered the Okafor Family Trust a one-year note on Verity Cloud with an 11% coupon. It pays well in
+    most scenarios and loses heavily in a few. Camille needs to know what it is worth on average, and why that is
+    not the whole answer.
+  dialog:
+    - who: dev
+      text: "Camille has a sales sheet on her desk, and she has been frowning at it for an hour."
+    - who: camille
+      text: "Eleven per cent, it says, in large letters. On a note linked to Verity Cloud. The small print says the family takes the whole fall if the shares drop below seventy per cent."
+    - who: player
+      text: "So it pays eleven per cent unless something bad happens, and then it pays a lot less."
+    - who: camille
+      text: "Exactly. The Okafors will ask me what it is worth on average. I want that number, and I want to explain why it is not the number that matters most."
+    - who: dev
+      text: "Research has scenarios for Verity Cloud, and a continuous model too. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: prob.expectation
+    prompt: >-
+      A one-year bond pays 105 per 100 at maturity, unless the issuer defaults, which happens with probability
+      0.03, in which case holders recover 40. What is the expected payment per 100? Give two decimal places.
+    answer: 103.05
+    tolerance: 0.005
+    explain: >-
+      E = 0.97 x 105 + 0.03 x 40 = 101.85 + 1.20 = 103.05. The promised 105 is the payment in the likely outcome,
+      not the expected payment; the gap of 1.95 is the expected loss from default, and it is why a risky bond's
+      promised yield overstates what holders can expect to earn.
+  - id: q2
+    type: predict
+    concept: prob.lotus
+    prompt: "A capped payoff on two equally likely outcomes. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      r = np.array([0.5, 1.5])
+      p = np.array([0.5, 0.5])
+      payoff = np.minimum(r, 1.2) * 100
+      print((r * p).sum(), (payoff * p).sum())
+    answer: "1.0 85.0"
+    explain: >-
+      The expected relative is 1.0, and the payoff at 1.0 would be 100. But the payoffs are 50 and 120 (the 150 is
+      capped), so the expected payoff is 85. E[g(R)] is not g(E[R]) when g bends: a cap takes away good outcomes
+      without softening the bad ones.
+  - id: q3
+    type: mcq
+    concept: prob.expectation
+    prompt: "Under which condition is E[X + Y] = E[X] + E[Y]?"
+    options:
+      - "Only when X and Y are independent"
+      - "Always, provided both expectations exist: linearity needs no assumption about how X and Y are related"
+      - "Only when X and Y have the same distribution"
+      - "Only for discrete random variables"
+    answer: 1
+    explain: >-
+      Linearity of expectation holds for any random variables, dependent or not. That is what makes it so useful:
+      the expected value of a portfolio is the weighted sum of the expected values of its holdings, whatever their
+      correlations. Correlation matters for the spread of outcomes, which lessons B3.6 and B3.7 take up.
+  - id: q4
+    type: numeric
+    concept: prob.expectation
+    prompt: >-
+      The trust puts 60% of an allocation into the note (expected payoff 106.6 per 100) and 40% into Verity Cloud
+      shares (expected price relative 1.0296). What is the expected value per 100 invested? Give two decimal places.
+    answer: 105.14
+    tolerance: 0.005
+    explain: >-
+      By linearity, 0.6 x 106.6 + 0.4 x 102.96 = 63.96 + 41.18 = 105.14. The two parts are strongly dependent, since
+      both depend on Verity Cloud's share price, and linearity does not care.
+  - id: q5
+    type: numeric
+    concept: prob.expectation
+    prompt: >-
+      A three-year note has an expected payoff of 112 per 100 at maturity. Annualised with compounding, what is
+      that as a rate a year? Give a decimal to four places.
+    answer: 0.0385
+    tolerance: 0.00005
+    explain: >-
+      (1.12)^(1/3) - 1 = 0.0385, about 3.85% a year. Dividing 12% by three would give 4%, ignoring compounding.
+      Annualising puts products of different terms on a common footing; it does not make an expected payoff a
+      promised one.
+  - id: q6
+    type: mcq
+    concept: prob.lotus
+    prompt: >-
+      Under research's assumptions the note's expected payoff is 107.8 per 100. Is that what the note is worth, in
+      the sense of a fair price?
+    options:
+      - "Yes: the fair price of any product is its expected payoff"
+      - "No. It is an average under research's view of Verity Cloud. A bank prices the note from the market prices of options on the shares, adds fees, and the holder also carries the bank's credit risk. An expected payoff under one view is neither a price nor a recommendation"
+      - "Yes, if the simulation used enough draws"
+      - "No, because expected values are only for discrete distributions"
+    answer: 1
+    explain: >-
+      The expected payoff depends on the distribution you assume, and research's view of Verity Cloud's drift is a
+      judgement. Market prices of derivatives are set differently, from what it costs to hedge them. Treating an
+      optimistic forecast's average as a price is how investors end up buying expensive structured products.
+
+explore:
+  intro: |
+    **The note in numbers.** The playground holds research's five scenarios for Verity Cloud and the note's
+    payoff rule: an 11 coupon, and the whole fall below a barrier at 70% of the starting price. It prints the
+    expected price relative and the expected payoff.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `payoff_at_average`: the note's payoff if Verity Cloud ends exactly at its expected price relative."
+      insight: >-
+        111 at the average scenario, against an average payoff of 106.6. The note's payoff bends: capped above,
+        exposed below. For anything with a bend, the payoff of the average outcome flatters the average of the
+        payoffs, and a sales sheet that shows you only the central scenario is showing you the flattering number.
+    - id: e2
+      prompt: "Raise the barrier to 80%: set `barrier = 0.80` and run."
+      insight: >-
+        The weak scenario, a 22% fall, now lands below the barrier, and the expected payoff falls to about 104.
+        The coupon did not change; the protection did. Small changes in a structured product's terms move its
+        expected value more than the headline rate suggests.
+    - id: e3
+      prompt: "Simulate the continuous view: with `rng = np.random.default_rng(20261201)`, draw 200,000 relatives `r = np.exp(rng.normal(0.06, 0.30, size=200_000))`, apply the payoff rule, and create `simulated_mean`."
+      insight: >-
+        About 107.8 at the original barrier. LOTUS by simulation: you never needed the distribution of the payoff,
+        only draws of the share price and the rule that turns each into a payoff. The exact integral agrees to the
+        first decimal place.
+    - id: e4
+      prompt: "Create `p_loss`: the probability, under the five scenarios, that the note pays back less than 100."
+      insight: >-
+        0.08 at the 70% barrier: only the slump scenario. But in that scenario the trust gets back 56. An expected
+        payoff above 100 and an 8% chance of losing 44% are both true; the second is the one a family needs to hear.
+
+capability:
+  id: payoff_expectations
+  name: Structured-product expectations
+  description: >-
+    Expected payoffs of structured products under stated scenarios and continuous models, by weighted sums and by
+    simulation, reported with the probability of a loss, a low quantile and an annualised rate, and never as a
+    price.
+
+debrief:
+  - who: camille
+    text: "One hundred and seven point eight on average, and an eight per cent chance of losing nineteen per cent or more. I can say both of those to the Okafors, in that order."
+  - who: camille
+    text: "I also told the bank that eleven per cent is not what the note pays. It is what it pays when nothing goes wrong."
+  - who: dev
+    text: "She has asked for the same treatment for every structured product we are offered. I have started a folder."

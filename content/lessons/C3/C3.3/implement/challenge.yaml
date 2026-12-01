@@ -1,0 +1,64 @@
+id: C3.3.implement
+title: One company's WACC
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [val.wacc, val.capital_structure_weights]
+revisits: [val.cost_of_equity, val.cost_of_debt, fin.portfolio_weights]
+brief: |
+  Tobias wants the arithmetic in three small functions that the whole department will share, starting with
+  Blackwater Logistics.
+
+  **`capital_weights(equity_value, debt_value)`**
+  Return a tuple `(equity_weight, debt_weight)`: each source's share of the total. Equity must be positive and
+  debt not negative; otherwise raise `ValueError`.
+
+  **`wacc(equity_value, debt_value, cost_of_equity, pre_tax_cost_of_debt, tax_rate)`**
+  The weighted average cost of capital, with the tax shield on the debt term.
+
+  **`house_spread(operating_profit, interest_expense)`**
+  The house rule for a company's credit spread, from its interest cover, operating profit divided by interest
+  expense:
+
+  | Interest cover | Rating | Spread |
+  |---|---|---|
+  | 6.5 or more | A | 0.0135 |
+  | 4.0 to below 6.5 | BBB | 0.0165 |
+  | 2.0 to below 4.0 | BB | 0.0340 |
+  | below 2.0, including any operating loss | B | 0.0480 |
+
+  A company with no interest expense at all is treated as A.
+
+  In the scratch area, compute BKL's WACC from these figures for 30 October 2026 (ZAR millions): price 82.56,
+  shares 23.4896 million, short-term debt 64.45, long-term debt 376.22, cost of equity 0.15897, pre-tax cost of
+  debt 0.10814, tax rate 0.26494.
+acceptance:
+  - "The two weights sum to one; BKL's are about 0.815 and 0.185"
+  - "BKL's WACC is about 0.1443; with no debt, the WACC is the cost of equity"
+  - "Only the debt term carries the tax shield"
+  - "`house_spread` follows the table exactly at its boundaries, and an operating loss is rated B"
+hints:
+  - "A WACC is a weighted average, like a portfolio's return: each source's required return, weighted by its share of the total. Which of the two returns does tax reduce?"
+  - "Return a tuple with `return equity_weight, debt_weight`. For the spread, compute the cover once and compare it with the thresholds from the top down."
+  - "`capital_weights`: guard, then divide each value by their sum. `wacc`: unpack the weights and return `w_e * cost_of_equity + w_d * pre_tax_cost_of_debt * (1 - tax_rate)`. `house_spread`: if interest is zero return the A spread; otherwise compute the cover and return the first band whose lower bound it reaches."
+  - |
+    ```
+    house_spread:
+        if interest_expense == 0: give back 0.0135
+        cover = operating_profit / interest_expense
+        if cover >= 6.5: give back 0.0135
+        if cover >= 4.0: give back 0.0165
+        if cover >= 2.0: give back 0.0340
+        give back 0.0480
+    ```
+  - |
+    ```python
+    def wacc(equity_value, debt_value, cost_of_equity, pre_tax_cost_of_debt, tax_rate):
+        w_e, w_d = capital_weights(equity_value, debt_value)
+        return w_e * cost_of_equity + w_d * pre_tax_cost_of_debt * (1 - tax_rate)
+    ```
+debrief: >-
+  BKL's WACC is a little over 14 per cent, five points above the department's habit. Most of that gap is the rand
+  risk-free rate, not BKL itself: a rand company starts more than five points above a dollar one before beta
+  or debt enters. The interest-cover rule is a simplification that reproduces most of the ratings in the firm's bond
+  list; a real rating weighs many ratios and much judgement, so treat its spreads as a proxy, not a fact.

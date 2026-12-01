@@ -1,0 +1,115 @@
+id: B3.2.apply
+title: Bad days come in company
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [prob.conditional, prob.independence]
+revisits: [ds.pandas_filtering, prob.sample_space, prob.complement_union]
+datasets: [v1/market/prices.csv]
+brief: |
+  Ingrid wants her rule of thumb tested on a real client. The Okafor Family Trust's five largest holdings are
+  Elmstead Biosciences (ELB), Fenland Electric (FEL), Verity Cloud (VRC), Pennant Financial (PNF) and Wren
+  Health (WRH), all listed in USD.
+
+  > For each pair of holdings: when one has a bad day, how likely is the other to have one too? And which pair
+  > departs furthest from independence? A bad day is a simple daily return of -2% or worse.
+  >
+  > I.S.
+
+  Build the events yourself from `prices.csv`: a boolean DataFrame `bad`, indexed by date (every date that has
+  a return), with one column per holding, `True` where that holding returned `threshold` or worse. Then write
+  three functions that take such a frame. None of them may change it.
+
+  **`conditional_matrix(bad)`** returns a DataFrame whose index and columns are `bad`'s columns, in the same
+  order. The entry in row `a`, column `b` is the probability that `b` had a bad day given that `a` did. A
+  holding with no bad days at all has nothing to condition on: its row is `NaN`.
+
+  **`lift_matrix(bad)`** returns a DataFrame of the same shape: each entry of the conditional matrix divided by
+  the unconditional probability that the column's holding had a bad day.
+
+  **`strongest_pair(bad)`** returns a tuple of the two different holdings whose lift is highest, in the order
+  they appear in `bad`'s columns.
+
+  Print the two matrices for the Okafor five at `-0.02`, and Ingrid's answer.
+acceptance:
+  - "Row `a`, column `b` of the conditional matrix is P(b bad | a bad): `FEL` then `WRH` is 17/41, `WRH` then `FEL` is 17/94"
+  - "The diagonal of the conditional matrix is 1, and a holding without bad days has a row of `NaN`"
+  - "The lift matrix is symmetric and equals 1 for independent events"
+  - "`strongest_pair` ignores each holding paired with itself and gives `(\"FEL\", \"WRH\")` for the Okafor five"
+  - "`bad` is not modified"
+hints:
+  - "Each row of the matrix conditions on one holding's bad days. Restrict the frame to those days: what share of them is a bad day for each column?"
+  - "Boolean filtering (A3.4): `bad[bad[a]]` keeps the rows on which `a` had a bad day, and `.mean()` of a boolean frame gives each column's share of True. `bad.mean()` gives the unconditional shares, and dividing a frame by a Series divides each column by its own entry."
+  - "Build the conditional matrix one row at a time: for each holding `a`, take the rows on which `a` is True and their column means (an empty selection gives NaN, which is what the brief asks for). Stack the rows into a DataFrame with the same order of index and columns. The lift matrix divides that by `bad.mean()`. For the strongest pair, look at every pair of different holdings, `a` before `b` in column order, and keep the one with the largest lift."
+  - |
+    ```
+    conditional_matrix(bad):
+        rows = empty dict
+        for each holding a in the columns:
+            rows[a] = column shares of True among the days on which a is True
+        give back a DataFrame of the rows, index and columns in the original order
+
+    strongest_pair(bad):
+        lifts = lift_matrix(bad)
+        best = none
+        for each position i, and each position j after i:
+            keep the pair if its lift beats the best so far
+    ```
+  - |
+    ```python
+    def conditional_matrix(bad):
+        rows = {a: bad[bad[a]].mean() for a in bad.columns}
+        return pd.DataFrame(rows).T.loc[bad.columns, bad.columns]
+    ```
+    `bad[bad[a]]` is empty for a holding with no bad days, and the mean of an empty column is NaN.
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.conditional
+    prompt: >-
+      Ingrid wants to tell the Okafor trustees: "When Fenland Electric has a bad day, Wren Health has one 41% of
+      the time." What must go with that sentence?
+    options:
+      - "Nothing: it is an exact probability"
+      - "That it rests on 41 days in three years of data, that it describes how often the two fell together in that period, and that it says nothing about one causing the other"
+      - "That Wren Health is therefore riskier than Fenland Electric"
+      - "That the reverse is also 41%"
+    answer: 1
+    explain: >-
+      A conditional frequency is only as solid as the days behind its condition, and here there are 41 of them.
+      A utility and a healthcare company falling together reflects a shared exposure to the market, not a
+      chain of cause. And the reverse figure is different: Wren Health had 94 bad days, Fenland was down on 17
+      of them, so P(FEL bad | WRH bad) is 0.18.
+  - id: u2
+    type: mcq
+    concept: prob.independence
+    prompt: "Why is the lift matrix symmetric when the conditional matrix is not?"
+    options:
+      - "It is a coincidence of this data"
+      - "Lift is P(A and B) / (P(A) P(B)), which treats the two events the same way; a conditional probability divides by the probability of the condition, which differs between the two orders"
+      - "Because lift ignores the bad days"
+      - "Because pandas sorts the matrix"
+    answer: 1
+    explain: >-
+      P(B | A) / P(B) = P(A and B) / (P(A) P(B)) = P(A | B) / P(A). Lift asks how much more often two events
+      coincide than independence would predict, which is a property of the pair. The conditional probability
+      asks a directional question: given this one, how likely is that one.
+  - id: u3
+    type: numeric
+    concept: prob.complement_union
+    prompt: >-
+      Fenland Electric had 41 bad days, Wren Health 94, and both had one on the same 17 days, out of 782. On what
+      share of days did at least one of the two have a bad day? Give a decimal to three places.
+    answer: 0.151
+    tolerance: 0.0005
+    explain: >-
+      Inclusion-exclusion: (41 + 94 - 17) / 782 = 118 / 782 = 0.151. Adding 41 and 94 counts the 17 shared days
+      twice. Because the two fall together so often, the union is well below what independence would give,
+      1 - (1 - 41/782)(1 - 94/782) = 0.166: the overlap that makes the pair risky also makes "at least one"
+      less frequent.
+debrief: >-
+  Every lift in the Okafor matrix is above 1: no pair of the trust's holdings was independent, and the
+  strongest pair, two very different businesses, had bad days together three and a half times as often as
+  independence predicts. That is the market at work, and it is why five holdings are not five independent
+  bets. Keep the number of conditioning days beside every figure: a row conditioned on 41 days and a row
+  conditioned on 117 do not deserve the same confidence.

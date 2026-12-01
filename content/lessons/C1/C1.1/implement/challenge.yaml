@@ -1,0 +1,64 @@
+id: C1.1.implement
+title: Prices in today's shares
+type: mathematical
+brief_mode: guided
+npc: dev
+concepts: [fin.corporate_actions, fin.total_return]
+revisits: [fin.simple_return, py.dicts]
+brief: |
+  Dev's return engine must stop treating a split as a loss and start counting dividends. Write the two
+  functions it will call. Dates are ISO text (`"2026-06-15"`), closes and dividends are in GBP per share.
+
+  **`split_adjusted(closes, ex_date, ratio)`**
+  `closes` maps each date to a close as the exchange printed it. Return a **new** dict with the same dates
+  in which every close dated **before** `ex_date` is divided by `ratio`, the number of new shares per old
+  share: `2` for a 2-for-1 split, `1.5` for 3-for-2, `0.1` for a 1-for-10 reverse split. The close on
+  `ex_date` and after is already in the new shares and stays as it is. Do not change `closes` itself.
+
+  **`total_return(closes, dividends, start, end)`**
+  `closes` is already in consistent units, and `dividends` maps an ex-date to the dividend per share in the
+  same units. Return the total return, as a decimal, from the close on `start` to the close on `end`, with
+  each dividend reinvested on its ex-date:
+
+  $$
+  1 + R = \prod_{t} \frac{P_t + D_t}{P_{t-1}}
+  $$
+
+  over the dates after `start` up to and including `end`, in date order. A dividend that goes ex on `start`
+  itself, or outside the window, is not part of the return. Do not round.
+acceptance:
+  - "`split_adjusted` divides only the closes before the ex-date, for any ratio, and returns a new dict"
+  - "The input dict is unchanged"
+  - "`total_return` equals the price return when there are no dividends in the window"
+  - "Dividends are reinvested on their ex-date, by multiplying daily factors"
+  - "Dividends outside the window, or on `start`, are ignored; results are unrounded"
+hints:
+  - "A split changes the units of every price before it. Which closes are already in today's shares?"
+  - "A dict comprehension builds a new dict from an old one. ISO dates compare correctly as text, so `day < ex_date` tells you which side of the split a date is on. For `total_return`, walk consecutive pairs of dates in sorted order."
+  - "`split_adjusted`: for each date and close, keep the close if the date is on or after the ex-date, otherwise divide it by the ratio. `total_return`: sort the dates, keep those from `start` to `end`, then multiply together `(close today + dividend today) / close yesterday` for each consecutive pair, where the dividend is `dividends.get(day, 0.0)`."
+  - |
+    ```
+    split_adjusted:
+        new dict: for each day, close -> close / ratio if day < ex_date else close
+
+    total_return:
+        days = sorted dates d with start <= d <= end
+        growth = 1
+        for each consecutive (yesterday, today) in days:
+            growth = growth * (close[today] + dividend on today, or 0) / close[yesterday]
+        give back growth - 1
+    ```
+  - |
+    ```python
+    def total_return(closes, dividends, start, end):
+        days = [day for day in sorted(closes) if start <= day <= end]
+        growth = 1.0
+        for yesterday, today in zip(days, days[1:]):
+            growth *= (closes[today] + dividends.get(today, 0.0)) / closes[yesterday]
+        return growth - 1
+    ```
+    `split_adjusted` is a single dict comprehension.
+debrief: >-
+  The two functions agree with the second route in the Understand tab: multiply the ex-date's close by the
+  ratio inside the daily factor, and no adjusted series is needed. A professional computes a return both ways
+  when a split is involved, because a mismatch is the cheapest way to find a mistake.

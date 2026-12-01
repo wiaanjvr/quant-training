@@ -1,0 +1,100 @@
+id: C3.6.master
+title: "Assessment: dilution at the value you state"
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [val.ev_bridge, val.dilution, val.non_operating]
+revisits: [val.fcff_dcf, val.fcfe, fin.net_debt]
+brief: |
+  Naledi Dube holds Tregarron Cold Chain for three families. Research values the shares well above the
+  market price of ZAR 19.50, and a broker values them almost exactly where research does by a different
+  route. Naledi has two worries: the research bridge diluted for options at the market price, and the two
+  valuations treat leases differently. Tobias has written the specification.
+
+  > **`per_share_value(enterprise_value, bridge, shares_in_issue, options)`** returns the value per share,
+  > in the currency of the inputs.
+  >
+  > `bridge` is a dict with the keys `borrowings`, `cash`, `lease_liabilities`, `non_controlling_interests`,
+  > `associates` (millions) and `leases_in_fcff`: `True` when the DCF's free cash flow already deducted
+  > lease payments as an operating cost, `False` when it is before them. Count every claim once.
+  >
+  > `options` is a list of dicts with `number` (millions) and `strike`. There is no market price argument,
+  > deliberately. If we say the shares are worth `v`, holders of every option struck below `v` will exercise:
+  > the company receives `number * strike` in cash and issues `number` new shares. The value per share you
+  > return must be consistent with that: the options you treat as exercised are exactly those struck below
+  > the value you return. The tranches may arrive in any order.
+  >
+  > Shareholders cannot lose more than their shares. If the claims exceed what the business is worth, the
+  > shares are worth `0.0` and no option is exercised.
+  >
+  > Do not modify the arguments.
+  >
+  > T.H.
+
+  Both valuations are in `tregarron.json`. This is an independent assessment: hints stop at level 3 and
+  there is no solution to reveal.
+acceptance:
+  - "Leases are subtracted only when FCFF is before lease payments"
+  - "Options are exercised at the value per share returned, not at the market price, and the result is consistent: exactly the tranches struck below it are exercised"
+  - "Equity that would be negative gives 0.0"
+  - "Hidden cases include unsorted tranches, a tranche whose exercise pushes the value below another tranche's strike, and other companies"
+hints:
+  - "Exercise is the treasury-stock method evaluated at your own value. What do the exercised options add to the equity, and to the share count? And which tranche is the first to become worth exercising as the value falls?"
+  - "With a set of exercised tranches fixed, the value per share has a closed form: (equity + cash received) / (shares + new shares). Work through the tranches in order of strike, cheapest first, and stop at the first one that is not in the money at the value so far."
+  - "Equity is the enterprise value less borrowings, less leases (only when `leases_in_fcff` is False), less minorities, plus cash and associates; return 0.0 if it is not positive. Sort the tranches by strike without changing the list you were given. Start with v = equity / shares. For each tranche in order: if its strike is below the current v, add `number * strike` to the cash received and `number` to the new shares and recompute v; otherwise stop, because every later tranche has a higher strike. Exercising a tranche moves v towards its strike but never below it."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.dilution
+    prompt: >-
+      For research's valuation your function returns about 22.61. Diluting at the market price of 19.50
+      instead gives 22.73. Why does the market-price method overstate the value per share here?
+    options:
+      - "It does not: the two methods should agree to the cent, so one of them has a bug"
+      - "At 19.50 the tranche struck at 21.00 is out of the money and is ignored, but at the value research is claiming, 22.61, its holders would exercise; a valuation that says the shares are worth more than the market must dilute at that higher value"
+      - "The market price is always too low, so it understates dilution"
+      - "The market-price method subtracts the leases twice"
+    answer: 1
+    explain: >-
+      Dilution depends on the price at which you assume holders decide. Reported diluted EPS uses the market
+      price. A valuation that concludes the shares are worth 22.61 cannot also assume that options struck at
+      21.00 will lapse. Five million extra shares less the cash they bring in cost about 0.12 a share here.
+      The more a valuation exceeds the market price, the larger this effect.
+  - id: u2
+    type: numeric
+    concept: val.non_operating
+    prompt: >-
+      The broker's DCF deducted lease payments inside FCFF. Had the broker also subtracted Tregarron's ZAR
+      520m lease liability in the bridge, by how much (in ZAR millions) would the broker's equity value be
+      understated?
+    answer: 520
+    tolerance: 0.5
+    explain: >-
+      The whole liability. The broker's cash flows have already paid for the leases, year by year; subtracting
+      the liability as well pays for them a second time. Once each valuation counts leases once, the two
+      reconcile: research gives about 22.61 a share and the broker about 22.98, a gap of under 2% that comes
+      from a ZAR 70m difference in equity value.
+  - id: u3
+    type: mcq
+    concept: val.ev_bridge
+    prompt: >-
+      Naledi's report to the families says: "Tregarron is worth 22.61 per share, 16% above the market price."
+      What should the sentence say instead?
+    options:
+      - "Exactly that: the bridge is exact arithmetic, so the 22.61 is exact"
+      - "That on research's assumptions the shares are worth about 22 to 23, and that the figure inherits every uncertainty in the enterprise value, which a modest change in the discount rate would move by more than the 16%"
+      - "That the shares are 16% undervalued and should be bought"
+      - "That the bridge is uncertain because book values were used, so the true figure is lower"
+    answer: 1
+    explain: >-
+      The bridge converts an enterprise value into a value per share faithfully, to as many decimals as you
+      like. It adds no evidence that the enterprise value is right. A DCF's enterprise value typically moves by 10 to 15%
+      for one percentage point on the WACC, and the value per share by more, because the debt does not move, so a 16% gap is a reason to look harder, not a measurement. A
+      precise number is not an accurate one, and a recommendation to buy needs more than one model's output.
+debrief: >-
+  The loop you wrote stops at the first tranche that is not worth exercising, and it can afford to: as
+  each tranche is exercised the value moves towards its strike but never below it, so the tranches already
+  counted stay in the money and the later, higher strikes can only fall further out. The same structure
+  reappears whenever a valuation's input depends on its output, and here the dependence had a closed form.
+  The lease toggle is the other habit worth keeping: the bridge is not a fixed list of subtractions but the
+  mirror image of the cash flows, and every item in it is there because of a choice made in the forecast.

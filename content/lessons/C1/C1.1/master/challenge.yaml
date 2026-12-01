@@ -1,0 +1,92 @@
+id: C1.1.master
+title: Two indices and a split
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [fin.indices, fin.equity, fin.corporate_actions]
+revisits: [fin.portfolio_weights, fin.total_return, py.dicts]
+brief: |
+  Tobias wants the firm to stop quoting an index it does not understand. He asks for a small index of four
+  GBP-listed companies, built two ways, over the week of Pellow's split. The data in the starter is as the
+  exchange printed it: `closes` maps ticker to a dict from date to close, `shares` gives shares in issue
+  (millions) on the first date, and `splits` maps a ticker to `(ex_date, ratio)` for splits in the window.
+  Every ticker has the same dates.
+
+  **`cap_weights(prices, shares)`**: from one date's `prices` (ticker to price) and `shares` (ticker to
+  shares in issue), return ticker to weight by market capitalisation. The weights sum to one.
+
+  **`price_weighted_index(closes, splits, base=100.0)`**: return date to level. The level is the sum of the
+  closes divided by a divisor chosen so that the first date's level is `base`. On a split's ex-date, change
+  the divisor so that the split alone does not move the index: the level on the ex-date must be what it would
+  have been had the splitting share's previous close already been in the new shares.
+
+  **`cap_weighted_index(closes, shares, splits, base=100.0)`**: return date to level, proportional to the
+  total market capitalisation of the four companies, `base` on the first date. A split multiplies a
+  company's shares in issue from its ex-date.
+
+  Do not round, and do not change the inputs.
+acceptance:
+  - "Capitalisation weights sum to one, and a split does not change them"
+  - "Both indices start at `base`; the price-weighted divisor changes on an ex-date so that the split alone moves nothing"
+  - "The capitalisation-weighted index counts the extra shares from the ex-date"
+  - "Both indices match independent calculations, for any splits, including reverse splits and two on one day"
+hints:
+  - "Each index answers 'how much did a basket change?' Which basket? One share of each company, or the whole of each company?"
+  - "For the divisor: on the ex-date, compare the sum of yesterday's closes with the same sum after dividing the splitting share's close by its ratio. The divisor scales by the ratio of those two sums."
+  - |
+    ```
+    price-weighted: divisor = sum(first closes) / base
+        for each (yesterday, today): if any split goes ex today,
+            divisor = divisor * sum(yesterday's closes, splitters divided by ratio) / sum(yesterday's closes)
+        level today = sum(today's closes) / divisor
+    cap-weighted: level today = base * total cap today / total cap on the first date,
+        where a company's shares are multiplied by its ratio from its ex-date
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.indices
+    prompt: "Had you not changed the divisor on 15 June, roughly how much would the price-weighted index have fallen that day, although no company lost much value?"
+    options:
+      - "About 0.6%"
+      - "About 25%"
+      - "About 50%"
+      - "Nothing: the divisor only matters for dividends"
+    answer: 1
+    explain: >-
+      The sum of closes went from 60.60 to 45.23, a fall of 25.4%, because Pellow's price halved. With the
+      divisor adjusted the index fell 0.58%, which is what the four companies actually did that day. The
+      divisor exists so that changes of units never pass for changes of value.
+  - id: u2
+    type: mcq
+    concept: fin.indices
+    prompt: "Camille proposes measuring the Hartwells' portfolio against the price-weighted version because it is simpler to explain. What is the strongest objection?"
+    options:
+      - "It cannot be computed every day"
+      - "Its weights follow share prices, not the size of the companies or of anyone's holdings, so it does not describe a portfolio anyone would hold"
+      - "It ignores dividends, whereas the capitalisation-weighted index includes them"
+      - "Price-weighted indices are illegal in the United Kingdom"
+    answer: 1
+    explain: >-
+      In the price-weighted index Pellow is half the index because its shares cost the most, though it is the
+      smallest company; after the split its weight falls from about a half to about a third overnight, for no
+      economic reason. A benchmark should
+      be a portfolio someone could hold. Both versions here are price indices: neither includes dividends.
+  - id: u3
+    type: mcq
+    concept: fin.total_return
+    prompt: "Pellow returned 20.5% in total last year. The family asks whether they should plan on about 20% next year. Which reply is right?"
+    options:
+      - "Yes: a year is long enough for the return to be representative"
+      - "Yes, less the dividend, so about 17%"
+      - "No: it is one year's realised outcome for one company, not an estimate of next year's; it says nothing reliable about what comes next"
+      - "No: total returns are always lower in the year after a split"
+    answer: 2
+    explain: >-
+      A realised return describes what happened, not what will. One year of one share is dominated by
+      that year's news and noise. Later modules show how wide the range of plausible outcomes is, and why the
+      firm never presents past performance as a forecast.
+debrief: >-
+  The two indices disagree because they ask different questions. The firm's benchmarks are
+  capitalisation-weighted for the reason the Master exposed: they are portfolios, so their weights mean
+  something, and corporate actions cannot move them.

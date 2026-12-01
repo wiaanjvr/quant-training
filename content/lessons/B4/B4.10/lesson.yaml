@@ -1,0 +1,167 @@
+id: B4.10
+title: "Permutation tests"
+npc: tobias
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: A test that assumes almost nothing
+  summary: >-
+    Tobias's dividend-raiser test leaned on a t-test, and his data break its assumptions: one company returned 217%,
+    returns are heavily skewed, and raisers cluster by sector. Build permutation and sign-flip tests, work out what
+    may legitimately be shuffled, and test the idea again.
+  dialog:
+    - who: tobias
+      text: "My dividend idea failed a t-test, and I accepted it. But I have been thinking about the t-test, and it does not deserve my trust either."
+    - who: tobias
+      text: "Arden Motors returned two hundred and seventeen per cent. The returns are lopsided. And whole sectors raised together."
+    - who: player
+      text: "A permutation test makes no assumption about the distribution."
+    - who: tobias
+      text: "It makes one assumption, about what may be shuffled. I want that one examined as carefully as the t-test's were."
+    - who: tobias
+      text: "Build it, then test my idea again, honestly. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: stat.permutation_tests
+    prompt: "What does shuffling the \"raised\" labels among the 54 companies simulate?"
+    options:
+      - "The returns the companies will earn next year"
+      - "A world in which the null hypothesis holds: if raising made no difference, the labels are arbitrary, and every assignment of the same number of labels was equally likely"
+      - "The sampling distribution of the mean return"
+      - "A larger sample of companies"
+    answer: 1
+    explain: >-
+      Each shuffle keeps the 54 returns exactly as they are and reassigns the labels at random, which is what the
+      null says the labels are. The spread of the statistic over many shuffles is its distribution under the null,
+      built without any formula.
+  - id: q2
+    type: numeric
+    concept: stat.permutation_tests
+    prompt: >-
+      Of 20,000 shuffles, 9,679 give a gap at least as extreme as the observed one. What is the permutation p-value
+      with the firm's convention, counting the observed labelling as one of the permutations? Give a decimal to three
+      places.
+    answer: 0.484
+    tolerance: 0.0005
+    explain: >-
+      (1 + 9,679) / (20,000 + 1) = 0.484. The +1 in the numerator and denominator adds the real labelling to the
+      shuffles, which keeps the p-value above zero and the test's false-positive rate at or below its level.
+  - id: q3
+    type: predict
+    concept: stat.permutation_tests
+    prompt: "An exact permutation test on four returns, listing every way to split them into two groups of two. What does this print? Type the output exactly."
+    code: |
+      from itertools import combinations
+
+      pooled = [3, 5, 1, 2]
+      observed = (3 + 5) / 2 - (1 + 2) / 2
+      extreme = 0
+      splits = list(combinations(range(4), 2))
+      for group in splits:
+          a = [pooled[i] for i in group]
+          b = [pooled[i] for i in range(4) if i not in group]
+          if abs(sum(a) / 2 - sum(b) / 2) >= abs(observed):
+              extreme += 1
+      print(extreme, len(splits))
+    answer: "2 6"
+    explain: >-
+      There are six ways to choose two of four. The observed split gives a gap of 4 - 1.5 = 2.5, and only it and its
+      mirror image, (1, 2) against (3, 5), are that extreme. The exact two-sided p-value is 2 / 6 = 0.33: with four
+      observations, even the most extreme split cannot be significant at 5%.
+  - id: q4
+    type: mcq
+    concept: stat.exchangeability
+    prompt: >-
+      To test whether Halberd's monthly returns differ from its benchmark's in the same months, what should a
+      permutation test shuffle?
+    options:
+      - "The 70 returns, ignoring which month each came from"
+      - "Nothing across months: under the null each month's active return is as likely to be positive as negative, so flip the sign of each month's difference at random"
+      - "The order of the months"
+      - "The benchmark's returns only"
+    answer: 1
+    explain: >-
+      The fund and its benchmark share each month's market, so the months are pairs and the pairs must stay intact.
+      The sign-flip test treats each month's difference as symmetric about zero under the null, which is the
+      exchangeability paired data offer. It also assumes the months are independent of each other.
+  - id: q5
+    type: mcq
+    concept: stat.exchangeability
+    prompt: >-
+      In FY2023 every Real Estate and Consumer Staples company raised its dividend and no Energy or Materials
+      company did. Why is shuffling the labels across the whole universe questionable?
+    options:
+      - "Because sectors have different numbers of companies"
+      - "Because under the null 'raising makes no difference', a label is still tied to its sector: a shuffle that moves raises from Real Estate to Energy mixes the sectors' own returns into the null, so the test is partly a test of sectors; shuffling within each sector keeps that fixed"
+      - "Because permutation tests cannot handle more than two groups"
+      - "Because sectors make the returns normal"
+    answer: 1
+    explain: >-
+      Exchangeability must hold under the null you mean to test. If sector returns differ and raisers cluster by
+      sector, the labels are not exchangeable across sectors. A stratified shuffle tests the question Tobias cares
+      about: within a sector, do raisers do better?
+  - id: q6
+    type: mcq
+    concept: stat.permutation_tests
+    prompt: >-
+      Tobias ran four permutation tests (two cohorts, means and medians), and FY2024's difference in medians has
+      p = 0.047. What should he report?
+    options:
+      - "That FY2024 shows significant underperformance by raisers"
+      - "That one of four tests fell just below 0.05, which is close to what four tests of nothing produce; under Holm's procedure the smallest p-value must be below 0.05 / 4 = 0.0125, so nothing is significant, and the statistic should have been chosen before looking"
+      - "That medians are better than means"
+      - "That permutation tests contradict t-tests"
+    answer: 1
+    explain: >-
+      A permutation test is still a test, and four of them are four chances at a false positive. Choosing the
+      statistic after seeing which one gives the smallest p-value is the same selection B4.5 warned against.
+
+explore:
+  intro: |
+    **Shuffling labels.** The playground loads Tobias's two cohorts and runs a permutation test of FY2023's
+    raisers-minus-others mean return with 5,000 shuffles, each row of one array a shuffle.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Drop Arden Motors (`ARDM`) from FY2023 and create `p_without`: the permutation p-value for the difference in means without it."
+      insight: >-
+        About 0.82, and the gap falls from 8.6 points to 1.7. A permutation test assumes no distribution, but a mean
+        is still a mean: one company can still carry it. Robust tests and robust statistics are different things.
+    - id: e2
+      prompt: "Create `p_median`: the FY2023 permutation p-value for the difference in medians, with all 54 companies."
+      insight: >-
+        About 0.57. The median ignores Arden Motors' size, so the gap is smaller, 5.8 points, and no more significant.
+        Choosing a statistic is legitimate; choosing it after seeing which gives the smaller p-value is not.
+    - id: e3
+      prompt: "For FY2024, create `p_stratified`: the p-value for the difference in means when the labels are shuffled only within each sector."
+      insight: >-
+        About 0.11, against 0.29 for the unrestricted shuffle. Holding each sector's raisers fixed removes the
+        sectors' own returns from the null distribution. But the raw difference still carries the sectors' imbalance
+        into every shuffle, so its null distribution is off centre: subtract each sector's mean first and the p-value
+        is about 0.047, one test among several, and far from Holm's bar.
+    - id: e4
+      prompt: "Create `p_flip`: a sign-flip p-value for Halberd's mean monthly active return (month-end NAV against month-end index, first month dropped), with 5,000 random sign patterns."
+      insight: >-
+        About 0.80, the same as the one-sample t-test gives. Where the t-test's assumptions are reasonable, the
+        permutation test agrees with it; its value lies in the cases where they are not.
+
+capability:
+  id: permutation_tests
+  name: Permutation tests
+  description: >-
+    Hypothesis tests that assume almost nothing: label shuffles for two groups, sign flips for paired returns and
+    stratified shuffles within sectors, reproducible from a seed, with a stated view of what may be exchanged under
+    the null.
+
+debrief:
+  - who: tobias
+    text: "Nought point four eight with the shuffle, nought point eight two without Arden Motors, nought point one one within sectors. My idea has now failed three different ways."
+  - who: tobias
+    text: "The one test that came in under five per cent was the fourth of four, and it was not the statistic I would have chosen first. I am not counting it."
+  - who: tobias
+    text: "The sign-flip goes in the manager review. A fund and its benchmark share every month, and now we test them as pairs."

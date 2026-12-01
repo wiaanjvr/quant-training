@@ -1,0 +1,55 @@
+id: C2.9.implement
+title: The income statement from drivers
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.driver_forecasting]
+revisits: [fin.growth_rates, fin.margins, ds.numpy_vectorisation, py.functions]
+brief: |
+  Tobias's first rule for the new model: no future number is ever typed in. Only drivers are, and the
+  statements follow from them. Start with the income statement.
+
+  **`forecast_income(revenue_m, growth, drivers, base_year)`**
+
+  - `revenue_m` is revenue in `base_year`, the last reported year (millions). `growth` is a sequence of
+    annual revenue growth rates, as decimals, one for each forecast year: `base_year + 1`, `base_year + 2`,
+    and so on.
+  - `drivers` is a dict with `gross_margin` (gross profit / revenue), `opex_ratio` (operating expenses /
+    revenue), `da_ratio` (depreciation and amortisation / revenue), `interest_m` (interest expense each
+    year, millions) and `tax_rate`.
+  - Return a DataFrame indexed by `fiscal_year` (the forecast years, as ints) with these float columns, in
+    order: `revenue_m`, `gross_profit_m`, `ebitda_m`, `operating_profit_m`, `pre_tax_income_m`,
+    `tax_expense_m`, `net_income_m`.
+  - The lines follow the firm's statements: EBITDA is gross profit less operating expenses, operating profit
+    is EBITDA less D&A, pre-tax income is operating profit less interest. Tax is `tax_rate` times pre-tax
+    income when that is positive, and zero on a loss.
+  - Compute with NumPy arrays over all the years at once: no Python loop over the years. Compounding is a
+    cumulative product.
+acceptance:
+  - "Revenue compounds: each year's revenue is the previous year's times one plus that year's growth"
+  - "Every line follows from revenue and the drivers, with no tax on a loss"
+  - "The index is the forecast years, starting at `base_year + 1`"
+  - "No loop over the years: arrays do the work"
+hints:
+  - "Which single line depends on all the years before it? Once you have that line for every year, every other line is the same arithmetic applied to each year separately."
+  - "`np.cumprod` turns growth factors into cumulative growth. `np.where(condition, a, b)` picks between two arrays element by element, which is how a rule like 'zero tax on a loss' is applied without a loop. `np.arange` makes the year index."
+  - "Convert `growth` to an array, compute revenue as `revenue_m * np.cumprod(1 + growth)`, then each line as an array: gross profit, EBITDA, operating profit, pre-tax income, tax (with `np.where` for losses), net income. Build the DataFrame with the years `base_year + 1` to `base_year + len(growth)` as its index."
+  - |
+    ```
+    g = growth as a float array
+    revenue = revenue_m * cumulative product of (1 + g)
+    gross = revenue * gross_margin; ebitda = gross - revenue * opex_ratio
+    operating = ebitda - revenue * da_ratio; pre_tax = operating - interest_m
+    tax = tax_rate * pre_tax where pre_tax > 0, else 0
+    index = base_year + 1 ... base_year + len(g), named fiscal_year
+    ```
+  - |
+    ```python
+    revenue = revenue_m * np.cumprod(1 + np.asarray(growth, dtype=float))
+    years = pd.Index(np.arange(base_year + 1, base_year + 1 + len(revenue)), name="fiscal_year")
+    ```
+debrief: >-
+  Every number in the table can now be traced to one of six assumptions, and changing one recomputes
+  everything. That is the whole point of a driver-based model: a reviewer argues with the growth rate or the
+  margin, never with a number in a cell that someone once typed. Notice also how little code compounding
+  needs as a cumulative product; the loop you did not write is a loop that cannot be off by one year.

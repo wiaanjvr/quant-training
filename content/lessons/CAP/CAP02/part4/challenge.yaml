@@ -1,0 +1,130 @@
+id: CAP02.part4
+title: "Part 4: The pack"
+type: data
+brief_mode: specified
+npc: tobias
+datasets: [v1/market/securities.csv, v1/market/prices.csv, v1/finance/yield_curves.csv]
+concepts: [ds.subplots, se.unit_tests, ds.benchmarking, val.false_precision]
+revisits: [se.assertions, se.reproducibility, fin.red_flags, fin.peer_comparison, val.sensitivity_tables, fin.point_in_time_fundamentals]
+limits: {run_s: 60, check_s: 200, cpu_s: 900, wall_s: 900, memory_mb: 1536}
+brief: |
+  Last, the pack itself: everything about a company on a few pages, every number challengeable, and all
+  forty regenerated in under a minute. Tobias's specification:
+
+  > **`analysis_pack(ticker, folder=".")`** returns a dict, built by calling `load_company`, `ratios`,
+  > `peer_table`, `quality_review` and `value_company` (you may add optional arguments of your own). The
+  > market date is the latest in `prices.csv`, and the company is as known on that date.
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"profile"`, `"issues"`, `"articulation"` | from `load_company` |
+  > | `"checked"` | `True` when no identity fails once the loader's corrections are made |
+  > | `"ratios"`, `"quality"`, `"valuation"` | from `ratios`, `quality_review` and `value_company` |
+  > | `"peers"` | a DataFrame indexed by `metric` (`pe`, `underlying_pe`, `pb`, `ev_ebitda`) with the columns `company`, `sector_median` (over the company's sector in the delivery, the company included, ignoring undefined values) and `difference` |
+  > | `"figures"` | a DataFrame with the columns `section`, `name`, `fiscal_year`, `value` and `sources`: one row for every number the pack publishes about the company (below) |
+  > | `"chart"` | a matplotlib Figure of four titled panels, money labelled with the currency, one of them showing the valuation range against the price (saying so when a value was floored at zero), or why there is none |
+  >
+  > The figures: every defined ratio in every year (section `"ratios"`, `name` the column); the
+  > company's defined multiples (`"peers"`, the peer table's fiscal year); every quality measure
+  > (`"quality"`, `name` the problem); and for a valued company `"valuation"` rows named `wacc`,
+  > `enterprise_value`, `equity_value`, `base_case`, `range_low`, `range_high`, `ev_ebitda_price` and
+  > `pe_price` (year 0). `sources` lists every line the number was computed from: the filing lines of each
+  > statement figure in its definition, in the versions the template uses, and for market data the line
+  > of `prices.csv`, `yield_curves.csv` or `securities.csv`, written like `"prices.csv:118"` (header as
+  > line 1). Only a zero that rests entirely on nil lines, such as the dividend of a company that pays
+  > none, has no line to cite.
+  >
+  > **`build_packs(folder=".")`** returns `{ticker: pack}` for every company with a filing, in under a
+  > minute for the forty. Close each chart once it is drawn (`plt.close(fig)`): the pack keeps the Figure.
+  >
+  > **Tests.** At least two `test_` functions that call `analysis_pack` on one or two companies and assert
+  > on what the pack publishes. I will run them on a correct system and on five faulty packs: one that
+  > reports a net-cash company's net debt as positive, one that gives a loss-maker a negative P/E, one that
+  > drops sign errors from its issues, one that discounts the terminal value a year too far, and one whose
+  > figures have lost their sources. They must catch at least three.
+  >
+  > **`FINDINGS`**, from one run of `build_packs` over the forty:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `packs`, `seconds` | how many packs, and how long `build_packs` took |
+  > | `sign_errors` | the sign errors reported across the packs' issues |
+  > | `restated_down` | how many companies have a `restated_down` problem |
+  > | `problems` | the problems raised across all forty reviews |
+  > | `most_flagged` | the ticker with the most problems |
+  > | `valued`, `above_range` | how many companies are valued by DCF, and how many of them trade above their range |
+  > | `note` | two or three sentences for Tobias: what the first run shows, and what it does not |
+  >
+  > T.H.
+
+  The starter includes research's reference solutions to parts 1 to 3. `FINDINGS` must reproduce from your
+  own packs; the note is checked for length only, so write it for Tobias.
+acceptance:
+  - "Every pack has every section, and every number it publishes is in its figures table with its source lines"
+  - "Sources point at the versions used: restated comparatives, corrected signs, the market lines priced from"
+  - "All forty packs are built in under a minute"
+  - "Your tests pass on a correct system and catch at least three of the five faulty packs"
+  - "FINDINGS reproduce from your own packs"
+hints:
+  - "Two separate problems: provenance (which lines does each published number rest on?) and time (what does each of the forty packs recompute that is the same for all of them?). Solve provenance once, as data, rather than inside every calculation."
+  - "Keep a table from each ratio to the statement figures in its definition, (statement, field, years back), and look each one up in `company['sources']`; the normalised tax rate reads tax and pre-tax income in every profitable year. A line number in a market file is the row's position in the DataFrame plus 2. For time, measure first: the peer table and the large CSVs are the same for every pack."
+  - "`build_packs` builds `peer_table(folder)` once and passes it to every `analysis_pack` (and on to `value_company(..., peers=...)`); cache the large CSV reads. `figures` is a loop over the sections that appends `{section, name, fiscal_year, value, sources}` for every value that is not NaN. Good tests: Brightwater's net debt is negative; Halcyon's P/E is NaN; Beaumont's issues report one sign error, on capital expenditure; the enterprise value recomputes from the pack's own FCFF, WACC and growth; every figure has a source."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.false_precision
+    prompt: >-
+      Wren Health's pack shows a range of 49 to 94 per share, a base case of about 65.8, and the price of 72.85
+      within the range. An adviser asks for "the number" to put in a client's letter. What should research give?
+    options:
+      - "65.83, the base case, because it is the most precise figure the model produces"
+      - "The range, with the base case labelled as one set of assumptions: a quarter of a point of WACC moves the base case by about 3.5 to 4 dollars, and what the analysis supports is that the price lies inside what the house's assumptions can justify, not that the shares are worth any one figure"
+      - "72.85, because a price inside the range is a correct price"
+      - "94, the top of the range, because the price is below it and will rise towards it"
+    answer: 1
+    explain: >-
+      A precise valuation is not an accurate one. Wren's sensitivity table runs from about 50 to 94 for WACCs and
+      growth rates nobody can tell apart from the base case, so quoting 65.83 claims a precision the inputs do not
+      have. A price inside the range says the market's expectations are within what the house's assumptions can
+      justify; it says nothing about where the price will go.
+  - id: u2
+    type: mcq
+    concept: fin.point_in_time_fundamentals
+    prompt: >-
+      Today Quillon's pack shows only `restated_down` for FY2024. Run on 30 June 2025, the same system raised a
+      receivables build on FY2024. Research now wants to test how well its flags warned of trouble in the past.
+      Which figures should that test use?
+    options:
+      - "Today's restated figures, because they are the correct ones"
+      - "The figures as published on each date: the restated history no longer shows the receivables build the original FY2024 accounts showed, so a test on it would miss exactly the warnings that mattered, and would measure a screen nobody could have run"
+      - "Either: the restatement changed only one year"
+      - "Neither: companies that restate should be dropped from the test"
+    answer: 1
+    explain: >-
+      A restatement rewrites history after the fact. On 30 June 2025 the original accounts were all anyone had, and
+      they showed Quillon's customers taking about 24 days longer to pay; that is the warning a flag exists to give.
+      Testing flags on restated figures removes the evidence they reacted to, and dropping restaters removes the very
+      companies the flags are for. This is why the loader keeps every version and loads any date.
+  - id: u3
+    type: mcq
+    concept: fin.red_flags
+    prompt: >-
+      Once the five sign errors are corrected, every identity holds for all forty companies and every pack is
+      `checked`. A committee member concludes that the forty companies' figures are now correct. What is the
+      right answer?
+    options:
+      - "Yes: figures that satisfy every identity are correct"
+      - "No: the identities prove the figures agree with each other. Quillon's original FY2024 accounts satisfied every identity and still overstated revenue by 9.80 million; only the restatement a year later showed it. The checks catch arithmetic and sign errors cheaply, not a misstatement that is consistent"
+      - "No: the corrections may have introduced errors, so the figures as printed should be used"
+      - "Yes, but only for companies that did not restate"
+    answer: 1
+    explain: >-
+      A clean number is not a correct number. Booking revenue early moves revenue, receivables, profit and equity
+      together, and every identity still holds; so does a careful fraud. Articulation is worth checking because it
+      catches real errors at no cost, but it is evidence of consistency, never of truth.
+debrief: >-
+  Forty packs, each a few pages, every number in them one click from the line of the filing it came from, and the
+  whole run in a few seconds because the shared work is done once. Notice what the system now makes impossible:
+  two analysts with two definitions of a margin, a restated figure quietly replacing the original, a sign error
+  fixed without a trace, a valuation without its sensitivities. Notice also what it cannot do: tell you which
+  companies to buy. That is still the committee's job, and now it starts from figures everyone agrees on.

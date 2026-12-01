@@ -1,0 +1,69 @@
+id: B1.8.apply
+title: Halberd, explained twice in a row
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [la.svd, la.pseudo_inverse, la.low_rank]
+revisits: [la.least_squares, la.conditioning, la.orthogonality]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Tobias Harrow's specification for the style analysis he will take to the committee:
+
+  > I explain Halberd Active Equity's daily returns with five products we can buy: MWEI, MWEF, SGBE, KGLD and
+  > CPIT, from `fund_prices.csv` (`nav`, simple daily returns). I want four functions. The ordinary regression,
+  > so that I can show the committee what goes wrong. The direction the data cannot see, so that I can show
+  > them why. A regression that leaves that direction out. And how much of the five products' variation the
+  > retained directions hold, so that I can say what leaving it out cost.
+  >
+  > T.H.
+
+  `F` is a `(T, k)` array of the drivers' daily returns and `y` a `(T,)` array of Halberd's on the same days.
+  "Centred" means each column minus its own mean over the rows given.
+
+  - **`style_betas(F, y)`** returns shape `(k,)`: the least-squares slopes of `y` on an intercept and the
+    columns of `F`.
+  - **`weakest_direction(F)`** returns `(value, v)`: the smallest singular value of the centred `F` and its
+    right singular vector, a unit vector of shape `(k,)` (either sign).
+  - **`truncated_betas(F, y, r)`** returns shape `(k,)`: the slopes from the pseudo-inverse of the centred `F`
+    that keeps only its `r` largest singular values, applied to the centred `y`.
+  - **`share_kept(F, r)`** returns the share of the centred `F`'s sum of squared entries that its best rank-`r`
+    approximation keeps.
+
+  None of them may modify `F` or `y`. Then print, for the whole history and for each half (the first 391 days
+  and the last 391), the ordinary betas and the betas truncated to four directions, and the share kept by four.
+acceptance:
+  - "The ordinary betas swing between the halves: MWEI from about -0.16 to about -0.73"
+  - "The weakest direction is MWEF minus MWEI, with a singular value of about 0.0034"
+  - "Truncated to four directions, MWEI and MWEF each get about 0.525, and stay within about 0.02 of that on each half"
+  - "Four directions keep about 99.997% of the five products' variation"
+hints:
+  - "The ordinary regression and the truncated one differ in a single term of the SVD expansion of the least-squares solution. Which term, and why is it the one that moves?"
+  - "Centre with `F - F.mean(axis=0)`. `np.linalg.svd(Fc, full_matrices=False)` gives `U, s, Vt`; the weakest direction is the last row of `Vt`. The rank-r pseudo-inverse uses the first `r` columns of `U`, values of `s` and rows of `Vt`. The squared singular values add up to the sum of squared entries."
+  - "`style_betas`: `np.linalg.lstsq` on `np.column_stack([np.ones(T), F])`, dropping the intercept. `weakest_direction`: `s[-1]` and `Vt[-1]`. `truncated_betas`: `Vt[:r].T @ ((U[:, :r].T @ yc) / s[:r])`. `share_kept`: `(s[:r] ** 2).sum() / (s ** 2).sum()`."
+  - |
+    ```
+    truncated_betas(F, y, r):
+        Fc = F minus its column means;  yc = y minus its mean
+        U, s, Vt = reduced SVD of Fc
+        coordinates = (first r columns of U)' yc, each divided by its singular value
+        give back (first r rows of Vt)' times coordinates
+
+    weakest_direction(F):
+        U, s, Vt = reduced SVD of the centred F
+        give back the last singular value and the last row of Vt
+    ```
+  - |
+    ```python
+    def style_betas(F, y):
+        X = np.column_stack([np.ones(len(F)), F])
+        return np.linalg.lstsq(X, y, rcond=None)[0][1:]
+    ```
+    `truncated_betas` is the same least-squares solution written as a sum over singular directions, stopped
+    after `r` of them.
+debrief: >-
+  The ordinary regression and the truncated one fit Halberd almost equally well, $R^2$ of 0.9476 against 0.9473,
+  and they disagree completely about MWEI and MWEF. That is the signature of a direction the data cannot see.
+  The fit does not depend on it, so the data cannot pin it down, and the ordinary regression fills it with noise.
+  Truncation fills it with the smallest-length convention instead: an equal split, stable from one half to the
+  other. Neither is a fact about Halberd. The fact is the sum, about 1.05, which both regressions agree on and
+  which is what Tobias should quote.

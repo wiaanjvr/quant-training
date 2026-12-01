@@ -1,0 +1,98 @@
+id: C2.9.master
+title: "Assessment: how wrong do forecasts go?"
+type: research
+brief_mode: specified
+npc: tobias
+concepts: [fin.forecast_humility, fin.driver_forecasting]
+revisits: [fin.growth_rates, fin.point_in_time_fundamentals, ds.numpy_vectorisation]
+datasets: [v1/finance/income_statement.csv]
+brief: |
+  Before Tobias puts his name to a forecast from the new model, he wants to know how far simple forecasts
+  have missed on companies like ours, using only what was known when each forecast was made.
+
+  > **`forecast_errors(income)`** takes the income statements as read from `income_statement.csv`. A
+  > forecast of FY t + 1 revenue is made on 1 March of year t + 1, the day FY t is published, so it may use
+  > figures up to FY t and nothing later. Make one for every company and every **origin** year t for which
+  > the company reports revenue in t - 1, t and t + 1, by two methods:
+  >
+  > - **naive**: last year's growth continues, revenue(t) x revenue(t) / revenue(t - 1);
+  > - **base rate**: the typical company's growth, revenue(t) x (1 + the median, across every company
+  >   with a growth rate in year t, of revenue(t) / revenue(t - 1) - 1).
+  >
+  > Return a DataFrame indexed by `ticker` and `origin` (sorted) with these float columns, in order:
+  > `naive_forecast`, `base_rate_forecast`, `actual` (revenue in t + 1), `naive_error` and
+  > `base_rate_error` (each forecast / actual - 1).
+  >
+  > Then report your findings in a dict named `FINDINGS`:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `naive_mae` | the median absolute naive error (a number) |
+  > | `base_rate_mae` | the median absolute base-rate error |
+  > | `share_within_5pct` | the share of naive forecasts whose absolute error is at most 0.05 |
+  > | `abs_error_p90` | the 90th percentile of the absolute naive errors (`Series.quantile(0.9)`) |
+  > | `better_method` | `"naive"` or `"base rate"`, whichever has the lower median absolute error, or `"too close to call"` if the two differ by less than 0.005 |
+  > | `advice` | a sentence or two: what should be written next to a one-year revenue forecast from the model? |
+  >
+  > T.H.
+
+  Numbers in `FINDINGS` must come from your own `forecast_errors`. The advice is checked for presence and
+  length only; write it for Tobias, not for the checks. This is an independent assessment: three hint
+  levels, hidden cases, and no solution to reveal.
+acceptance:
+  - "One row per company and origin year with enough history, sorted, five float columns"
+  - "The base rate uses the growth rates known at the origin, never the year being forecast"
+  - "`FINDINGS` reports the medians, the share within 5%, the 90th percentile and a method chosen by the stated rule"
+hints:
+  - "Each forecast has a date, and only figures published by that date may enter it. For the base rate, which year's growth rates have been published on 1 March of t + 1?"
+  - "A pivot of revenue (tickers by years) turns every comparison into column arithmetic: growth in year t is `wide[t] / wide[t - 1] - 1`, and its median across companies is `.median()` on that column. Stack the per-origin results into one table at the end."
+  - "For each origin t (every year with a year before it and a year after it), take revenue in t - 1, t and t + 1 from the pivot; compute the naive forecast, the base-rate forecast with the median growth of year t, the actual, and the two errors; drop companies missing any of the three years. Then take the absolute errors' medians, the share at most 0.05, the 0.9 quantile, and apply the 0.005 rule."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.forecast_humility
+    prompt: "A one-year revenue forecast from the model says 1,250 million. Given your findings, how should it appear in the research note?"
+    options:
+      - "As 1,250 million, since the model balances to the cent"
+      - "As about 1,250 million with an explicit range: in this universe a typical one-year revenue forecast misses by about 4%, and one in ten misses by more than 10%"
+      - "It should not appear at all: forecasts are useless"
+      - "As 1,250 million plus or minus 0.5%, the difference between the two methods"
+    answer: 1
+    explain: >-
+      The model's internal consistency says nothing about the accuracy of its growth assumption. History says
+      simple revenue forecasts miss by about 4% for the typical company and by over 10% one time in ten, and
+      revenue is the easiest line to forecast. A point estimate without that range invites the reader to trust
+      it far more than the evidence allows.
+  - id: u2
+    type: mcq
+    concept: fin.forecast_humility
+    prompt: "In this data the base-rate method has the lower median error in two of the three origin years. Should the firm adopt it as its forecasting method?"
+    options:
+      - "Yes: it won the comparison"
+      - "Not on this evidence: three origin years in one universe of sixty companies, with a difference of about a tenth of a percentage point, cannot distinguish the methods; the honest conclusion is that a company's own recent growth adds little over the typical company's"
+      - "No: the naive method is always better for growing companies"
+      - "Yes, but only for technology companies"
+    answer: 1
+    explain: >-
+      A backtest that a method won narrowly, on 180 forecasts from three years, is not evidence it will keep
+      winning. What the comparison does show is useful in itself: knowing a company's own last year of growth
+      barely improved on assuming typical growth. That is a lesson about humility, not a new method.
+  - id: u3
+    type: mcq
+    concept: fin.point_in_time_fundamentals
+    prompt: "A colleague computes the base rate from the median growth of the year being forecast, and its median error falls from about 3.8% to about 3.5%. What has happened?"
+    options:
+      - "They found a better forecasting method"
+      - "They used information that was not published until a year after the forecast was made; the improvement is look-ahead bias, not skill"
+      - "Nothing: the median growth is the same in every year"
+      - "The improvement is real because medians are robust to outliers"
+    answer: 1
+    explain: >-
+      On 1 March of t + 1, nobody knows how the typical company will grow during t + 1. Using that year's
+      median puts part of the answer into the forecast, so of course the error shrinks. Every backtest of a
+      forecasting method must be built only from what was known at each forecast's date.
+debrief: >-
+  You measured the forecasting problem before trusting a forecast: about 4% typical error on next year's
+  revenue, one miss in ten beyond 10%, and a company's own recent growth adding little over the typical
+  company's. None of that is a reason not to forecast. It is the width of the range the forecast deserves,
+  and the reason the next module values businesses with ranges rather than single numbers.

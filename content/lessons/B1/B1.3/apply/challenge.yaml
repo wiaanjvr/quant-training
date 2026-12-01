@@ -1,0 +1,65 @@
+id: B1.3.apply
+title: Dev's fund-mix script
+type: debugging
+brief_mode: specified
+npc: dev
+concepts: [la.linear_systems, la.inverse, la.conditioning]
+revisits: [ds.testing_helpers, se.debugging, py.float_precision]
+brief: |
+  Dev's fund-mix script is in the editor. It runs, and Naledi has stopped trusting it. `factsheets.csv` is
+  in your workspace: one row per fund, with its `equity`, `bonds` and `cash` shares as decimals.
+
+  What Naledi has seen:
+
+  1. For Kingsmere (KCF), Otterburn (OBA) and Fallowfield (FGE), the script recommends weights that do not
+     give 60% equities, 30% bonds and 10% cash when she multiplies them out against the factsheets by hand.
+  2. Naledi built a matrix herself, one fund per column, for Kingsmere and both Otterburn share classes (OBA
+     and OBI, whose factsheets are identical), and passed it to `fund_mix`. It answered with weights in the
+     quadrillions instead of raising the `ValueError` its docstring promises.
+  3. Dev's own test, `test_known_mix`, fails, although he worked out its expected weights by hand and they
+     are right.
+
+  There are **three defects**, one behind each symptom. Find and fix them, keeping the function names and
+  arguments. What the repaired script must do:
+
+  - `composition_matrix(factsheets, funds)` returns the asset classes by funds matrix: shape
+    `(3, len(funds))`, column `j` holding fund `j`'s equity, bond and cash shares.
+  - `fund_mix(A, target)` returns the weights with $\mathbf{A}\mathbf{w} = \mathbf{b}$, using `np.linalg.solve` (the
+    firm's rule: never invert a matrix to solve a system, so no `np.linalg.inv`). It raises `ValueError` when
+    the funds cannot give a unique mix: when `A` is not square, when NumPy reports it singular, or when its
+    condition number `np.linalg.cond(A)` exceeds `1e12`. It does not judge whether a mix is sensible; a
+    fragile mix is still returned.
+  - `test_known_mix()` passes on a correct `fund_mix` and fails on a wrong one.
+acceptance:
+  - "`composition_matrix` puts each fund in a column, and its weights reproduce 60/30/10 when multiplied out"
+  - "Identical share classes, and any other singular set, raise `ValueError` in either order"
+  - "`fund_mix` solves with `np.linalg.solve` and never calls `np.linalg.inv`"
+  - "`test_known_mix` passes on a correct `fund_mix` and catches one that solves the wrong system"
+hints:
+  - "Take the symptoms one at a time and make each one small: print the matrix for the three funds and ask which way round it should be; print the determinant for the identical pair; print the difference between the test's two arrays."
+  - "`A @ w` should equal the target, so the rows of `A` must be asset classes. A computed determinant is almost never exactly zero. Floats that agree to the last digit or two are compared with `np.testing.assert_allclose` (A3.8), not with `==`."
+  - "Transpose the matrix `composition_matrix` builds, so that each fund is a column. In `fund_mix`, replace the determinant test with a check on `np.linalg.cond(A)` against `1e12`, solve with `np.linalg.solve`, and turn NumPy's `np.linalg.LinAlgError` into a `ValueError` with `try` and `except`. In the test, compare with `np.testing.assert_allclose`."
+  - |
+    ```
+    fund_mix(A, target):
+        if the condition number of A is above 1e12: raise ValueError
+        try:
+            give back np.linalg.solve(A, target)
+        except np.linalg.LinAlgError:
+            raise ValueError (not square, or singular)
+    ```
+  - |
+    ```python
+    def test_known_mix():
+        """Kingsmere, Otterburn and Fallowfield reach 60/30/10 with weights Dev worked out by hand."""
+        A = np.array([[0.25, 0.55, 0.97], [0.55, 0.40, 0.00], [0.20, 0.05, 0.03]])
+        expected = np.array([22 / 57, 25 / 114, 45 / 114])
+        np.testing.assert_allclose(fund_mix(A, np.array([0.60, 0.30, 0.10])), expected)
+    ```
+debrief: >-
+  Three defects, three lessons. A matrix the wrong way round still solves, and produces an answer to a
+  different question: always multiply the answer back out. A determinant compared with zero never fires on a
+  computer, because rounding leaves something like 1e-19 where exact arithmetic would leave 0; the condition
+  number is the measure of trouble that does not depend on units. And `==` between floats is a test that
+  fails on correct code. The inverse, meanwhile, was never the cause of a symptom, which is the point: it is
+  slower and less accurate, and it does nothing to protect you from a singular matrix.

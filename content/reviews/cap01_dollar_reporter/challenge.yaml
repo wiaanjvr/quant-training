@@ -1,0 +1,32 @@
+id: R.cap01_dollar_reporter
+title: A London share with dollar accounts
+type: review
+brief_mode: specified
+npc: ingrid
+concepts: [fin.fx_quotes, val.multiple_pitfalls]
+brief: |
+  Ingrid Solberg's concentration report shows every holding's market value in the client's own currency,
+  and its P/E. One holding has broken it: a miner whose shares trade in London in pounds while its accounts
+  are in US dollars. The report converted both from pounds.
+
+  > **`market_value(amount, currency, base, usd_per_unit)`** converts `amount` in `currency` into `base`.
+  > `usd_per_unit` maps `"GBP"`, `"EUR"` and `"ZAR"` to US dollars per one unit of that currency; a US
+  > dollar is always worth 1 and may be absent from the mapping. A currency with no rate raises `KeyError`.
+  >
+  > **`price_to_earnings(close, shares_m, listing, net_income_m, reporting, usd_per_unit)`**: market
+  > capitalisation (`close` x `shares_m`, in the listing currency) over trailing net income (in the
+  > reporting currency), both converted into US dollars first. A loss, or zero earnings, gives
+  > `float("nan")`: there is no P/E without earnings.
+acceptance:
+  - "`market_value` multiplies by the source currency's rate and divides by the base currency's, with USD as 1"
+  - "The P/E converts price and earnings each from its own currency"
+  - "No earnings, no P/E: NaN, never a negative or infinite multiple"
+hints:
+  - "Rates are quoted as dollars per unit. To go from pounds to rand, what do you pass through, and in which direction is each step a multiplication?"
+  - "Look rates up with a dictionary that has USD added as 1.0, for example `{**usd_per_unit, \"USD\": 1.0}`. An amount in c is amount x rate(c) dollars, and a dollar amount is amount / rate(b) in b."
+  - "`market_value` returns `amount * rates[currency] / rates[base]`. For the P/E, convert `close * shares_m` from the listing currency and `net_income_m` from the reporting currency, both into USD, then return NaN unless the earnings are positive, otherwise their ratio."
+debrief: >-
+  The ratio of two amounts in the same currency needs no exchange rate at all, which is why the mistake
+  hides: for every holding but one the report was right. The miner is the case where price and accounts
+  live in different currencies, and a P/E built from pounds over dollars is off by the whole exchange rate
+  while looking entirely ordinary.

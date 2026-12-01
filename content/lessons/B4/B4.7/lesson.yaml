@@ -1,0 +1,159 @@
+id: B4.7
+title: "Linear regression"
+npc: tobias
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: How much of Halberd is just the market?
+  summary: >-
+    Naledi's portfolios hold Halberd Active Equity, and she wants to know how much of its return is simply the
+    market's and how much is left over once the market is removed. Build the regression, its standard errors and
+    R-squared by hand, and look at what it leaves behind.
+  dialog:
+    - who: tobias
+      text: "Naledi has a question about Halberd that sounds simple. How much of its return is just the market, and how much is left over?"
+    - who: player
+      text: "A regression of the fund on the index."
+    - who: tobias
+      text: "Yes. And I want it built by hand, with standard errors I can follow, not a number from a vendor's screen. The vendor's betas are another conversation."
+    - who: tobias
+      text: "The leftover is what Halberd charges one point four per cent a year for. If it is nothing, Naledi needs to know."
+    - who: tobias
+      text: "Start with the engine and its tests. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.ols
+    prompt: >-
+      A fund's daily returns have a correlation of 0.6 with the index's. The fund's annualised volatility is 20% and
+      the index's is 15%. What is the fund's beta from a regression on the index? Give a decimal to two places.
+    answer: 0.8
+    tolerance: 0.005
+    explain: >-
+      With one regressor the OLS slope is the correlation times the ratio of the standard deviations:
+      0.6 x 0.20 / 0.15 = 0.80. Annualising scales both volatilities by the same factor, so it cancels. A high
+      correlation does not mean a beta near 1: a fund can follow the market closely and move less than it.
+  - id: q2
+    type: predict
+    concept: stat.ols
+    prompt: "A least-squares line through four points. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      x = np.array([0.0, 1.0, 2.0, 3.0])
+      y = np.array([1.0, 2.0, 2.0, 5.0])
+      X = np.column_stack([np.ones(4), x])
+      coef, *_ = np.linalg.lstsq(X, y, rcond=None)
+      print(round(coef[0], 2), round(coef[1], 2))
+    answer: "0.7 1.2"
+    explain: >-
+      The means are 1.5 and 2.5. The sum of the products of deviations is 6 and the sum of squared deviations of x
+      is 5, so the slope is 6 / 5 = 1.2, and the intercept is 2.5 - 1.2 x 1.5 = 0.7. The column of ones is what
+      gives the line an intercept; without it, the line would be forced through the origin.
+  - id: q3
+    type: mcq
+    concept: stat.coefficient_inference
+    prompt: >-
+      Halberd's annualised intercept is -0.87% with a standard error of 2.35% (t = -0.37, two-sided p = 0.71). What
+      can Naledi fairly say?
+    options:
+      - "That Halberd destroys 0.87% a year of value"
+      - "That the record gives no evidence either way about the leftover: it is consistent with anything from about -5.5% to +3.7% a year, including zero"
+      - "That Halberd has no skill, because p is large"
+      - "That the beta must be wrong, because the intercept is negative"
+    answer: 1
+    explain: >-
+      The estimate is negative, but it sits well within one standard error of zero. A large p-value says the data
+      cannot tell; it does not say the true intercept is zero, and the interval shows how much is still possible in
+      both directions.
+  - id: q4
+    type: mcq
+    concept: stat.coefficient_inference
+    prompt: >-
+      The Meridian index fund (MWEF), regressed on the index it tracks, has an intercept of -0.37% a year with
+      t = -3.4. What does that significant result mean?
+    options:
+      - "That the index fund's manager has negative skill and should be replaced"
+      - "That the fund loses about its 0.45% ongoing charge to the index each year; with R-squared of 0.9999 the residuals are tiny, so even a small, expected shortfall is measured precisely"
+      - "That the regression is broken, because an index fund should have an intercept of exactly zero"
+      - "That the index fund beats the index"
+    answer: 1
+    explain: >-
+      A t-statistic is an estimate over its standard error. When the market explains nearly everything, the standard
+      error of the intercept is tiny, and the fee, about 0.45% a year, becomes highly significant. Significance says
+      how precisely something is known, not whether it is skill or whether it matters.
+  - id: q5
+    type: mcq
+    concept: stat.residual_analysis
+    prompt: "Why is the correlation between a regression's residuals and its regressor useless as a diagnostic?"
+    options:
+      - "Because residuals are always normally distributed"
+      - "Because least squares makes the residuals exactly uncorrelated with every regressor in the model, whatever the data; patterns worth finding show up against time, against squared moves, or against variables the model left out"
+      - "Because the correlation would be too small to measure"
+      - "Because the regressor is not random"
+    answer: 1
+    explain: >-
+      The normal equations say precisely that the residuals are orthogonal to each column of X. That correlation is
+      zero by construction, for a good model and a terrible one alike. Diagnostics have to look where the fit has
+      not already looked.
+  - id: q6
+    type: numeric
+    concept: stat.coefficient_inference
+    prompt: >-
+      A fund's annualised volatility is 18% and its regression on the index has R-squared 0.95. What is the
+      annualised volatility of its residuals, the part the market does not explain? Give a decimal to three places.
+    answer: 0.040
+    tolerance: 0.0005
+    explain: >-
+      R-squared is the share of variance explained, so the residuals carry 1 - 0.95 = 0.05 of the variance:
+      0.18 x sqrt(0.05) = 0.040. Explaining 95% of the variance leaves about a fifth of the volatility, because
+      volatility is the square root of variance. That leftover 4% a year is what a client pays an active fee for.
+
+explore:
+  intro: |
+    **A fund against its market.** The playground loads Halberd's NAV and the firm's index, computes their daily
+    returns on the same dates, and fits the market model with `np.linalg.lstsq`.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `beta_from_correlation`: the correlation of Halberd's and the index's daily returns times the ratio of their standard deviations (Halberd's over the index's)."
+      insight: >-
+        1.050, the regression's slope exactly. With one regressor, beta is correlation rescaled into the units of
+        the two series: a fund can be highly correlated with the market and still move less than it, or more.
+    - id: e2
+      prompt: "Swap the roles: regress the index's returns on Halberd's and create `reverse_slope`."
+      insight: >-
+        0.90, not 1 / 1.050 = 0.95. Least squares minimises vertical distances, so which series is explained matters,
+        and the product of the two slopes is R-squared, 0.947. The market model puts the fund on the left because
+        the question is what the market explains about the fund.
+    - id: e3
+      prompt: "Fit the same model to the Meridian index fund (`MWEF`) and create `mwef_t`: the t-statistic of its intercept."
+      insight: >-
+        About -3.4: significant at any usual level. It is the fund's ongoing charge, about 0.45% a year, measured
+        precisely because the market explains 99.99% of the variance and almost nothing is left to blur it.
+    - id: e4
+      prompt: "Create `resid_corr`: the correlation of Halberd's residuals with the index's returns. Then plot the residuals against the dates with `plt.plot`."
+      insight: >-
+        Zero to fifteen decimal places, for any data at all: least squares makes residuals uncorrelated with every
+        regressor. The plot over time is where a residual can still show something, a change of behaviour or a
+        cluster of large days.
+
+capability:
+  id: market_model_regression
+  name: Market model regression
+  description: >-
+    Any fund or share split into the market's part and the leftover: beta and alpha with standard errors,
+    t-statistics and R-squared from a regression built and tested by hand, residual checks for what the market does
+    not explain, and the vendor's betas compared with the firm's own.
+
+debrief:
+  - who: tobias
+    text: "Ninety-five per cent of Halberd's daily variation is the market, and the leftover is minus nought point nine per cent a year, give or take two and a half. Naledi has her answer, and it is not a comfortable one for Halberd."
+  - who: tobias
+    text: "The vendor's betas are another matter. They rank the shares as we do, but they are measured against a different market. A beta is always a beta against something."
+  - who: tobias
+    text: "And Camille's bond fund with six per cent of alpha is going on the wall. It is the cleanest example of a wrong benchmark I have seen."

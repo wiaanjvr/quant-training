@@ -1,0 +1,455 @@
+{
+ "dataset": "finance",
+ "version": "v1",
+ "description": "Company statements consistent with v1/market/fundamentals.csv, plus the rates, macro, commodity, fund and bond data a lesson on markets, statements or valuation needs, all for Vale & Harrow's world.",
+ "generator": "content/datasets/generators/build_finance.py",
+ "seed": 20260214,
+ "depends_on": {
+  "../market/fundamentals.csv": "replayed draw for draw; every published figure appears unchanged",
+  "../market/regimes.csv": "drives policy decisions, the yield level factor, commodities and fund premiums",
+  "../market/index.csv": "the market factor for yields, commodities and the equity funds",
+  "../market/prices.csv": "the property companies behind CPIT"
+ },
+ "notes": [
+  "Synthetic data. Companies, funds, clients and issuers are fictional. Nothing here is evidence about real markets or future returns.",
+  "Money in the statements is in millions of the company's listing currency (the currency column), to two decimal places.",
+  "Rates, yields, coupons, inflation, growth, charges and returns are decimals: 0.0425 is 4.25%.",
+  "The firm annualises daily figures with 252 trading days, although this calendar has about 261 business days a year (no holidays).",
+  "interest_expense_m is the model's historical cost of debt on year-end borrowings (about 4 to 7%). For rand companies it sits well below today's government yields: a book rate is stale, and a cost of debt for valuation comes from market yields (bonds.csv, yield_curves.csv)."
+ ],
+ "conventions": {
+  "fiscal_year": "Every company's fiscal year ends on 31 December. FY2020 appears only as the opening balance sheet.",
+  "signs_in_cash_flow": "Cash flow lines carry their sign: outflows (capital expenditure, development, acquisitions, dividends, debt repaid, shares bought back) are negative.",
+  "free_cash_flow": "free_cash_flow_m = cash_from_operations_m + capital_expenditure_m + capitalised_development_m (both negative): the fundamentals definition, unchanged.",
+  "dividends": "dividend_per_share is the dividend declared for that fiscal year. It is declared and paid early in the following year (IAS 10: no liability at the year end), so FY t's dividend appears in FY t+1's dividends_paid_m and retained earnings.",
+  "eps": "eps_basic divides net income by the weighted average of opening and closing shares (shares_weighted_m), as reported. The v1 universe and fundamentals use year-end shares, so the two EPS figures differ where the share count moved.",
+  "buy_backs": "shares_issued_repurchased_m is negative for net buy-backs (charged to retained earnings) and positive for net issues (added to share capital).",
+  "financials": "Banks and insurers (sector Financials) use the same template: no cost of sales (revenue is total operating income), no receivables, inventory or payables; customer deposits and policy reserves sit in other_non_current_liabilities_m, and loans and investments in other_non_current_assets_m. Their EBITDA is a model quantity, not a figure an analyst would use for a bank.",
+  "long_term_assets": "Property, plant and equipment and intangible assets include acquisitions, disposals and currency effects, so they do not roll forward from the cash flow statement alone.",
+  "yields": "Government yields per currency. 3M and 6M are money-market yields, simple interest on ACT/360 (USD, EUR) or ACT/365 (GBP, ZAR). 1Y and longer are par yields with semi-annual coupons (USD, GBP, ZAR) or annual coupons (EUR).",
+  "policy_rates": "One row per scheduled meeting, changed or not; the new rate applies from the next business day. Moves are 25 basis points.",
+  "ratings": "Ratings are the firm's own scale, assigned from interest cover and leverage, with no sovereign ceiling: a strong rand company (Yarrow Provisions, A) can rank above the BB-rated Republic of South Africa, which real agencies rarely allow. Compare yields within a currency: median yields by rating across currencies mix very different government curves.",
+  "bonds": "Clean prices per 100 of face value on price_date, for settlement on that date. Coupons are paid coupons_per_year times a year on the maturity date's day of the month. Accrued interest is ACT/ACT within the coupon period; it is not included in clean_price.",
+  "funds": "nav is net asset value per share or unit, after the ongoing charge, which accrues as ongoing_charge / 252 on every business day (about 3.6% more than the stated charge over a calendar year of about 261 business days; tracking noise makes any one year's realised drag differ again). market_price is the exchange price for ETFs, ETCs and the investment trust, and empty for open-ended funds, which deal only at NAV.",
+  "macro": "currency names the economy (USD United States, GBP United Kingdom, EUR euro area, ZAR South Africa). cpi_index is 100 in January 2021. inflation_yoy is computed from the published index; it is empty for 2021's first twelve months."
+ },
+ "identities": [
+  "gross_profit = revenue - cost_of_sales",
+  "ebitda = gross_profit - operating_expenses + other_operating_income",
+  "operating_profit = ebitda - depreciation_amortisation - impairment",
+  "pre_tax_income = operating_profit - interest_expense;  net_income = pre_tax_income - tax_expense",
+  "total_assets = total_liabilities + total_equity (and both match fundamentals.csv)",
+  "total_equity = share_capital + retained_earnings;  short_term_debt + long_term_debt = fundamentals total_debt_m",
+  "cash_from_operations = net_income + depreciation_amortisation + impairment + other_non_cash + change_in_working_capital",
+  "change_in_working_capital = -(change in receivables + inventory - payables) from the balance sheets",
+  "net_borrowing = change in short_term_debt + long_term_debt",
+  "cash_end = cash_start + operations + investing + financing = balance-sheet cash; cash_start = last year's balance-sheet cash",
+  "retained_earnings[t] = retained_earnings[t-1] + net_income - dividends paid - buy-backs",
+  "share_capital[t] = share_capital[t-1] + share issues",
+  "All identities hold exactly to the cent of a million: the generator asserts them."
+ ],
+ "stories": {
+  "BWS": "Receivables outgrow revenue (DSO 58 days at the end of FY2020, 59 in FY2021, 83 in FY2025) while payables stretch to hold working capital level; development spending is capitalised at a rising rate (4.2m to 12.0m a year), which keeps it out of EBITDA; FY2025 EBITDA includes a 6.60m one-off gain on the sale of the Ledgerline payroll product line (proceeds 10.90m in investing cash flow). Underlying EBITDA, before the gain and with development expensed, grows more slowly than revenue in FY2025.",
+  "TMH": "Inventory builds far faster than sales (DIO 64 days at the end of FY2020, 63 in FY2021, 103 in FY2025); suppliers, not cash, fund it.",
+  "SBT": "FY2025 impairment of 2,177.51m turns a cash-generative year into a reported loss.",
+  "HXR": "FY2025 impairment of 520.49m on top of falling revenue; most of the loss is not cash."
+ },
+ "rate_model": {
+  "USD": {
+   "start": 0.0525,
+   "end": 0.035,
+   "spacing": 33,
+   "offset": 4,
+   "neutral": 0.0325,
+   "premium": 0.01,
+   "vol": 4.0,
+   "flight": -0.55,
+   "equity": 2.0,
+   "policy_rate": "Federal funds target (upper bound)"
+  },
+  "GBP": {
+   "start": 0.0525,
+   "end": 0.0375,
+   "spacing": 32,
+   "offset": 21,
+   "neutral": 0.0325,
+   "premium": 0.011,
+   "vol": 4.5,
+   "flight": -0.5,
+   "equity": 1.8,
+   "policy_rate": "Bank Rate"
+  },
+  "EUR": {
+   "start": 0.04,
+   "end": 0.02,
+   "spacing": 30,
+   "offset": 13,
+   "neutral": 0.02,
+   "premium": 0.008,
+   "vol": 3.5,
+   "flight": -0.45,
+   "equity": 1.5,
+   "policy_rate": "Deposit facility rate"
+  },
+  "ZAR": {
+   "start": 0.0825,
+   "end": 0.0675,
+   "spacing": 43,
+   "offset": 30,
+   "neutral": 0.065,
+   "premium": 0.028,
+   "vol": 6.5,
+   "flight": 0.8,
+   "equity": -2.5,
+   "policy_rate": "Repo rate"
+  }
+ },
+ "files": {
+  "income_statement.csv": {
+   "rows": 300,
+   "bytes": 36964,
+   "sha256": "8a5928e463f50e5e29ec976032c01cda32f8d67773b5426e3bff37219dd6cd54",
+   "columns": {
+    "ticker": "Company, see v1/market/securities.csv.",
+    "fiscal_year": "2021 to 2025.",
+    "currency": "Listing and reporting currency.",
+    "revenue_m": "Revenue (total operating income for financials).",
+    "cost_of_sales_m": "Cost of sales; zero for financials.",
+    "gross_profit_m": "Revenue less cost of sales.",
+    "operating_expenses_m": "Selling, general, administrative and research costs expensed.",
+    "other_operating_income_m": "One-off operating gains (disposals). Zero unless a story says otherwise.",
+    "ebitda_m": "Earnings before interest, tax, depreciation, amortisation and impairment, as in fundamentals.csv.",
+    "depreciation_amortisation_m": "Depreciation of property and equipment and amortisation of intangibles.",
+    "impairment_m": "Non-cash write-downs.",
+    "operating_profit_m": "EBIT.",
+    "interest_expense_m": "Interest on borrowings.",
+    "pre_tax_income_m": "Profit before tax.",
+    "tax_expense_m": "Income tax; zero on a loss.",
+    "net_income_m": "Profit after tax, as in fundamentals.csv.",
+    "shares_weighted_m": "Weighted average shares in issue (mean of opening and closing), millions.",
+    "eps_basic": "Basic earnings per share, net income / shares_weighted_m, in the listing currency.",
+    "dividend_per_share": "Dividend declared for the year, paid the following year."
+   }
+  },
+  "balance_sheet.csv": {
+   "rows": 360,
+   "bytes": 60950,
+   "sha256": "21a4a7936f300e3143605ccde995e5c72e49bcd7bbf250df0c1185f513f1bcd2",
+   "columns": {
+    "ticker": "Company.",
+    "fiscal_year": "Year end, 31 December; 2020 to 2025.",
+    "currency": "Reporting currency.",
+    "cash_m": "Cash and equivalents.",
+    "receivables_m": "Trade receivables.",
+    "inventory_m": "Inventories.",
+    "other_current_assets_m": "Prepayments and other current assets.",
+    "total_current_assets_m": "Sum of the four above.",
+    "property_plant_equipment_m": "Net property, plant and equipment (investment property for real estate).",
+    "intangible_assets_m": "Goodwill and intangible assets, including capitalised development.",
+    "other_non_current_assets_m": "Investments and other long-term assets (loans and investments for financials).",
+    "total_assets_m": "As in fundamentals.csv.",
+    "payables_m": "Trade and other payables.",
+    "short_term_debt_m": "Borrowings due within a year.",
+    "other_current_liabilities_m": "Accruals, tax and other current liabilities.",
+    "total_current_liabilities_m": "Payables, short-term debt and other current liabilities.",
+    "long_term_debt_m": "Borrowings due after a year.",
+    "other_non_current_liabilities_m": "Provisions, deferred tax, leases and other (deposits and reserves for financials).",
+    "total_liabilities_m": "All liabilities.",
+    "share_capital_m": "Share capital and premium.",
+    "retained_earnings_m": "Accumulated profits less dividends and buy-backs (negative: an accumulated deficit).",
+    "total_equity_m": "As in fundamentals.csv.",
+    "total_liabilities_and_equity_m": "Equals total_assets_m.",
+    "shares_year_end_m": "Shares in issue at the year end, millions, as in fundamentals.csv."
+   }
+  },
+  "cash_flow.csv": {
+   "rows": 300,
+   "bytes": 41929,
+   "sha256": "48ff4add1ea9235dfb7429af65f355ab628e30f29ed6765ea02aade3d12f91cd",
+   "columns": {
+    "ticker": "Company.",
+    "fiscal_year": "2021 to 2025.",
+    "currency": "Reporting currency.",
+    "net_income_m": "From the income statement.",
+    "depreciation_amortisation_m": "Added back.",
+    "impairment_m": "Added back.",
+    "other_non_cash_m": "Other non-cash items, such as removing a gain whose cash sits in investing.",
+    "change_in_working_capital_m": "Negative when working capital absorbed cash.",
+    "cash_from_operations_m": "Operating cash flow.",
+    "capital_expenditure_m": "Purchases of property, plant and equipment (negative).",
+    "capitalised_development_m": "Development spending recorded as an intangible asset (negative).",
+    "acquisitions_m": "Businesses and investments bought (negative).",
+    "disposals_m": "Proceeds from businesses and investments sold (positive).",
+    "cash_from_investing_m": "Investing cash flow.",
+    "net_borrowing_m": "Debt raised less repaid.",
+    "shares_issued_repurchased_m": "Positive for issues, negative for buy-backs.",
+    "dividends_paid_m": "Dividends paid (negative).",
+    "cash_from_financing_m": "Financing cash flow.",
+    "net_change_in_cash_m": "Operations + investing + financing.",
+    "cash_start_m": "Opening cash.",
+    "cash_end_m": "Closing cash.",
+    "free_cash_flow_m": "As in fundamentals.csv; see conventions."
+   }
+  },
+  "yield_curves.csv": {
+   "rows": 21924,
+   "bytes": 576314,
+   "sha256": "ead76e6ccc082d557b8d78f161b7b3b01ac2b5f16ca8abcdffddd9146f283ddd",
+   "columns": {
+    "date": "Business day, ISO.",
+    "currency": "USD, GBP, EUR or ZAR.",
+    "tenor": "3M, 6M, 1Y, 2Y, 5Y, 10Y or 30Y.",
+    "yield": "Government yield, decimal; see conventions."
+   }
+  },
+  "policy_rates.csv": {
+   "rows": 92,
+   "bytes": 2295,
+   "sha256": "26e30604af73d53f22f2c388dccc03cdb527fae3df23122ec786350d579d683d",
+   "columns": {
+    "date": "Meeting date.",
+    "currency": "Central bank's currency.",
+    "rate": "Policy rate after the meeting, decimal.",
+    "change_bps": "Change at this meeting, basis points (0 for a hold)."
+   }
+  },
+  "macro_monthly.csv": {
+   "rows": 280,
+   "bytes": 9009,
+   "sha256": "85cc1e1b3b0c8e4cc001e64f0366c0bac83caffee3f218e37211b6f7f3889361",
+   "columns": {
+    "month": "YYYY-MM.",
+    "currency": "Economy; see conventions.",
+    "cpi_index": "Consumer price index, January 2021 = 100.",
+    "inflation_yoy": "Twelve-month change in cpi_index, decimal.",
+    "unemployment_rate": "Share of the labour force, decimal."
+   }
+  },
+  "gdp_quarterly.csv": {
+   "rows": 92,
+   "bytes": 1698,
+   "sha256": "af4215bcf688b650851723c11670012f9895538668a2f66330ab3cdd2f90c505",
+   "columns": {
+    "quarter": "YYYYQn.",
+    "currency": "Economy.",
+    "real_gdp_growth_yoy": "Real GDP growth on the same quarter a year earlier, decimal."
+   }
+  },
+  "commodities.csv": {
+   "rows": 1566,
+   "bytes": 36826,
+   "sha256": "7cf11698ff2eb019db0fd7a2ea969d71459cb70ab91fd5258a95919458a8a9f7",
+   "columns": {
+    "date": "Business day.",
+    "commodity": "gold (USD per troy ounce) or brent (USD per barrel).",
+    "price_usd": "Settlement price."
+   }
+  },
+  "funds.csv": {
+   "rows": 6,
+   "bytes": 1068,
+   "sha256": "3ea46e3a37a5654385962ac14d02f9aca6cb141e1c5d24bf816642c5dfd674a7",
+   "columns": {
+    "fund_id": "Identifier.",
+    "name": "Fund name (fictional).",
+    "structure": "ETF, ETC, open-ended fund or investment trust.",
+    "currency": "Dealing currency.",
+    "benchmark": "What it tracks or is compared with.",
+    "ongoing_charge": "Annual ongoing charge, decimal, accrued daily in the NAV.",
+    "dealing": "How investors buy and sell.",
+    "replication": "How it gets its exposure.",
+    "launched": "Launch date."
+   }
+  },
+  "fund_prices.csv": {
+   "rows": 4698,
+   "bytes": 138621,
+   "sha256": "5f6f6f7f052eaf905903ac43311f1d94d7b63a16594f300dc67bc41ede5ba251",
+   "columns": {
+    "date": "Business day.",
+    "fund_id": "See funds.csv.",
+    "nav": "Net asset value per share or unit.",
+    "market_price": "Exchange price; empty for open-ended funds."
+   }
+  },
+  "bonds.csv": {
+   "rows": 64,
+   "bytes": 7141,
+   "sha256": "dc04613315d56acbaeefff115620510f4b883fcdeab817e251220e4e9cce5ccf",
+   "columns": {
+    "bond_id": "Identifier.",
+    "issuer": "Issuer (companies match securities.csv).",
+    "ticker": "Issuer's ticker; empty for governments.",
+    "currency": "Currency of the bond.",
+    "kind": "government, or corporate senior unsecured.",
+    "rating": "Credit rating on the firm's scale (AAA to B).",
+    "coupon_rate": "Annual coupon, decimal of face value.",
+    "coupons_per_year": "1 or 2.",
+    "issue_date": "Issue date.",
+    "maturity_date": "Final payment date.",
+    "price_date": "Pricing and settlement date.",
+    "clean_price": "Price per 100 face, excluding accrued interest."
+   }
+  }
+ },
+ "verification": {
+  "statements": {
+   "rows": {
+    "income_statement": 300,
+    "balance_sheet": 360,
+    "cash_flow": 300
+   },
+   "effective_tax_rate": {
+    "min": 0.0887,
+    "median": 0.2409,
+    "max": 0.2794
+   },
+   "receivable_days_median": 48.0,
+   "eps_year_end_vs_weighted_max_gap": 1.13,
+   "acquisition_years": 65,
+   "disposal_years": 25,
+   "accumulated_deficits": [
+    "HLD"
+   ]
+  },
+  "rates": {
+   "USD": {
+    "ten_year_first": 0.04567,
+    "ten_year_last": 0.04054,
+    "ten_year_daily_change_bp_sd": 4.64,
+    "slope_10y_minus_3m_last_bp": 75.1,
+    "corr_10y_change_with_equity": 0.452,
+    "decisions": 24,
+    "moves": 7
+   },
+   "GBP": {
+    "ten_year_first": 0.04588,
+    "ten_year_last": 0.03621,
+    "ten_year_daily_change_bp_sd": 4.77,
+    "slope_10y_minus_3m_last_bp": 36.9,
+    "corr_10y_change_with_equity": 0.449,
+    "decisions": 24,
+    "moves": 6
+   },
+   "EUR": {
+    "ten_year_first": 0.03024,
+    "ten_year_last": 0.03176,
+    "ten_year_daily_change_bp_sd": 3.58,
+    "slope_10y_minus_3m_last_bp": 107.5,
+    "corr_10y_change_with_equity": 0.409,
+    "decisions": 26,
+    "moves": 8
+   },
+   "ZAR": {
+    "ten_year_first": 0.09419,
+    "ten_year_last": 0.09186,
+    "ten_year_daily_change_bp_sd": 6.88,
+    "slope_10y_minus_3m_last_bp": 250.1,
+    "corr_10y_change_with_equity": -0.397,
+    "decisions": 18,
+    "moves": 8
+   }
+  },
+  "markets": {
+   "commodities": {
+    "brent": {
+     "first": 86.53,
+     "last": 54.4,
+     "volatility_annualised": 0.3015,
+     "correlation_with_index": 0.347
+    },
+    "gold": {
+     "first": 1985.4,
+     "last": 1888.28,
+     "volatility_annualised": 0.1484,
+     "correlation_with_index": -0.156
+    }
+   },
+   "funds": {
+    "MWEI": {
+     "total_return": 0.1334,
+     "index_total_return": 0.1396,
+     "tracking_error_annualised": 0.002,
+     "premium_mean": -0.0001,
+     "premium_range": [
+      -0.0055,
+      0.0053
+     ]
+    },
+    "MWEF": {
+     "total_return": 0.1265,
+     "index_total_return": 0.1396,
+     "tracking_error_annualised": 0.0019
+    },
+    "HAEF": {
+     "total_return": 0.1111,
+     "index_total_return": 0.1396,
+     "tracking_error_annualised": 0.0421
+    },
+    "SGBE": {
+     "total_return": 0.1783,
+     "premium_mean": 0.0,
+     "premium_range": [
+      -0.0053,
+      0.006
+     ]
+    },
+    "KGLD": {
+     "total_return": -0.0563,
+     "premium_mean": 0.0001,
+     "premium_range": [
+      -0.0064,
+      0.0067
+     ]
+    },
+    "CPIT": {
+     "total_return": 0.0742,
+     "premium_mean": -0.0926,
+     "premium_range": [
+      -0.1528,
+      -0.0555
+     ]
+    }
+   },
+   "bonds": {
+    "count": 64,
+    "government": 24,
+    "corporate": 40,
+    "ratings": {
+     "BBB": 14,
+     "BB": 12,
+     "B": 8,
+     "A": 6
+    },
+    "median_yield_by_rating": {
+     "A": 0.0447,
+     "B": 0.0831,
+     "BB": 0.0929,
+     "BBB": 0.0531
+    }
+   },
+   "macro_latest": {
+    "USD": {
+     "cpi_index": 126.9,
+     "inflation_yoy": 0.0259,
+     "unemployment_rate": 0.0416
+    },
+    "GBP": {
+     "cpi_index": 134.1,
+     "inflation_yoy": 0.027,
+     "unemployment_rate": 0.0448
+    },
+    "EUR": {
+     "cpi_index": 126.85,
+     "inflation_yoy": 0.0182,
+     "unemployment_rate": 0.0622
+    },
+    "ZAR": {
+     "cpi_index": 129.68,
+     "inflation_yoy": 0.0373,
+     "unemployment_rate": 0.317
+    }
+   }
+  }
+ }
+}

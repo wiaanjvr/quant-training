@@ -1,0 +1,66 @@
+id: B4.11.apply
+title: Kittiwake, with a prior
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [stat.prior_posterior, stat.shrinkage, stat.credible_intervals]
+revisits: [stat.confidence_intervals, stat.ci_interpretation, stat.estimators, prob.odds_updating]
+brief: |
+  Eleanor wants her prior and Kittiwake's year combined, the result stated as probabilities, and the effect of her
+  own prior made visible. `kittiwake_record.csv` holds the twelve months (`month`, `fund_return`,
+  `benchmark_return`). The fund's returns are gross, before its fee, so its alpha is the value added before charges,
+  and an alpha above the fee is value added after it.
+
+  > **`alpha_posterior(record, prior_mean, prior_sd, fee, level)`**: `record` a DataFrame of monthly returns with
+  > those columns. The estimate is the mean monthly active return times 12; its standard error is the tracking error
+  > (monthly standard deviation of the active returns, `ddof=1`, times the square root of 12) over the square root of
+  > the record's years, treated as known. With a normal prior N(`prior_mean`, `prior_sd`^2), return a dict:
+  > `"estimate"`, `"standard_error"`, `"prior_weight"` (the weight the posterior mean puts on the prior mean),
+  > `"posterior_mean"`, `"posterior_sd"`, `"low"` and `"high"` (the equal-tailed credible interval at `level`) and
+  > `"prob_above_fee"` (the posterior probability that the annual alpha exceeds `fee`).
+  >
+  > **`hit_rate_posterior(record, prior_successes, prior_failures, level)`**: a month is a hit when the fund's return
+  > is above the benchmark's (a tie is not). With a Beta prior, return a dict: `"hits"`, `"months"`,
+  > `"posterior_mean"`, `"low"`, `"high"` (equal-tailed at `level`) and `"prob_above_half"`.
+  >
+  > **`prior_sensitivity(record, prior_sds, fee)`**: a DataFrame indexed by each prior standard deviation in
+  > `prior_sds` (prior mean 0), in the order given, with the columns `posterior_mean` and `prob_above_fee`.
+  >
+  > Do not change the record. E.V.
+
+  Print Kittiwake's alpha posterior with a N(0, 0.02^2) prior, its 1.5% fee and a 95% level; its hit rate with a
+  Beta(10, 10) prior; and the sensitivity to prior standard deviations of 0.01, 0.02 and 0.04.
+acceptance:
+  - "An estimate of 0.171 with a standard error of 0.0665 becomes a posterior mean of about 0.0142, with 92% of the weight on the prior"
+  - "A 95% credible interval of about -0.023 to 0.052, and a probability of about 0.48 of beating the fee"
+  - "Eleven hits in twelve: a posterior mean hit rate of about 0.66, and a probability of about 0.96 that it exceeds a half"
+  - "With prior standard deviations of 0.01, 0.02 and 0.04 the posterior mean is about 0.004, 0.014 and 0.046"
+hints:
+  - "Three summaries of the same twelve months: one about the size of the edge, one about how often it shows, and one about how much the answer owes to the prior. What does each need from the record?"
+  - "The active returns are `fund_return - benchmark_return`. Your `normal_posterior`, `normal_credible`, `beta_posterior` and `beta_credible` from the Implement challenge do the updating. The prior's weight is s^2 / (s^2 + tau^2); a probability above a threshold is `stats.norm.sf` or `stats.beta.sf`."
+  - "`alpha_posterior`: `active = record[\"fund_return\"] - record[\"benchmark_return\"]`; `estimate = 12 * active.mean()`; `se = active.std(ddof=1) * np.sqrt(12) / np.sqrt(len(active) / 12)`; then the posterior, the interval and `stats.norm.sf(fee, mean, sd)`. `prior_sensitivity`: loop over `prior_sds` calling `alpha_posterior` and build the DataFrame."
+  - |
+    ```
+    alpha_posterior(record, m0, tau, fee, level):
+        active = fund minus benchmark;  x = 12 * mean;  s = sd(ddof=1) * sqrt(12) / sqrt(months / 12)
+        weight on prior = s^2 / (s^2 + tau^2)
+        posterior mean, sd = normal update of (m0, tau) with (x, s)
+        interval at level;  P(alpha > fee) = upper tail of the posterior at fee
+
+    hit_rate_posterior(record, c, d, level):
+        hits = months where fund > benchmark;  Beta(c + hits, d + misses)
+    ```
+  - |
+    ```python
+    def hit_rate_posterior(record, prior_successes, prior_failures, level):
+        hits = int((record["fund_return"] > record["benchmark_return"]).sum())
+        months = len(record)
+        c, d = prior_successes + hits, prior_failures + months - hits
+        ...
+    ```
+debrief: >-
+  Kittiwake's year, combined with Eleanor's experience: a posterior mean alpha of 1.4% a year, a 95% credible range
+  of about -2.3% to +5.2%, and even odds of earning its 1.5% fee. Eleven months in twelve says the fund beats its
+  benchmark more often than not with probability 0.96, which is a statement about consistency, not size. The
+  sensitivity table is the honest part: halve Eleanor's prior and the posterior mean falls to 0.4%; double it and it
+  rises to 4.6%. With twelve months, the prior is doing most of the work, and the report must say so.

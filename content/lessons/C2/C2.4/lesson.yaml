@@ -1,0 +1,153 @@
+id: C2.4
+title: Returns on capital
+npc: eleanor
+location: research
+estimated_minutes: 80
+
+ticket:
+  subject: Same return, different bank
+  summary: >-
+    Two banks pitched for the income portfolios both report a return on equity of 12%. Eleanor suspects one of
+    them earns it through leverage rather than a better business, and wants it shown.
+  dialog:
+    - who: eleanor
+      text: "Two brokers, two banks, the same pitch: twelve per cent return on equity, steady dividend, suitable for cautious families."
+    - who: player
+      text: "If the returns are the same, what is the problem?"
+    - who: eleanor
+      text: "A return is only half a sentence. Twelve per cent on what, funded how? A bank can double its return on equity by doubling its borrowing, and it will look exactly as clever until a bad year arrives."
+    - who: eleanor
+      text: "Take the return apart for me. Margin, turnover, leverage. Show me which of these two is the better bank and which is the bigger bet."
+    - who: player
+      text: "And for the companies that are not banks?"
+    - who: eleanor
+      text: "Return on the capital they actually use, and what they do with the profit. That is the question I ask every management team, and most of them answer it badly."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fin.roe_dupont
+    prompt: "A company's year in four numbers, in millions. What does this print? Type the output exactly."
+    code: |
+      net_income, revenue, assets, equity = 60.0, 400.0, 1200.0, 300.0
+
+      margin = net_income / revenue
+      turnover = revenue / assets
+      multiplier = assets / equity
+      print(round(margin * turnover * multiplier, 4), round(net_income / equity, 4))
+    answer: "0.2 0.2"
+    explain: >-
+      A net margin of 0.15, an asset turnover of 0.3333 and an equity multiplier of 4 multiply to 0.2, which is
+      net income over equity: revenue and assets cancel out of the product. That is why the decomposition is
+      exact, and why it only works if assets and equity are measured at the same date in both places they appear.
+  - id: q2
+    type: numeric
+    concept: fin.roe_dupont
+    prompt: >-
+      A bank's total assets are 16 times its equity. If its loans and investments lose 4% of their value, what
+      fraction of its equity is lost? Answer as a decimal.
+    answer: 0.64
+    tolerance: 0.0005
+    explain: >-
+      With equity of 1 and assets of 16, a 4% loss on assets is 0.64, all of which falls on equity, because the
+      liabilities are still owed in full. The equity multiplier is the magnifying glass: at 8 times the same loss
+      would cost 0.32. A bank with an equity multiplier of 16 is wiped out by a 6.25% fall in the value of its
+      assets.
+  - id: q3
+    type: mcq
+    concept: fin.roic
+    prompt: >-
+      A company reports a return on equity of 0.18 and a return on invested capital of 0.06. What is the most
+      likely explanation?
+    options:
+      - "The business is excellent and the ROIC is wrong"
+      - "The business earns about 6% on all the capital in it; heavy borrowing at a lower after-tax cost lifts the return on the shareholders' slice to 18%"
+      - "The company holds a lot of cash, which raises ROE"
+      - "ROE and ROIC always differ by a factor of three"
+    answer: 1
+    explain: >-
+      ROIC measures the operations regardless of how they are financed; ROE measures what is left for
+      shareholders after the lenders. When a company borrows at, say, 4% after tax and earns 6% on the money,
+      the 2% difference on every unit of debt accrues to equity, and with enough debt it adds up to 18%. It
+      works until operating returns fall below the cost of the debt, when the same leverage magnifies the loss.
+  - id: q4
+    type: numeric
+    concept: fin.roic
+    prompt: >-
+      A company's operating profit (EBIT) is 100m; its pre-tax income is 80m and its tax expense 20m. At the year
+      end its equity is 400m, its debt 300m and its cash 100m. What is its return on invested capital, as a
+      decimal?
+    answer: 0.125
+    tolerance: 0.0005
+    explain: >-
+      The tax rate is 20 / 80 = 0.25, so NOPAT is 100 x 0.75 = 75. Invested capital is equity plus net debt: 400
+      + (300 - 100) = 600. ROIC = 75 / 600 = 0.125. Using net income (60) instead of NOPAT would mix the
+      financing back in; forgetting to deduct the cash would understate the return on the capital actually at
+      work.
+  - id: q5
+    type: mcq
+    concept: fin.capital_allocation
+    prompt: >-
+      Company X reinvests 80% of its NOPAT at an incremental ROIC of 5%. Company Y reinvests 30% at 25%. Both
+      could alternatively return the money to shareholders, whose required return is about 8%. Which statement
+      is right?
+    options:
+      - "X grows faster, because it reinvests more"
+      - "Y grows faster (about 7.5% a year against 4%), and X is destroying value: every unit it reinvests earns less than its owners could earn elsewhere"
+      - "They are equivalent, because both reinvest some of their profit"
+      - "Neither statement can be made without the share prices"
+    answer: 1
+    explain: >-
+      Growth in NOPAT is about reinvestment rate times the return on the new capital: 0.8 x 0.05 = 0.04 for X,
+      0.3 x 0.25 = 0.075 for Y. Reinvesting more is not better unless the reinvestment earns more than the
+      owners' alternative. X would serve its shareholders better by paying out the profit it cannot invest
+      well. That judgement, invest or return, is what capital allocation means.
+
+explore:
+  intro: |
+    **The two banks are in your workspace as `two_banks.csv`**, beside the sixty companies' statements and
+    `securities.csv`. The playground decomposes each bank's return on equity, then computes return on invested
+    capital for one real company.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv]
+  experiments:
+    - id: e1
+      prompt: "Stress both banks: create `equity_lost`, the share of each bank's FY2025 equity that a 5% fall in the value of its assets would wipe out."
+      insight: >-
+        0.40 for Hawkridge and 0.80 for Selwood. The same 12% ROE, and a bad year that Hawkridge survives with
+        most of its capital and Selwood barely survives at all. ROE says nothing about this; the equity
+        multiplier says everything.
+    - id: e2
+      prompt: "Set `ticker` to `\"GRB\"` (Garrowby Bank) and run. Compare its DuPont factors with the two pitched banks."
+      insight: >-
+        An equity multiplier of about 11.5, between the two pitched banks, and an ROA under 0.9%, closer to
+        Selwood's than to Hawkridge's. Most
+        real banks run on equity of a few per cent of assets, which is why regulators set minimum capital
+        ratios, and why a bank's ROE is never a sufficient description of it.
+    - id: e3
+      prompt: "Set `ticker` to `\"MSG\"` (Mersey Grid) and compare its ROE with its ROIC."
+      insight: >-
+        ROE of about 0.067 against ROIC of about 0.050. The business earns 5% on everything invested in it;
+        borrowing at an after-tax cost a little below that lifts the shareholders' return. A thin spread on a
+        lot of debt: the profile lesson C2.2 found from the balance sheet, seen again from the return side.
+    - id: e4
+      prompt: "Create `sector_multipliers`: the median FY2025 equity multiplier of each sector, using `both`, `securities.csv` and `groupby`."
+      insight: >-
+        Financials at about 8.3, every other sector between 1.6 and 2.9. A table sorted by ROE ranks the most
+        leveraged sector alongside the best businesses unless the multiplier is shown beside it.
+
+capability:
+  id: returns_on_capital
+  name: Returns on capital analysis
+  description: >-
+    Return on equity decomposed into margin, turnover and leverage, return on invested capital for every
+    non-financial company, and a measure of what reinvested profit has earned.
+
+debrief:
+  - who: eleanor
+    text: "Hawkridge earns its twelve per cent. Selwood borrows it. A five per cent loss on its loans would take four fifths of Selwood's equity."
+  - who: eleanor
+    text: "I shall tell both brokers. The one who pitched Selwood will say the regulators are content. Regulators are content until they are not."
+  - who: eleanor
+    text: "And the reinvestment numbers go in front of every management meeting we have from now on."

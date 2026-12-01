@@ -1,0 +1,61 @@
+id: B4.10.apply
+title: The dividend idea, shuffled
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [stat.permutation_tests, stat.exchangeability]
+revisits: [stat.p_values, stat.multiple_testing, stat.assumption_checks, stat.bootstrap]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+brief: |
+  Tobias wants his idea retested with the tools that assume least, and a second use for them: Halberd's record
+  against its benchmark. `dividend_cohorts.csv` holds both cohorts as B4.4 built them (`fiscal_year`, `ticker`,
+  `sector`, `raised`, `next_year_return`).
+
+  > **`cohort_tests(cohorts, fiscal_year, n_perm, rng)`**: for one cohort, run three permutation tests of raisers
+  > against the others, in this order, each with `n_perm` shuffles drawn from `rng`: the difference in mean
+  > returns, the difference in median returns, and the difference in means without the company with the cohort's
+  > largest return. Return a dict: `"mean_gap"`, `"p_mean"`, `"median_gap"`, `"p_median"`, `"top_company"` (the
+  > ticker left out), `"gap_without_top"` and `"p_without_top"`. Gaps are raisers minus others.
+  >
+  > **`manager_sign_test(fund_levels, benchmark_levels, n_perm, rng)`**: two Series of daily levels indexed by
+  > date. Take each one's month-end levels (`resample("ME").last()`), monthly simple returns with the first month
+  > dropped, and the active return (fund minus benchmark) in the months both have. Return `(annual_mean, p)`: the
+  > mean monthly active return times 12, and the sign-flip p-value for a mean of zero from `n_perm` sign patterns.
+  >
+  > p-values follow the Implement challenge's rule. Do not change what you are given. T.H.
+
+  Print both cohorts and Halberd (`HAEF` NAV against the index), each with 20,000 permutations and its own
+  `np.random.default_rng(20261201)`.
+acceptance:
+  - "FY2023: gaps of +0.086 (p about 0.48) and +0.058 in medians (p about 0.57); without Arden Motors, +0.017 (p about 0.82)"
+  - "FY2024: -0.099 (p about 0.29), and -0.171 in medians (p about 0.047); without Marlow Mutual, -0.128 (p about 0.11)"
+  - "Halberd: an annual mean active return of about -0.0066, sign-flip p about 0.80"
+  - "Nothing passed in is changed"
+hints:
+  - "Each test is the same shuffle with a different statistic or a different set of companies. Which company is 'the top company', and does removing it change which test the null hypothesis allows?"
+  - "Your `permutation_test` and `sign_flip_test` from the Implement challenge do the work. Split the cohort's returns by `raised` into two arrays; `idxmax` on the returns finds the top company. For the manager, `resample(\"ME\").last().pct_change()` on both, subtract, and `dropna()`."
+  - "`cohort_tests`: select the year, call `permutation_test` with a mean-gap statistic, then a median-gap statistic, then the mean gap on the cohort without its top company, passing the same `rng` each time. `manager_sign_test`: the active returns, then `sign_flip_test(active, lambda X: X.mean(axis=1), n_perm, rng)`, and the observed mean times 12."
+  - |
+    ```
+    cohort_tests(cohorts, fiscal_year, n_perm, rng):
+        c = rows of that fiscal year;  split returns by raised
+        mean test, median test, then drop the row with the largest return and run the mean test again
+        collect gaps, p-values and the dropped ticker
+
+    manager_sign_test(fund_levels, benchmark_levels, n_perm, rng):
+        active = month-end returns of fund minus benchmark, months both have
+        observed, p = sign_flip_test(active, mean of each row, n_perm, rng)
+        give back (12 * observed, p)
+    ```
+  - |
+    ```python
+    mean_gap = lambda A, B: A.mean(axis=1) - B.mean(axis=1)
+    median_gap = lambda A, B: np.median(A, axis=1) - np.median(B, axis=1)
+    ```
+debrief: >-
+  Six cohort tests and one test of Halberd, and only one result under 5%: FY2024's difference in medians, p about
+  0.047, the fourth statistic examined, and one of six tests here. Under Holm's procedure it would need to be below
+  0.05 / 6, about 0.008. Removing each cohort's best performer shows how much one company carries: Arden Motors is
+  most of FY2023's gap. Halberd's sign-flip test agrees with the t-test, p about 0.80, because its monthly active
+  returns are well behaved. A permutation test removes the distributional assumptions; it does not remove the
+  temptation to try statistics until one works, and that is what Tobias has now seen happen to his own idea.

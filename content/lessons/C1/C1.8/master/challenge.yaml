@@ -1,0 +1,110 @@
+id: C1.8.master
+title: Gold on margin
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [fin.leverage_margin, fin.derivative_payoffs, fin.commodities]
+revisits: [fin.fx_quotes, py.conditionals, py.comprehensions]
+datasets: [v1/finance/commodities.csv, v1/market/fx_rates.csv]
+brief: |
+  A sterling family has asked whether to hold gold through futures rather than through KGLD, "because it
+  needs less money up front". Ingrid wants to show them what a futures account would have done, day by day,
+  in any window they choose. The loaders in the starter give the firm's daily gold price (USD per troy
+  ounce) and USD per pound.
+
+  The rules of the account:
+
+  - One contract is `size` troy ounces. `contracts` is positive for a long position and negative for a
+    short one; margins are per contract held, whatever the direction.
+  - On `start` the family deposits the initial margin, `initial` per contract, and the position opens at
+    that day's price. The futures settle each day at the firm's gold price (a simplification: real gold
+    futures sit a little above spot, but move with it day to day).
+  - On each later business day to `end`, the day's change in price times `size` times `contracts` is added
+    to the account's equity. If the equity is then **below** the maintenance margin (`maintenance` per
+    contract), the family pays a margin call that same day, enough to bring the equity back to the initial
+    margin. Money above the initial margin stays in the account.
+  - Margin calls are paid in dollars, bought with pounds at that day's rate.
+
+  **`margin_account(gold, usd_per_gbp, start, end, contracts, initial=12_000.0, maintenance=10_800.0, size=100)`**:
+  return a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"calls"` | a list of `(date, usd, gbp)` tuples, one per margin call, in date order |
+  | `"called_usd"`, `"called_gbp"` | the totals of the calls |
+  | `"equity"` | the account's equity at `end`, USD |
+  | `"pnl"` | the position's profit or loss from `start` to `end`, USD |
+  | `"notional"` | the gold the position controlled on `start`, USD (positive) |
+  | `"leverage"` | the notional over the initial deposit |
+  | `"gold_return"` | the gold price's return from `start` to `end` |
+  | `"loss_on_deposit"` | the profit or loss over the initial deposit (`-2.0` means twice the deposit lost) |
+
+  Do not round, and do not change the inputs.
+acceptance:
+  - "Equity moves each business day by the price change times size times contracts"
+  - "A call happens only when equity falls below maintenance, and restores it to the initial margin"
+  - "Calls are converted to pounds at that day's rate"
+  - "Profit and loss reconcile: final equity equals the initial deposit plus calls plus profit or loss"
+  - "Short positions and windows with no calls work too"
+hints:
+  - "The account is a running total that a rule occasionally tops up. What is the one comparison that decides whether today is a margin call?"
+  - "Walk consecutive pairs of the window's dates. `abs(contracts)` sizes the margins; the signed `contracts` sizes the gains and losses. Pounds for a dollar amount: divide by USD per pound."
+  - |
+    ```
+    days = sorted dates from start to end; equity = initial * abs(contracts)
+    for each consecutive (yesterday, today):
+        equity = equity + (price today - price yesterday) * size * contracts
+        if equity < maintenance * abs(contracts):
+            call = initial * abs(contracts) - equity
+            record (today, call, call / usd_per_gbp[today]); equity = equity + call
+    pnl = (last price - first price) * size * contracts
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.leverage_margin
+    prompt: "From 8 September 2025 to 2 January 2026 gold fell 13.7%, and three long contracts lost USD 85,287 on a USD 36,000 deposit. KGLD fell 13.7% too. What does the comparison actually show?"
+    options:
+      - "Futures are a worse way to own gold: they lost more than twice the money"
+      - "Per dollar of gold controlled, both lost about the same; the futures account controlled about USD 624,000 of gold on USD 36,000, so the same fall cost 2.4 times the deposit. The difference is leverage, not the instrument"
+      - "KGLD is safer because gold ETCs cannot fall as far as gold"
+      - "The broker was at fault for calling margin nine times"
+    answer: 1
+    explain: >-
+      A futures position's gains and losses are on the whole notional, not on the deposit. Holding USD
+      36,000 of KGLD would have lost about USD 4,900; controlling USD 624,000 of gold lost USD 85,000. A
+      fair comparison sets equal exposure side by side, and then the only differences are the margin calls,
+      the roll and the charges.
+  - id: u2
+    type: mcq
+    concept: fin.leverage_margin
+    prompt: "On 25 September the family was asked for USD 25,308 that day. What happens if they cannot pay it?"
+    options:
+      - "Nothing: the call waits until gold recovers"
+      - "The broker closes the position, and the loss to that day becomes final, however gold moves afterwards"
+      - "The exchange lends them the money at the policy rate"
+      - "The contract converts into KGLD units"
+    answer: 1
+    explain: >-
+      Margin protects the clearing house, not the client. A position whose calls are not met is closed, at
+      whatever price the market offers, so leverage can turn a temporary fall into a permanent loss. A
+      family that holds futures needs cash that can be found the same day, which is a liquidity question
+      before it is an investment one.
+  - id: u3
+    type: mcq
+    concept: fin.commodities
+    prompt: "The family's adviser points out that gold rose 12% in the year before this window, and that a long futures position would then have made well over 100% on the deposit. Should Ingrid's report include that year?"
+    options:
+      - "No: it would encourage the family"
+      - "Yes, beside the falling window: leverage multiplies both directions, and neither window says which way gold will go next; the point is the range of outcomes per pound deposited, and the calls on the way"
+      - "Yes, instead of the falling window, because it is more recent"
+      - "No: past gains on futures are not allowed to be shown"
+    answer: 1
+    explain: >-
+      A single window, good or bad, is a story about that window. Showing both makes the real point: with
+      leverage near 17, a move of a few per cent in gold is a move of tens of per cent in the family's
+      money, in either direction, with calls for cash along the way. Neither period forecasts the next.
+debrief: >-
+  Nine calls, USD 85,287 paid in over four months, about GBP 67,500 bought at each day's rate, for a
+  position that needed USD 36,000 to open. "Less money up front" was true. The family chose KGLD, sized
+  to the exposure they actually wanted.

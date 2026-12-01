@@ -1,0 +1,104 @@
+id: B2.2.master
+title: "Assessment: what a basis point costs the Pemberton-Hales"
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [calc.derivative, calc.differentiation_rules, calc.numerical_diff]
+revisits: [calc.functions]
+brief: |
+  The Pemberton-Hale family has made commitments it must fund, and Camille Laurent is setting money aside
+  for them. Their present value depends on the rate at which they are discounted, and the family wants to
+  know how exposed the plan is to a change in that rate.
+
+  > The commitments, in GBP, with `times` in years from today (not whole years):
+  >
+  > | Commitment | Amount | When |
+  > |---|---|---|
+  > | School fees | 48,000 a year | 0.75, 1.75, 2.75, 3.75, 4.75 and 5.75 years |
+  > | Deposit on a house | 1,250,000 | 3.5 years |
+  > | Gift to the family foundation | 2,000,000 | 12 years |
+  >
+  > Discount each amount $A$ due in $t$ years at an annual rate $r$, compounded annually: $A(1 + r)^{-t}$.
+  > `amounts` and `times` are lists or NumPy arrays of the same length.
+  >
+  > **`pv(rate, amounts, times)`**: the present value of the commitments. Raise `ValueError` for a rate
+  > outside the domain.
+  >
+  > **`pv_slope(rate, amounts, times)`**: its exact derivative with respect to the rate, to one part in a
+  > billion. No finite differences, and no calls to `pv`: I want the derivative itself.
+  >
+  > **`pv01(rate, amounts, times)`**: how much the present value rises, in GBP, if the rate falls by one basis
+  > point, estimated from the slope.
+  >
+  > **`matching_maturity(rate, amounts, times)`**: the maturity, in years, of a single zero-coupon investment
+  > (one payment, discounted the same way) whose present value **and** slope equal the commitments' own.
+  >
+  > Then give me all four at 4.2%.
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`pv` and `pv_slope` are exact for commitments at any times, including fractions of a year"
+  - "`pv01` is positive for commitments in the future and is about GBP 1,845 for the Pemberton-Hales at 4.2%"
+  - "`matching_maturity` gives a zero-coupon investment that matches both the value and the slope"
+  - "Hidden cases include a commitment due today, a single commitment, a negative rate and very distant times"
+hints:
+  - "Each commitment is a constant times a power of (1 + r), and the power need not be a whole number. Which rules turn a sum of such terms into its derivative? For the matching investment, write down a single payment's value and slope, and set both equal to the commitments'."
+  - "The power rule works for any real exponent: the derivative of (1 + r) to the -t is -t(1 + r) to the -t - 1. A one basis point fall is a change of -0.0001 in r. For one payment F in T years, the slope is -T / (1 + r) times its value, so matching the slope pins down T."
+  - "`pv`: sum of amounts times (1 + rate) to the -times, after checking rate > -1. `pv_slope`: sum of -times times amounts times (1 + rate) to the (-times - 1). `pv01`: -pv_slope times 0.0001. `matching_maturity`: -(1 + rate) times pv_slope divided by pv, which is the commitments' present-value-weighted average time."
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.derivative
+    prompt: >-
+      `pv01` is about GBP 1,845. Camille is about to tell the family that a fall of one whole percentage point in
+      rates would raise the present value of their commitments by GBP 184,500. What should you tell her?
+    options:
+      - "That is exactly right: the derivative is exact"
+      - "It is a first-order estimate and it understates: the slope gets steeper as the rate falls, so the true rise is nearer GBP 195,000. For a move that large, reprice at the new rate or add the curvature term of lesson B2.3"
+      - "It overstates, because a fall in rates lowers present values"
+      - "It cannot be estimated without the family's portfolio"
+    answer: 1
+    explain: >-
+      The derivative is exact at 4.2%, but it describes a tangent line, and the present value curves away above
+      it. Repricing at 3.2% gives a rise of about GBP 194,700, some GBP 10,000 more than the linear estimate; a
+      rise to 5.2% gives a fall of about GBP 175,200, less than the estimate. For a basis point the tangent is
+      excellent; for a hundred, the curvature matters.
+  - id: u2
+    type: mcq
+    concept: calc.differentiation_rules
+    prompt: "The matching maturity is about 7.5 years. What does that tell Camille?"
+    options:
+      - "The commitments will all be paid within 7.5 years"
+      - "A single zero-coupon gilt maturing in about 7.5 years, of the same present value, gains and loses value almost exactly as the commitments do when rates move by a little. It is not a funding plan: it pays out once, not when each bill is due"
+      - "The family should hold all its money in 7.5-year bonds"
+      - "7.5 years is the average of the commitments' times"
+    answer: 1
+    explain: >-
+      Matching value and slope means that, for small parallel moves in the rate, the investment and the
+      commitments change by the same amount, so the surplus barely moves. It is the present-value-weighted
+      average time, which is dominated by the large gift in twelve years and the house deposit in three and a
+      half; the plain average of the eight times is about 4.4 years. It says nothing about large moves or about
+      having cash when each school fee falls due.
+  - id: u3
+    type: mcq
+    concept: calc.numerical_diff
+    prompt: "Why did Camille insist on the exact derivative rather than a central difference with a step of 1e-6?"
+    options:
+      - "Central differences are always wrong"
+      - "Because a derivative that is computed exactly from the rules is exact at every rate and every time, including distant commitments and rates where curvature is strong, while a finite difference carries an error that depends on a step someone chose; the difference is the natural check on the formula, not a substitute for it"
+      - "Because finite differences cannot be computed for fractional times"
+      - "Because the exact derivative changes the present value"
+    answer: 1
+    explain: >-
+      A central difference here would be accurate to many digits, but its error grows with the curvature, which
+      grows with the distance of the commitments, and nothing in the number tells you how big it is. The exact
+      slope has no step to choose. The two together are better than either: the formula gives the number, the
+      finite difference catches a mistake in the formula.
+debrief: >-
+  Each commitment differentiated by the power rule with a fractional exponent, and the whole schedule by the
+  sum rule: GBP 1,845 per basis point at 4.2%. The matching maturity is the more surprising number. Setting a
+  single payment's value and slope equal to the commitments' gives a maturity equal to their
+  present-value-weighted average time, about seven and a half years here, which is the idea C7 will call
+  duration. You found it from two derivatives before anyone gave it a name.

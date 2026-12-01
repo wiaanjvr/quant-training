@@ -1,0 +1,71 @@
+id: B3.5.implement
+title: Five scenarios, one note
+type: mathematical
+brief_mode: scaffolded
+npc: camille
+concepts: [prob.expectation, prob.lotus]
+revisits: [prob.random_variables, ds.numpy_vectorisation]
+brief: |
+  Camille wants the note valued on research's five scenarios before anything cleverer is tried.
+
+  The note, per USD 100 of notional, pays at maturity a `coupon` whatever happens, plus 100 if Verity Cloud's
+  price relative `R` (final price over issue price) is at or above the `barrier`, or `100 * R` if it is below.
+  The offer has a coupon of 11 and a barrier of 0.70.
+
+  | Scenario | Probability | `R` |
+  |---|---|---|
+  | strong | 0.25 | 1.30 |
+  | steady | 0.35 | 1.10 |
+  | flat | 0.20 | 0.95 |
+  | weak | 0.12 | 0.78 |
+  | slump | 0.08 | 0.45 |
+
+  Write four functions. `values`, `relatives` and `probs` are lists or NumPy arrays of the same length.
+
+  **`expected_value(values, probs)`**: the expected value of a discrete random variable taking `values` with
+  probabilities `probs`. Raise `ValueError` if the two have different lengths, if any probability is negative,
+  or if the probabilities do not add up to 1 (to within 1e-9).
+
+  **`note_payoff(relative, coupon, barrier)`**: the payoff per 100. It must accept a single number or a NumPy
+  array of relatives, and return a payoff for each.
+
+  **`expected_payoff(relatives, probs, coupon, barrier)`**: the note's expected payoff per 100 under the
+  scenarios.
+
+  **`loss_probability(relatives, probs, coupon, barrier)`**: the probability that the note pays back less than
+  100.
+
+  Then print, for Camille: E[R], the expected payoff, the payoff at E[R], the probability of a loss, and the
+  expected redemption on USD 2,000,000 invested.
+acceptance:
+  - "`expected_value` gives E[R] = 1.0296 for the scenarios, and rejects probabilities that are not a distribution"
+  - "`note_payoff` pays 111 at or above the barrier and `11 + 100 * R` below it, for numbers and for arrays"
+  - "`expected_payoff` is 106.6, below the payoff of 111 at the expected scenario"
+  - "`loss_probability` is 0.08 at a barrier of 0.70 and 0.20 at 0.80"
+hints:
+  - "An expected value weighs each possible value by its probability. To get the expected payoff you do not need a new table: weigh each scenario's payoff by that scenario's probability."
+  - "`np.asarray` turns lists into arrays; `(values * probs).sum()` is the weighted sum. `np.where(condition, a, b)` chooses between two payoffs element by element, for a single number or a whole array. The probability of a loss is the sum of the probabilities of the scenarios whose payoff is below 100."
+  - "`expected_value`: convert both inputs, check the lengths, the signs and the sum, then return the weighted sum. `note_payoff`: the coupon plus 100 where the relative is at or above the barrier, and 100 times the relative elsewhere. `expected_payoff`: `expected_value` of the payoffs of the scenarios. `loss_probability`: a boolean mask of payoffs below 100, used to select probabilities."
+  - |
+    ```
+    expected_value(values, probs):
+        convert both to float arrays
+        if lengths differ, any probability is negative, or they do not add up to 1: raise ValueError
+        give back the sum of values times probs
+
+    expected_payoff(relatives, probs, coupon, barrier):
+        give back expected_value(note_payoff(relatives, coupon, barrier), probs)
+    ```
+  - |
+    ```python
+    def note_payoff(relative, coupon, barrier):
+        relative = np.asarray(relative, dtype=float)
+        return coupon + np.where(relative >= barrier, 100.0, 100 * relative)
+    ```
+    One expression works for a single number and for an array, because NumPy applies it element by element.
+debrief: >-
+  The expected payoff, 106.6, sits well below the 111 the note pays at the expected scenario, because the payoff
+  bends: it is capped above and exposed below. That gap is the reason never to value anything non-linear at a
+  central scenario. Linearity did the rest: two million dollars is twenty thousand units, so the expected
+  redemption is twenty thousand times the expected payoff, whatever the scenarios. And the number that belongs
+  next to the average is the 8% chance of getting back 56.

@@ -1,0 +1,78 @@
+id: B3.4.apply
+title: Counting the days that should not happen
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [prob.common_distributions, prob.pmf_pdf_cdf, prob.fat_tails]
+revisits: [ds.outlier_rules, ds.scipy_stats]
+datasets: [v1/market/index.csv]
+brief: |
+  A single day can always be bad luck. Ingrid wants the count judged, and she wants the firm's risk limits,
+  which are set at the 1-in-100 and 1-in-1,000 daily loss, recomputed under each model.
+
+  > Three questions. If each day independently has probability `p` of a loss as bad as 12 March 2024's, how
+  > likely were three or more such days in our 782? What are the 1% and 0.1% quantiles of a day's return under
+  > the normal, the Student t and the record? And how many days does the A3.7 z-score rule flag, against how
+  > many a normal model expects?
+  >
+  > I.S.
+
+  | Function | Returns |
+  |---|---|
+  | `prob_at_least(k, p, days)` | P(K >= `k`) when K counts successes in `days` independent days, each with probability `p` |
+  | `poisson_at_least(k, rate)` | P(N >= `k`) when N is a Poisson count with mean `rate` |
+  | `loss_quantile(returns, q, model)` | the `q` quantile of a day's return under `model`: `"normal"` (the mean and sample standard deviation, `ddof=1`, of `returns`), `"t"` (`scipy.stats.t.fit(returns)`) or `"empirical"` (`np.quantile(returns, q)`); any other `model` raises `ValueError` |
+  | `outlier_excess(returns, z)` | a tuple `(observed, expected)`: the number of days whose standardised return (minus the mean, over the sample standard deviation) is more than `z` from zero in either direction, and the number a normal distribution expects among that many days |
+
+  `returns` is a sequence of simple daily returns. Print the answers for the index, with `p` from the normal and
+  from the t fit at the 12 March 2024 loss, and `z` of 3 and 4.
+acceptance:
+  - "`prob_at_least(3, p, 782)` is about 1.7e-8 with the normal's `p` and about 0.24 with the t's"
+  - "`poisson_at_least` agrees with the binomial for small `p`"
+  - "The 0.1% quantile is about -3.2% under the normal, -5.7% under the t and -5.6% in the record"
+  - "The z-score rule at 3 flags 10 days where a normal expects about 2.1"
+hints:
+  - "A count of independent yes-or-no days is a binomial random variable. \"At least k\" is a tail of its distribution; which scipy method gives an upper tail accurately?"
+  - "`stats.binom(days, p).sf(k - 1)` is P(K >= k), because `sf(x)` is P(K > x). `stats.poisson(rate).sf(k - 1)` likewise. Quantiles come from `ppf`. Under a normal, P(|Z| > z) is `2 * stats.norm.sf(z)`."
+  - "`prob_at_least` and `poisson_at_least` are one `sf` call each. `loss_quantile` fits the chosen model and calls its `ppf(q)`, or returns `np.quantile`, after rejecting unknown models. `outlier_excess` standardises with the sample mean and standard deviation, counts `abs(z_scores) > z`, and multiplies the number of days by the normal's two-sided tail probability."
+  - |
+    ```
+    loss_quantile(returns, q, model):
+        r = returns as a float array
+        if model is "normal": give back the normal ppf at q, with r's mean and sample standard deviation
+        if model is "t": fit the t and give back its ppf at q
+        if model is "empirical": give back np.quantile(r, q)
+        otherwise: raise ValueError
+    ```
+  - |
+    ```python
+    def prob_at_least(k, p, days):
+        return float(stats.binom(days, p).sf(k - 1))
+    ```
+    `1 - cdf` would give the same number in theory, but for a probability like 1.7e-8 it loses most of its digits
+    to rounding; `sf` computes the tail directly.
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.fat_tails
+    prompt: >-
+      Under the fitted t, three or more such days in 782 had probability 0.24, so the data is quite plausible under
+      the t. Does that make the t the right model for the firm's risk limits?
+    options:
+      - "Yes: the data is consistent with it, so it is correct"
+      - "Not by itself. It was fitted to the same three years it is now judged on, it treats every day as independent although the bad days came in a cluster, and three events are thin evidence. It is a better model than the normal, not a proven one"
+      - "No, because 0.24 is below 0.5"
+      - "Yes, because it has more parameters"
+    answer: 1
+    explain: >-
+      Consistency with the data rules a model in, not right. The normal was ruled out because the data was almost
+      impossible under it; the t survives that test, which is a much weaker statement. Its fit uses the very days
+      it is judged on, and it ignores volatility clustering, which matters most for limits that must hold on the
+      worst weeks, not on independent days.
+debrief: >-
+  Under the normal, three such days in three years had a probability of about one in sixty million; under the t,
+  about one in four. That is the cleanest way to reject a model: not by saying it looks wrong, but by showing the
+  data was nearly impossible under it. The quantiles show what is at stake for the firm's limits: at 1-in-100 the
+  models differ by a few tenths of a percentage point, at 1-in-1,000 the normal understates the loss by almost
+  half. And the z-score rule flags five times the days a normal predicts, which is what fat tails look like to a
+  rule designed for thin ones.

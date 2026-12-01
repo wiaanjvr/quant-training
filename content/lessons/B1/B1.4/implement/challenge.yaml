@@ -1,0 +1,70 @@
+id: B1.4.implement
+title: Every pair, by hand and then in one product
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [la.covariance_matrix, la.correlation_matrix, la.quadratic_forms]
+revisits: [la.transpose, la.matmul_shapes]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Ingrid will ask how the risk figure was made, so Tobias wants the matrix built twice: once by hand, so
+  that every entry can be explained, and once as a single product, so that it is fast. Throughout, `X` is a
+  returns matrix of shape `(T, n)`, one row per day and one column per asset, and covariances are sample
+  covariances, dividing by `T - 1`.
+
+  **`covariance_by_hand(X)`** returns the `(n, n)` covariance matrix from the definition: for every pair of
+  columns `j` and `k`, the sum over the days of the product of their deviations from their own means,
+  divided by `T - 1`. Loops, `.mean()` and `.sum()` are fine; `np.cov`, `np.corrcoef`, `@`, `np.dot`,
+  `np.inner`, `np.outer`, `np.matmul`, `np.einsum` and `np.linalg` are not.
+
+  **`covariance_matrix(X)`** returns the same matrix as one product,
+  $\frac{1}{T-1}(\mathbf{X} - \bar{\mathbf{X}})^\top(\mathbf{X} - \bar{\mathbf{X}})$, without `np.cov`.
+
+  **`correlation_from_covariance(Sigma)`** returns the correlation matrix
+  $\mathbf{D}^{-1}\boldsymbol{\Sigma}\mathbf{D}^{-1}$, where $\mathbf{D}$ is the diagonal matrix of volatilities, the square roots
+  of the diagonal of `Sigma`. No `np.corrcoef`.
+
+  **`quadratic_form(w, Sigma)`** returns $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w} = \sum_i\sum_j w_i w_j \Sigma_{ij}$ as a
+  number, by hand: loops or element-wise products, no `@`, `np.dot`, `np.inner`, `np.outer`, `np.matmul`,
+  `np.einsum` or `np.linalg`.
+
+  A sample covariance needs at least two days: both covariance functions raise `ValueError` for a matrix with
+  fewer than two rows. The checks compare your results with `np.cov(X, rowvar=False)`, `np.corrcoef` and
+  `w @ Sigma @ w`.
+acceptance:
+  - "Both covariance functions agree with `np.cov(X, rowvar=False)` and return an `(n, n)` matrix, never `(T, T)`"
+  - "The diagonal holds sample variances (`ddof=1`), the matrix is symmetric, and a single day raises `ValueError`"
+  - "`correlation_from_covariance` has ones on the diagonal and agrees with `np.corrcoef`"
+  - "`quadratic_form(w, Sigma)` agrees with `w @ Sigma @ w`, and picks out `Sigma[j, j]` for a weight of one on asset `j`"
+hints:
+  - "Write the shapes down. Which axis holds the days, which holds the assets, and which one must disappear in each calculation?"
+  - "`X.mean(axis=0)` is the `(n,)` row of column means, and `X - X.mean(axis=0)` broadcasts it down every row. `centred.T @ centred` is `(n, T) @ (T, n)`. Dividing a matrix by `np.outer(s, s)`, or by `s[:, None] * s[None, :]`, divides entry `[j, k]` by `s[j] * s[k]`."
+  - "`covariance_by_hand`: demean the columns once, then for every pair `(j, k)` add up `centred[t, j] * centred[t, k]` over the days (or `(centred[:, j] * centred[:, k]).sum()`) and divide by `T - 1`. `covariance_matrix`: the same demeaned matrix, `centred.T @ centred / (T - 1)`. `correlation_from_covariance`: the volatilities are `np.sqrt(np.diag(Sigma))`. `quadratic_form`: two loops over `i` and `j`, adding `w[i] * w[j] * Sigma[i, j]`."
+  - |
+    ```
+    covariance_by_hand(X):
+        T, n = shape of X
+        centred = X minus its column means
+        Sigma = zeros (n, n)
+        for j in assets:
+            for k in assets:
+                Sigma[j, k] = sum over days of centred[t, j] * centred[t, k], divided by T - 1
+        give back Sigma
+
+    correlation_from_covariance(Sigma):
+        s = square roots of the diagonal
+        give back Sigma divided entry by entry by s[j] * s[k]
+    ```
+  - |
+    ```python
+    def covariance_matrix(X):
+        centred = X - X.mean(axis=0)
+        return centred.T @ centred / (X.shape[0] - 1)
+    ```
+    `covariance_by_hand` computes exactly these entries one at a time.
+debrief: >-
+  Two routes to one matrix, and the shapes kept you honest: the days are summed away, leaving one entry per
+  pair of assets. Notice what the checks tried on you. `np.cov(X)` without `rowvar=False` gives a matrix
+  over days, and `np.std` without `ddof=1` divides by the wrong number; both run without an error. The
+  quadratic form you wrote by hand is the whole of portfolio risk: every pair of weights, times how that pair
+  moves together.

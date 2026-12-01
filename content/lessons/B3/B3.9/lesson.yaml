@@ -1,0 +1,166 @@
+id: B3.9
+title: "The Central Limit Theorem"
+npc: tobias
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Thirty-six months of proof
+  summary: >-
+    Oriel Capital beat its benchmark by 4.9% a year on average over 36 months and calls it proof of skill. Tobias
+    wants to know how wide the uncertainty around that average really is, how often luck alone would produce it,
+    and what the theorem behind the answer does not promise.
+  dialog:
+    - who: tobias
+      text: "Oriel Capital came in this morning. Thirty-six months of beating their benchmark, four point nine per cent a year on average. They call it proof of skill."
+    - who: tobias
+      text: "I call it thirty-six numbers. Eleanor wants to know whether we should put families' money with them."
+    - who: player
+      text: "Then the question is how far that average could be from the manager's true one."
+    - who: tobias
+      text: "Exactly. How wide is the uncertainty, how often would luck alone produce a record like that, and how long a record would we need before we could tell?"
+    - who: tobias
+      text: "Their monthly figures are on the shared drive. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: prob.standard_error
+    prompt: >-
+      A manager's monthly excess returns have a standard deviation of 0.024. What is the standard error of the average
+      of 36 independent months? Give a decimal to four places.
+    answer: 0.004
+    tolerance: 0.00005
+    explain: >-
+      0.024 / sqrt(36) = 0.024 / 6 = 0.004. The average of 36 months is six times less spread out than one month, not
+      thirty-six times: variances of independent months add, so the average's variance is sigma^2 / n and its standard
+      deviation sigma / sqrt(n).
+  - id: q2
+    type: numeric
+    concept: prob.clt
+    prompt: >-
+      A manager with no skill has monthly excess returns with mean 0 and standard deviation 0.024. Using the normal
+      approximation to the average, what is the probability that 36 months average 0.004 or more? Give a decimal to
+      three places.
+    answer: 0.159
+    tolerance: 0.0005
+    explain: >-
+      The average is approximately normal with mean 0 and standard error 0.004, so 0.004 is one standard error above
+      the mean and P = 1 - Phi(1) = 0.159. About one manager in six with no skill at all would show an average
+      outperformance of 4.8% a year over three years.
+  - id: q3
+    type: mcq
+    concept: prob.clt
+    prompt: "What does the Central Limit Theorem say?"
+    options:
+      - "That returns are normally distributed if you collect enough of them"
+      - "That the average of many independent, identically distributed draws with a finite variance is approximately normal, with mean mu and standard deviation sigma / sqrt(n), whatever the shape of the distribution being averaged"
+      - "That a sample's histogram looks like a bell curve once n is above 30"
+      - "That the sample mean equals the true mean when n is large"
+    answer: 1
+    explain: >-
+      The theorem is about the distribution of the average, not of the data: 36 months of skewed returns are still
+      36 skewed numbers, while their mean is close to normal. It needs independence and a finite variance, and the
+      'n above 30' rule of thumb is not part of it; how large n must be depends on the parent's skewness and tails.
+  - id: q4
+    type: predict
+    concept: prob.standard_error
+    prompt: "Two record lengths, one volatility. What does this print? Type the output exactly."
+    code: |
+      import math
+
+      sigma = 0.02
+      print(round(sigma / math.sqrt(36), 4), round(sigma / math.sqrt(144), 4))
+    answer: "0.0033 0.0017"
+    explain: >-
+      Three years give a standard error of 0.0033 a month, twelve years 0.0017. Four times the data halves the error.
+      That is why a manager's edge of a few tenths of a per cent a month takes many years of independent evidence to
+      show itself.
+  - id: q5
+    type: mcq
+    concept: prob.clt_limits
+    prompt: >-
+      A fund holds illiquid assets valued at smoothed prices, and its monthly excess returns have a lag-one
+      correlation of 0.4. What does that do to the naive standard error, sigma / sqrt(n)?
+    options:
+      - "Nothing: the standard error depends only on sigma and n"
+      - "It understates the true uncertainty. The variance of an average adds every covariance between months, which here are positive, so the true standard error is larger, about sqrt(1.4 / 0.6), or 1.5 times, for this kind of dependence"
+      - "It overstates the uncertainty, because correlated months confirm each other"
+      - "It makes the average biased"
+    answer: 1
+    explain: >-
+      sigma / sqrt(n) assumes independent months. Positively correlated months carry less independent information
+      than their number suggests: 36 months with a correlation of 0.4 hold about as much information about the
+      mean as 15 independent ones. The average is still unbiased; its precision is lower than it looks.
+  - id: q6
+    type: mcq
+    concept: prob.clt_limits
+    prompt: >-
+      A venture stake's multiple is Pareto with tail index 1.5: mean 3, infinite variance. Does the Central Limit
+      Theorem make the average of 36 such stakes approximately normal?
+    options:
+      - "Yes: the theorem applies to any distribution once n is above 30"
+      - "No. The theorem needs a finite variance. The average does converge on 3 (the mean exists), but it never becomes normal, its spread shrinks more slowly than 1 / sqrt(n), and sample sd / sqrt(n) misstates its uncertainty"
+      - "No, because the average does not converge at all"
+      - "Yes, if the stakes are independent"
+    answer: 1
+    explain: >-
+      With a tail index between 1 and 2 the law of large numbers holds and the Central Limit Theorem does not: the
+      average's distribution stays skewed and heavy-tailed for any n, dominated by the largest few draws. Below a tail
+      index of 1, not even the mean exists.
+
+explore:
+  intro: |
+    **Averages become normal, sometimes.** Use the widget first: pick a parent, raise n from 1, and watch the
+    histogram of sample means close in on the normal curve. The skewed exponential gets there quickly, the rare-event
+    Bernoulli slowly.
+
+    The playground holds Oriel's 36 months. It prints the average excess return, its standard error, and the share of
+    10,000 simulated managers with no skill and Oriel's volatility whose average is at least as high. Nothing here is
+    graded. Each experiment is detected automatically when you run code that completes it.
+  widget: clt_sampler
+  widget_params:
+    parents: [exponential, bernoulli, t, uniform]
+    n: 5
+    samples: 1000
+    seed: 1
+  experiments:
+    - id: e1
+      prompt: "Make the no-skill months skewed: replace the normal draws with `rng.exponential(sd, size=(10_000, n)) - sd`, which has the same mean (0) and standard deviation."
+      insight: >-
+        The share barely moves: about 0.085 either way. Each month is now strongly skewed, but the average of 36 of
+        them is close to normal: the Central Limit Theorem at work. The skewness of the average is the parent's 2
+        divided by sqrt(36), about 0.33.
+    - id: e2
+      prompt: "Create `lag1`: the correlation of each month's excess return with the previous month's, `excess.autocorr()`."
+      insight: >-
+        0.38. Oriel's months are not independent: a good month tends to follow a good month, the signature of a fund
+        whose assets are valued at stale or smoothed prices. The standard error formula assumed independence.
+    - id: e3
+      prompt: "Create `honest_se`: the standard error allowing for that dependence, `se * np.sqrt((1 + lag1) / (1 - lag1))`."
+      insight: >-
+        About 0.0044, half as large again as the naive 0.0029. On the honest standard error, Oriel's average is less
+        than one standard error from zero. Nothing about the returns changed; only the assumption about how they
+        relate to each other.
+    - id: e4
+      prompt: "Draw the 10,000 no-skill averages: `sns.histplot(means, stat=\"density\")` (after `import seaborn as sns`), with a vertical line at Oriel's average (`plt.axvline(excess.mean())`)."
+      insight: >-
+        Oriel's average sits in the right tail of what luck alone produces, but well inside it: plenty of the no-skill
+        managers land further out. A record has to sit far beyond that histogram's edge before it says much about
+        skill.
+
+capability:
+  id: track_record_uncertainty
+  name: Track-record uncertainty
+  description: >-
+    A manager's average outperformance reported with its standard error, the chance that luck alone produces it, the
+    length of record needed to tell, and corrections where the months are not independent or the outcomes have no
+    finite variance.
+
+debrief:
+  - who: tobias
+    text: "One point four standard errors on their own figures, and less than one once the months are allowed to depend on each other. A manager with no skill would show a record like that about one time in twelve."
+  - who: eleanor
+    text: "And we meet more than twelve managers a year. Oriel goes on the watch list, not the buy list. We look again in three years."
+  - who: tobias
+    text: "I have asked every manager on the buy list for their monthly figures and their valuation policy. Several have become remarkably busy."

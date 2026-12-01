@@ -1,0 +1,74 @@
+id: B2.5.apply
+title: Which fund adds the most risk?
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [calc.gradient, calc.multivariable_chain, calc.partial_derivatives]
+revisits: [fin.portfolio_weights, se.unit_tests, calc.chain_rule]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Naledi Dube's question for the investment committee: which of the flagship balanced portfolio's funds would
+  raise its volatility most if the portfolio held a little more of it? The portfolio is 40% MWEI, 15% HAEF,
+  35% SGBE and 10% KGLD. `fund_prices.csv` has each fund's daily net asset value (`date`, `fund_id`, `nav`,
+  `market_price`); use `nav`.
+
+  > **`fund_returns(fund_prices, funds)`**: a DataFrame of simple daily returns, one row per date from the
+  > second date on, one column per fund in the order of `funds`.
+  >
+  > **`portfolio_volatility(weights, returns)`**: the annualised volatility of the portfolio's own daily
+  > returns, $\sqrt{252}$ times their sample standard deviation (`ddof=1`). `weights` follow the columns of
+  > `returns`.
+  >
+  > **`volatility_gradient(weights, returns)`**: the exact partial derivative of that volatility with respect
+  > to each weight, as an array.
+  >
+  > **`directional_change(weights, returns, direction)`**: the rate of change of the volatility as the weights
+  > move along `direction`.
+  >
+  > **`riskiest_increase(weights, returns, funding)`**: the name of the fund whose increase raises the
+  > volatility fastest, when the money comes from cash (`funding="cash"`: only that weight rises) or from
+  > selling the other funds in proportion to their weights (`funding="pro_rata"`: the weights still add up to
+  > one).
+  >
+  > N.D.
+
+  Tobias also wants **tests**: at least two `test_` functions that check `volatility_gradient` on the flagship
+  or on returns you make up. He will run them against two broken versions: one that returns the gradient of
+  the *variance* instead of the volatility, and one that returns each fund's own volatility. Your tests must
+  pass on a correct gradient and fail on both broken ones. None of your functions may change `returns`.
+acceptance:
+  - "`fund_returns` gives 782 days of returns and the flagship's volatility is about 8.58% a year"
+  - "`volatility_gradient` is exact, agrees with a finite difference, and satisfies Euler's identity: the weights times the partials add up to the volatility"
+  - "`riskiest_increase` answers both ways of paying for the purchase, and the two answers differ"
+  - "Your `test_` functions pass on a correct gradient and catch both broken ones"
+hints:
+  - "Volatility is a function of the four weights through the portfolio's daily returns. What does a small change in one weight do to each day's portfolio return, and then to their variance, and then to its square root?"
+  - "Multivariable chain rule: the partial of each day's portfolio return in w_i is fund i's return that day; the variance's partial is twice the sample covariance of fund i with the portfolio; the square root divides by twice the volatility. A direction is an array of weight changes; the rate along it is the gradient dotted with it. For tests, Euler's identity and a central difference both check a gradient without a hand-computed answer."
+  - "`volatility_gradient`: 252 times the covariance of each fund's returns with the portfolio's (both centred, divided by the number of days minus one), divided by the volatility. `directional_change`: `(gradient * direction).sum()`. For pro rata funding of fund i, the direction is 1 for fund i and -w_j / (1 - w_i) for every other fund j. Tests: assert that `(w * volatility_gradient(w, returns)).sum()` equals the volatility, and that each partial matches a central difference of `portfolio_volatility`."
+  - |
+    ```
+    volatility_gradient(weights, returns):
+        X = returns as an array (days x funds); p = each day's portfolio return
+        cov_i = sum over days of (fund i's return - its mean)(p - mean p), divided by (days - 1)
+        give back 252 * cov / portfolio_volatility(weights, returns)
+
+    riskiest_increase(weights, returns, funding):
+        for each fund i: direction = e_i (cash) or e_i minus the others pro rata
+        give back the fund whose directional_change is largest
+    ```
+  - |
+    ```python
+    def test_euler():
+        returns = fund_returns(pd.read_csv("fund_prices.csv"), FUNDS)
+        w = np.array([0.40, 0.15, 0.35, 0.10])
+        total = (w * volatility_gradient(w, returns)).sum()
+        assert abs(total - portfolio_volatility(w, returns)) < 1e-10
+    ```
+    A second test can compare the gradient with a central difference, one weight at a time.
+debrief: >-
+  From cash, Halberd adds the most risk at the margin, about 0.17 of volatility per unit of weight; paid for by
+  selling the rest of the portfolio, the index fund does. Almost half the money for more Halberd comes from
+  selling the index fund, which takes out nearly half the risk Halberd adds, while more of the index fund is
+  paid for mostly by selling the bond and gold funds that were diversifying it. Gold looks harmless from cash and reduces risk pro
+  rata, and the bond fund lowers risk either way. Your Euler test is worth keeping in every risk report: the
+  contributions add up to the total, so a gradient that fails it is wrong whatever it looks like.

@@ -1,0 +1,88 @@
+id: C1.2.apply
+title: Dev's two cash columns
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [fin.primary_secondary, fin.participants]
+revisits: [py.dicts, py.functions, py.validation]
+brief: |
+  Dev wants the Whitlock Family Trust's cash forecast rebuilt with two columns: what the firm's order
+  system shows (the **trade-date view**) and what the custodian will let the family pay out (the
+  **settled view**). `whitlock_blotter.csv` in your workspace holds the account's trades:
+
+  `trade_id,trade_date,account,instrument,ticker,side,quantity,price`
+
+  `side` is `BUY` or `SELL`, prices are USD per share or unit, and `instrument` is `share`, `etf` or `fund`.
+  Settlement cycles are passed in as `cycles`; for this account they are `{"share": 1, "etf": 1, "fund": 3}`
+  (the fund is the Halberd Active Equity Fund, which pays redemptions T+3). The account held
+  **USD 41,250.00** of settled cash at the close on Friday 13 November, before any trade on the blotter had
+  settled. The family's withdrawal is a payment: `payments = {"2026-11-23": -150000.00}`, which leaves the
+  account on its date in both views.
+
+  Paste in your Implement functions and write:
+
+  **`load_blotter(path)`**: a list of dicts, one per row in file order, with every column as text except
+  `quantity` and `price`, which are floats.
+
+  **`cash_movements(trades, cycles)`**: a list of dicts, one per trade in the same order, with keys
+  `"trade_id"`, `"trade_date"`, `"settles"` (the settlement date) and `"amount"`: quantity times price,
+  positive for a sale and negative for a purchase, in USD.
+
+  **`cash_on(movements, opening_cash, payments, on_date, view="settled")`**: the cash at the end of
+  `on_date`. Start from `opening_cash`, add every payment dated on or before `on_date`, and add each
+  movement whose **settlement** date is on or before `on_date` (`view="settled"`) or whose **trade** date
+  is (`view="trade"`). Any other `view` raises `ValueError`.
+
+  **`forecast(movements, opening_cash, payments, start, end)`**: a list of dicts, one per business day from
+  `start` to `end` inclusive, in date order, with keys `"date"`, `"trade_view"` and `"settled_view"`.
+
+  **`shortfalls(rows)`**: from `forecast`'s rows, a list of `(date, settled_view)` tuples for every day on
+  which the settled view is below zero, in date order.
+
+  Do not round: the checks compare amounts to the cent. Do not change the inputs.
+acceptance:
+  - "The blotter loads with floats for quantity and price, in file order"
+  - "Each trade settles on its instrument's cycle, and sales bring cash in while purchases take it out"
+  - "The two views differ only by trades agreed but not yet settled"
+  - "The forecast has one row per business day, and Monday 23 November shows the shortfall"
+  - "Nothing is hard-coded: other cycles, payments and dates must work"
+hints:
+  - "On any day, the two views count the same trades and the same payments. Which trades can they disagree about?"
+  - "`csv.DictReader` and `float` load the file. Your `settlement_date` dates each trade. Both views are a sum over the movements with a condition on a date: a generator expression inside `sum` does it in one line. `add_business_days(day, 1)` walks the forecast forward a business day at a time."
+  - "`cash_movements`: for each trade, the amount is `quantity * price`, with the sign flipped for a `BUY`, and `settles` comes from `settlement_date(trade_date, instrument, cycles)`. `cash_on`: pick which date key to compare (`\"settles\"` or `\"trade_date\"`) from `view`, raising for anything else, then add the opening cash, the payments up to `on_date` and the matching movements. `forecast`: start at `start`, record both views, and move on one business day until you pass `end`."
+  - |
+    ```
+    cash_on(movements, opening, payments, on_date, view):
+        key = "settles" if view is "settled", "trade_date" if view is "trade", else raise ValueError
+        total = opening
+              + sum of payments dated on or before on_date
+              + sum of movement amounts whose movement[key] is on or before on_date
+
+    forecast(movements, opening, payments, start, end):
+        rows = [], day = start
+        while day <= end:
+            append {"date": day, "trade_view": cash_on(..., "trade"), "settled_view": cash_on(..., "settled")}
+            day = add_business_days(day, 1)
+    ```
+  - |
+    ```python
+    def cash_movements(trades, cycles):
+        movements = []
+        for trade in trades:
+            amount = trade["quantity"] * trade["price"]
+            if trade["side"] == "BUY":
+                amount = -amount
+            movements.append({
+                "trade_id": trade["trade_id"],
+                "trade_date": trade["trade_date"],
+                "settles": settlement_date(trade["trade_date"], trade["instrument"], cycles),
+                "amount": amount,
+            })
+        return movements
+    ```
+debrief: >-
+  Two columns, both correct, answering different questions. The trade-date view said the Whitlocks were USD
+  51,200.90 in credit on Monday; the settled view said they were USD 102,190.00 short until Tuesday, when the
+  fund paid. Paying out of the trade-date view is how firms end up overdrawn on a client's account. A
+  forecast that shows both, and flags the days they disagree, would have moved the payment to Tuesday before
+  anyone asked.

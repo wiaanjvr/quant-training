@@ -1,0 +1,157 @@
+id: B4.3
+title: "Confidence intervals"
+npc: eleanor
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Two per cent a year for three years
+  summary: >-
+    Thursley Global Equity has outperformed its benchmark by 2% a year over 36 months, and its pitch book says so in
+    bold. Eleanor wants the range of true skill that is consistent with that record, and to know how long a record
+    would have to be before the range meant something.
+  dialog:
+    - who: eleanor
+      text: "Thursley's people were in this morning. Two per cent a year above the benchmark, three years running. It is in bold on every page."
+    - who: player
+      text: "Is the two per cent right?"
+    - who: eleanor
+      text: "The arithmetic is right. That is not my question. A manager with no skill can have three good years. So can a manager with a great deal."
+    - who: eleanor
+      text: "I want the range of true skill that is consistent with that record. If it runs from minus five to plus nine, I want to see it, and I want the clients to see it."
+    - who: eleanor
+      text: "And Halberd, whom we already hold, deserves the same treatment. The monthly returns are on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.confidence_intervals
+    prompt: >-
+      Twelve monthly active returns have a mean of 0.002 and a sample standard deviation of 0.015. What is the upper
+      end of the 95% t-interval for the monthly mean? Give a decimal to four places.
+    answer: 0.0115
+    tolerance: 0.0001
+    explain: >-
+      The standard error is 0.015 / sqrt(12) = 0.00433, and with 11 degrees of freedom the t multiplier is 2.201.
+      The upper end is 0.002 + 2.201 x 0.00433 = 0.0115. Using 1.96 gives 0.0105, an interval about 11% too narrow
+      for a sample this small.
+  - id: q2
+    type: predict
+    concept: stat.t_distribution
+    prompt: "Two multipliers for a 95% interval. What does this print? Type the output exactly."
+    code: |
+      from scipy import stats
+
+      print(round(stats.t.ppf(0.975, 4), 3), round(stats.norm.ppf(0.975), 3))
+    answer: "2.776 1.96"
+    explain: >-
+      `ppf` is the quantile function. The 97.5% point of a t distribution with 4 degrees of freedom (a sample of
+      five) is 2.776; the normal's is 1.960, which `round` prints as 1.96. The t's heavier tails reflect the extra
+      uncertainty of estimating the standard deviation from five numbers; as the degrees of freedom grow, the t
+      quantile falls towards 1.96.
+  - id: q3
+    type: mcq
+    concept: stat.ci_interpretation
+    prompt: "Thursley's 95% interval for its annual active return is (-5.1%, 9.1%). Which statement is correct?"
+    options:
+      - "There is a 95% probability that Thursley's true skill lies between -5.1% and 9.1%"
+      - "95% of Thursley's future years will fall between -5.1% and 9.1%"
+      - "Intervals built this way contain the true mean active return for 95% of the samples that might have been drawn; this one says the record is consistent with any true skill from about -5% to +9% a year, including none"
+      - "Thursley has a 95% chance of outperforming"
+    answer: 2
+    explain: >-
+      The confidence level belongs to the procedure, not to this one interval: the true mean is fixed, and the
+      interval either contains it or does not. The interval is also about the mean, not about individual years,
+      which scatter far more widely. What it does say usefully is how little three years of data pin down: the
+      plausible range spans a large loss, nothing at all, and a large gain.
+  - id: q4
+    type: numeric
+    concept: stat.confidence_intervals
+    prompt: >-
+      A manager's tracking error is 6% a year. With nine years of data, what is the approximate standard error of the
+      annualised mean active return? Give a decimal to three places.
+    answer: 0.02
+    tolerance: 0.0005
+    explain: >-
+      The standard error of an annualised mean is the annual volatility over the square root of the number of
+      years: 0.06 / sqrt(9) = 0.02. The frequency of the data hardly matters; the length of the record does. Even
+      nine years leave a 95% interval about 8 percentage points wide.
+  - id: q5
+    type: mcq
+    concept: stat.t_distribution
+    prompt: "Why does an interval from five observations use 2.776 rather than 1.96?"
+    options:
+      - "Because five observations are always skewed"
+      - "Because the standard error uses the sample standard deviation, itself an estimate that can come out too small; the t distribution with n - 1 degrees of freedom accounts for that extra uncertainty, so the interval still covers the truth 95% of the time"
+      - "Because the confidence level is higher for small samples"
+      - "Because 2.776 is the 99% normal quantile"
+    answer: 1
+    explain: >-
+      With sigma known, 1.96 would be exact for normal data. With sigma estimated, an unluckily small estimate
+      makes the interval too short, and with five observations that happens often. Gosset's t distribution is the
+      exact correction for normal data, and its multiplier shrinks towards 1.96 as the estimate of sigma improves.
+  - id: q6
+    type: mcq
+    concept: stat.ci_interpretation
+    prompt: >-
+      Another manager's 95% interval for its annual active return is (0.4%, 3.6%), excluding zero. What can Eleanor
+      fairly tell a client?
+    options:
+      - "That the manager is proven to have skill and will outperform next year"
+      - "That a record like this would be unusual for a manager with no skill, under the interval's assumptions; it is not a forecast, the true edge could be as small as 0.4% (less than a typical fee), and a record chosen for a pitch book is a selected sample"
+      - "That the manager will outperform by 2% a year, the middle of the interval"
+      - "Nothing, because intervals cannot be used for decisions"
+    answer: 1
+    explain: >-
+      Excluding zero is evidence against "no skill", not a guarantee of outperformance. The lower end matters as
+      much as the centre: after fees, an edge of 0.4% may be worth nothing. And the interval inherits whatever
+      selection produced the record; a manager who shows you his best three years is not a random sample.
+
+explore:
+  intro: |
+    **One record, one interval, many samples.** The playground loads Thursley's 36 monthly returns, computes the
+    active returns and their 95% t-interval, and annualises it. Then it simulates records from a manager with no
+    skill at all, to show what the 95% actually promises.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `level = 0.99` and run again."
+      insight: >-
+        The interval widens from (-5.1%, 9.1%) to about (-7.5%, 11.5%). More confidence costs width: to cover the
+        truth more often, the interval has to cast a wider net. The data have not changed, only how sure you ask
+        to be.
+    - id: e2
+      prompt: "Create `first_year`: the annualised 95% interval, a tuple `(low, high)`, from the first 12 months of active returns only."
+      insight: >-
+        About (-16%, 14%), three times as wide. A third of the data gives an interval roughly sqrt(3) times as wide,
+        and more again because a 12-month t multiplier (2.20) is larger than a 36-month one (2.03). A one-year record
+        is close to useless for judging skill.
+    - id: e3
+      prompt: "Create `coverage_t`: the share of the simulated no-skill records whose 95% t-interval contains 0."
+      insight: >-
+        About 0.95. That is what the confidence level promises: not that this interval is right, but that the
+        procedure is right in 95% of samples. Each simulated record gets its own interval; about one in twenty
+        misses the truth.
+    - id: e4
+      prompt: "Change the simulation to records of 6 months (`n = 6`) and create `coverage_z`: the share whose interval with the normal multiplier 1.96 in place of the t multiplier contains 0."
+      insight: >-
+        About 0.89, not 0.95. With six observations the sample standard deviation is often too small, and the normal
+        multiplier does not allow for that. The t multiplier for 5 degrees of freedom, 2.571, brings the coverage
+        back to 95%.
+
+capability:
+  id: skill_intervals
+  name: Skill intervals
+  description: >-
+    The range of true skill consistent with any manager's record: an annualised t-interval for the mean active
+    return, checked for its coverage, and the record length a manager would need before the range could exclude
+    zero.
+
+debrief:
+  - who: eleanor
+    text: "Minus five to plus nine. Thursley's people did not enjoy seeing it, but they could not dispute it."
+  - who: eleanor
+    text: "Thirty-five years. That is how long a record we would need, at that edge and that tracking error, before the range excluded zero. Nobody has thirty-five years."
+  - who: eleanor
+    text: "Which means we judge managers on more than their record, and we say so. That sentence is going in the client letter."

@@ -771,6 +771,28 @@ export class OfficeScene extends Phaser.Scene {
         this.light(def.x, def.y - 36, 86, 0.3, 'light-cool')
         return [-22, -22, 44, 22]
       }
+      case 'ticker': {
+        // A quotes board on the wall: a dark strip of prices, green for up and claret for down.
+        const w = def.w ?? 280
+        depthAt()
+        g.fillStyle(C.brass, 0.9)
+        g.fillRoundedRect(-w / 2 - 3, -33, w + 6, 30, 3)
+        g.fillStyle(0x07090c, 1)
+        g.fillRect(-w / 2, -30, w, 24)
+        const cells = Math.floor(w / 46)
+        for (let i = 0; i < cells; i++) {
+          const x = -w / 2 + 6 + i * 46
+          g.fillStyle(C.paper, 0.85)
+          g.fillRect(x, -26, 14, 3)
+          const up = (i * 7) % 3 !== 0
+          g.fillStyle(up ? C.glow : 0xc4574e, 0.95)
+          g.fillRect(x + 18, -26, 16, 3)
+          g.fillStyle(C.brassBright, 0.7)
+          g.fillRect(x, -17, 30, 2)
+        }
+        this.light(def.x, def.y - 18, 140, 0.32, 'light-cool')
+        return null
+      }
       case 'console': {
         depthAt(36)
         g.fillStyle(0x0b0d11, 1)
@@ -854,6 +876,7 @@ export class OfficeScene extends Phaser.Scene {
       const { def } = item
       let visible = true
       if (def.capability) visible = built.has(def.capability)
+      if (def.anyCapability) visible = def.anyCapability.some((c) => built.has(c))
       if (def.until) visible = !built.has(def.until)
       if (def.room) visible = visible && open.has(def.room)
       if (def.sealed) visible = !open.has(def.sealed)

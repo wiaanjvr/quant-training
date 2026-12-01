@@ -1,0 +1,30 @@
+id: R.b4_9_confirmation_times
+title: How quickly the custodian confirms
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.bootstrap, stat.bootstrap_ci]
+brief: |
+  The new custodian promises to confirm trades within 15 minutes "as a rule". Dev timed the first 25 trades: the
+  median was 17 minutes, but two trades took over an hour. He wants an honest range for the median before he raises
+  it, and there is no simple formula for a median's standard error.
+
+  > **`median_interval(minutes, n_boot, level, rng)`**: `minutes` is a list of confirmation times. Draw `n_boot`
+  > resamples of the same size with replacement, only from `rng`, and return a tuple `(median, low, high)`: the
+  > sample's median and the percentile interval at `level` of the resampled medians (`np.quantile`, default method).
+  >
+  > The 25 trades: 14, 9, 22, 11, 38, 16, 12, 95, 19, 13, 27, 10, 17, 44, 15, 21, 12, 31, 18, 64, 11, 26, 14, 20, 16.
+  >
+  > Use 5,000 resamples, a 95% level and `np.random.default_rng(20261201)`. D.R.
+acceptance:
+  - "A median of 17 minutes and a 95% interval of about 14 to 22 minutes"
+  - "The same seed gives the same interval; nothing is drawn from global random state"
+hints:
+  - "The median has no tidy standard-error formula when the times are this skewed. What can stand in for the population you cannot see?"
+  - "Draw positions with `rng.integers(0, n, size=(n_boot, n))`, take the median of each row with `np.median(..., axis=1)`, and the interval with `np.quantile` at (1 - level) / 2 and (1 + level) / 2."
+  - "`x = np.asarray(minutes, dtype=float)`; `medians = np.median(x[rng.integers(0, len(x), size=(n_boot, len(x)))], axis=1)`; `low, high = np.quantile(medians, [(1 - level) / 2, (1 + level) / 2])`; return `(np.median(x), low, high)`."
+debrief: >-
+  Seventeen minutes, with a 95% range of about 14 to 22. Even the bottom of the range is just within the promised
+  15, and most of it lies above. Dev has a case to raise, and the median was the right summary: the mean, 23.8, is
+  dragged up by two trades that took over an hour, which deserve a conversation of their own. Twenty-five trades in
+  the custodian's first weeks may not represent month three, which the interval cannot know.

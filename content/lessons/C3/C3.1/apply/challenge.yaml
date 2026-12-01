@@ -1,0 +1,95 @@
+id: C3.1.apply
+title: Highveld's dividend, fading
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [val.multi_stage_ddm, val.present_value]
+revisits: [val.gordon_growth, fin.compounding, ds.numpy_vectorisation]
+brief: |
+  Camille Laurent has a second family with the same question and a harder company. The **Bekker Family Trust**
+  holds Highveld Utilities (HVU, rand), whose dividend has risen by about 12% a year for four years. At Tobias's
+  required return of 11.65% a year in rand, a constant-growth model at 12% is meaningless.
+
+  > The Bekkers' adviser wants a value that lets growth fade over a few years and then settle. I will need it
+  > for other holdings too, so please make it general.
+  >
+  > **`multi_stage_value(last_dividend, growth_path, terminal_growth, rate)`**
+  >
+  > - `last_dividend`: the dividend most recently paid, per share.
+  > - `growth_path`: the dividend growth rate for each explicit year, in order (a list or array, possibly
+  >   empty). Year 1's dividend is `last_dividend` grown by the first rate, and so on.
+  > - After the last explicit year, dividends grow at `terminal_growth` for ever.
+  > - `rate`: the required return. All rates are decimals; discounting is annual, with every dividend at a
+  >   year end.
+  >
+  > Return a dict with exactly three keys: `"explicit"`, the present value today of the explicit years'
+  > dividends; `"terminal"`, the present value today of every dividend after them; and `"value"`, their sum.
+  > Explicit growth may be above the required return (it only lasts a few years); terminal growth may not, so
+  > raise `ValueError` if `terminal_growth` is not below `rate`. Do not change the `growth_path` you are given.
+  >
+  > Camille
+
+  Highveld's FY2025 dividend was ZAR 17.7946. The adviser's path is 12%, 10%, 8%, 7% and 6%, then 5% for ever.
+  Value it in the scratch area and print the value and the share of it that comes from the terminal term. The
+  interpretation questions after you pass will ask about both.
+acceptance:
+  - "Highveld at 11.65%, growth fading from 12% to 6% and 5% thereafter, is worth about ZAR 328.62, about three quarters of it terminal"
+  - "The terminal value stands at the end of the last explicit year and is discounted by that many years"
+  - "An empty path gives the Gordon value; a path that equals the terminal rate throughout gives the same value"
+  - "Terminal growth at or above the rate raises `ValueError`; explicit growth above it is allowed"
+  - "The function returns the three keys and leaves `growth_path` unchanged"
+hints:
+  - "Split the stream in two: the dividends you list one by one, and everything after, which is a Gordon value standing at the end of the explicit years. Where in time does that second value stand, and how far must it be discounted?"
+  - "Cumulative products turn a path of growth rates into a path of dividends: `np.cumprod(1 + path)`. The terminal term needs the dividend one year after the explicit stage ends."
+  - "Build the explicit dividends from the path, discount each by its year and sum. Take the last explicit dividend (or `last_dividend` itself if the path is empty), grow it once at the terminal rate, divide by `rate - terminal_growth`, and discount that by the number of explicit years."
+  - |
+    ```
+    if terminal_growth >= rate: raise ValueError
+    path = growth_path as a float array (a new array, not the caller's list)
+    n = length of path
+    dividends = last_dividend times the running product of (1 + path)
+    explicit = sum of dividends / (1 + rate) ** (1..n)
+    final = last of dividends, or last_dividend when n is 0
+    terminal = final * (1 + terminal_growth) / (rate - terminal_growth) / (1 + rate) ** n
+    give back {"explicit": explicit, "terminal": terminal, "value": explicit + terminal}
+    ```
+  - |
+    ```python
+    dividends = last_dividend * np.cumprod(1 + path)
+    years = np.arange(1, n + 1)
+    explicit = float((dividends / (1 + rate) ** years).sum())
+    ```
+    The terminal term follows the same pattern as a Gordon value, moved back `n` years.
+debrief: >-
+  Three quarters of Highveld's value sits after year five, in a single term driven by two inputs: the terminal
+  growth rate and the required return. The five carefully argued explicit years are the minority of the answer.
+  That proportion is normal for a share, and it is the reason the next lessons spend so long on the discount rate
+  and on the terminal value.
+understanding:
+  - id: u1
+    type: numeric
+    concept: val.multi_stage_ddm
+    prompt: "Using your function: what share of Highveld's value comes from the terminal term? Give a decimal to two places."
+    answer: 0.74
+    tolerance: 0.006
+    explain: >-
+      The terminal term is ZAR 244.39 of 328.62, or 0.74. The five explicit years, with all their careful growth
+      rates, supply about a quarter. Most of the value of a share rests on what is assumed about the years
+      nobody forecasts individually.
+  - id: u2
+    type: mcq
+    concept: val.multi_stage_ddm
+    prompt: >-
+      Highveld trades at ZAR 348.23. Your model says 328.62. The adviser proposes telling the Bekkers that the
+      shares are overvalued by about 6%. What is the right response?
+    options:
+      - "Agree: the model is more careful than the market"
+      - "A 6% gap is far inside the model's own uncertainty: a single point more terminal growth or less required return moves the value by much more than 6%. The model says the price is roughly consistent with the adviser's assumptions, not that it is wrong"
+      - "Disagree: the market is always right, so the model must be wrong"
+      - "Agree, but describe the gap as 19.61 rand per share rather than as a percentage"
+    answer: 1
+    explain: >-
+      With r = 11.65% and terminal growth of 5%, the terminal term is a Gordon value with a denominator of 6.65
+      points. Moving terminal growth to 6% shrinks it to 5.65 points and raises the terminal term by more than a
+      sixth. A 6% gap between a model and a price is the kind of difference that a modest change of assumptions
+      creates or removes; reporting it as a finding would present false precision as information.

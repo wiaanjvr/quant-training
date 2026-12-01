@@ -1,0 +1,35 @@
+id: R.b1_5_dollar_direction
+title: The dollar's direction
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [la.power_iteration, la.eigen]
+datasets: [v1/market/fx_rates.csv]
+brief: |
+  > A dollar-based client holds euros, sterling and rand. Camille wants to know which single combination of
+  > the three currencies' moves against the dollar carries most of the risk, and my spreadsheet can only
+  > multiply matrices. Can you find it by multiplying?
+  >
+  > Dev
+
+  `fx_rates.csv` gives US dollars per unit of EUR, GBP and ZAR each day; daily changes in those rates are
+  returns, and their sample covariance matrix is a 3 by 3 `Sigma`.
+
+  Write **`top_eigenpair(Sigma, iterations, rng)`** by power iteration: draw the start as
+  `rng.normal(size=n)` from the generator you are given, scale it to unit length, and repeat
+  $\mathbf{v} \leftarrow \boldsymbol{\Sigma}\mathbf{v} / \|\boldsymbol{\Sigma}\mathbf{v}\|$ exactly `iterations` times. Return
+  `(value, v)`: the Rayleigh quotient $\mathbf{v}^\top\boldsymbol{\Sigma}\mathbf{v}$ and the unit vector, signed so that its
+  entries add up to a positive number. No `np.linalg.eig` or `eigh`.
+acceptance:
+  - "After enough steps the value and vector match the top eigenpair of `Sigma`"
+  - "The vector has unit length and a positive sum"
+  - "The same seed gives the same result; every random draw comes from `rng`"
+hints:
+  - "Repeated multiplication by a covariance matrix stretches every direction by its eigenvalue. Which direction survives?"
+  - "`rng.normal(size=Sigma.shape[0])` draws the start, `np.linalg.norm(v)` its length, and `v @ Sigma @ v` the Rayleigh quotient of a unit vector."
+  - "Draw and normalise the start, loop `iterations` times computing `v = Sigma @ v` then `v = v / np.linalg.norm(v)`, flip the sign if `v.sum()` is negative, and return `v @ Sigma @ v` with `v`."
+debrief: >-
+  All three currencies load positively: the riskiest combination is the dollar itself, strengthening or
+  weakening against everything at once, and it carries about 72% of the three currencies' variance. The rand
+  dominates the vector because it is the most volatile of the three. Thirty steps were plenty: the second
+  eigenvalue is about a third of the first, so each step cut the error by about three.

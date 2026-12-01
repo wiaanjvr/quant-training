@@ -1,0 +1,111 @@
+id: B1.B1.part3
+title: "Part 3: The drivers"
+type: boss
+brief_mode: specified
+npc: eleanor
+xp: 50
+datasets: [v1/market/regimes.csv]
+concepts: [la.pca, la.explained_variance, la.pca_interpretation]
+revisits: [la.symmetric_eigen, la.quadratic_forms, la.conditioning, la.nearest_psd]
+limits: {check_s: 6}
+brief: |
+  The starter holds the reference solution to parts 1 and 2, with the three models' weights `W` and both
+  estimates computed. Eleanor's specification for the drivers:
+
+  > **`principal_components(Sigma)`** returns `(variances, components)` for a covariance matrix: its eigenvalues,
+  > largest first, and its unit eigenvectors as columns, each signed so that its entries add up to a positive
+  > number.
+  >
+  > **`variance_by_component(W, Sigma)`** returns shape `(m, n)`: entry `(i, k)` is the share of model `i`'s
+  > variance that lies along component `k`, in the order of `principal_components(Sigma)`. Each row adds up to one.
+  >
+  > **`bets_needed(shares, threshold=0.9)`** takes such an array and returns, for each row, the number of leading
+  > components whose shares add up to at least `threshold`, allowing `1e-12` for rounding.
+  >
+  > **`FINDINGS`**, a dict with exactly these keys:
+  >
+  > | Key | Content |
+  > |---|---|
+  > | `conservative_market_normal` | the share of the conservative model's variance on the first component, normal estimate |
+  > | `conservative_market_stress` | the same, stress estimate |
+  > | `conservative_bets_normal`, `conservative_bets_stress` | the conservative model's bets at 90%, on each estimate |
+  > | `most_market_bound` | the profile whose variance lies most on the first component, normal estimate: `"conservative"`, `"balanced"` or `"growth"` |
+  > | `stress_repaired` | whether the stress estimate needed repair |
+  > | `memo` | the paragraph for the allocation review, at least 40 words |
+  >
+  > E.V.
+
+  The memo is checked for its length only. A good one says how many bets each model really makes, what happens
+  to them in stress, and what the analysis cannot say.
+acceptance:
+  - "The conservative model has about 87% of its variance on the first component normally and about 95% in stress: three bets at 90%, then one"
+  - "The balanced model is the most bound to the first component, at about 98%"
+  - "`FINDINGS` reproduces from your own functions and from the firm's figures"
+  - "Hidden cases include a matrix with repeated eigenvalues, a long-short portfolio and other thresholds"
+hints:
+  - "Each model's variance splits across the components of the covariance matrix, as B1.5 showed for one portfolio: an eigenvalue times a squared coordinate. Everything in `FINDINGS` is one of those splits, read at the first component or added up to 90%."
+  - "`np.linalg.eigh` returns eigenvalues in ascending order with eigenvectors as columns: reverse both, then sign them with `np.where(V.sum(axis=0) < 0, -1.0, 1.0)`. The coordinates of every model at once are `W @ V`. `np.cumsum(..., axis=1)` and a comparison with `threshold - 1e-12` count the bets."
+  - "`principal_components`: `eigh`, reverse, sign. `variance_by_component`: `values * (W @ V) ** 2` divided by each row's total. `bets_needed`: `(np.cumsum(shares, axis=1) < threshold - 1e-12).sum(axis=1) + 1`. `FINDINGS`: run `variance_by_component` on both estimates and read row 0 (conservative); the most market-bound profile is the row with the largest first column."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.pca_interpretation
+    prompt: >-
+      On the normal estimate the conservative model needs three components to reach 90% of its variance, with
+      about 87% on the first. On the stress estimate it needs one, with about 95%. What should Naledi tell the
+      allocation review about its diversification?
+    options:
+      - "It holds seven sectors, so it is well diversified in any market"
+      - "Over the whole history it carries one dominant bet, the market, and two small ones; in stress the small ones fold into the market bet. Its sector spread lowers its level of risk but not the number of independent bets, and protection in a crisis would have to come from assets outside the equity sleeve"
+      - "It is badly built and should hold more sectors"
+      - "It makes three bets, because three is the figure on the normal estimate"
+    answer: 1
+    explain: >-
+      The conservative model's defensive sectors make it less volatile, about 12% a year against 17.5% for
+      growth, but nearly all of what remains is the common market move. When volatility and correlations rise
+      together, what little independent movement the sectors had is swamped. Its weights are a design choice
+      about level of risk, not a source of separate bets. A bond or cash allocation, outside this analysis, is
+      what changes that.
+  - id: u2
+    type: mcq
+    concept: la.pca_interpretation
+    prompt: >-
+      The second component carries about 3% of the conservative model's variance. It is led by Halcyon Data, a
+      name the conservative model does not hold, with Elmstead Biosciences, which it does, pulling the other way.
+      A colleague proposes calling it "the defensive factor" and hedging it. What do you say?
+    options:
+      - "Agree: PCA has found it, so it is real and can be hedged"
+      - "It is a statistical direction in one sample, dominated by one volatile company, and B1.9 showed components after the first rotating from one regime to the next. A label invites trading it; three per cent of the variance along an unstable direction is not a risk worth a hedge"
+      - "Agree, provided the hedge is rebalanced monthly"
+      - "It should be called the technology factor instead"
+    answer: 1
+    explain: >-
+      The model's exposure to the second component is a by-product of a few names it holds that load on a
+      direction defined mostly by names it does not hold. Neither the direction nor the model's share of it is
+      stable, and a name is not evidence. Components beyond the first describe this sample; they are not
+      instruments.
+  - id: u3
+    type: mcq
+    concept: la.conditioning
+    prompt: >-
+      A colleague searches the repaired stress estimate for the unit-length combination of the forty with the
+      least risk and finds one with an annualised volatility of about 0.04%, where the normal estimate's least
+      risky unit combination has about 9%. Is that a hedge that works in a crisis?
+    options:
+      - "Yes: the stress estimate shows that in a crisis this combination is almost riskless"
+      - "No: three of the stress matrix's eigenvalues were raised only to the repair floor, from 57 days of data with gaps, so its smallest directions are artefacts of the estimate and the repair, not properties of the market. The matrix is valid, and its repaired correlation matrix has a condition number around 20 million; that makes it usable for the models, not trustworthy in its smallest directions"
+      - "Yes, provided it is held only during high-volatility spells"
+      - "No, because a covariance matrix cannot have small eigenvalues"
+    answer: 1
+    explain: >-
+      A repair guarantees a matrix that some returns could have, not that the market has it. With fewer days than
+      twice the number of names, the smallest eigenvalues of a sample matrix are unreliable even before any gap or
+      repair (B1.5), and the floor sets three of them by fiat. The models' variances, which load on the large
+      directions, are robust to this; an optimiser looking for the smallest direction finds exactly the artefact.
+      A clean number is not a correct number.
+debrief: >-
+  Eleanor's question has its answer, model by model. Balanced and growth are one bet in any market. Conservative
+  needs three components to reach 90% over the whole history, with 87% on the first, and one in a storm. Notice what did the work. The
+  variance split of B1.5, applied to the eigenvectors of estimates repaired as in B1.6, and read with B1.9's
+  caution about everything after the first component. The model weights spread risk across sectors, and the
+  components show that spreading risk is not the same as multiplying bets.

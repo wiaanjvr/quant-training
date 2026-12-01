@@ -1,0 +1,108 @@
+id: B3.2.master
+title: "Assessment: nowhere to hide"
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [prob.conditional, prob.independence, prob.total_probability]
+revisits: [prob.sample_space, ds.pandas_groupby, ds.pandas_filtering]
+datasets: [v1/market/index.csv, v1/finance/fund_prices.csv, v1/market/regimes.csv]
+brief: |
+  The days a balanced portfolio fears most are the days when equities and bonds fall together: there is nowhere
+  to hide. Ingrid wants a view of them by market regime, and a way to ask what a different mix of regimes would
+  imply for next quarter's risk pack.
+
+  > Use the universe index for equities and SGBE's NAV for bonds, as before: a series fell when its simple daily
+  > return was strictly below zero. Research's regime labels are in `regimes.csv`.
+  >
+  > `moves` is a DataFrame indexed by date with two boolean columns, `equity_fell` and `bond_fell`, one row per
+  > day that has a return. `regimes` is a Series of regime labels indexed by date, as `regimes.csv` gives it. It
+  > may hold dates that `moves` does not, and it may be in any order. Only the days in `moves` count.
+  >
+  > **`regime_view(moves, regimes)`**: a DataFrame indexed by regime, sorted alphabetically, with the columns
+  > `days` (the number of days in that regime), `p_equity` (P(equity fell | regime)), `p_bond` (P(bond fell |
+  > regime)), `p_both` (P(both fell | regime)) and `lift` (`p_both` over `p_equity` times `p_bond`), in that
+  > order.
+  >
+  > **`scenario_probability(view, column, weights)`**: the probability of the event in `column` (`"p_equity"`,
+  > `"p_bond"` or `"p_both"`) in a scenario where each regime occurs with probability `weights[regime]`.
+  > `weights` is a dict; a regime it does not mention has weight 0.
+  >
+  > **`scenario_conditional(view, weights)`**: P(bond fell | equity fell) in the same scenario.
+  >
+  > Both scenario functions raise `ValueError` if a weight names a regime that is not in `view`, if a weight
+  > is negative, or if the weights do not add up to 1 (to within 1e-9).
+  >
+  > Then give me P(both fell) and P(bond fell | equity fell) for history (each regime weighted by its share of
+  > the days) and for my stress scenario: `bear` 0.4, `high_volatility` 0.3, `calm` 0.2, `bull` 0.1.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`regime_view` has one row per regime that occurs in `moves`, sorted, with the five columns in order, and 782 days in all"
+  - "Weighting the regimes by their share of days gives back the overall probabilities: the law of total probability"
+  - "`scenario_conditional` reproduces the overall P(bond fell | equity fell), about 0.317, with historical weights, and gives about 0.305 in Ingrid's stress scenario"
+  - "Invalid weights raise `ValueError`"
+hints:
+  - "The regimes partition the days. Within one regime, each probability is a share of that regime's days. A scenario changes how likely each regime is, not what happens inside it."
+  - "Line the labels up with `moves` by date (a join keeps only the dates you ask for), then `groupby` the regime and take means of boolean columns. The law of total probability weights each regime's conditional probability by the regime's probability. For a conditional probability, apply it to the top and the bottom of P(A and B) / P(B) separately."
+  - "`regime_view`: join the regimes onto `moves`, add a column for both falling, group by regime and compute the day count and the three means; the lift divides `p_both` by the product of the other two. `scenario_probability`: validate, then sum `view[column][r] * w` over the weights. `scenario_conditional`: the scenario probability of both falling, divided by the scenario probability of equities falling."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.total_probability
+    prompt: >-
+      A colleague computes P(bond fell | equity fell) in the stress scenario by weighting each regime's own
+      P(bond fell | equity fell) by the scenario's regime probabilities. Why is that wrong?
+    options:
+      - "It is not wrong: the law of total probability always uses the regime probabilities as weights"
+      - "Once you condition on equities having fallen, the regimes are no longer weighted by how often they occur but by how often they occur on equity-down days. Regimes in which equities fall more often deserve more weight"
+      - "Because conditional probabilities cannot be averaged at all"
+      - "Because the scenario weights should be the historical ones"
+    answer: 1
+    explain: >-
+      The law of total probability for a conditional reads P(B | E) = sum of P(B | E and regime) times
+      P(regime | E), and P(regime | E) is proportional to P(E | regime) times P(regime). Bear days make up a
+      bigger share of equity-down days than of all days. Computing the top and the bottom of P(E and B) / P(E)
+      separately, each with the scenario's weights, gets this right automatically.
+  - id: u2
+    type: mcq
+    concept: prob.independence
+    prompt: >-
+      The lift of "both fell" is below 1 in every regime, bear included. Ingrid's committee asks whether this
+      proves that bonds will cushion equities in the next bear market. What is the honest answer?
+    options:
+      - "Yes: the result held in every regime, so it is robust"
+      - "No. The bear figures rest on 106 days in two spells of one three-year history, and over long periods the relationship between shares and government bonds has changed sign. It describes this sample; it is not a property the next bear market must share"
+      - "No, because lift cannot be computed within a regime"
+      - "Yes, provided the scenario weights are right"
+    answer: 1
+    explain: >-
+      Consistency across regimes is reassuring about this sample and says little about a different economic
+      climate, such as one in which inflation, not growth, drives both markets down together. The number of
+      days behind each figure, and the number of separate episodes, are what bound the evidence. Two bear spells
+      are two episodes.
+  - id: u3
+    type: mcq
+    concept: prob.total_probability
+    prompt: >-
+      The stress scenario gives P(both fell) of about 17%, against 16% in history. Which part of that 17% is
+      evidence and which is judgement?
+    options:
+      - "All of it is evidence, because it comes from the data"
+      - "The probabilities within each regime are evidence from three years of labelled history; the scenario weights are Ingrid's judgement about next quarter, and the regime labels themselves were assigned with hindsight"
+      - "All of it is judgement, because a scenario is made up"
+      - "Only the weights are evidence"
+    answer: 1
+    explain: >-
+      A scenario built with the law of total probability is honest about where its parts come from: measured
+      conditional frequencies, combined with stated weights. The weights carry the judgement, and they should
+      be published with the result. The hindsight labels add a further caveat: in real time nobody knows which
+      regime they are in, so the weights describe beliefs about a state nobody can observe directly.
+debrief: >-
+  The law of total probability turned three years of labelled history into a tool for asking "what if": keep
+  what happened inside each regime, change how likely the regimes are. The one place it bites is conditioning,
+  where the weights must be conditional too, and building P(A and B) and P(B) separately keeps you safe. Notice
+  how little the stress scenario moved the answer here. In this history SGBE behaved like ballast in every
+  regime, so a heavier dose of bear markets made "nowhere to hide" days only slightly more common. Whether that
+  survives a different kind of bear market is exactly what three years cannot tell you.

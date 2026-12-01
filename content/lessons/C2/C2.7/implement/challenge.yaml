@@ -1,0 +1,59 @@
+id: C2.7.implement
+title: The statements in common size
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.common_size]
+revisits: [fin.margins, ds.pandas_groupby, ds.pandas_sorting]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv]
+brief: |
+  Before the monitor can compare forty-two companies, their statements have to be in the same units.
+  Tobias wants two building blocks that work on any statement the firm holds.
+
+  **`common_size(statement, base_column)`**
+
+  - `statement` is a DataFrame as read from `income_statement.csv` or `balance_sheet.csv`, in any row order;
+    `base_column` names one of its columns (`"revenue_m"` for the income statement, `"total_assets_m"` for
+    the balance sheet).
+  - Return a **new** DataFrame indexed by `ticker` and `fiscal_year` (a two-level index with those names,
+    sorted), with one column for each **money column** of the statement, in the statement's order. Money
+    columns are the columns whose names end in `_m`, except the share counts `shares_weighted_m` and
+    `shares_year_end_m`, which are in millions of shares, not of currency.
+  - Each value is that line divided by `base_column` on the same row, so the base column itself is 1.0.
+    Where the base is zero, negative or missing, every value in the row is `NaN`.
+
+  **`yearly_change(common, column)`**
+
+  - `common` is a table returned by `common_size`. Return a Series with the same index, named `column`,
+    holding each company's change in `column` from its previous fiscal year. A company's first year has
+    no previous year: `NaN`. One company's figures must never be subtracted from another's.
+
+  Do not change what you are given.
+acceptance:
+  - "`common_size(income, \"revenue_m\")` has a sorted (`ticker`, `fiscal_year`) index and the thirteen income money columns in order"
+  - "Share counts are left out; the base column is 1.0; a non-positive base gives a row of NaN"
+  - "`yearly_change` works within each company, in fiscal-year order, with NaN for each first year"
+  - "Inputs are unchanged"
+hints:
+  - "Two separate questions: which columns are money, and how do you divide a whole table by one of its own columns, row by row?"
+  - "A list comprehension over `statement.columns` with `endswith(\"_m\")` picks the money columns. `DataFrame.div(series, axis=0)` divides each row by that row's value. `groupby(level=\"ticker\")[column].diff()` takes differences within each company only."
+  - "Set the index to `[\"ticker\", \"fiscal_year\"]` and sort it. Keep the money columns, then divide them by the base column where the base is positive (`Series.where`). For the change, group by the ticker level of the index and take `diff()` of the column, which leaves each company's first year as NaN."
+  - |
+    ```
+    money = columns ending "_m" that are not share counts, in the statement's order
+    table = statement indexed by (ticker, fiscal_year), sorted
+    base = table[base_column] where it is positive
+    common = table[money] divided row by row by base
+    yearly_change: within each ticker of common, column minus the previous year's value
+    ```
+  - |
+    ```python
+    SHARE_COUNTS = {"shares_weighted_m", "shares_year_end_m"}
+    money = [c for c in statement.columns if c.endswith("_m") and c not in SHARE_COUNTS]
+    ```
+debrief: >-
+  Two small decisions carried the lesson. Leaving out the share counts is a decision about units: a column
+  name told you "millions", and only the data dictionary told you millions of what. And `groupby(...).diff()`
+  rather than a plain `diff()` is a decision about identity: in a long table, the row above Tamar Homeware's
+  first year belongs to another company, and a change between two companies is a number with no meaning that
+  looks exactly like one with a meaning.

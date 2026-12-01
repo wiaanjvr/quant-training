@@ -1,0 +1,106 @@
+id: B1.6.master
+title: "Assessment: the crisis pack"
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [la.positive_definite, la.cholesky, la.nearest_psd]
+revisits: [la.correlation_matrix, la.symmetric_eigen, la.quadratic_forms]
+brief: |
+  Ingrid Solberg writes the families' crisis pack herself, and this is her specification for the engine
+  behind it:
+
+  > For the crisis pack I write a correlation matrix by hand, one asset class against another, from what each
+  > pair did in past crises, and a daily volatility for each class. Different crises, different pairs: I know
+  > the result may not be a possible matrix. I need three things.
+  >
+  > **`crisis_covariance(vols, C, floor=1e-6)`** returns `(Sigma, repaired)`. `Sigma` is the daily covariance
+  > matrix built from the volatilities and the correlation matrix. When `C` has an eigenvalue below `floor`, use
+  > it repaired as we repair matrices here (clip the eigenvalues at `floor`, rebuild, restore the unit
+  > diagonal), and set `repaired` to `True`; otherwise use `C` exactly as written and set it to `False`. Refuse
+  > with `ValueError` anything that is not a correlation matrix in form (not square, not symmetric, a diagonal
+  > that is not ones, an entry outside -1 to 1), a volatility that is not positive, or sizes that do not
+  > match. Change nothing you are given.
+  >
+  > **`simulate_days(Sigma, n_days, rng)`** returns `n_days` simulated daily returns, one row per day and one
+  > column per asset class, with covariance `Sigma` and mean zero, drawing only from `rng`.
+  >
+  > **`worst_day(w, Sigma, n_days, rng, level=0.01)`** returns the portfolio's daily return at the `level`
+  > quantile of `n_days` simulated days (`np.quantile`): a loss is a negative number.
+  >
+  > I.S.
+
+  The starter holds her matrix for seven asset classes, her crisis volatilities, and the weights of a
+  balanced family portfolio. `w` has shape `(n,)`, as always.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Ingrid's matrix is repaired and gives a `Sigma` that `np.linalg.cholesky` accepts; a matrix that is already fine is used exactly as written"
+  - "Malformed matrices and volatilities raise `ValueError`"
+  - "`simulate_days` reproduces from its seed, draws only from `rng`, and its sample covariance matches `Sigma`"
+  - "The balanced portfolio's 1% worst day is about -3.2%"
+  - "Hidden cases include a valid matrix that is singular, and other quantile levels"
+hints:
+  - "Three steps, each from this lesson: decide whether the matrix is usable as it stands, turn correlations and volatilities into a covariance matrix (B1.4), and turn independent shocks into correlated ones."
+  - "`np.linalg.eigvalsh` decides between using `C` and repairing it. `np.outer(vols, vols)` scales a correlation matrix into a covariance matrix. `np.linalg.cholesky(Sigma)` and `rng.standard_normal((n_days, n))` give the simulation, and `np.quantile(returns, level)` the worst day."
+  - "`crisis_covariance`: validate the form and raise `ValueError`; if the smallest eigenvalue is below `floor`, repair; return `C_used * np.outer(vols, vols)` and the flag. `simulate_days`: `Z @ L.T` with `Z` drawn from `rng`. `worst_day`: simulate, combine with `w`, take the quantile."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.nearest_psd
+    prompt: >-
+      The repair moves three of Ingrid's entries by about 0.04: global equities with corporate bonds from 0.65
+      to 0.61, government with corporate bonds from 0.45 to 0.41, and global equities with government bonds
+      from -0.50 to -0.47. What should the crisis pack say about them?
+    options:
+      - "Nothing: the repaired matrix is more accurate than Ingrid's, so it simply replaces it"
+      - "That Ingrid's three numbers could not all be true at once, because corporate bonds cannot track equities and government bonds strongly while those two move against each other; the repair is the nearby consistent matrix one method produces, not a measurement, so the pack should show both and name the pairs that moved"
+      - "That the repair has removed the estimation error from the historical data"
+      - "That the equity and bond correlation was wrong and should be set to zero"
+    answer: 1
+    explain: >-
+      The three pairs are the ones that contradict each other: with $\rho_{EC} = 0.65$, $\rho_{GC} = 0.45$ and
+      $\rho_{EG} = -0.50$ the 3 by 3 block alone has a negative determinant. Each entry came from a different crisis,
+      so each may be right for its own crisis and they are wrong together. The repair is mechanical: it finds
+      a valid matrix close to hers, and someone who chose a different method would get slightly different
+      numbers. It adds consistency, not information.
+  - id: u2
+    type: mcq
+    concept: la.cholesky
+    prompt: >-
+      Over 20,000 simulated crisis days, the balanced portfolio's 1% worst day is a loss of about 3.2%. A trustee
+      asks whether that is the most the portfolio could lose in a day of crisis. What is the honest answer?
+    options:
+      - "Yes: 20,000 days is far more than any real history, so the simulation has seen the worst"
+      - "No: one simulated day in a hundred lost more than that, and the simulation can only repeat its assumptions: Ingrid's judgement of volatilities and correlations, repaired, and normally distributed shocks, which have thinner tails than the firm's own daily returns. It is a scenario for discussion, not a limit or a forecast"
+      - "No, but only because 20,000 days is too few; with a million the figure would be exact"
+      - "Yes, provided the matrix was not repaired"
+    answer: 1
+    explain: >-
+      A quantile is not a maximum: by construction, 1% of simulated days were worse. More simulated days make
+      the figure more precise, not more true, because every one of them was drawn from the same assumed model.
+      The firm's own data has a median excess kurtosis of about 2.9 across companies, so real large moves are
+      more frequent than a normal model allows. A precise number from a model is still a model's number.
+  - id: u3
+    type: mcq
+    concept: la.positive_definite
+    prompt: >-
+      Ingrid takes the repaired matrix and adds an eighth row for the Meridian ETF, MWEI, with a correlation of exactly 1.00 to global equities
+      and the same correlations as global equities with everything else. Every check of form passes and no
+      eigenvalue is negative. Why does `crisis_covariance` still repair the matrix, and what would be better?
+    options:
+      - "It should not: a matrix with no negative eigenvalue never needs repair"
+      - "The matrix is valid but singular: one eigenvalue is zero, because the new row duplicates another, so it has no Cholesky factor and cannot be simulated from. The floor catches it. Better still is to drop the duplicate class, since an index tracker and the index are the same exposure"
+      - "Because a correlation of exactly 1.00 is outside the allowed range"
+      - "Because eight asset classes are too many for Cholesky"
+    answer: 1
+    explain: >-
+      Two identical rows make the matrix singular: positive semi-definite, but not positive definite. Cholesky
+      needs a positive number under every square root and meets a zero, or a rounding error either side of zero.
+      Repairing works, but it invents a tiny difference between two things that are the same. Merging them
+      removes the problem at its source: a model should not contain the same exposure twice.
+debrief: >-
+  The engine now refuses what is malformed, repairs what is impossible, and leaves alone what is fine, and it
+  says which it did. The hidden case that tested the floor is the one to remember. A matrix with two
+  identical asset classes has no negative eigenvalue at all, so a check for negative eigenvalues passes it,
+  and Cholesky then fails or succeeds on a rounding error. Positive definite, not merely semi-definite, is
+  what a simulation needs, and a floor above zero is how the code says so.

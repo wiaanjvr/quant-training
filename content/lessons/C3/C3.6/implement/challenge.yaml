@@ -1,0 +1,64 @@
+id: C3.6.implement
+title: Carrick's bridge
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [val.ev_bridge, val.dilution, val.non_operating]
+revisits: [fin.net_debt, val.fcff_dcf]
+brief: |
+  Tobias wants the research note's bridge done properly, as three functions the team can reuse. The note's
+  figures are in `carrick_freight.json`: the DCF's enterprise value, the bridge items under `"bridge"`, the
+  shares in issue, the share price and three tranches of management options. Money is in ZAR millions,
+  shares and options in millions, strikes and prices in rand per share. Carrick's FCFF was built from
+  EBITDA, so it is before lease payments.
+
+  **`equity_value(enterprise_value, bridge)`** returns the equity value. `bridge` is a dict with the keys
+  `borrowings`, `cash`, `lease_liabilities`, `non_controlling_interests` and `associates`, as in the file.
+
+  **`diluted_shares(shares_in_issue, options, share_price)`** returns the share count diluted by the
+  treasury-stock method at `share_price`. `options` is a list of dicts with the keys `number` and `strike`.
+  A tranche dilutes only when its strike is below the share price.
+
+  **`value_per_share(enterprise_value, bridge, shares_in_issue, options, share_price)`** returns the equity
+  value divided by the diluted shares.
+
+  None of the three may change the dict or the list it is given. Load the file and print Carrick's value
+  per share next to its price.
+acceptance:
+  - "`equity_value` subtracts borrowings, leases and non-controlling interests and adds cash and associates: ZAR 3,045m for Carrick"
+  - "`diluted_shares` adds `number * (1 - strike / share_price)` for each tranche in the money, and nothing for the others"
+  - "`value_per_share` is about 23.58 for Carrick, against a price of 25.00"
+  - "The inputs are not modified"
+hints:
+  - "Who owns the enterprise value? List every party with a claim on Carrick's operations before the shareholders, and every asset that belongs to the shareholders but was never in the free cash flow."
+  - "The bridge is one line of additions and subtractions on the dict's values. Dilution is a sum over the tranches with a condition on the strike, which a generator expression with `if` expresses directly."
+  - "Equity value: start from the enterprise value, subtract borrowings, lease liabilities and non-controlling interests, add cash and associates. Diluted shares: for each tranche whose strike is below the price, the exercise proceeds buy back `number * strike / price` shares, so the net new shares are `number * (1 - strike / price)`; add them to the shares in issue. Value per share: call the other two functions."
+  - |
+    ```
+    equity_value:
+        give back EV - borrowings + cash - leases - minorities + associates
+
+    diluted_shares:
+        extra = sum over tranches with strike < price of number * (1 - strike / price)
+        give back shares_in_issue + extra
+
+    value_per_share:
+        give back equity_value(...) / diluted_shares(...)
+    ```
+  - |
+    ```python
+    def diluted_shares(shares_in_issue, options, share_price):
+        extra = sum(
+            o["number"] * (1 - o["strike"] / share_price)
+            for o in options
+            if o["strike"] < share_price
+        )
+        return shares_in_issue + extra
+    ```
+    `equity_value` reads the five keys of `bridge`; `value_per_share` divides one result by the other.
+debrief: >-
+  Notice how little arithmetic sits between a 35% buy signal and a 6% premium. Every item in the bridge is on
+  the balance sheet or in its notes, and the share count is printed on the same page. Errors here are rarely
+  hard to fix; they are hard to notice, because an enterprise value and a market capitalisation are both
+  big numbers in the same currency and look comparable. Keeping the bridge as a function with named items
+  means the next analyst cannot skip one without deleting a line someone else can see.

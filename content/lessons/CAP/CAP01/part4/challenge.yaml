@@ -1,0 +1,133 @@
+id: CAP01.part4
+title: "Part 4: Proof, and a guide for the analysts"
+type: data
+brief_mode: specified
+npc: eleanor
+datasets: [v1/screening/screening.db]
+concepts: [se.unit_tests, ds.testing_helpers, se.reproducibility, fin.peer_comparison]
+revisits: [fin.point_in_time_fundamentals, val.multiple_pitfalls, fin.fx_quotes, ds.missing_data, py.strings]
+quality: {docstrings: true}
+limits: {run_s: 10, check_s: 30, cpu_s: 240, wall_s: 240, memory_mb: 1024}
+brief: |
+  The engine works. Eleanor's condition for putting it in front of the committee is that it stays working
+  after the next person changes it, that an analyst can read its reasons, and that the analysts can write
+  their own screens without asking you. Tobias's specification for the last part:
+
+  > **Your tests.** Write `test_` functions in the same file: plain functions that take no arguments,
+  > each building a small database (`research_fixture.py` builds one in a call) and asserting on what the
+  > engine's six public functions return: `add_pit_layer`, `known_filings`, `point_in_time`, `snapshot`,
+  > `load_criteria` and `screen`. At least six tests; the whole suite runs in under three seconds. I shall
+  > run them against a correct engine, where every test must pass, and against engines that each make one
+  > of the mistakes below, put in place of those six functions. Between them, your tests must catch every
+  > one:
+  >
+  > 1. a quarter treated as known from the day it ends, not the day it was published;
+  > 2. a restatement applied from the day the quarter was first published;
+  > 3. companies delisted since then dropped from past dates;
+  > 4. a ratio computed over a negative denominator;
+  > 5. a missing figure counted as zero;
+  > 6. an exchange rate applied upside down;
+  > 7. a company whose value is undefined passing a rule.
+  >
+  > Those are the mistakes I have seen. Test every rule of the specification you would hate to see broken:
+  > there will be others, among them in the sector comparison and in the trailing year.
+  >
+  > **`explain(conn, criteria_path, ticker)`** returns, as text, what an analyst reads about one company
+  > in one screen. The first line holds the ticker, the company's name and the word `included` or
+  > `excluded`; for an included company with a score, its place as `position N of M`, where M is the number
+  > ranked. Then one line for each rule, in the file's order, naming the rule and giving its status
+  > (`pass`, `fail` or `undefined`) and no other status word, with the value compared and the bound. No
+  > other line names a rule, so a reader can find each rule's line by its name. A ticker that was not listed
+  > on the screen date raises `ValueError`.
+  >
+  > **`GUIDE`**, a module-level string, is the guide for the analysts who will write criteria files: in
+  > Markdown, at least 250 words, explaining every key of the file (`name`, `description`, `as_of`,
+  > `currency`, `rules`, `metric`, `min`, `max`, `relative`, `sectors`, `rank`, `better`, `weight`) and the
+  > thirteen metrics by name. It is checked for its length and for naming them all; whether an analyst can
+  > follow it is for you to judge.
+  >
+  > T.H.
+
+  The starter holds the reference solutions to parts 1 to 3; your tests are run against the firm's own
+  reference engine, so test through the six functions, not through helpers of your own. pytest is
+  installed: `pytest.approx` compares floats and `pytest.raises` expects an error. Independent assessment:
+  hints stop at level 3, and the questions after it ask what your engine's output does and does not show.
+acceptance:
+  - "At least six plain `test_` functions, passing on a correct engine in under three seconds"
+  - "Between them they catch look-ahead, early restatements, survivorship, negative denominators, missing-as-zero, inverted rates and undefined values passing rules, and more"
+  - "`explain` gives included or excluded, the position, and one line per rule with its status, the value and the bound"
+  - "`GUIDE` explains every key and every metric, in at least 250 words"
+hints:
+  - "For each mistake, ask: what is the smallest database on which the faulty engine gives a different answer from the correct one? Then write that database and assert on the answer. A test that only checks the type or the number of rows of a result notices very little."
+  - "`research_fixture.quarters(1, (2023, 1), 4, net_income_m=-5.0)` makes four quarters published 30 days after each quarter end; `filing(...)` adds one more, such as a restatement; `company(..., delisted_on=...)` and `rate(...)` give delistings and exchange rates. Ask about the day before and the day of each event. A test that needs a criteria file can write one with `Path(...).write_text(...)`. For `explain`, build the lines from the explanation rows of the company, in the file's rule order."
+  - "One test per mistake, each on a database of one to six companies: a quarter published 30 days after it ends, asked about in between; a restatement, asked about the day before and the day of; a company delisted after the day; negative equity (P/B and ROE must be NaN); one quarter with `free_cash_flow_m=None` (the trailing sum must be NaN); a sterling company with a rate of 1.25 (its revenue in dollars is 1.25 times its revenue in pounds); a loss-maker against a P/E rule (status 'undefined', not ranked). Then think about the rules the list leaves out: two sectors at different levels, and a missing quarter in the middle of a year."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.point_in_time_fundamentals
+    prompt: >-
+      Suppose Tobias ran the quality screen point in time at every quarter end since 2022, delisted
+      companies included, and found that its top twenty would have beaten the rest of the universe by about
+      three percentage points a year. Eleanor asks whether the firm could then tell clients that "the
+      screen adds three points a year". What is the right answer?
+    options:
+      - "Yes: the test is point in time and free of survivorship, so the three points are an unbiased estimate of what the screen will add"
+      - "No. Point-in-time data and the delisted companies make the history honest, not predictive. It is a few years of one path, the screen may have been chosen after other screens were tried, it ignores trading costs, and nothing makes the pattern persist. It is evidence worth investigating, not a return to promise clients"
+      - "Only if the three points are statistically significant at the 5% level"
+      - "No, because the screen uses month-end prices rather than daily ones"
+    answer: 1
+    explain: >-
+      Removing look-ahead and survivorship removes two ways a backtest flatters itself; it does not turn
+      the past into a forecast. Four years is a short history, the regime it covered will not repeat
+      exactly, and if several screens were tried before this one was chosen, the best of them will look
+      good by luck alone. Costs and the capacity to trade the list matter too. Statistical significance
+      would not settle the question either: a significant historical result is still a statement about the
+      past, and a significant result is not necessarily an important one. The firm can describe the
+      screen's history honestly; it cannot promise clients a return from it.
+  - id: u2
+    type: mcq
+    concept: se.reproducibility
+    prompt: >-
+      Your engine reproduces last quarter's committee shortlist exactly from its stored criteria file. A
+      colleague says this proves the shortlist was right. What does the reproduction establish?
+    options:
+      - "That the shortlist was right: the same answer twice cannot be a mistake"
+      - "That the same rules on the same knowledge give the same list, so anyone can see how it was made and challenge a rule or a figure. It says nothing about whether the rules were sensible or the figures accurate: a restatement published later can still show that a figure the committee relied on was wrong"
+      - "That the data contained no errors on the screen date"
+      - "That the screen will give the same list next quarter"
+    answer: 1
+    explain: >-
+      Reproducibility is a property of the process: same file, same knowledge, same answer. That is what
+      lets a committee account for its decisions, because the reasoning can be inspected and challenged.
+      But a reproducible answer can be reproducibly wrong. If a company later restated the figures the
+      screen used, the point-in-time engine will still, correctly, reproduce the list the committee saw;
+      only a screen as of a later date shows what the corrected figures say. Next quarter's list depends on
+      next quarter's data.
+  - id: u3
+    type: mcq
+    concept: val.multiple_pitfalls
+    prompt: >-
+      Camille's income screen of 1 March 2023 (`criteria/income.toml`) ties Lowick Offices (LWCO) for first
+      place, with a trailing dividend yield of 1.43 and a free cash flow yield of 0.31. Its last close was
+      GBP 0.10, against 1.78 eight months earlier, and its trailing net income is a loss. What should she
+      conclude?
+    options:
+      - "It is the best income opportunity in the universe: it pays out 143% of its value a year"
+      - "The yield is last year's dividends over a price that has collapsed. The market is pricing a dividend cut or a failure that trailing accounts cannot show yet (Lowick was delisted in February 2024). A yield that high is a warning; winsorisation stops it dominating the score, but only a rule, such as a maximum yield or a profit test, keeps it off the list"
+      - "The figure is a data error and the company can be ignored"
+      - "It ties with two other companies, so the screen cannot tell them apart and all three are equally attractive"
+    answer: 1
+    explain: >-
+      A dividend yield divides dividends already paid by today's price. When the price falls by more than
+      nine tenths in eight months, the yield soars, not because the income has improved but because the
+      market no longer believes it will continue. Lowick was paying out more than it earned while making a
+      loss. The tie with two other property companies is the winsorisation at work: every yield above the
+      95th percentile is pulled in to the same bound, so Lowick cannot outrank everyone, but it still passes
+      every rule the file asks for. A clean number is not a correct reading: the screen found the company,
+      and an analyst should have found the reason.
+debrief: >-
+  Look at what your tests are for. Every mistake on the list produces a plausible engine: the screen still
+  runs, the numbers still look like numbers, and the list is still sorted. Only a test that knows what the
+  answer should be on a small, deliberate case can tell. The explanation and the guide do the same work
+  for people: an analyst who can read why a company is excluded can argue with the rule rather than with
+  the engine, and one who can write the file needs nobody's permission to ask a better question.

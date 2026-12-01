@@ -1,0 +1,86 @@
+id: CAP01.part3
+title: "Part 3: The screen, written down"
+type: data
+brief_mode: specified
+npc: tobias
+datasets: [v1/screening/screening.db]
+concepts: [fin.peer_comparison, py.validation, ds.pandas_filtering, ds.pandas_sorting, se.reproducibility, ds.benchmarking]
+revisits: [ds.winsorisation, ds.pandas_groupby, ds.missing_data, sql.point_in_time, py.csv_json]
+limits: {run_s: 10, check_s: 25, cpu_s: 180, wall_s: 200, memory_mb: 1024}
+brief: |
+  An analyst writes the screen down; the engine runs it, ranks the survivors and says why every other
+  company fell out. Tobias's specification:
+
+  > **The criteria file** is TOML (`tomllib`, in the standard library, reads it: open the file in binary
+  > mode). Two examples are in your workspace under `criteria/`. Top level:
+  >
+  > | Key | Required | Value |
+  > |---|---|---|
+  > | `name` | yes | text |
+  > | `description` | no | text |
+  > | `as_of` | yes | a TOML date, written `2024-06-28` without quotes (it reads as a `datetime.date`) |
+  > | `currency` | yes | the base currency: `"USD"`, `"GBP"`, `"EUR"` or `"ZAR"` |
+  > | `[[rules]]` | no | any number of rules, applied in the order written |
+  > | `[[rank]]` | yes, at least one | the ranking |
+  >
+  > A **metric rule** has `name` (unique among the rules), `metric` (one of `snapshot`'s thirteen), and
+  > `min`, `max` or both (numbers, both bounds inclusive, `min` no greater than `max`). With
+  > `relative = "sector"` the bounds apply to the company's **sector z-score** on that metric instead of
+  > its value. A **sector rule** has `name` and `sectors`, a non-empty list of sector names; it passes the
+  > companies in those sectors. A **rank** table has `metric`, `better` (`"high"` or `"low"`) and an
+  > optional `weight` (a positive number, default 1).
+  >
+  > **`load_criteria(path)`** returns the criteria as a dict and raises `ValueError`, with a message an
+  > analyst can act on, for anything else: a missing or unknown key at any level, a value of the wrong
+  > kind, an unknown metric, sector or currency, `min` above `max`, a duplicate rule name, a file that is
+  > not TOML.
+  >
+  > **Sector z-scores** are the house method (Screener v1). The universe is every company in
+  > `snapshot(conn, as_of, currency)`, **before any rule is applied**. For each metric: winsorise its
+  > defined values across the whole universe at the 0.05 and 0.95 quantiles (linear interpolation,
+  > pandas' default); then $z = (\text{winsorised value} - \text{sector mean}) / \text{sector standard
+  > deviation}$, the mean and the sample standard deviation ($n - 1$) taken over the sector's winsorised,
+  > defined values. An undefined value has no z-score, nor does any company in a sector with fewer than two
+  > defined values or no spread.
+  >
+  > **`screen(conn, criteria_path)`** returns a tuple `(ranked, explanation)`.
+  >
+  > `explanation` has one row for **every company in the universe and every rule**: columns `ticker`,
+  > `rule` (its name), `metric` (the rule's metric, or `"sector"` for a sector rule), `value` (float64:
+  > the value compared, which is the z-score for a relative rule, and NaN for a sector rule) and
+  > `status`: `"pass"`, `"fail"`, or `"undefined"` when the value compared is NaN. Rows go company by
+  > company in ticker order and, within a company, in the file's rule order; the default index.
+  >
+  > `ranked` holds the companies whose every rule passed, indexed by `ticker`, with the columns `name`,
+  > `sector`, `score`, then every metric named in the rules and the ranking, in order of first
+  > appearance, with its value from the snapshot. A company's **score** is the weighted average, over the
+  > rank tables, of its sector z-score signed so that better is positive (minus the z-score where
+  > `better = "low"`), in standard deviations; it is NaN if any of those z-scores is undefined. Order:
+  > highest score first, equal scores by ticker, then the unscored companies by ticker.
+  >
+  > The same criteria file must give the same answer whenever it is run, whatever has been loaded into
+  > the database since its `as_of`, and however the database stores its rows. A full screen of the
+  > universe, from the open connection to both tables, takes under two seconds.
+  >
+  > T.H.
+
+  The starter holds the reference solutions to parts 1 and 2. Every value is compared with the firm's
+  reference: scores to a relative $10^{-9}$, statuses exactly. Hidden checks run criteria files you have
+  not seen. Independent assessment: hints stop at level 3.
+acceptance:
+  - "`load_criteria` returns the two example files as dicts and raises ValueError for every kind of wrong file"
+  - "`explanation`: every listed company times every rule, with the value compared and pass, fail or undefined"
+  - "`ranked`: only companies passing every rule, scored by weighted signed sector z-scores computed before any rule, best first, ties and unscored by ticker"
+  - "The same file gives the same answer twice, on a database stored differently, and after later data is loaded"
+  - "A full screen runs in under two seconds"
+hints:
+  - "Three questions, in this order: what is each company's standing (its values and sector z-scores, over the whole universe), how does each company do on each rule, and who is ranked where? The first must be answered before any rule runs, so that a narrower screen never changes anyone's z-score. For validation, list every way a file can be wrong before writing any code."
+  - "`tomllib.load` needs a file opened with `\"rb\"`, and `type(value) is datetime.date` tells a date from text. Part 2 of A3.P1 computed winsorised sector z-scores with `quantile`, `clip(..., axis=1)` and `groupby(...).transform`. For each rule, a Series of statuses built with `where` (comparisons with NaN are False, so test `notna()` separately); `pd.concat` of one small frame per rule, then a stable sort by ticker, gives the explanation. `sort_values` accepts the index name `ticker` in `by`, a list for `ascending`, and `na_position`."
+  - "Validate top-level keys, then each rule (a sector rule and a metric rule allow different keys), then each rank table; raise `ValueError` at the first problem, naming the rule. Then: universe = `snapshot` for the file's date and currency; z-scores for every metric used relatively or in the ranking; for each rule, the compared value (z-score or raw value), and status 'undefined' where it is NaN, else 'pass' when within the inclusive bounds, else 'fail'; passed = every status is 'pass'; score = sum of weight x sign x z over the rank tables, divided by the total weight; ranked = the passing rows with the columns in order, sorted by score descending and ticker ascending with NaN last."
+debrief: >-
+  Two decisions make this engine trustworthy, and both are about order. The z-scores are computed on the
+  whole universe before any rule runs, so adding a rule narrows the list without changing anyone's
+  standing; and every ordering ends in a tie-break by ticker, never by the order rows happened to arrive
+  in. Notice what the explanation buys you: when the committee asks why a company it likes is missing,
+  the answer is a row, not an afternoon. And notice what the validator buys: a misspelt `maximum` that
+  was silently ignored would have produced a screen that looked right and filtered nothing.

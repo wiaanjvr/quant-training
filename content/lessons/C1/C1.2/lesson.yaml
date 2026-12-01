@@ -1,0 +1,150 @@
+id: C1.2
+title: Market participants and exchanges
+npc: dev
+location: markets
+estimated_minutes: 60
+
+ticket:
+  subject: The cash that was agreed but not there
+  summary: >-
+    Dev's forecast said the Whitlock Family Trust could pay out USD 150,000 on Monday. The custodian
+    refused: Thursday's fund sale had not settled. Model who holds the cash and the shares, and when,
+    between a trade and its settlement.
+  dialog:
+    - who: dev
+      text: "The Whitlocks asked for a hundred and fifty thousand dollars on Monday. My forecast said fine. The custodian said no."
+    - who: player
+      text: "Was the money not there?"
+    - who: dev
+      text: "It was sold on Thursday. Halberd fund units, a hundred and fifty-three thousand dollars of them. I counted the cash on Thursday, the way I count everything."
+    - who: dev
+      text: "The fund pays on Tuesday. Shares pay the next business day, the fund three days later, and my spreadsheet knows neither."
+    - who: player
+      text: "So the forecast needs the settlement date of every trade, not just the trade date."
+    - who: dev
+      text: "And Naledi wants her stop-loss orders in the same model. Ticket's on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: fin.participants
+    prompt: "The Whitlock Family Trust owns 300 shares of Aldermoor Systems through Vale & Harrow. Who actually holds those shares?"
+    options:
+      - "Vale & Harrow, in the firm's own account"
+      - "The broker who bought them, until the Whitlocks sell"
+      - "The custodian, in an account in the Whitlocks' name, recorded on the depository's register"
+      - "The exchange where they were bought"
+    answer: 2
+    explain: >-
+      The firm decides what to buy and sell, but it does not hold client assets. The custodian holds them in
+      the client's name, separate from its own assets and the firm's, and the central securities depository
+      records the ownership. If Vale & Harrow failed tomorrow, the Whitlocks' shares would still be theirs.
+      The broker only executes, and the exchange only matches orders.
+  - id: q2
+    type: predict
+    concept: fin.primary_secondary
+    prompt: "A share is sold on Friday 20 November 2026. What does this print? Type the output exactly."
+    code: |
+      from datetime import date, timedelta
+
+      trade = date.fromisoformat("2026-11-20")
+      print(trade.weekday(), (trade + timedelta(days=1)).weekday())
+    answer: "4 5"
+    explain: >-
+      Monday is 0, so Friday is 4, and the next calendar day is Saturday, 5. Adding one calendar day to a
+      Friday trade gives a day on which nothing settles. T+1 means one **business** day, so the share settles
+      on Monday 23 November, three calendar days after the trade.
+  - id: q3
+    type: mcq
+    concept: fin.primary_secondary
+    prompt: "Which of these puts new money into Kestrel Capital, the company?"
+    options:
+      - "The Nakamura Family Trust sells 5,000 Kestrel shares on the exchange to a pension fund"
+      - "Kestrel issues 2 million new shares, which institutional investors buy for cash in a placing"
+      - "A market maker buys Kestrel shares at the bid and sells them at the ask all day"
+      - "The custodian moves the Nakamuras' shares to the buyer on the settlement date"
+    answer: 1
+    explain: >-
+      A placing of new shares is a primary-market transaction: the investors' cash goes to the issuer. The
+      other three are secondary-market activity. When the Nakamuras sell, the money goes from the buyer to
+      the Nakamuras, and Kestrel receives nothing, however many times its shares change hands.
+  - id: q4
+    type: mcq
+    concept: fin.order_types
+    prompt: "A client holds Elmstead Biosciences with a sell stop at 52.00. Friday's bid was 54.40. Over the weekend the company reports a failed drug trial, and Monday's first quote is a bid of 47.80. What happens?"
+    options:
+      - "Nothing: the stop only works while the price falls through 52.00 during trading"
+      - "The stop is triggered and the shares sell at 52.00, the stop price"
+      - "The stop is triggered and becomes a market order, so the shares sell at about 47.80"
+      - "The order is cancelled because the price gapped past it"
+    answer: 2
+    explain: >-
+      A stop is a trigger, not a price. Once the bid is at or below 52.00 the order becomes a market order
+      and sells at the best bid available, 47.80, about 8% below the stop. A stop-loss limits nothing when
+      the price jumps over it. A stop-limit order would refuse to sell below its limit, and might then not
+      sell at all.
+  - id: q5
+    type: numeric
+    concept: fin.primary_secondary
+    prompt: "The Whitlocks' HAEF units were sold on Thursday 19 November 2026 and settle T+3 in business days. How many calendar days after the trade does the cash arrive?"
+    answer: 5
+    tolerance: 0
+    explain: >-
+      Three business days after Thursday are Friday, Monday and Tuesday, so the cash arrives on Tuesday 24
+      November: five calendar days later, because the weekend does not count. Dev's spreadsheet showed the
+      cash on Thursday, five days early.
+  - id: q6
+    type: mcq
+    concept: fin.order_types
+    prompt: "Naledi enters a buy limit order for Oakhaven Grocers at 55.20. The quote is bid 55.10, ask 55.16. In the firm's model, what happens?"
+    options:
+      - "It waits until the ask rises to exactly 55.20"
+      - "It executes now at 55.16, the ask"
+      - "It executes now at 55.20, the limit"
+      - "It executes at 55.10, the bid, because buyers pay the bid"
+    answer: 1
+    explain: >-
+      A limit is the worst price you will accept, not a target. A buyer pays the ask, and an ask of 55.16 is
+      already better than the limit of 55.20, so the order executes at once at 55.16. Buyers pay the ask and
+      sellers receive the bid; the gap between them is the cost of trading now.
+
+explore:
+  intro: |
+    **A trade date, a weekend and a stop.** The playground turns ISO text into a `date`, so that weekdays and
+    calendar arithmetic become available, and walks a sell stop through a fortnight of opening quotes for
+    Elmstead Biosciences (USD). The company reported a failed drug trial over the weekend of 21 November.
+
+    Three experiments are waiting. Each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `trade_date` to `\"2026-11-20\"` (a Friday) and compute `settles`, the T+1 settlement date as ISO text: start from the trade date and add one calendar day at a time until you have counted one day whose `weekday()` is below 5."
+      insight: >-
+        `2026-11-23`, a Monday. Adding one calendar day would have given Saturday, when nothing settles. The
+        loop you wrote is the heart of a settlement calendar: change the count to 3 and the same loop gives
+        the HAEF fund's T+3 date.
+    - id: e2
+      prompt: "Raise `stop_price` to `52.00` and run again. On which day is the stop triggered, and at what price does it sell?"
+      insight: >-
+        Triggered on Monday 23 November, and sold at 47.80, 4.20 below the stop. On Friday the bid was 54.40,
+        safely above 52.00; on Monday it opened at 47.80, and there was never a moment at 52.00 to sell at.
+        A stop chooses when to sell, not the price.
+    - id: e3
+      prompt: "Set `trade_date` to `\"2026-11-31\"` and run. Read the error, and compare it with how the same text behaves as a string."
+      insight: >-
+        `ValueError: day is out of range for month`. As text, `"2026-11-31"` sorts neatly between the 30th
+        and 1 December and nothing complains. As a date it cannot exist. Converting text to a `date` is a free
+        validation step: a trade dated on a day that does not exist is a broken record, and it should stop
+        the run.
+
+capability:
+  id: settlement_calendar
+  name: Settlement calendar
+  description: >-
+    Every trade carries a settlement date as well as a trade date, so the firm can see exposure on one view
+    and payable cash on the other, and knows which orders would have executed against which quotes.
+
+debrief:
+  - who: dev
+    text: "The forecast now has two columns. Trade-date cash for Naledi, settled cash for me. Monday would have shown minus a hundred and two thousand."
+  - who: dev
+    text: "I moved the Whitlocks' next payment to the day after the fund pays. Nobody had to apologise to anyone, which is my favourite kind of Monday."

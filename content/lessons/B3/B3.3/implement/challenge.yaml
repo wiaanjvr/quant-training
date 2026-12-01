@@ -1,0 +1,60 @@
+id: B3.3.implement
+title: One flag, one in six
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [prob.bayes, prob.base_rates, prob.odds_updating]
+revisits: [prob.conditional, prob.total_probability]
+brief: |
+  Tobias wants the arithmetic of his screen built once, properly, so that research can apply it to any flag.
+  His screen flags 75% of companies whose accounts are materially misstated (its **sensitivity**) and 8% of
+  companies whose accounts are sound (its **false-positive rate**). Research assumes a base rate of 2%: the
+  share of listed companies with materially misstated accounts in a year.
+
+  Write five functions. Probabilities are decimals between 0 and 1.
+
+  **`prob_flag(prior, sensitivity, false_positive_rate)`**: the probability that a company is flagged, when
+  `prior` is the probability that its accounts are misstated.
+
+  **`posterior(prior, sensitivity, false_positive_rate)`**: the probability that a flagged company's accounts
+  are misstated.
+
+  **`to_odds(p)`** and **`to_probability(odds)`**: convert a probability below 1 to odds, and odds back to a
+  probability.
+
+  **`update(prior, likelihood_ratios)`**: the probability after updating `prior` with each likelihood ratio in
+  the list, in odds form, treating the pieces of evidence as conditionally independent. An empty list leaves
+  the prior unchanged.
+
+  Then print, for Tobias, P(flag) and P(misstated | flag) for Brightwater, and the posterior at base rates of
+  0.005, 0.02, 0.05, 0.10 and 0.30.
+acceptance:
+  - "`prob_flag(0.02, 0.75, 0.08)` is 0.0934 and `posterior(0.02, 0.75, 0.08)` is about 0.1606"
+  - "A prior of 0 stays 0 and a prior of 1 stays 1"
+  - "`to_odds(0.2)` is 0.25, and `to_probability` undoes `to_odds`"
+  - "`update` agrees with `posterior` for a single flag, is unchanged by a ratio of 1, and does not depend on the order of the evidence"
+hints:
+  - "A flag can come from a misstated company or from a sound one. How likely is each route? And of all the flags, what share came by the first route?"
+  - "P(flag) is the law of total probability over misstated and sound. Bayes' theorem divides the misstated route by P(flag). In odds form, posterior odds are prior odds times each likelihood ratio, and odds o correspond to the probability o / (1 + o)."
+  - "`prob_flag`: sensitivity times prior, plus false-positive rate times one minus prior. `posterior`: sensitivity times prior, divided by `prob_flag`. `to_odds`: p / (1 - p). `to_probability`: odds / (1 + odds). `update`: convert the prior to odds, multiply by every ratio, convert back."
+  - |
+    ```
+    update(prior, likelihood_ratios):
+        odds = prior converted to odds
+        for each ratio in likelihood_ratios:
+            odds = odds times ratio
+        give back odds converted to a probability
+    ```
+  - |
+    ```python
+    def posterior(prior, sensitivity, false_positive_rate):
+        return sensitivity * prior / prob_flag(prior, sensitivity, false_positive_rate)
+    ```
+    `to_odds` and `to_probability` are one line each; `update` is a loop between them. A prior of 1 has no
+    finite odds, so `update` should return it unchanged rather than convert it.
+debrief: >-
+  One flag from a good screen turns a 2% prior into a 16% posterior: eight times more likely than before, and
+  still five chances in six that the accounts are fine. The base-rate table is the part to show Eleanor,
+  because research's 2% is an assumption and the answer moves with it, from under 5% to 80%. The odds form will
+  matter in the next tasks: every further piece of evidence is one more multiplication, as long as the evidence
+  is independent given the truth.

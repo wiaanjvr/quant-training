@@ -1,0 +1,53 @@
+id: C2.B1.part1
+title: "Part 1: Parse and verify"
+type: boss
+brief_mode: specified
+npc: dev
+xp: 50
+concepts: [ds.data_cleaning, se.debugging, se.assertions]
+revisits: [fin.income_statement, fin.balance_sheet, fin.cash_flow_statement]
+brief: |
+  Dev's parser reads the filings in `filings/` into DataFrames with the firm's column names. Its first run
+  is in your starter, and Dev's note on it reads:
+
+  > It says Brightwater's revenue was 313,230 million pounds, which would make it bigger than most countries.
+  > It also says the company was larger in 2021 than in 2025, which I know is wrong. And the costs come out
+  > negative while the capital expenditure comes out positive, so nothing in the cash flow adds up. The label
+  > tables are right: I checked every line against the PDF.
+
+  The parser has **three defects**. Fix them so that `load_filings("filings")` returns the three statements
+  as the briefing describes: rows indexed by `fiscal_year` (sorted), columns named as in the label tables,
+  values in **GBP millions**, costs in the income statement as positive amounts, cash outflows negative.
+  The order of the columns does not matter. `parse_statement` must work on any filing laid out this way,
+  whatever the order of its year columns and lines.
+
+  Then write **`verify(statements)`**, which takes the dict that `load_filings` returns and returns a list
+  of the identities that fail, each as a string such as `"cash_roll FY2024"`: identities in the order of
+  the table, years ascending within each, for every fiscal year of the income statement. An identity holds
+  when its two sides differ by at most 0.0005 (half a thousand pounds, the filing's smallest unit); a
+  missing figure means it does not hold. An empty list means the filings articulate.
+
+  | Identity | Left side | Right side |
+  |---|---|---|
+  | `ebitda` | EBITDA | gross profit - operating expenses + other operating income |
+  | `balance_sheet` | total assets | total liabilities + total equity |
+  | `operating_cash_flow` | net cash from operating activities | profit + D&A + impairment + other non-cash items + movement in working capital (cash flow statement) |
+  | `net_income_tie` | the cash flow statement's profit for the year | the income statement's |
+  | `cash_roll` | cash at the end of the year | cash at the beginning + operating, investing and financing cash flows |
+  | `cash_tie` | cash at the end of the year | the balance sheet's cash and cash equivalents, same year |
+  | `opening_cash` | cash at the beginning of the year | the balance sheet's cash of the year before |
+acceptance:
+  - "Revenue is 313.23 (GBP millions) in FY2025 and 217.00 in FY2021"
+  - "Costs are positive, outflows negative, every figure exact to the thousand"
+  - "`verify` returns an empty list for Brightwater and names each broken identity and year in a broken filing"
+  - "The parser reads other filings with the year columns in another order"
+hints:
+  - "Each symptom in Dev's note points at one stage of the parser: reading the header, reading a cell, or scaling. Run one small cell such as `(1,340)` through each stage and compare what comes out with what it should be."
+  - "Print `to_thousands(\"(1,340)\")` and look at the sign. Print the header row and the years list side by side: does sorting one of them keep it lined up with the figures? And the filing is in thousands; the firm's statements are in millions."
+  - "The three fixes: negate a figure printed in brackets; take the years in the order the header gives them, not sorted; divide each figure by 1,000. For `verify`, reindex the balance sheet and cash flow onto the income statement's years, compute each identity's difference as a Series, and collect `f\"{identity} FY{year}\"` wherever `abs(difference) <= 0.0005` is not true."
+debrief: >-
+  One defect per stage, and each produced figures that looked like numbers. The sorted header was the
+  sneakiest: every value was right, just a year out of place, in a direction that made the business look as
+  if it were shrinking. The identities caught the other two at once, which is why the firm verifies before it
+  analyses. They do not prove the figures are true, only that they agree with each other; part 2 asks what
+  they mean.

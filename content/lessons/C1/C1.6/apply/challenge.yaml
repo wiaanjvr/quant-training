@@ -1,0 +1,86 @@
+id: C1.6.apply
+title: The van der Merwe statement
+type: data
+brief_mode: scaffolded
+npc: camille
+concepts: [fin.fx_return, fin.fx_quotes]
+revisits: [fin.simple_return, py.dicts, py.tuples]
+datasets: [v1/market/fx_rates.csv]
+brief: |
+  Camille is writing to the van der Merwe Family, whose base currency is the rand. They hold three accounts
+  with the firm, and she needs each one's return split into what the investments did and what the currency
+  did, plus the family's total in rand, for 2025. The firm's rates are in your workspace:
+
+  - `fx_rates.csv`: `date,currency,usd_per_unit`, one row per business day for EUR, GBP and ZAR, in US
+    dollars per one unit. The dollar has no rows: it is always worth 1.0.
+
+  The account values (each in its own currency) are:
+
+  | Account | 31 December 2024 | 31 December 2025 |
+  |---|---|---|
+  | USD | 2,750,000 | 2,970,000 |
+  | GBP | 640,000 | 676,480 |
+  | ZAR | 18,500,000 | 19,610,000 |
+
+  No money was added or taken out. Write:
+
+  **`load_rates(path)`**: return a dict whose keys are `(date, currency)` **tuples** and whose values are
+  the USD per unit as floats.
+
+  **`rate_on(rates, day, currency)`**: USD per one unit of `currency` on `day`. Statements are often dated
+  on a weekend, so when `day` has no rate use the latest earlier date that has one. `"USD"` is always 1.0.
+  If there is no rate on or before `day`, raise `ValueError`.
+
+  **`statement(accounts, rates, start, end, base="ZAR")`**: `accounts` maps a currency to a tuple
+  `(value_start, value_end)` in that currency. Return a dict with one entry per account currency and one
+  called `"total"`:
+
+  | Key | Each account's entry (a dict) |
+  |---|---|
+  | `"local"` | the account's return in its own currency |
+  | `"currency"` | the return on one unit of its currency, measured in `base` |
+  | `"base"` | the account's return in `base` |
+  | `"start"`, `"end"` | the account's value in `base` on the two dates |
+  | `"line"` | the letter's line, exactly as below |
+
+  `"total"` is a dict with `"start"` and `"end"` (the three accounts together, in `base`) and `"base"`,
+  the family's return in `base`. The USD account's line reads, with one decimal place and a sign:
+
+  `USD account: +8.0% in USD, currency -13.0%, -6.0% in ZAR`
+
+  Do not round the numbers. Other families, other bases and other dates must work too.
+acceptance:
+  - "The file loads into a dict keyed by `(date, currency)` tuples, with float values"
+  - "`rate_on` falls back to the latest earlier rate, treats USD as 1.0, and raises `ValueError` before the data begins"
+  - "Each account's currency return uses the price of its currency in the family's base, through a cross rate"
+  - "The total is the family's money in `base` at the end over the start, not an average of returns"
+  - "The letter line matches the format exactly"
+hints:
+  - "A rand family experiences each foreign account through one price: rand per unit of that currency. Where in the file is that price, and which way up?"
+  - "The rate for a weekend is the last business day's rate: among the file's dates for that currency, the latest that is not after `day`. ISO dates compare as text. Rand per pound is a cross rate: USD per pound over USD per rand."
+  - "`rate_on`: collect the dates for the currency that are on or before `day` and take the `max`; raise `ValueError` if there are none. `statement`: for each account, price one unit of its currency in `base` on both dates, convert both values, and reuse `base_return` from your Implement. Sum the converted values for the total. Format with `f\"{value:+.1%}\"`."
+  - |
+    ```
+    for each currency, (value_start, value_end) in accounts:
+        price_start = rate_on(start, currency) / rate_on(start, base)
+        price_end = rate_on(end, currency) / rate_on(end, base)
+        local = value_end / value_start - 1
+        total, fx = base_return(local, price_start, price_end)
+        entry: local, fx, total, value_start * price_start, value_end * price_end, line
+    total: sum of every entry's start and end; return = end sum / start sum - 1
+    ```
+  - |
+    ```python
+    def rate_on(rates, day, currency):
+        if currency == "USD":
+            return 1.0
+        dates = [d for (d, c) in rates if c == currency and d <= day]
+        if not dates:
+            raise ValueError(f"no {currency} rate on or before {day}")
+        return rates[(max(dates), currency)]
+    ```
+debrief: >-
+  The USD account lost 6.0% in rand, the GBP account 3.6%, and the rand account made 6.0%, for a family
+  total of -3.0%. Each figure is exact and each answers one question. The letter that works quotes all of
+  them, with the one sentence that matters: the investments made money, and a strong rand took more than
+  all of it back when measured in rand.

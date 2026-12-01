@@ -1,0 +1,56 @@
+id: B4.6.implement
+title: Measuring the link properly
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.pearson_spearman, stat.correlation_inference]
+revisits: [prob.covariance, stat.confidence_intervals, ds.outlier_rules]
+datasets: [v1/market/prices.csv, v1/finance/commodities.csv]
+brief: |
+  Tobias wants the three measurements behind any correlation the firm quotes built by hand, and checked against
+  scipy, before you use them on the broker's note.
+
+  > **`pearson(x, y)`**: the sample Pearson correlation of two equal-length sequences, computed from the
+  > deviations from their means.
+  >
+  > **`spearman(x, y)`**: Spearman's rank correlation: Pearson's correlation of the ranks, with tied values given
+  > the average of the ranks they span. You may rank with `scipy.stats.rankdata`; compute the correlation yourself.
+  >
+  > **`correlation_interval(r, n, level=0.95)`**: the two-sided Fisher interval `(low, high)` for a correlation `r`
+  > measured from `n` independent pairs.
+  >
+  > Inputs may be lists, arrays or Series, and must not be changed. T.H.
+
+  Then print, for Stanmore Construction (`STC` in `prices.csv`) and Brent (`commodities.csv`, `commodity` equal to
+  `"brent"`): the correlation of their price levels, the Pearson and Spearman correlations of their daily simple
+  returns, and the 95% interval for the return correlation.
+acceptance:
+  - "`pearson` and `spearman` agree with `scipy.stats.pearsonr` and `spearmanr`, including with tied values"
+  - "`correlation_interval(0.2, 782)` is about (0.13, 0.27), and an interval near 1 is lopsided but never passes it"
+  - "STC and Brent: about 0.87 on levels, 0.20 (Pearson) and 0.19 (Spearman) on daily returns"
+hints:
+  - "Pearson's correlation is a covariance divided by two standard deviations; Spearman's is the same calculation on different numbers. And for the interval: on which scale is a correlation's sampling distribution close to normal?"
+  - "Centre both series on their means; the correlation is the sum of the products of deviations over the square root of the product of the sums of squares. `stats.rankdata` gives average ranks for ties. Fisher's scale is `np.arctanh(r)`, with standard error `1 / sqrt(n - 3)`; `np.tanh` brings the ends back."
+  - "`pearson`: convert with `np.asarray(x, dtype=float)`, subtract the means, and divide `(dx * dy).sum()` by `np.sqrt((dx ** 2).sum() * (dy ** 2).sum())`. `spearman`: `pearson(stats.rankdata(x), stats.rankdata(y))`. The interval: `z = np.arctanh(r)`, `half = stats.norm.ppf(1 - (1 - level) / 2) / np.sqrt(n - 3)`, and `(np.tanh(z - half), np.tanh(z + half))`."
+  - |
+    ```
+    pearson(x, y):
+        dx = x - mean(x);  dy = y - mean(y)
+        give back sum(dx * dy) / sqrt(sum(dx^2) * sum(dy^2))
+
+    correlation_interval(r, n, level):
+        z = artanh(r);  half = normal quantile at 1 - (1 - level) / 2, over sqrt(n - 3)
+        give back (tanh(z - half), tanh(z + half))
+    ```
+  - |
+    ```python
+    def spearman(x, y):
+        return pearson(stats.rankdata(x), stats.rankdata(y))
+    ```
+debrief: >-
+  Three numbers for one pair of prices: 0.87 on the levels, 0.20 on the returns, and an interval from 0.13 to 0.27.
+  The first measures two downward drifts, the second how the two actually move day to day, and the third how
+  precisely 782 days pin that down. Notice the interval's shape near the edges: a correlation of 0.95 from forty
+  pairs has an interval that runs much further down than up, because the Fisher transformation stretches the scale
+  where correlations crowd against 1. Next, the question the numbers have not answered yet: why the 0.20 is there
+  at all.

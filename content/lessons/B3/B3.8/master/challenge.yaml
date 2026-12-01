@@ -1,0 +1,104 @@
+id: B3.8.master
+title: "Assessment: five per cent a year, and poorer"
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [prob.when_averages_fail, prob.lln, prob.monte_carlo_error]
+revisits: [fin.compounding, prob.expectation, prob.simulation, se.reproducibility]
+brief: |
+  The Rothwells' son has proposed putting the family's liquid wealth into a strategy he describes as "five per cent
+  a year on average". Eleanor wants the proposal judged properly before she meets him.
+
+  > Each year the strategy gains `up` (+50%) or changes by `down` (-40%), with probability `p` (one half) of a gain,
+  > independently from year to year, and the family stays fully invested for `years` (20). I want the exact
+  > figures, and the same figures from a simulation, so that I can show him both and how far apart they are.
+  >
+  > **`exact_outcomes(years, up, down, p)`** returns a dict with exactly these keys, for wealth that starts at 1:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"mean"` | the expected wealth after `years` |
+  > | `"median"` | the median wealth after `years` |
+  > | `"p_loss"` | the probability of ending below 1 |
+  > | `"growth_rate"` | the annual growth rate of the median path, (median wealth) to the power 1 / `years`, minus 1 |
+  >
+  > **`simulate_wealth(years, paths, up, down, p, rng)`**: a NumPy array of shape `(paths, years + 1)`, each row
+  > one path of wealth starting at 1, drawing only from `rng`.
+  >
+  > **`simulated_outcomes(wealth)`**: from such an array, a dict with the same four keys computed from the final
+  > column (`"median"` as `np.median` computes it, `"p_loss"` the share of paths below 1), and a fifth,
+  > `"mean_se"`: the Monte Carlo standard error of `"mean"`, the sample standard deviation (`ddof=1`) over the
+  > square root of the number of paths.
+  >
+  > E.V.
+
+  The number of gains in `years` independent years is binomial. Assume `up > down`, so that wealth rises with the
+  number of gains; for the median, use the median of that binomial count as `scipy.stats.binom(...).median()` gives
+  it. Print the exact figures and those from 200,000 paths from `np.random.default_rng(20261201)`. This is an
+  independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The exact expected wealth after 20 years is 1.05^20 = 2.65, and the median 0.9^10 = 0.35"
+  - "About 75% of paths end below 1, and the median path shrinks by about 5.1% a year"
+  - "The simulation agrees with the exact mean within its standard error, and with the median and loss probability"
+  - "Everything reproduces from `rng`, and works for other terms, including a strategy sized to a fifth of the wealth"
+hints:
+  - "Two different averages are in play: the average over many families at one date, and the growth of one family over many years. Which does the expected value describe?"
+  - "E[W] is the expected yearly factor to the power `years`, because the years are independent. The number of gains K is Binomial(years, p), and W = (1 + up)^K (1 + down)^(years - K) rises with K, so W's median is W at K's median and P(W < 1) is P(K < k) for the right k. For the simulation, draw a `(paths, years)` array of gains with `rng.random(...) < p`."
+  - "`exact_outcomes`: the mean from the expected factor; the median from `stats.binom(years, p).median()`; `p_loss` by adding the binomial probabilities of every k for which W is below 1; the growth rate from the median. `simulate_wealth`: choose 1 + up or 1 + down for each draw, take `np.cumprod` along each row, and put a column of ones in front. `simulated_outcomes`: the same figures from the final column, with `std(ddof=1) / sqrt(paths)` for the standard error."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.when_averages_fail
+    prompt: >-
+      The son points out that the exact expected wealth after 20 years is 2.65 times today's, and says the
+      strategy is therefore a good one. What should Eleanor say?
+    options:
+      - "He is right: a higher expected value is always better"
+      - "The expected value is an average across many independent families; this family lives one path. On the median path the money shrinks by about 5% a year to 0.35 of today's, three paths in four end poorer, and the mean is held up by a few spectacular paths. For a single, unrepeatable bet with most of the family's wealth, the typical path matters more than the average"
+      - "The expected value is wrong because the simulation gave a different number"
+      - "The strategy is fine if the family waits longer than 20 years"
+    answer: 1
+    explain: >-
+      The law of large numbers makes the average of many independent bets converge on the expected value. One
+      family taking the bet once, compounding for 20 years, gets the growth rate of a single path, which is the
+      geometric average of the yearly factors, sqrt(1.5 x 0.6) - 1 = -5.1%. Waiting longer makes it worse: the
+      share of losing paths rises towards 1.
+  - id: u2
+    type: mcq
+    concept: prob.monte_carlo_error
+    prompt: >-
+      A colleague ran 1,000 paths and got a mean final wealth of 1.9, well below 2.65. He concludes that the exact
+      figure must be wrong. What is the better explanation?
+    options:
+      - "The exact formula ignores compounding"
+      - "Monte Carlo error. The final wealth has a standard deviation of about 14, so 1,000 paths give a standard error of about 0.45, and 1.9 is less than two of them below 2.65. Because the distribution is so skewed, runs of that size land below the true mean more often than above it: the rare paths that hold the mean up are often missing"
+      - "The random number generator is biased"
+      - "The mean of a simulation always understates the expected value"
+    answer: 1
+    explain: >-
+      With a heavily right-skewed quantity, a modest sample often lacks its share of the extreme paths, so the sample
+      mean is more often low than high, and occasionally far too high. It is still unbiased on average; it is just
+      noisy, and its error is lopsided. More paths, and a standard error reported beside the figure, settle the
+      argument.
+  - id: u3
+    type: mcq
+    concept: prob.when_averages_fail
+    prompt: >-
+      Suppose instead the family put a fifth of its wealth into the strategy each year and kept the rest in cash
+      earning nothing, so that the yearly factors are 1.10 and 0.92. What happens, and why?
+    options:
+      - "Nothing changes: the bet is the same bet"
+      - "The median path now grows by about 0.6% a year, because sqrt(1.10 x 0.92) is above 1. The expected return falls to 1% a year, but sizing the bet keeps losses small enough that compounding no longer destroys the typical path. How much is staked matters as much as the odds"
+      - "The family can no longer lose money"
+      - "The median path shrinks faster, because the expected return is lower"
+    answer: 1
+    explain: >-
+      A loss of 8% needs a gain of 8.7% to recover; a loss of 40% needs 67%. Compounding punishes large losses far
+      more than it rewards equal-sized gains, so cutting the stake can turn a strategy whose typical path shrinks into
+      one whose typical path grows, at the cost of a lower average. Your `exact_outcomes` gives this case directly.
+debrief: >-
+  Exactly: an expected wealth of 2.65, a median of 0.35, a 75% chance of ending poorer, and a median path that
+  shrinks by 5.1% a year. The simulation reproduced each of these, the mean only to within its standard error,
+  which at 200,000 paths is still about 0.03 because a handful of paths end above a thousand. Both figures are
+  true at once, and they answer different questions. "Five per cent a year on average" describes a crowd of
+  independent families. The Rothwells are one family with one path.

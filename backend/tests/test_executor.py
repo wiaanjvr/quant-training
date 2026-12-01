@@ -510,3 +510,127 @@ def atomic(s):
     result = executor.run(Job(code=script, checks=checks, files={"prices.db": database}, language="sql",
                               database="prices.db", check_after_error=True))
     assert result.error is not None and result.checks[0]["passed"], result.checks
+
+
+def test_tolerances_estimates_randomness_and_findings(executor):
+    checks = '''
+import math
+import numpy as np
+from qcheck import check, expect
+
+@check("Money to the cent")
+def money(s):
+    expect.close(s.var("fee"), 1234.565, kind="money", what="fee")
+
+@check("A rate to the basis point is not enough")
+def rate(s):
+    expect.close(s.var("rate"), 0.0425, kind="rate", what="rate")
+
+@check("Monte Carlo within standard errors")
+def estimate(s):
+    draws = s.call("simulate", 40_000, rng=np.random.default_rng(1))
+    expect.estimate(np.mean(draws), 0.0, se=1 / math.sqrt(40_000), what="mean of simulate(40_000)")
+
+@check("A biased simulation is caught")
+def biased(s):
+    draws = s.call("simulate_biased", 40_000, rng=np.random.default_rng(1))
+    expect.estimate(np.mean(draws), 0.0, se=1 / math.sqrt(40_000), what="mean of simulate_biased(40_000)")
+
+@check("Reproducible")
+def reproducible(s):
+    s.expect_reproducible("simulate", 10)
+
+@check("Global state is not reproducible")
+def global_state(s):
+    s.expect_reproducible("simulate_global", 10)
+
+@check("Detects global randomness")
+def detects(s):
+    expect.true(s.uses_global_random(within="simulate_global"), "should detect np.random.normal")
+    expect.true(not s.uses_global_random(within="simulate"), "rng.normal is fine")
+
+@check("Findings shape")
+def findings(s):
+    found = s.findings({"sharpe": "number", "significant": "bool", "verdict": ("skill", "luck", "unclear"), "limitations": "text"})
+    expect.close(found["sharpe"], 0.42, tol=0.005, what="FINDINGS['sharpe']")
+
+@check("Findings with a thin limitation")
+def thin(s):
+    s.findings({"sharpe": "number", "significant": "bool", "verdict": ("skill", "luck", "unclear"), "limitations": "text"}, variable="THIN")
+'''
+    code = (
+        "import numpy as np\n"
+        "fee = 1234.5649\nrate = 0.04251\n"
+        "def simulate(n, rng):\n    return rng.normal(0.0, 1.0, n)\n"
+        "def simulate_biased(n, rng):\n    return rng.normal(0.05, 1.0, n)\n"
+        "def simulate_global(n, rng):\n    return np.random.normal(0.0, 1.0, n)\n"
+        "FINDINGS = {'sharpe': np.float64(0.4213), 'significant': np.bool_(False), 'verdict': 'unclear',\n"
+        "            'limitations': 'Three years of monthly returns is too short to separate skill from luck at this volatility.'}\n"
+        "THIN = dict(FINDINGS, limitations='Short sample.')\n"
+    )
+    result = executor.run(Job(code=code, checks=checks))
+    by_id = {c["id"]: c for c in result.checks}
+    assert by_id["money"]["passed"], by_id["money"]["message"]
+    assert not by_id["rate"]["passed"]
+    assert by_id["estimate"]["passed"], by_id["estimate"]["message"]
+    assert not by_id["biased"]["passed"] and "standard errors" in by_id["biased"]["message"]
+    assert by_id["reproducible"]["passed"], by_id["reproducible"]["message"]
+    assert not by_id["global_state"]["passed"] and "same seed" in by_id["global_state"]["message"]
+    assert by_id["detects"]["passed"], by_id["detects"]["message"]
+    assert by_id["findings"]["passed"], by_id["findings"]["message"]
+    assert not by_id["thin"]["passed"] and "own words" in by_id["thin"]["message"]
+
+
+def test_long_strings_show_where_they_differ(executor):
+    checks = '''
+from qcheck import check, expect
+
+@check("Letter line")
+def line(s):
+    expect.equal(s.var("line"), "Pellow Instruments: price return +17.1%, total return +20.5%, 8,000 shares worth GBP 109,600.00", what="line")
+'''
+    code = "line = 'Pellow Instruments: price return 17.1%, total return +20.5%, 8,000 shares worth GBP 109,600.00'\n"
+    result = executor.run(Job(code=code, checks=checks))
+    message = result.checks[0]["message"]
+    assert "character 34" in message and "price return +17.1%" in message and "price return 17.1%, total" in message, message
+
+
+def test_scipy_draws_without_a_random_state_count_as_global(executor):
+    checks = '''
+from qcheck import check, expect
+
+@check("Detects scipy global draws")
+def detects(s):
+    expect.true(s.uses_global_random(within="global_draws"), "stats.norm.rvs(size=...) uses the global generator")
+    expect.true(not s.uses_global_random(within="seeded_draws"), "random_state=rng is fine")
+'''
+    code = (
+        "from scipy import stats\n"
+        "def global_draws(n):\n    return stats.norm.rvs(size=n)\n"
+        "def seeded_draws(n, rng):\n    return stats.norm.rvs(size=n, random_state=rng)\n"
+    )
+    result = executor.run(Job(code=code, checks=checks))
+    assert result.checks[0]["passed"], result.checks[0]["message"]
+
+
+def test_drawing_from_the_given_rng_is_not_a_mutation(executor):
+    checks = '''
+import numpy as np
+from qcheck import check
+
+@check("Using rng is fine")
+def uses_rng(s):
+    s.expect_no_mutation("noisy", np.array([1.0, 2.0]), np.random.default_rng(1))
+
+@check("Changing the data is still caught")
+def changes(s):
+    s.expect_no_mutation("noisy_in_place", np.array([1.0, 2.0]), rng=np.random.default_rng(1))
+'''
+    code = (
+        "def noisy(values, rng):\n    return values + rng.normal(size=values.shape)\n"
+        "def noisy_in_place(values, rng):\n    values += rng.normal(size=values.shape)\n    return values\n"
+    )
+    result = executor.run(Job(code=code, checks=checks))
+    by_id = {c["id"]: c for c in result.checks}
+    assert by_id["uses_rng"]["passed"], by_id["uses_rng"]["message"]
+    assert not by_id["changes"]["passed"]

@@ -1,0 +1,63 @@
+id: B1.8.implement
+title: The SVD from an eigen-solver
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [la.svd, la.low_rank, la.pseudo_inverse]
+revisits: [la.eigen, la.symmetric_eigen, la.orthogonality, la.lu_qr]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Tobias wants the singular value decomposition built from something the firm already trusts, the symmetric
+  eigen-solver of B1.5, and then put to work. Write three functions. `X` is a `(T, k)` array with `T >= k`.
+
+  **`svd_from_eigh(X)`** returns `(U, s, Vt)` with the shapes of `np.linalg.svd(X, full_matrices=False)`:
+  `U` `(T, k)`, `s` `(k,)` in descending order, `Vt` `(k, k)`. Take the eigen-decomposition of
+  $\mathbf{X}^\top\mathbf{X}$ with `np.linalg.eigh`, put it in descending order, set each $s_i$ to the square root of its
+  eigenvalue (clipping tiny negative rounding errors to zero first), the rows of `Vt` to the eigenvectors, and
+  each column of `U` to $\mathbf{X}\mathbf{v}_i / s_i$. Raise `ValueError` if the smallest singular value is below `1e-8`
+  times the largest: the columns are dependent and `U` is not defined. No `np.linalg.svd` inside it.
+
+  **`low_rank(X, r)`** returns the best rank-`r` approximation of `X`, $\sum_{i \le r} s_i\mathbf{u}_i\mathbf{v}_i^\top$, shape
+  `(T, k)`. You may use `np.linalg.svd` from here on.
+
+  **`pseudo_inverse(X, rcond=1e-12)`** returns $\mathbf{X}^+ = \mathbf{V}\boldsymbol{\Sigma}_s^+\mathbf{U}^\top$, shape `(k, T)`: one over
+  every singular value above `rcond` times the largest, and zero for the others. No `np.linalg.pinv` or
+  `lstsq` inside it.
+acceptance:
+  - "`svd_from_eigh` agrees with `np.linalg.svd` up to the joint sign of each pair of singular vectors, and `U * s @ Vt` gives back `X`"
+  - "`svd_from_eigh` refuses dependent columns"
+  - "`low_rank` has rank `r` and misses `X` by exactly the discarded singular values"
+  - "`pseudo_inverse` agrees with `np.linalg.pinv` and gives the minimum-length least-squares solution when columns repeat"
+hints:
+  - "Write $\\mathbf{X}^\\top\\mathbf{X}$ in terms of $\\mathbf{U}$, $\\boldsymbol{\\Sigma}_s$ and $\\mathbf{V}$. Which of the three does the eigen-solver hand you directly, and how do you recover the other two from it and $\\mathbf{X}$?"
+  - "`np.linalg.eigh` returns ascending eigenvalues with eigenvectors as columns: reverse both. `np.clip(values, 0, None)` removes tiny negatives before `np.sqrt`. `X @ V / s` divides each column by its own singular value by broadcasting. For the pseudo-inverse, invert only the singular values above the cut-off and multiply back in the order V, then 1/s, then U'."
+  - "`svd_from_eigh`: `values, V = np.linalg.eigh(X.T @ X)`; reverse; `singular = np.sqrt(np.clip(values, 0, None))`; check `singular[-1]` against `1e-8 * singular[0]`; `U = X @ V / singular`; return `U, singular, V.T`. `low_rank`: `U[:, :r] * singular[:r] @ Vt[:r]`. `pseudo_inverse`: `keep = singular > rcond * singular[0]`, `inverse = np.zeros_like(singular)`, `inverse[keep] = 1 / singular[keep]`, then `Vt.T * inverse @ U.T`."
+  - |
+    ```
+    svd_from_eigh(X):
+        values, V = eigen-decomposition of X'X        # ascending
+        reverse values and the columns of V            # largest first
+        s = square roots of values, after clipping at zero
+        if s[last] < 1e-8 * s[first]: raise ValueError
+        U = X V, each column divided by its s
+        give back U, s, V'
+
+    pseudo_inverse(X, rcond):
+        U, s, Vt = svd of X (reduced)
+        keep = s > rcond * s[0]
+        give back V times diag(1/s where kept, 0 elsewhere) times U'
+    ```
+  - |
+    ```python
+    def low_rank(X, r):
+        U, singular, Vt = np.linalg.svd(X, full_matrices=False)
+        return U[:, :r] * singular[:r] @ Vt[:r]
+    ```
+    `U[:, :r] * singular[:r]` scales each kept column of `U` by its singular value, which is $\mathbf{U}_r\boldsymbol{\Sigma}_r$.
+debrief: >-
+  You built the SVD from a matrix the eigen-solver can handle, and it agreed with LAPACK's because the five
+  products' condition number is only about 150. Squared, through $\mathbf{X}^\top\mathbf{X}$, that is about 22,000, still
+  far below the $10^{16}$ that would erase the smallest singular value. That is also why the method refuses
+  dependent columns early: past a condition number of about $10^8$ its smallest singular values are rounding
+  error. Notice how the checks compared singular vectors: in pairs, $\mathbf{u}_i$ and $\mathbf{v}_i$ may both be negated,
+  so only the products $s_i\mathbf{u}_i\mathbf{v}_i^\top$ are unique.

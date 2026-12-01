@@ -1,0 +1,101 @@
+id: B3.3.apply
+title: Ten thousand imaginary companies
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [prob.base_rates, prob.bayes]
+revisits: [prob.simulation, prob.total_probability, prob.conditional]
+brief: |
+  Eleanor does not take a theorem on trust, and she wants to know what the screen will do to research's
+  workload before it is run across the whole universe.
+
+  > Show me the one-in-six without the algebra: invent a large population of companies, give each the 2% chance
+  > of misstated accounts, run Tobias's screen over them (75% of misstated companies flagged, 8% of sound ones),
+  > and count. Then tell me two things. How many flags, and how many real ones, should we expect from our
+  > sixty-company research universe? And how common would misstatement have to be before a flag made it more
+  > likely than not?
+  >
+  > E.V.
+
+  | Function | Returns |
+  |---|---|
+  | `simulate_screen(n, base_rate, sensitivity, false_positive_rate, rng)` | a tuple `(misstated, flagged)` of two boolean NumPy arrays of length `n`, one entry per simulated company |
+  | `precision(misstated, flagged)` | the share of flagged companies that are misstated; `ValueError` if nothing was flagged |
+  | `expected_flags(companies, base_rate, sensitivity, false_positive_rate)` | a tuple `(true_flags, false_alarms)`: the expected number of flags on misstated and on sound companies among `companies` companies |
+  | `break_even_prior(sensitivity, false_positive_rate)` | the base rate at which a flag makes misstatement exactly as likely as not |
+
+  In the simulation, each company is misstated with probability `base_rate`; a misstated company is flagged
+  with probability `sensitivity` and a sound one with probability `false_positive_rate`, each independently of
+  every other company. `rng` is a `numpy.random.Generator`: draw only from it.
+
+  Use `np.random.default_rng(20261201)` and 400,000 companies, and print the simulated precision beside the
+  value from Bayes' theorem, the expected flags for 60 companies, and the break-even base rate.
+acceptance:
+  - "`simulate_screen` is reproducible from `rng`, and its rates of misstatement and of flags match the inputs"
+  - "The simulated precision agrees with Bayes' theorem, about 0.161, to within sampling error"
+  - "`expected_flags(60, 0.02, 0.75, 0.08)` is `(0.9, 4.704)`"
+  - "`break_even_prior(0.75, 0.08)` is about 0.0964, and at that base rate a flag gives exactly 0.5"
+hints:
+  - "Simulate in two stages, as the story happens: first the truth about each company, then the screen's verdict given that truth. Which companies do you look at to measure precision?"
+  - "`rng.random(n) < base_rate` decides the truth. `np.where(misstated, sensitivity, false_positive_rate)` gives each company its own chance of being flagged. Boolean indexing, `misstated[flagged]`, keeps the flagged companies. For the break-even, set the posterior odds to 1."
+  - "`simulate_screen`: draw the truth, then draw flags with each company's own probability. `precision`: the mean of `misstated` over the flagged companies, after checking that there are some. `expected_flags`: companies times base rate times sensitivity, and companies times one minus base rate times the false-positive rate. `break_even_prior`: posterior odds are prior odds times the likelihood ratio, so odds of 1 need prior odds of one over the ratio; turn those odds into a probability."
+  - |
+    ```
+    simulate_screen(n, base_rate, sensitivity, false_positive_rate, rng):
+        misstated = uniform draws below base_rate
+        chance = sensitivity where misstated, false_positive_rate elsewhere
+        flagged = new uniform draws below chance
+        give back (misstated, flagged)
+
+    break_even_prior(sensitivity, false_positive_rate):
+        ratio = sensitivity / false_positive_rate
+        prior odds = 1 / ratio
+        give back prior odds converted to a probability
+    ```
+  - |
+    ```python
+    def precision(misstated, flagged):
+        if not flagged.any():
+            raise ValueError("nothing was flagged")
+        return float(misstated[flagged].mean())
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.base_rates
+    prompt: >-
+      Across the sixty-company universe the screen should produce about 5.6 flags, of which about 0.9 would be
+      real. What should research do with the flags?
+    options:
+      - "Sell every flagged holding: the screen is 75% sensitive"
+      - "Ignore them: most are false alarms"
+      - "Treat each as a reason for a closer look at the accounts, expecting most to be cleared; the screen narrows sixty companies to a handful worth reading carefully"
+      - "Raise the threshold until no company is flagged"
+    answer: 2
+    explain: >-
+      A screen with a low precision is still useful if it concentrates attention: one real problem is likely to
+      be among five or six names instead of sixty. Acting on a flag as if it were a finding would mean selling
+      about five sound companies for every misstated one. The flag raises the probability from 2% to 16%; the
+      careful reading does the rest.
+  - id: u2
+    type: mcq
+    concept: prob.bayes
+    prompt: >-
+      Your simulation of 400,000 companies gave a precision of 0.162 against 0.161 from Bayes' theorem. What does
+      the agreement establish?
+    options:
+      - "That Brightwater's accounts have a 16% chance of being misstated, beyond doubt"
+      - "That the arithmetic of the theorem is right for these inputs; it says nothing about whether the 2% base rate or the screen's error rates are right, which is where the real uncertainty is"
+      - "That the screen is 16% accurate"
+      - "Nothing, because simulations are less exact than formulas"
+    answer: 1
+    explain: >-
+      The simulation and the formula use the same three inputs, so they can only confirm each other's
+      arithmetic. Whether 2% describes companies like Brightwater, and whether Tobias's 75% and 8% hold outside
+      the sample he measured them on, are questions neither can answer.
+debrief: >-
+  The simulated companies did what the theorem said they would, without being told about it: count the flagged
+  ones, and about one in six is guilty. Eleanor's two other numbers frame the screen honestly. Sixty companies
+  give five or six flags and probably one real case, which is a manageable reading list. And a flag only makes
+  misstatement more likely than not where it was already common, almost one company in ten. That is why the
+  screen is a way to choose what to read, not a verdict.

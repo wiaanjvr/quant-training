@@ -1,0 +1,104 @@
+id: B4.7.master
+title: "Assessment: six per cent of alpha from a bond fund"
+type: research
+brief_mode: open
+npc: camille
+concepts: [stat.ols, stat.coefficient_inference, stat.residual_analysis]
+revisits: [stat.t_tests, stat.pearson_spearman, prob.conditional_distributions]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv, v1/finance/yield_curves.csv]
+brief: |
+  A client's other adviser has sent Camille Laurent a "manager scorecard". It regresses every fund the client owns
+  on the firm's equity index and ranks them by alpha. At the top is the Stonebridge US Government Bond ETF (SGBE), a
+  passive fund of US government bonds, with "alpha of 6.1% a year, t = 2.7". Camille's note:
+
+  > I need to answer this properly, and I want a tool for the next scorecard, not just this one. How you build it
+  > is up to you; this is what it must do.
+  >
+  > **`factor_regression(asset_returns, factors)`**: `asset_returns` is a Series of daily values indexed by date;
+  > `factors` is a DataFrame of daily factor series indexed by date, one column per factor, with any number of
+  > columns and any names. Regress the asset on all the factors at once, with an intercept, on the dates where the
+  > asset and every factor have a value. Return a dict with at least `"alpha"` (the intercept times 252),
+  > `"alpha_t"` (the intercept's t-statistic, with the classical standard errors), `"betas"` (a dict from each
+  > factor's column name to its coefficient) and `"r2"`. Do not change what you are given. I will try it on funds
+  > whose true exposures I know.
+  >
+  > Then `FINDINGS` for SGBE's daily NAV returns, the index's daily returns, and the daily change in the USD
+  > 10-year government yield (`yield_curves.csv`; yields are decimals):
+  >
+  > - `"alpha_vs_index"` and `"alpha_t_vs_index"`: SGBE's alpha and its t-statistic with the index as the only factor;
+  > - `"residual_yield_correlation"`: the correlation between that regression's residuals and the daily change in
+  >   the 10-year yield;
+  > - `"equity_beta_with_yields"`, `"alpha_with_yields"` and `"r2_with_yields"`: the index's coefficient, the
+  >   alpha and R-squared once the yield change is added as a second factor;
+  > - `"alpha_is_skill"`: whether SGBE's alpha against the index is evidence of skill;
+  > - `"explanation"`: a sentence or two for the client.
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On simulated funds with known exposures to correlated factors, the regression recovers each factor's coefficient by name"
+  - "Dates are matched across the asset and every factor; column names and order do not matter"
+  - "Against the index alone SGBE shows an alpha of about 0.061 with t about 2.7; its residuals have a correlation of about -0.89 with the change in the 10-year yield"
+  - "With the yield change added, R-squared is about 0.996 and the equity coefficient is close to zero; the findings draw the conclusion the numbers support"
+hints:
+  - "Least squares leaves the residuals uncorrelated with everything in the model, so a missing driver can only show up when you compare the residuals with something outside it. What drives a government bond fund's price from day to day?"
+  - "Fit all the factors in one design matrix: a column of ones, then one column per factor, after joining the asset and the factors on their dates and dropping incomplete rows. Fitting one factor at a time and adding up the slopes gives the wrong answer when the factors are correlated, as shares and yields are. Your `ols` from the Implement challenge does the fitting."
+  - "Join with `pd.concat([asset, factors], axis=1).dropna()`, build `X` from a column of ones and the factor columns in their order, and map each column name to its coefficient. For the findings: the USD `10Y` tenor pivoted by date, `.diff()` for the daily change, the residuals of the one-factor fit (asset minus fitted values), and a second fit with both factors."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.residual_analysis
+    prompt: "What should Camille tell the client about SGBE's \"6.1% of alpha, t = 2.7\"?"
+    options:
+      - "That SGBE's manager has shown statistically significant skill and deserves a larger allocation"
+      - "That the scorecard measured a bond fund against a share index: SGBE's leftover is the bond market, whose moves its residuals track almost exactly (correlation about -0.89 with yield changes), so the 6.1% is what bonds earned while yields fell, not anything the fund added"
+      - "That the t-statistic is too low to matter"
+      - "That bond funds cannot be analysed with regressions"
+    answer: 1
+    explain: >-
+      An intercept is the return a model's factors do not explain, so it inherits every mistake in the choice of
+      factors. With the wrong benchmark, a passive fund shows "alpha" equal to whatever its own market did beyond
+      what the equity index predicts. The residuals said so: the relationship the model left out was sitting in them.
+  - id: u2
+    type: mcq
+    concept: stat.coefficient_inference
+    prompt: >-
+      With the yield change added, SGBE's alpha is about 4.4% a year with a t-statistic near 27. A colleague says
+      "now the alpha is even more significant". What is wrong with that reading?
+    options:
+      - "Nothing: t = 27 is overwhelming evidence of skill"
+      - "With factors measured as daily changes, the intercept is the return earned on a day when yields and shares do not move: for a bond fund, its interest income (US yields were around 4%) less its 0.15% charge. It is precisely measured because the model now explains 99.6% of the variance, and it is the fund doing exactly what a bond fund does"
+      - "The t-statistic should be divided by 252"
+      - "The second regression is invalid because yields are not returns"
+    answer: 1
+    explain: >-
+      Significance measures precision, not meaning. A tiny residual makes any intercept look certain, including one
+      that is simply carry. Whether an intercept is skill depends on whether the factors include everything a
+      passive alternative would earn; for a bond fund, the natural comparison is a bond index's total return.
+  - id: u3
+    type: mcq
+    concept: stat.ols
+    prompt: >-
+      SGBE's coefficient on the equity index is -0.12 alone and about 0.00 once the yield change is added. Why did
+      it change?
+    options:
+      - "Because adding a factor always shrinks the others"
+      - "Because shares and yields moved together (daily correlation about 0.45): on its own, the index stood in for the yield change it is correlated with. Fitted together, each coefficient measures one factor's effect with the other held fixed, and SGBE has no direct exposure to shares"
+      - "Because the second regression used fewer days"
+      - "Because the equity coefficient was never significant"
+    answer: 1
+    explain: >-
+      A coefficient in a multiple regression is a partial effect, the same idea as B4.6's partial correlation. Leave
+      out a factor that is correlated with an included one, and the included one absorbs part of its effect. That is
+      why the factors must be fitted together, and why "what was left out?" is the first question to ask of any
+      regression.
+debrief: >-
+  The scorecard's top fund has been taken apart. Against the equity index, SGBE's 6.1% "alpha" is the bond market:
+  the residuals tracked the 10-year yield's changes almost one for one, and once those changes are in the model,
+  R-squared is 0.996, the equity exposure vanishes, and the intercept that remains is the bonds' interest income,
+  precisely measured and nothing to do with skill. Your function passed the test that matters for the next scorecard:
+  with correlated factors, it recovered each coefficient by name, because it fitted them together. The lesson for
+  every regression is the same: alpha is defined by the benchmark, and the residuals are where a missing benchmark
+  shows itself.

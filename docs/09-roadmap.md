@@ -94,6 +94,36 @@ Known continuity note: A5.P1's constructed delivery week renames LDR to LFG on 2
 | **Verification** | Standing checks; each reference solution compared with an independent computation (closed form or library); simulated data validated against its stated properties (volatility, correlation, fat tails, regime persistence). |
 | **Main risk** | Mathematics taught as formulas to transcribe. Mitigation: Explore widgets come first, and Master challenges ask for interpretation of what a number means for a client. |
 
+**Status (December 2026): complete.** Modules B1, B2, B3, B4, C1, C2 and C3 and the capstones CAP01 and
+CAP02 are authored, each lesson reviewed by an independent reviewer who re-derived every answer key and put
+alternative correct solutions through the checks. A playthrough over the live API masters every authored
+lesson, completes Stage 1, has Eleanor sign it off and promotes the save to Junior Analyst. Counts are in the
+README and `CLAUDE.md`.
+
+Engine work shipped:
+- Capstones as playable lessons (`kind: capstone`, locked until their modules are mastered, 450 XP shared
+  across parts); stage completion and the Managing Partner's sign-off scene (250 XP).
+- The numerical tolerance policy (`kind=` in `expect.close`), `expect.estimate` for sampled results,
+  `s.expect_reproducible` and `s.uses_global_random` for randomness, and `s.findings` for structured research
+  findings (the "research challenge type", kept deliberately small: findings are a dictionary the player's code
+  builds).
+- Five mathematical widgets: distribution explorer, Central Limit Theorem sampler, matrix transformation
+  viewer, gradient descent stepper and discount-rate sensitivity.
+- `tools/check_maths.py`, which typesets every piece of authored Markdown as the client does.
+- The Financial Markets Room and capability objects for every Stage 1 and B-track build.
+- The sandbox moved to NumPy 2.3 (2.2 with Accelerate on recent macOS printed spurious matmul warnings).
+
+Data shipped: `v1/finance` (statements tied exactly to the v1 fundamentals, yield curves and policy rates for
+four currencies, macro series, commodities, funds and bonds) and `v1/screening` (2,000 companies of quarterly
+point-in-time filings for CAP01). The market data of Milestone 2 already came from a regime-switching
+simulator (`build_market.py`); this milestone drives rates, commodities and funds from its regimes rather than
+building a second simulator. The environment selector over the simulator remains Milestone 4 work.
+
+Limitations, stated rather than hidden: the statements use one industrial template for every sector (the
+manifest says so for banks and insurers); gross margins and working-capital days are constant outside the
+planted stories; capstone "code quality" and explanation clarity are checked for structure only, pending the
+rubric grading of section 7.
+
 ### Milestone 4: Quantitative finance
 
 | | |

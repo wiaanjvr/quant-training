@@ -1,0 +1,64 @@
+id: B1.3.implement
+title: Elimination, by hand
+type: mathematical
+brief_mode: scaffolded
+npc: dev
+concepts: [la.linear_systems, la.inverse, la.determinant]
+revisits: [la.matrix_multiplication, py.float_precision]
+brief: |
+  Before anyone trusts `np.linalg.solve` with a client's money, Dev wants the firm to know what it does.
+  Write three functions **by hand**, with loops and arithmetic but nothing from `np.linalg` (and no `@`,
+  `np.dot`, `np.inner`, `np.matmul` or `np.einsum` inside them). The checks compare your answers with NumPy's.
+
+  **`det3(A)`** returns the determinant of a 3 by 3 matrix by cofactor expansion along the first row, using
+  $ad - bc$ for each 2 by 2 minor.
+
+  **`solve_by_elimination(A, b)`** solves $\mathbf{A}\mathbf{w} = \mathbf{b}$ for a square matrix of any size by Gaussian
+  elimination with **partial pivoting**, then back substitution, and returns $\mathbf{w}$ as a 1-D array. Work on
+  copies: the caller's `A` and `b` must not change. If, after pivoting, a pivot's absolute value is below
+  `1e-12`, the system is singular: raise `ValueError`.
+
+  **`inverse2(A)`** returns the inverse of a 2 by 2 matrix from the formula
+  $\frac{1}{ad - bc}\begin{bmatrix} d & -b \\ -c & a \end{bmatrix}$, and raises `ValueError` when $|ad - bc| < 10^{-12}$.
+acceptance:
+  - "`det3` agrees with `np.linalg.det` on any 3 by 3 matrix"
+  - "`solve_by_elimination` agrees with `np.linalg.solve`, for 3 by 3 and larger systems, including one whose first pivot is zero"
+  - "`solve_by_elimination` refuses a singular system with `ValueError` and leaves its arguments unchanged"
+  - "`inverse2(A)` times `A` is the identity, and a singular 2 by 2 matrix raises `ValueError`"
+  - "No `np.linalg`, `@`, `np.dot`, `np.inner`, `np.matmul` or `np.einsum` inside the three functions"
+hints:
+  - "Elimination turns the system into one where each equation has one unknown fewer than the one above, so the last equation has a single unknown. What do you do with the last equation first?"
+  - "Partial pivoting: before eliminating below row `k`, find the row at or below `k` with the largest absolute value in column `k` (`np.argmax(np.abs(...))`) and swap it into place, in both `A` and `b`. `A.astype(float)` (or `np.array(A, dtype=float)`) makes a copy you can change."
+  - "`det3`: `a11 * (a22*a33 - a23*a32) - a12 * (a21*a33 - a23*a31) + a13 * (a21*a32 - a22*a31)`. `solve_by_elimination`: for each column `k`, pivot, check the pivot's size, then for every row `i` below, subtract `A[i, k] / A[k, k]` times row `k` from row `i` (and the same multiple of `b[k]` from `b[i]`). Then back substitution from the last row up: `w[i] = (b[i] - sum of A[i, j] * w[j] for j > i) / A[i, i]`."
+  - |
+    ```
+    solve_by_elimination(A, b):
+        A, b = float copies; n = number of rows
+        for k from 0 to n - 1:
+            p = row index (k or below) with the largest |A[p, k]|
+            swap rows k and p in A, and entries k and p in b
+            if |A[k, k]| < 1e-12: raise ValueError
+            for each row i below k:
+                factor = A[i, k] / A[k, k]
+                row i of A -= factor * row k of A;  b[i] -= factor * b[k]
+        w = zeros(n)
+        for i from n - 1 down to 0:
+            w[i] = (b[i] - (A[i, i+1:] * w[i+1:]).sum()) / A[i, i]
+        give back w
+    ```
+  - |
+    ```python
+    def inverse2(A):
+        (a, b), (c, d) = A
+        det = a * d - b * c
+        if abs(det) < 1e-12:
+            raise ValueError("singular: the determinant is zero")
+        return np.array([[d, -b], [-c, a]]) / det
+    ```
+    `det3` is three of these determinants, with alternating signs.
+debrief: >-
+  You have built what `np.linalg.solve` does, minus the decades of tuning. Notice where pivoting earned its
+  keep: the system whose first pivot was zero has a perfectly good answer, and without the row swap the method
+  divides by zero. Notice also the one place a determinant was compared with a tolerance: `inverse2` can do
+  that safely for small hand-sized matrices, but the size of a determinant depends on units, so for deciding
+  whether a real system can be trusted the firm uses the condition number instead.

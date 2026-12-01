@@ -1,0 +1,75 @@
+id: C2.4.apply
+title: Which bank is the better bank?
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [fin.roe_dupont]
+revisits: [fin.leverage_ratios, fin.margins, ds.chart_design]
+limits: {check_s: 4}
+brief: |
+  Eleanor wants the answer on one page, with a chart she can put in front of the brokers.
+
+  > Both banks are in `two_banks.csv`: one row per bank and year, money in millions of pounds; a bank's
+  > revenue is its total operating income. I need three things.
+  >
+  > **`bank_dupont(banks, year)`**: for `year`, one row per bank, indexed by ticker in alphabetical order,
+  > with the columns `net_margin`, `asset_turnover`, `roa`, `equity_multiplier`, `roe` and
+  > `loss_to_wipe_out`: the fall in the value of the bank's assets, as a fraction, that would leave its
+  > shareholders with nothing.
+  >
+  > **`equity_lost(banks, year, asset_loss)`**: a Series indexed by ticker, alphabetical: the share of each
+  > bank's equity that a fall of `asset_loss` (a decimal) in the value of its assets would destroy.
+  > Shareholders cannot lose more than everything, so the share never exceeds 1.0.
+  >
+  > **`leverage_chart(table)`**: from a table shaped like `bank_dupont`'s, a matplotlib figure with two bar
+  > charts side by side, return on assets and equity multiplier, one bar per bank labelled with its ticker.
+  > Each panel needs a title and a labelled y-axis, and the bars must start from zero: the brokers will look
+  > for a squashed axis, and I will not give them one. Return the figure.
+  >
+  > Then print the FY2025 table and what a 3% fall in asset values would do (as decimals), and draw the chart.
+  >
+  > E.V.
+
+  None of the functions may change the table it is given.
+acceptance:
+  - "Both banks show an ROE of 0.12 in FY2025, with Hawkridge's ROA twice Selwood's and Selwood's equity multiplier twice Hawkridge's"
+  - "`loss_to_wipe_out` is 0.125 for Hawkridge and 0.0625 for Selwood"
+  - "`equity_lost(banks, 2025, 0.03)` is 0.24 and 0.48; large losses are capped at 1.0"
+  - "The figure has two panels of two bars each, titled, with labelled y-axes that start at zero"
+hints:
+  - "Write the DuPont identity for a bank and ask which factor differs. Then ask: if assets fall by a fraction x and the liabilities are still owed in full, how much of the equity is left?"
+  - "Filter the year, set the ticker as the index and sort it; every column is a ratio of two columns. `Series.clip(upper=1.0)` caps a value. For the chart: `fig, (left, right) = plt.subplots(1, 2)`, `ax.bar(labels, heights)`, `ax.set_title`, `ax.set_ylabel`, and `ax.set_ylim(bottom=0)` makes the zero baseline explicit."
+  - "Net margin, asset turnover and their product ROA; equity multiplier = assets / equity; ROE = ROA x multiplier. Equity is wiped out when the asset loss equals equity / assets, which is one over the multiplier, and a loss of x destroys x times the multiplier of the equity, capped at 1. The chart is two bar charts on one figure, with the tickers on the x-axis."
+  - |
+    ```
+    bank_dupont(banks, year):
+        rows = banks for year, indexed by ticker, sorted
+        net_margin, asset_turnover, roa = margin x turnover, equity_multiplier, roe, loss_to_wipe_out = 1 / multiplier
+
+    equity_lost(banks, year, asset_loss):
+        asset_loss x equity multiplier, capped at 1.0, indexed by ticker
+
+    leverage_chart(table):
+        figure with two panels
+        left: bars of roa by ticker, title, y label, y from 0
+        right: bars of equity_multiplier by ticker, title, y label, y from 0
+        give back the figure
+    ```
+  - |
+    ```python
+    fig, (left, right) = plt.subplots(1, 2, figsize=(9, 4))
+    left.bar(table.index, table["roa"])
+    left.set_title("Return on assets, FY2025")
+    left.set_ylabel("Net income / total assets")
+    left.set_ylim(bottom=0)
+    ```
+    The right panel has the same shape. End the function with `return fig`.
+debrief: >-
+  Hawkridge earns 1.5% on its assets and Selwood 0.75%, and Selwood makes up the difference by holding sixteen
+  pounds of assets for every pound of equity instead of eight. A 3% fall in the value of their loans would
+  cost Hawkridge's shareholders 24% of their equity and Selwood's 48%; at 6.25% Selwood is insolvent. The
+  chart is honest because both panels start at zero, so the doubling looks like a doubling. Truncate the ROA
+  axis at 0.007 and Selwood's bar would nearly vanish; truncate the multiplier axis at 7 and Hawkridge's
+  would. Either picture would be true to the numbers and false to the reader. Remember too that these two
+  banks were built for the lesson: real ones differ on more than one factor at once, which is why the
+  decomposition, not a single ratio, goes in the pack.

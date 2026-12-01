@@ -1,0 +1,75 @@
+id: B1.7.apply
+title: Naledi's planning model, factorised once
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [la.lu_qr]
+revisits: [la.linear_systems, la.conditioning, ds.benchmarking, ds.numpy_vectorisation]
+limits: {check_s: 6}
+brief: |
+  Naledi Dube's planning model meets 300 target portfolios with the same six approved funds. Her
+  specification for the replacement of Dev's script:
+
+  > Same funds, same matrix, three hundred targets. I want every portfolio's fund weights from one call, at
+  > least five times faster than Dev's loop, never by inverting anything, and refused outright if the funds
+  > cannot give a unique answer. I want the largest residual of every portfolio, so that I can see that the
+  > weights reproduce the targets. And Tobias wants the speed-up measured fairly before anyone quotes it.
+  >
+  > N.D.
+
+  Two files are in your workspace. `fund_exposures.csv` has one row per fund (`fund_id`, `name`) and one
+  column per exposure, as decimals of the fund's value. `planning_targets.csv` has one row per portfolio
+  (`portfolio_id`, `profile`) with the same exposure columns. Dev's loop, `dev_solve_all`, is in the starter.
+
+  - **`exposure_matrix(exposures, funds, buckets)`** returns the matrix `A`, shape `(len(buckets), len(funds))`:
+    row `i` is exposure `buckets[i]` and column `j` is fund `funds[j]`.
+  - **`solve_all(A, targets)`** takes `targets` of shape `(m, len(buckets))`, one row per portfolio, and returns
+    the weights, shape `(m, len(funds))`, from a single factorisation of `A`. It raises `ValueError` when `A`
+    is not square, NumPy reports it singular, or `np.linalg.cond(A)` exceeds `1e12` (B1.3's rule). No
+    `np.linalg.inv`.
+  - **`max_residuals(A, targets, W)`** returns shape `(m,)`: for each portfolio, the largest absolute entry of
+    $\mathbf{A}\mathbf{w} - \mathbf{b}$, computed without a Python loop over the portfolios.
+  - **`benchmark(fn, *args, repeats=7, warmup=1)`** calls `fn(*args)` `warmup` times untimed, then `repeats`
+    times, timing each call with `time.perf_counter`, and returns the median of those `repeats` times in seconds.
+
+  Then print the condition number of `A`, the largest difference between Dev's weights and yours, the largest
+  residual from each, and the speed-up as your `benchmark` measures it.
+acceptance:
+  - "`exposure_matrix` puts exposures in rows and funds in columns, in the orders given"
+  - "`solve_all` agrees with Dev's weights to about `1e-14`, is at least five times faster than his loop, and never calls `np.linalg.inv`"
+  - "`solve_all` refuses a singular or non-square matrix with `ValueError`"
+  - "`max_residuals` is vectorised; `benchmark` warms up, repeats, and returns the median"
+hints:
+  - "The matrix is the same for every portfolio, and only the right-hand side changes. What does elimination produce that does not depend on the right-hand side at all?"
+  - "`scipy.linalg.lu_factor(A)` factorises once and `scipy.linalg.lu_solve(factors, B)` solves for every column of `B`; `np.linalg.solve(A, B)` with a matrix `B` does both in one call. Targets come one per row, and the solvers want one per column, so transpose on the way in and on the way out. `statistics.median` gives the median."
+  - "`exposure_matrix`: `exposures.set_index(\"fund_id\").loc[funds, buckets].to_numpy().T`. `solve_all`: check the shape and the condition number, then `np.linalg.solve(A, targets.T).T` inside a `try` that turns `np.linalg.LinAlgError` into `ValueError`. `max_residuals`: `np.abs(W @ A.T - targets).max(axis=1)`. `benchmark`: a warm-up loop, then a timed loop appending `perf_counter` differences, then the median."
+  - |
+    ```
+    solve_all(A, targets):
+        if A is not square: raise ValueError
+        if the condition number of A > 1e12: raise ValueError
+        try:
+            W = solve A W' = targets' (all portfolios at once)
+        except LinAlgError: raise ValueError
+        give back W with one row per portfolio
+
+    benchmark(fn, *args, repeats, warmup):
+        call fn(*args) warmup times
+        times = []
+        repeat: start = perf_counter(); fn(*args); append perf_counter() - start
+        give back the median of times
+    ```
+  - |
+    ```python
+    def max_residuals(A, targets, W):
+        return np.abs(W @ A.T - targets).max(axis=1)
+    ```
+    `W @ A.T` is every portfolio's exposures at once: row `i` is $(\mathbf{A}\mathbf{w}_i)^\top$.
+debrief: >-
+  One factorisation, three hundred substitutions, and the same weights as Dev's to about $10^{-15}$: below the
+  rounding bound of roughly $\kappa(\mathbf{A})$ times machine precision, which with $\kappa \approx 25$ is about
+  $5 \times 10^{-15}$. That is the whole of the disagreement between Naledi's laptop and the server. Your
+  residuals are a little smaller than Dev's, because substitution adds less rounding than forming an inverse.
+  The speed-up is real, though on a 6 by 6 matrix most of it is the overhead of three hundred calls rather
+  than arithmetic. The guarantee that matters more is the `ValueError`: a model that cannot give a unique
+  answer now says so instead of producing one.

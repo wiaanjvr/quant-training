@@ -1,0 +1,148 @@
+id: C3.1
+title: Discounting and the dividend discount model
+npc: tobias
+location: research
+estimated_minutes: 75
+
+ticket:
+  subject: What is a dividend worth?
+  summary: >-
+    The Thackeray Trust holds Eastmere Water purely for its dividend. Camille wants to know what that stream of
+    dividends is worth today, and how much of the share price depends on the growth rate somebody assumed.
+  dialog:
+    - who: tobias
+      text: "Camille has a question from the Thackeray trustees, and she has sent it to Research because it sounds simple. It is not."
+    - who: tobias
+      text: "They hold Eastmere Water for the dividend and nothing else. They want to know what the dividend stream is worth, today, in dollars."
+    - who: player
+      text: "Discount every future dividend and add them up?"
+    - who: tobias
+      text: "Every one of them, for ever. Which means you need a growth rate for ever, and that is where the trouble starts."
+    - who: tobias
+      text: "Camille's real question is how much of the price is that growth assumption. Build me the arithmetic, then tell me how fragile it is."
+
+questions:
+  - id: q1
+    type: predict
+    concept: val.present_value
+    prompt: "Three payments of 100 arrive at the ends of years 1, 2 and 3. What does this print? Type the output exactly."
+    code: |
+      cash_flows = [100, 100, 100]
+      rate = 0.10
+      pv = sum(cf / (1 + rate) ** t for t, cf in enumerate(cash_flows, start=1))
+      print(round(pv, 2))
+    answer: "248.69"
+    explain: >-
+      90.91 + 82.64 + 75.13 = 248.69. Each payment is divided by one plus the rate raised to its own year, so
+      later payments are worth less. `enumerate(..., start=1)` makes the first payment year 1: with the default
+      start of 0 the first payment would not be discounted at all and the answer would be 273.55, which
+      treats the first payment as arriving today.
+  - id: q2
+    type: numeric
+    concept: val.gordon_growth
+    prompt: >-
+      A share's most recent dividend was 2.00. Dividends are expected to grow at 4% a year for ever, and the
+      required return is 9%. What is the Gordon value of the share, to two decimal places?
+    answer: 41.60
+    tolerance: 0.006
+    explain: >-
+      The numerator is next year's dividend: 2.00 x 1.04 = 2.08, and 2.08 / (0.09 - 0.04) = 41.60. The
+      tempting 40.00 divides the dividend already paid, which belongs to the previous owner, and undervalues
+      the share by exactly the factor 1.04.
+  - id: q3
+    type: mcq
+    concept: val.gordon_growth
+    prompt: >-
+      At a 7% required return, Eastmere Water's dividend stream is worth 85.70 per share if it grows at 3% a
+      year, and 115.38 if it grows at 4%. Why does one percentage point of growth add about 35% to the value?
+    options:
+      - "Because the extra growth compounds for ever, and growth always adds value in proportion to its square"
+      - "Because the value is divided by r - g, which falls from 0.04 to 0.03: a quarter smaller, so the value is a third larger"
+      - "Because next year's dividend rises by 35%"
+      - "Because a higher growth rate also raises the required return"
+    answer: 1
+    explain: >-
+      The numerator barely moves (3.43 to 3.46). The denominator falls from 4 points to 3, and dividing by
+      three quarters of the old number multiplies the value by four thirds. The closer g gets to r, the
+      more violently the value responds, which is why a growth assumption near the required return is the most
+      fragile input in the model.
+  - id: q4
+    type: mcq
+    concept: val.gordon_growth
+    prompt: "An analyst plugs a growth rate of 9% and a required return of 8% into the Gordon formula and reports a value of -350 per share. What has gone wrong?"
+    options:
+      - "Nothing: the share has negative value and should be sold"
+      - "The formula only applies when g < r. With g above r every discounted dividend is larger than the last, the stream has no finite sum, and the negative number is an artefact of the algebra"
+      - "The dividend must have been negative"
+      - "The analyst should take the absolute value: 350"
+    answer: 1
+    explain: >-
+      The Gordon formula is the sum of a geometric series, and that series only converges when each term is
+      smaller than the one before, which needs (1 + g) / (1 + r) < 1. With g above r the terms grow and the sum
+      is infinite. A growth rate above the required return for ever is not a forecast any company can meet;
+      code that uses the formula should refuse such inputs rather than return a number.
+  - id: q5
+    type: numeric
+    concept: val.multi_stage_ddm
+    prompt: >-
+      The last dividend was 1.00. Dividends grow at 10% for two years, then at 4% a year for ever. The required
+      return is 8%. What is the share worth today, to two decimal places?
+    answer: 29.03
+    tolerance: 0.006
+    explain: >-
+      Year 1: 1.10 / 1.08 = 1.02. Year 2: 1.21 / 1.08^2 = 1.04. At the end of year 2 the rest of the stream is a
+      Gordon value: 1.21 x 1.04 / (0.08 - 0.04) = 31.46, which is discounted by two years, not three: 26.97.
+      The total is 29.03, and 93% of it is the terminal term.
+
+explore:
+  intro: |
+    **The widget is a dividend stream that grows quickly for a few years and then settles to a long-run rate.**
+    Move the discount rate and the terminal growth and watch two things: the value, and the share of it that comes
+    from the years after the explicit forecast. The grid shows the value for neighbouring pairs of rate and growth.
+
+    The playground values Eastmere Water's dividend two ways: as a long explicit sum of discounted dividends, and
+    with the Gordon formula. Nothing here is graded. Each experiment is detected automatically when you run code
+    that completes it.
+  widget: discount_sensitivity
+  widget_params:
+    cash_flow: 3.33
+    currency: USD
+    growth: 0.05
+    terminal_growth: 0.02
+    rate: 0.07
+    years: 5
+  experiments:
+    - id: e1
+      prompt: "Change `growth` to `0.06`, one point below the required return, and run. Compare the Gordon value with the 200-year sum, and read the share that comes from the first ten years."
+      insight: >-
+        The Gordon value jumps to about 353 and the first ten years supply less than a tenth of it. Even two
+        hundred years of dividends fall well short of the full value: when growth is close to the required
+        return, distant dividends shrink so slowly that most of the value sits further out than any forecast
+        could reach.
+    - id: e2
+      prompt: "Now set `growth` equal to `rate`, or above it, and run. Read what Python does with the Gordon formula."
+      insight: >-
+        At g = r the formula divides by zero; above it, it returns a negative value. The sum of the dividends has
+        no finite answer because each discounted dividend is at least as large as the last. A function that
+        implements the formula must refuse these inputs, which is what your Implement challenge will do.
+    - id: e3
+      prompt: "Put `growth` back to `0.03`. Create a variable `implied` holding the growth rate at which the Gordon value equals Eastmere's share price of 65.26, using your `last_dividend` and `rate`. Rearrange the formula; do not search by hand."
+      insight: >-
+        About 0.018 at a 7% required return: the price assumes dividends grow at 1.8% a year for ever, well
+        below the 5.2% a year they grew over the last four years. Change `rate` and run again: the implied growth
+        moves almost point for point with the required return, so it is a statement about the price and your
+        required return together, never about the company alone.
+
+capability:
+  id: dividend_discount_model
+  name: Dividend discount model
+  description: >-
+    Present values of cash flow streams, Gordon and multi-stage dividend valuations, and the growth rate a share
+    price implies, so that the firm can say what an income holding's dividends are worth and how much of its price
+    is a bet on growth.
+
+debrief:
+  - who: tobias
+    text: "Camille has her answer, and more importantly she has the second half of it: how much the number moves when growth moves."
+  - who: tobias
+    text: "You will notice the model never mentioned the business. It valued what the board decides to pay out. Next we find out where a required return comes from, instead of taking mine on trust."

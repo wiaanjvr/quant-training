@@ -1,0 +1,112 @@
+id: B4.1.master
+title: "Assessment: the fact sheets go out"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.location_spread, stat.quantiles, stat.annualisation]
+revisits: [prob.moments, prob.standard_deviation, ds.robust_summaries]
+brief: |
+  The model-portfolio fact sheets go to clients next month, and since February there have been four portfolios:
+  the new `income` portfolio launched on 2 February 2026. `model_portfolios.csv` holds all four, and `income` is
+  empty before its launch. Eleanor's note:
+
+  > I want the risk and return panel of every fact sheet produced by one function that anyone can rerun. How you
+  > build it is yours. This is what it must do, and what I will check.
+  >
+  > **`fact_sheet(values)`**: `values` is a DataFrame of daily values, one column per portfolio, oldest first;
+  > a portfolio launched after the first date is empty (NaN) before its launch. Return a DataFrame with one row
+  > per portfolio, indexed by the column names in their order, and exactly these columns, in this order:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `since_launch` | total return from the portfolio's first value to its last |
+  > | `annual_return` | the firm's compound annual return, 252 days a year |
+  > | `annual_volatility` | the firm's annualised volatility of daily returns |
+  > | `bad_day` | the 5th percentile of daily returns, interpolated linearly |
+  > | `tail_ratio` | the daily standard deviation over 1.4826 times the median absolute deviation |
+  > | `max_drawdown` | the largest fall from a peak to a later value, a positive decimal |
+  >
+  > A portfolio with fewer than 252 daily returns is not annualised: its two annual figures are NaN, and every
+  > other figure is still reported. Every standard deviation is a sample one. The figures must not depend on the
+  > units the values are in, and the DataFrame you are given must not change.
+  >
+  > Then a dict called `FINDINGS` for the cover note, with the keys `"highest_annual_return"` (the name of the
+  > portfolio with the highest annualised return), `"growth_drag"` (Growth's arithmetic annual mean, daily mean
+  > times 252, minus its compound annual return), `"annualise_income"` (whether the Income fact sheet may show
+  > an annualised return) and `"caveat"` (a sentence or two on what these figures cannot tell a client). I will
+  > check your figures against my own; the caveat I will read myself.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. The checks run your
+  function on the model portfolios and on records you have not seen; your free text is checked only for being there.
+acceptance:
+  - "`fact_sheet` returns one row per column of `values`, in order, with the six columns in order"
+  - "Growth's annual return is about 0.0429 and its volatility about 0.138; Cautious has the highest annual return"
+  - "Income, with fewer than 252 daily returns, has NaN annual figures and every other figure computed from its own record"
+  - "The figures do not change when the values are rescaled, and `values` is not modified"
+  - "`FINDINGS` has the four keys, and its figures agree with the table and with Growth's daily returns"
+hints:
+  - "Each column of the DataFrame is one portfolio with its own record, which may start later than the others. Get each portfolio's own record first; everything else is the lesson's definitions applied to it."
+  - "`values[name].dropna()` is one portfolio's record from its launch. The daily returns are `pct_change().dropna()` on that record; the drawdown is `1 - v / v.cummax()`; the median absolute deviation is `(r - r.median()).abs().median()`. `np.nan` fills the annual figures of a short record."
+  - "Loop over the columns, build a dict of the six figures for each, and make the table with `pd.DataFrame.from_dict(rows, orient=\"index\")`, passing the column list so the order is fixed. For the findings, `idxmax()` on the `annual_return` column names the leader, and Growth's drag is its daily mean times 252 minus its `annual_return`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.annualisation
+    prompt: >-
+      Over these three years Cautious returned 4.85% a year and Growth 4.29%, with three times Cautious's
+      volatility. A client asks whether that means Cautious is the better long-term investment. What should the
+      cover note say?
+    options:
+      - "Yes: Cautious delivered more return for less risk, so it dominates Growth"
+      - "No: Growth will return more in future because it carries more risk"
+      - "That over this particular period, which included a bear market in 2024, Cautious returned more; three years cannot establish which portfolio will return more over the client's horizon, and the figures describe the past, not a forecast"
+      - "That the figures are wrong, because a growth portfolio cannot return less than a cautious one"
+    answer: 2
+    explain: >-
+      Each figure is an honest description of one window. A three-year record with a bear market in it says how the
+      portfolios behaved in that window and almost nothing about their expected returns, which the next lessons show
+      are estimated very imprecisely from three years. Equity-heavy portfolios are expected to earn more over long
+      horizons because they carry more risk, and they can trail for years at a time. Ranking portfolios on one
+      window and presenting the ranking as advice is the classic way to mislead with correct numbers.
+  - id: u2
+    type: mcq
+    concept: stat.quantiles
+    prompt: >-
+      Growth's fact sheet shows a bad day of -1.42%. A client reads it as "on a bad day I lose 1.4%". What is the
+      accurate correction?
+    options:
+      - "None needed: that is what the figure means"
+      - "On about one day in twenty of the record the loss was 1.42% or more; the worst day was -4.7%, and the figure says nothing about how far beyond it the bad days went"
+      - "The figure is the average loss on losing days"
+      - "The figure is a 95% guarantee that losses will not exceed 1.42%"
+    answer: 1
+    explain: >-
+      A quantile marks a point in the distribution, not its tail: 5% of days were worse, and by how much is a
+      separate question. The tail ratio of 1.32 and the excess kurtosis of 4.2 both say the worst days are far more
+      extreme than a normal distribution would suggest. A fact sheet that quotes the 5th percentile should quote the
+      worst day, or the maximum drawdown, beside it.
+  - id: u3
+    type: mcq
+    concept: stat.annualisation
+    prompt: >-
+      Income has returned 1.2% in its first nine months. A colleague suggests showing "1.5% annualised" because
+      "clients compare annual figures". Why does the firm's rule refuse?
+    options:
+      - "Because 1.5% is too low to show a client"
+      - "Because annualising a part-year record assumes the remaining months repeat the observed ones, which turns a short and noisy sample into a claim about a full year; the honest figure is the 1.2% since launch, with its period stated"
+      - "Because Income has no volatility to annualise"
+      - "Because annualised figures can only be computed from monthly data"
+    answer: 1
+    explain: >-
+      Annualising rescales a return to a year by assuming the observed rate continues. Over a full year or more that
+      is a change of units; over a few months it is an extrapolation, and a short good spell becomes a spectacular
+      annual figure. Performance standards forbid it for exactly that reason. The since-launch figure with its dates
+      says what happened without claiming more.
+debrief: >-
+  One function now produces every panel, and it refuses to annualise a record that is too short to be annualised.
+  The table also says something the three drafts did not: Cautious beat Growth over these three years, and the
+  firm will publish that without spinning it, because it is what happened. What the table cannot say is which
+  portfolio will earn more next. The mean daily return over three years is estimated so imprecisely that the next
+  lesson, on sampling, starts from exactly that problem.

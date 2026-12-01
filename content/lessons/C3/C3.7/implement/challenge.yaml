@@ -1,0 +1,84 @@
+id: C3.7.implement
+title: A multiples table that means what it says
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [val.relative_valuation, val.peer_selection]
+revisits: [val.pe, val.pb, val.ev_ebitda, ds.robust_summaries, ds.pandas_groupby]
+datasets:
+  - v1/market/fundamentals.csv
+  - v1/market/securities.csv
+  - v1/market/prices.csv
+  - v1/finance/balance_sheet.csv
+brief: |
+  Tobias wants one multiples table for the whole universe, built the same way for every company, so that
+  any comparison starts from figures that mean what they say. Then he wants the broker's arithmetic redone
+  honestly.
+
+  **`multiples_table(fundamentals, balance_sheet, securities, prices, fiscal_year, price_date)`** returns a
+  DataFrame with one row per company in `fundamentals` for `fiscal_year`, indexed by ticker in alphabetical
+  order, with exactly these columns:
+
+  | Column | Definition |
+  |---|---|
+  | `sector`, `currency` | from `securities` |
+  | `market_cap_m` | the close on `price_date` times that year's `shares_m` |
+  | `enterprise_value_m` | market capitalisation plus `total_debt_m` less that year's `cash_m` from `balance_sheet` |
+  | `ev_ebitda` | enterprise value over EBITDA; `NaN` where EBITDA is not positive, and for Financials |
+  | `pe` | market capitalisation over net income; `NaN` where net income is not positive |
+  | `pb` | market capitalisation over total equity; `NaN` where equity is not positive |
+
+  The four inputs are the files of the same names, read with `pd.read_csv`. Money is in millions of each
+  company's own currency; the multiples have no units.
+
+  **`peer_summary(table, peers, column)`** returns a dict with the keys `"count"` (how many of the `peers`
+  have a value in `column` that is not `NaN`), `"mean"` and `"median"` of those values.
+
+  **`sector_medians(table)`** returns, for a table shaped like `multiples_table`'s, the median `ev_ebitda`,
+  `pe` and `pb` of each sector: a DataFrame indexed by sector in alphabetical order with those three columns,
+  each median taken over the companies with a value.
+
+  None of the functions may change its inputs. Then print the broker's peers (`ASE`, `CFA`, `FLM`, `VRC`) on
+  EV/EBITDA, the mean he quoted and the median he did not, and the sector medians.
+acceptance:
+  - "One row per company, tickers in alphabetical order, the seven columns named in the table"
+  - "Blackwater: market capitalisation about ZAR 1,939m, enterprise value about 2,276m, EV/EBITDA about 10.37"
+  - "Loss-makers have no P/E, and Financials and negative-EBITDA companies have no EV/EBITDA"
+  - "`peer_summary` on the broker's peers gives 4 values, a mean of about 11.58 and a median of about 9.51"
+  - "`sector_medians` gives one row per sector; Financials have no EV/EBITDA median"
+hints:
+  - "Every column needs figures from up to four tables for the same company. What do the four tables have in common, and what should each be reduced to before they are combined?"
+  - "Filter each table to the fiscal year (or the price date) and index it by `ticker`; pandas then aligns Series by ticker when you combine them. `Series.where(condition)` keeps a value where the condition holds and puts `NaN` elsewhere. `dropna()`, `mean()` and `median()` finish `peer_summary`, and `groupby(\"sector\")` with `median()` gives the sector medians."
+  - "Make `fy` from `fundamentals` for the year, indexed by ticker; take `cash_m` from `balance_sheet` for the same year and the `close` from `prices` on the date, each as a Series indexed by ticker. Build a DataFrame on `fy.index`, sorted, and add the columns one by one. For the three multiples, divide and then apply `.where(...)` with the condition that makes the multiple meaningful; for EV/EBITDA that is a positive EBITDA and a sector other than Financials."
+  - |
+    ```
+    multiples_table:
+        fy = fundamentals for the year, indexed by ticker, sorted
+        cash, close, sector, currency = Series indexed by ticker
+        table = DataFrame(index=fy.index) with sector and currency
+        market_cap = close * fy shares
+        ev = market_cap + fy debt - cash
+        ev_ebitda = (ev / ebitda) where ebitda > 0 and sector is not Financials
+        pe, pb the same way on net income and equity
+        give back the seven columns in order
+
+    peer_summary:
+        values = table.loc[peers, column] without NaN
+        give back count, mean and median of values
+
+    sector_medians:
+        group the table by sector; median of the three multiples in each group
+    ```
+  - |
+    ```python
+    def peer_summary(table, peers, column):
+        values = table.loc[list(peers), column].dropna()
+        return {"count": int(values.size), "mean": float(values.mean()), "median": float(values.median())}
+    ```
+    `multiples_table` is the longer function: each column is one line once the four tables share an index.
+debrief: >-
+  Look at how much of the table is `NaN`: six companies have no P/E and eight have no EV/EBITDA. Every one
+  of those blanks is a number a careless screen would have used, ranking a loss-maker as the cheapest share
+  in its sector or a bank as the most expensive. A multiples table earns its keep by what it declines to say.
+  The broker's figures, redone, show the other lesson: the same four peers say Blackwater is cheap or dear
+  depending on whether they are averaged or their median is taken.

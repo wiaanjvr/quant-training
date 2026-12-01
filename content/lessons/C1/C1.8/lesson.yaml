@@ -1,0 +1,127 @@
+id: C1.8
+title: "Commodities and derivatives: a first look"
+npc: eleanor
+location: markets
+estimated_minutes: 60
+
+ticket:
+  subject: Oil rose 21% and the oil fund fell
+  summary: >-
+    The Delacroix Family bought an oil fund to follow the oil price. Oil rose 21% in a year and the fund
+    fell 6%. Find out where the money went, and give the firm the tools to read any derivative by its payoff.
+  dialog:
+    - who: eleanor
+      text: "Monsieur Delacroix has written to me personally. He bought an oil fund last April. Oil is up a fifth. His fund is down. He would like to know who has his money."
+    - who: player
+      text: "Does the fund hold oil?"
+    - who: eleanor
+      text: "That is the right question, and the answer is no. It holds contracts for oil to be delivered next month, and it has to buy new ones every month. I have never trusted anything that has to be bought again every month."
+    - who: eleanor
+      text: "I want three things. Where his money went, in numbers he can check. Plain functions for what these contracts pay, because our clients will keep being sold them. And Ingrid wants to know what borrowing against gold would have done to a family last autumn."
+    - who: eleanor
+      text: "Futures, options, margin. Explain them to me as if I were a client who is cleverer than the salesman. Because I am."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: fin.commodities
+    prompt: "The Brent curve slopes upwards: each month's contract costs about 2% more than the one before. What does that mean for a fund that holds the front contract and rolls it every month?"
+    options:
+      - "Nothing: the fund always follows the spot price"
+      - "It gains about 2% a month, because it owns the dearer contracts"
+      - "It loses about 2% a month against spot: each roll sells the expiring contract and buys a dearer one, which then drifts down to spot as it nears expiry"
+      - "It loses only when the spot price falls"
+    answer: 2
+    explain: >-
+      In contango the contract the fund buys is priced above spot, and by the time it expires it has
+      converged to spot. If spot does not move, the fund loses the contango every month. Twelve rolls at 2%
+      cost 1 - 1 / 1.02^12, about 21% of the value, whether oil rises or falls.
+  - id: q2
+    type: numeric
+    concept: fin.derivative_payoffs
+    prompt: "A client buys a put on Brent with a strike of USD 60, paying a premium of USD 3 a barrel. At expiry Brent is at USD 52. What is the profit per barrel, in USD?"
+    answer: 5
+    tolerance: 0.001
+    explain: >-
+      The put pays max(60 - 52, 0) = 8 a barrel at expiry, and cost 3 at the start: a profit of 5. Had
+      Brent ended above 60 the put would pay nothing and the loss would be the whole premium of 3, the most a
+      put buyer can lose.
+  - id: q3
+    type: predict
+    concept: fin.derivative_payoffs
+    prompt: "What does this print? Type the output exactly."
+    code: |
+      call = lambda spot: max(spot - 60, 0)
+      print([call(s) for s in (50, 60, 70)])
+    answer: "[0, 0, 10]"
+    explain: >-
+      A call pays the amount by which spot exceeds the strike, or nothing. At 50 and at 60 it pays 0; at 70
+      it pays 10. The values are ints because every number in the code is an int. A call's payoff is never
+      negative: the holder simply does not exercise.
+  - id: q4
+    type: numeric
+    concept: fin.leverage_margin
+    prompt: "A client buys one Brent future (1,000 barrels) at USD 60 and deposits USD 6,000 of initial margin. The next day Brent settles at USD 57. What fraction of the initial margin has been lost? Answer as a decimal."
+    answer: 0.5
+    tolerance: 0.0001
+    explain: >-
+      The loss is 1,000 x (60 - 57) = USD 3,000, half of the USD 6,000 deposited. Oil fell 5%; the client's
+      money fell 50%, because the margin is a tenth of the exposure. That multiplier, ten here, is the
+      leverage, and it works the same way upwards.
+  - id: q5
+    type: mcq
+    concept: fin.commodities
+    prompt: "Over a year spot oil rises 20%, and the fund rolls twelve times at a contango of 2% each time. Roughly what does the fund return?"
+    options:
+      - "+20%: the fund follows spot"
+      - "About -5%: 1.20 / 1.02^12 - 1"
+      - "About -4%: 20% - 12 x 2%"
+      - "About +18%: 20% less 2% for the year"
+    answer: 1
+    explain: >-
+      Returns compound: the fund's growth is the spot's growth divided by the product of the twelve
+      contango factors, 1.20 / 1.268 = 0.946, a fall of about 5.4%. Subtracting 24 points from 20 gets
+      the sign right by luck and the size wrong.
+
+explore:
+  intro: |
+    **What the fund owns, and what a contract pays.** The playground holds the Larchmont fund's futures
+    curve on 2 April 2025, a range of Brent prices for payoff tables, and a year of the gold price beside
+    KGLD, the physical gold ETC, for comparison.
+
+    Four experiments are waiting. Each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Compute `contango`: the May contract's price over the expiring April contract's, minus one, from `curve`."
+      insight: >-
+        2.39% for one month. The fund pays that premium for the next contract, and the premium melts away as
+        the contract approaches expiry and its price converges to spot.
+    - id: e2
+      prompt: "Compute `flat_year`: what the fund returns over twelve rolls at that contango if spot ends the year exactly where it started."
+      insight: >-
+        About -24.7%: a quarter of the money gone while oil stood still. The fund needs oil to rise by a
+        third just to break even. That is the Delacroix letter in one number.
+    - id: e3
+      prompt: "Build `table`: a list of the profit per barrel of a long call with a strike of 50 and a premium of 2, at each price in `spots`, using a lambda and a list comprehension."
+      insight: >-
+        The profit is -2 at every price up to the strike, then rises one for one: -2, -2, -2, 3, 8. The
+        buyer's loss is capped at the premium; the gain is not capped. The seller's table is the mirror
+        image.
+    - id: e4
+      prompt: "Compute `kgld_gap`: KGLD's return minus gold's return over the same year, from the four numbers given."
+      insight: >-
+        About -0.29 percentage points: close to KGLD's 0.25% charge, which accrues daily. A physical ETC
+        owns the metal and never rolls, so it follows the spot price less its charge.
+
+capability:
+  id: derivative_payoffs
+  name: Derivative payoff library
+  description: >-
+    Forwards, futures and options as plain payoff functions, a roll calculator for commodity funds, and a
+    margin simulator that shows a family what leverage does before they sign.
+
+debrief:
+  - who: eleanor
+    text: "Monsieur Delacroix has his answer. Oil rose 21%, the curve took 22%, and the arithmetic fits on half a page. He has sold the fund and is cross with the bank that sold it to him, which is the correct target."
+  - who: eleanor
+    text: "And Ingrid tells me a family with USD 36,000 on deposit would have been asked for USD 85,000 more last autumn, nine times. I shall be repeating that number."

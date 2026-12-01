@@ -202,8 +202,41 @@ def _call_text(name: str, args: tuple, kwargs: dict) -> str:
     return f"{name}({', '.join(parts)})"
 
 
+def _text_difference(actual: str, expected: str, what: str) -> str:
+    """Two strings that differ: short ones in full, long ones around the first character that differs."""
+    if len(actual) <= 70 and len(expected) <= 70:
+        return f"`{what}` should give {expected!r}, but it gave {actual!r}."
+    at = next((i for i, (a, b) in enumerate(zip(actual, expected)) if a != b), min(len(actual), len(expected)))
+    start = max(0, at - 25)
+
+    def window(text: str) -> str:
+        piece = text[start:at + 25]
+        return ("..." if start else "") + repr(piece) + ("..." if at + 25 < len(text) else "")
+
+    return (
+        f"`{what}` differs from what was expected at character {at + 1}"
+        f" (expected {len(expected)} characters, got {len(actual)}).\n"
+        f"Expected: {window(expected)}\nGot:      {window(actual)}"
+    )
+
+
+def _is_random_source(value: Any) -> bool:
+    """A NumPy random generator (Generator, RandomState or a bit generator), whose state changes as it is used."""
+    return type(value).__module__.startswith("numpy.random") or type(value).__name__ in {"Generator", "RandomState"}
+
+
 def _is_number(x: Any) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+# The numerical tolerance policy (docs/content-authoring.md, "Numbers"). A check compares what the
+# mathematics fixes, never how a number is presented, and allows only the error a correct method makes.
+TOLERANCES: dict[str, dict[str, float]] = {
+    "closed_form": dict(tol=1e-12, rel=1e-9),  # a formula evaluated directly: only floating-point error
+    "numerical": dict(tol=1e-9, rel=1e-6),  # root-finding, numerical derivatives and integrals, optimisers
+    "money": dict(tol=0.005, rel=0.0),  # amounts that are reported to the cent (or the hundredth of a million)
+    "rate": dict(tol=5e-7, rel=0.0),  # yields and returns as decimals, to a hundredth of a basis point
+}
 
 
 class _Expect:
@@ -228,16 +261,28 @@ class _Expect:
                 f"but it gave {short(actual)} ({type_name(actual)})."
             )
         if not same(actual, expected):
+            if isinstance(actual, str) and isinstance(expected, str):
+                raise CheckFailed(_text_difference(actual, expected, what))
             raise CheckFailed(f"`{what}` should give {short(expected)}, but it gave {short(actual)}.")
 
     def close(
         self,
         actual: Any,
         expected: float,
-        tol: float = 1e-9,
+        tol: float | None = None,
         rel: float | None = None,
         what: str = "the result",
+        kind: str | None = None,
     ) -> None:
+        """Within ``tol`` (absolute) or ``rel`` (relative), whichever is larger. ``kind`` names a policy
+        tolerance from TOLERANCES; an explicit ``tol`` or ``rel`` overrides that part of it."""
+        if kind is not None:
+            if kind not in TOLERANCES:
+                raise ValueError(f"unknown tolerance kind {kind!r}; use one of {sorted(TOLERANCES)}")
+            tol = TOLERANCES[kind]["tol"] if tol is None else tol
+            rel = (TOLERANCES[kind]["rel"] or None) if rel is None else rel
+        tol = 1e-9 if tol is None else tol
+        expected = _plain(expected)  # messages read 0.25, not np.float64(0.25)
         if actual is None:
             raise CheckFailed(
                 f"`{what}` should give {expected!r}, but it gave None. "
@@ -259,6 +304,22 @@ class _Expect:
         allowed = tol if rel is None else max(tol, rel * abs(expected))
         if abs(actual - expected) > allowed:
             raise CheckFailed(f"`{what}` should give {expected!r}, but it gave {_plain(actual)!r}.")
+
+    def estimate(self, actual: Any, truth: float, se: float, z: float = 4.0, what: str = "the estimate") -> None:
+        """A Monte Carlo (or any sampled) estimate: within ``z`` standard errors of the true value.
+
+        ``se`` is the standard error of a correct estimate with the player's sample size. At z = 4 a correct
+        simulation fails about once in 16,000 runs, so a failure is evidence of a mistake, not bad luck."""
+        self.close(actual, truth, tol=float("inf"), what=what)  # type and NaN checks only
+        value = float(actual)
+        distance = abs(value - truth) / se if se > 0 else float("inf")
+        if distance > z:
+            raise CheckFailed(
+                f"`{what}` gave {value:.6g}, which is {distance:.1f} standard errors from the true value "
+                f"{truth:.6g} (one standard error is {se:.3g} at this sample size). Sampling error alone almost "
+                f"never moves a correct estimate more than {z:g} standard errors, so something in the method "
+                "differs from what was asked."
+            )
 
     def seq_close(self, actual: Any, expected: list, tol: float = 1e-9, what: str = "the result") -> None:
         try:
@@ -429,7 +490,12 @@ class Submission:
             result = f(*args, **kwargs)
         except Exception as exc:
             raise CheckFailed(f"`{label}` raised {type_name(exc)}: {exc}", raised=type_name(exc)) from None
-        if not same(list(args), list(before[0])) or not same(kwargs, before[1]):
+        # A random generator is meant to advance when drawn from: that is using it, not mutating data.
+        keep = [i for i, a in enumerate(args) if not _is_random_source(a)]
+        keys = [k for k, v in kwargs.items() if not _is_random_source(v)]
+        changed_args = not same([args[i] for i in keep], [before[0][i] for i in keep])
+        changed_kwargs = not same({k: kwargs[k] for k in keys}, {k: before[1][k] for k in keys})
+        if changed_args or changed_kwargs:
             raise CheckFailed(
                 f"`{name}` changed the data it was given. Callers do not expect their inputs to be "
                 "modified: build and return a new object instead."
@@ -500,6 +566,103 @@ class Submission:
     def has_docstring(self, name: str) -> bool:
         node = self.function_node(name)
         return bool(node and ast.get_docstring(node))
+
+    # ---- randomness -------------------------------------------------------------------
+    # The house convention: a function that draws random numbers takes ``rng``, a numpy Generator made by
+    # ``np.random.default_rng(seed)``, and draws only from it. Results are then reproducible and testable.
+    GLOBAL_RANDOM = {
+        "seed", "rand", "randn", "randint", "random", "random_sample", "choice", "normal", "uniform",
+        "standard_normal", "standard_t", "multivariate_normal", "permutation", "shuffle", "binomial",
+        "poisson", "exponential", "lognormal", "integers",
+    }
+
+    def uses_global_random(self, within: str | None = None) -> bool:
+        """True if the code draws from hidden global state (``np.random.normal``, ``random.random`` ...)
+        rather than from a Generator it was given."""
+        imported_random = self.imports("random")
+        for node in ast.walk(self._scope(within)):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            owner = node.func.value
+            # np.random.<draw>(...) or numpy.random.<draw>(...)
+            if (
+                isinstance(owner, ast.Attribute)
+                and owner.attr == "random"
+                and isinstance(owner.value, ast.Name)
+                and owner.value.id in ("np", "numpy")
+                and node.func.attr in self.GLOBAL_RANDOM
+            ):
+                return True
+            if imported_random and isinstance(owner, ast.Name) and owner.id == "random":
+                return True
+            # scipy.stats: dist.rvs(...) with no random_state draws from numpy's global generator
+            if node.func.attr == "rvs" and not any(k.arg == "random_state" for k in node.keywords):
+                return True
+        return False
+
+    def expect_reproducible(self, name: str, *args, seeds: tuple[int, int] = (20260214, 7), **kwargs) -> Any:
+        """Calling ``name(..., rng=default_rng(seed))`` twice with one seed gives the same result, and a
+        different seed gives a different one. Returns the first result."""
+        import numpy as np
+
+        label = _call_text(name, args, {**kwargs, "rng": "np.random.default_rng(seed)"})
+        first = self.call(name, *args, rng=np.random.default_rng(seeds[0]), **kwargs)
+        again = self.call(name, *args, rng=np.random.default_rng(seeds[0]), **kwargs)
+        if not same(first, again):
+            raise CheckFailed(
+                f"`{label}` gave different results for the same seed ({short(first)} then {short(again)}). "
+                "Every random draw should come from the `rng` argument, so that a seed reproduces a result exactly."
+            )
+        other = self.call(name, *args, rng=np.random.default_rng(seeds[1]), **kwargs)
+        if same(first, other):
+            raise CheckFailed(
+                f"`{label}` gave the same result for two different seeds. The function does not seem to draw "
+                "anything from the `rng` it was given."
+            )
+        return first
+
+    # ---- structured findings -------------------------------------------------------
+    def findings(self, fields: dict[str, Any], variable: str = "FINDINGS", min_words: int = 12) -> dict:
+        """The player's structured findings: a dict named ``variable`` with exactly the given fields.
+
+        A field's kind is ``"number"``, ``"bool"``, ``"text"`` (at least ``min_words`` words) or a tuple of
+        the allowed strings. Returns the dict once its shape is right; checks then judge the content."""
+        if not self.has(variable):
+            raise CheckFailed(
+                f"There is no `{variable}`. The brief asks for your findings as a dictionary named `{variable}` "
+                f"with the keys {', '.join(repr(k) for k in fields)}."
+            )
+        found = self.var(variable)
+        if not isinstance(found, dict):
+            raise CheckFailed(f"`{variable}` should be a dict, but it is {short(found)} ({type_name(found)}).")
+        missing = [k for k in fields if k not in found]
+        if missing:
+            raise CheckFailed(f"`{variable}` is missing {', '.join(repr(k) for k in missing)}.")
+        extra = [k for k in found if k not in fields]
+        if extra:
+            raise CheckFailed(f"`{variable}` has keys the brief did not ask for: {', '.join(repr(k) for k in extra)}.")
+        for key, kind in fields.items():
+            value = found[key]
+            if kind == "number":
+                if not (_is_number(value) or (type_name(value).startswith(("float", "int")) and not isinstance(value, bool))):
+                    raise CheckFailed(f"`{variable}[{key!r}]` should be a number, but it is {short(value)} ({type_name(value)}).")
+                if math.isnan(float(value)):
+                    raise CheckFailed(f"`{variable}[{key!r}]` is nan. Report the number your analysis produced.")
+            elif kind == "bool":
+                if type_name(value) not in ("bool", "bool_"):
+                    raise CheckFailed(f"`{variable}[{key!r}]` should be True or False, but it is {short(value)}.")
+            elif kind == "text":
+                if not isinstance(value, str) or len(value.split()) < min_words:
+                    raise CheckFailed(
+                        f"`{variable}[{key!r}]` should be a sentence or two in your own words (at least {min_words} "
+                        f"words), but it is {short(value)}."
+                    )
+            elif isinstance(kind, tuple):
+                if value not in kind:
+                    raise CheckFailed(f"`{variable}[{key!r}]` should be one of {', '.join(repr(k) for k in kind)}, but it is {short(value)}.")
+            else:
+                raise ValueError(f"unknown findings field kind {kind!r}")
+        return found
 
     # ---- tests written by the player -----------------------------------------------
     def tests(self) -> dict[str, Callable]:

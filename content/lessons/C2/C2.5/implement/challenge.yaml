@@ -1,0 +1,70 @@
+id: C2.5.implement
+title: Earnings and dividends, per share
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.eps, fin.dividends]
+revisits: [ds.pandas_index, fin.corporate_actions]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv]
+limits: {check_s: 4}
+brief: |
+  Tobias wants the per-share page built for any company, with both EPS definitions side by side so that
+  nobody mixes them again.
+
+  `income_statement.csv` and `balance_sheet.csv` are in your workspace.
+
+  **`per_share_table(income, balance, ticker)`**
+  Both tables as `pd.read_csv` gives them, rows in any order. For `ticker`, a DataFrame indexed by
+  `fiscal_year` with one row per year of the income statement, oldest first, and these columns in order:
+
+  | Column | Definition |
+  |---|---|
+  | `eps_basic` | net income / weighted average shares (`shares_weighted_m`), unrounded |
+  | `eps_year_end` | net income / the same year's year-end shares (`shares_year_end_m`, from the balance sheet) |
+  | `dps` | `dividend_per_share` |
+  | `payout_ratio` | DPS / basic EPS; `NaN` when basic EPS is zero or negative |
+  | `earnings_cover` | basic EPS / DPS; `NaN` when no dividend was declared |
+
+  A ticker with no statements raises `ValueError`.
+
+  **`diluted_eps(net_income, weighted_shares, options, strike, average_price)`**
+  Diluted EPS by the treasury stock method: options are counted only when `average_price` is above
+  `strike`, and then add `options * (1 - strike / average_price)` shares. When net income is negative the
+  options are anti-dilutive and diluted EPS equals basic EPS.
+acceptance:
+  - "Cinder Gas's FY2025 row: basic EPS about 10.84, year-end EPS about 11.19, payout ratio about 0.564"
+  - "Each year's year-end EPS uses that year's balance sheet, whatever order the rows come in"
+  - "No dividend gives a `NaN` cover; a loss gives a `NaN` payout ratio"
+  - "`diluted_eps(90.0, 30.0, 3.0, 40.0, 60.0)` is about 2.9032; out-of-the-money options and losses add nothing"
+hints:
+  - "Two statements, one row per year. What lines them up: the position of a row, or its year? And which shares belong in the denominator of each EPS?"
+  - "Filter each table to the ticker and `set_index(\"fiscal_year\")`; dividing a Series indexed by year by another aligns the years, and the balance sheet's FY2020 drops away when you `reindex` to the income statement's years. `Series.where(condition)` gives NaN where a condition fails."
+  - "Basic EPS from the income statement alone; year-end EPS divides the same net income by the balance sheet's `shares_year_end_m` for the same year (aligned by the index, not by position); payout ratio is DPS over basic EPS where EPS is positive; earnings cover is basic EPS over DPS where DPS is positive. For dilution, compute the extra shares only when the average price is above the strike and net income is not negative."
+  - |
+    ```
+    per_share_table(income, balance, ticker):
+        inc = ticker's income rows indexed by fiscal_year, sorted
+        bal = ticker's balance rows indexed by fiscal_year
+        if inc is empty: raise ValueError
+        eps_basic = net income / weighted shares
+        eps_year_end = net income / bal's year-end shares, lined up on fiscal_year
+        payout_ratio = dps / eps_basic where eps_basic > 0
+        earnings_cover = eps_basic / dps where dps > 0
+
+    diluted_eps(net_income, weighted, options, strike, average_price):
+        extra = options x (1 - strike / average_price) if average_price > strike and net_income >= 0, else 0
+        give back net_income / (weighted + extra)
+    ```
+  - |
+    ```python
+    table["eps_year_end"] = inc["net_income_m"] / bal["shares_year_end_m"].reindex(inc.index)
+    table["payout_ratio"] = (table["dps"] / table["eps_basic"]).where(table["eps_basic"] > 0)
+    ```
+debrief: >-
+  Two EPS columns that disagree in every year the share count moved, and agree only when it did not. Cinder
+  Gas's year-end EPS has been above its basic EPS since FY2022 because it has bought back shares every year;
+  a profitable company issuing shares, Eastmere Water for instance, shows the opposite gap. The index did the alignment:
+  the balance sheet has a year the income statement lacks, and matching by position would have divided FY2021
+  profit by FY2020 shares without a word. The NaNs are deliberate too. A payout ratio on a loss is a negative
+  number that means nothing, and a cover on a dividend of zero is a division by zero that pandas would
+  happily report as infinity.

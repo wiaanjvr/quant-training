@@ -1,0 +1,161 @@
+id: B4.8
+title: "Regression assumptions: multicollinearity and heteroscedasticity"
+npc: tobias
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: The coefficients changed sign
+  summary: >-
+    Research's six-index model of a client's fund gave a coefficient of -0.60 on the universe index in August and
+    +2.95 in September. Tobias wants to know whether the code, the data or the model is at fault, and which of the
+    assumptions behind every standard error the firm quotes actually hold.
+  dialog:
+    - who: tobias
+      text: "Research fitted the Ashby fund on six market indices in August, and again in September. One more month of data."
+    - who: tobias
+      text: "The coefficient on our universe index went from minus nought point six to plus three. Three others changed sign as well."
+    - who: player
+      text: "Is the code wrong?"
+    - who: tobias
+      text: "That is the first question, and I would like it answered rather than assumed. Then the data, then the model."
+    - who: tobias
+      text: "And while you are in there, every standard error we quote rests on assumptions. I want to know which of them hold. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.multicollinearity
+    prompt: >-
+      Regressing one regressor on all the others gives R-squared 0.95. What is its variance inflation factor? Give a
+      whole number.
+    answer: 20
+    tolerance: 0.01
+    explain: >-
+      VIF = 1 / (1 - 0.95) = 20. The coefficient's variance is twenty times what it would be if the regressor were
+      unrelated to the others, so its standard error is sqrt(20), about 4.5 times as large. An R-squared of 0.95
+      sounds like a regressor that is merely similar to the others; it is already well past the usual warning level
+      of 10.
+  - id: q2
+    type: predict
+    concept: stat.multicollinearity
+    prompt: "Two regressors with a correlation of 0.8. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      corr = np.array([[1.0, 0.8], [0.8, 1.0]])
+      print(round(np.linalg.inv(corr)[0, 0], 2))
+    answer: "2.78"
+    explain: >-
+      The VIFs are the diagonal of the inverse correlation matrix. With two regressors, R-squared of one on the other
+      is 0.8 squared, 0.64, and 1 / (1 - 0.64) = 2.78. A correlation of 0.8 almost triples each coefficient's
+      variance; at 0.99 the factor is 50.
+  - id: q3
+    type: mcq
+    concept: stat.multicollinearity
+    prompt: >-
+      With September added, the universe index's coefficient moves from -0.60 to +2.95, while R-squared moves from
+      0.983 to 0.980 and the six coefficients still sum to about 1.0. What does that pattern point to?
+    options:
+      - "A bug in the regression code, because coefficients should not change when one month is added"
+      - "An error in September's data"
+      - "Multicollinearity: the indices are nearly linear combinations of each other, so the data pin down their combined effect but not how to split it, and one unusual month can swing the split"
+      - "Heteroscedasticity in September"
+    answer: 2
+    explain: >-
+      Stable fit, stable sum, wild individual coefficients with huge standard errors: that is the signature of
+      collinear regressors. A code bug would not leave R-squared and the sum untouched, and the data can be checked
+      against an independent source. The model asked a question the data cannot answer.
+  - id: q4
+    type: mcq
+    concept: stat.heteroscedasticity
+    prompt: >-
+      A share's residuals are far more spread out in high-volatility markets than in calm ones. What happens to the
+      OLS regression of its returns on the index?
+    options:
+      - "The beta is biased upwards"
+      - "The beta is still unbiased, but the classical standard error is wrong, usually too small when the large residuals come with large market moves; White's standard errors fix the inference"
+      - "The regression cannot be fitted"
+      - "R-squared becomes negative"
+    answer: 1
+    explain: >-
+      Heteroscedasticity does not move the line; it misstates how sure we can be about it. When big residuals arrive
+      with big market moves, those days carry less reliable information about the slope than the classical formula
+      assumes. For Stanmore Construction, White's standard error for beta is 17% larger.
+  - id: q5
+    type: mcq
+    concept: stat.autocorrelated_errors
+    prompt: >-
+      Research regresses each day's next-21-day return on a signal, using every day. How many lags should a
+      Newey-West standard error use, at least?
+    options:
+      - "One, because the data are daily"
+      - "About 20: each 21-day return overlaps the next twenty, so residuals up to twenty days apart share common days and are correlated by construction"
+      - "None: overlapping data are fine for OLS"
+      - "As many as there are observations"
+    answer: 1
+    explain: >-
+      Overlap builds autocorrelation in mechanically: returns that share days share shocks. The lags must reach at
+      least as far as the overlap, and the residual autocorrelations (0.96 at lag 1, still 0.17 at lag 20 in
+      research's example) confirm it.
+  - id: q6
+    type: mcq
+    concept: stat.assumption_checks
+    prompt: "Which check best shows whether a regression's errors are autocorrelated?"
+    options:
+      - "The correlation of the residuals with the regressor"
+      - "The autocorrelations of the residuals at several lags, in time order, and how the observations were built (overlapping windows, smoothed prices)"
+      - "R-squared"
+      - "The VIFs"
+    answer: 1
+    explain: >-
+      Autocorrelation is a statement about residuals over time, so the residuals must be examined in time order.
+      The residual-regressor correlation is zero by construction, R-squared says nothing about dependence, and VIFs
+      are about the regressors, not the errors.
+
+explore:
+  intro: |
+    **Six indices that are nearly one.** The playground loads research's file of month-end returns for the Ashby
+    fund and six market indices, and fits the six-index model at the end of August (33 months) and with September
+    (34 months).
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `vifs`: the six indices' variance inflation factors, as the diagonal of the inverse of their correlation matrix (`np.linalg.inv` of `indices.corr()`), over all 34 months."
+      insight: >-
+        About 5,600 for the universe index, 3,000 for international shares and 430 for US-listed ones. The universe
+        index is almost exactly a weighted average of its two halves, so its coefficient's standard error is about
+        75 times what it would be on its own.
+    - id: e2
+      prompt: "Drop the `universe` column, refit both months, and create `max_change`: the largest absolute change in any of the remaining coefficients."
+      insight: >-
+        About 0.05, against 3.6 with the universe index included. Removing the most redundant regressor stops the
+        swings. Nothing about September changed; the question asked of it did.
+    - id: e3
+      prompt: "Build research's reversal regression from `index.csv`: `y` the next-21-day return and `x` the past-63-day return on each day both exist. Create `resid_ac`: the lag-1 autocorrelation of its OLS residuals."
+      insight: >-
+        About 0.96. Each day's next-month return shares twenty of its twenty-one days with the next day's, so the
+        residuals are nearly copies of each other, and 699 rows hold roughly 34 independent observations.
+    - id: e4
+      prompt: "For the same regression, create `t_classical` and `t_newey_west`: the slope's t-statistic with the classical standard error and with Newey-West using 21 lags."
+      insight: >-
+        About -5.9 and -1.5. The slope is the same in both; only the honesty of its standard error differs. Research's
+        "overwhelming" evidence of reversal was mostly the same days counted twenty-one times.
+
+capability:
+  id: regression_diagnostics
+  name: Regression diagnostics
+  description: >-
+    Any regression the firm quotes checked against its assumptions: variance inflation factors for collinear
+    regressors, White and Newey-West standard errors for unequal and autocorrelated errors, and a systematic
+    diagnosis of whether an unstable result comes from the code, the data or the model.
+
+debrief:
+  - who: tobias
+    text: "Not the code, not the data. Six indices that are nearly one, and a month in which their halves disagreed. The model asked a question the data could not answer."
+  - who: tobias
+    text: "Research now reports the fund against the universe index alone: a beta of one point nought two, the same in August and September."
+  - who: tobias
+    text: "And Ingrid has retired the reversal signal. A t of minus six turned out to be the same days counted twenty-one times."

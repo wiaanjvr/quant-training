@@ -1,0 +1,74 @@
+id: C1.8.apply
+title: Where the Delacroix money went
+type: data
+brief_mode: scaffolded
+npc: camille
+concepts: [fin.commodities]
+revisits: [py.comprehensions, py.lambda, fin.simple_return]
+datasets: [v1/finance/commodities.csv]
+brief: |
+  Camille is answering Monsieur Delacroix's letter and needs every number in it to reconcile. Two files are
+  in your workspace:
+
+  - `brent_futures.csv`: `date,expiry,price_usd`, the Larchmont fund's futures curve on each monthly roll
+    date from 2 April 2025 to 2 April 2026: three contracts a date, each named by the month it expires in
+    (`2025-05`). On each roll date the contract expiring that month trades at the spot price. The fund and
+    its contracts are fictional; the spot prices are the firm's.
+  - `commodities.csv`: `date,commodity,price_usd`, the firm's daily gold and Brent (`brent`) prices.
+
+  The fund's rule: on each roll date it sells the contract expiring that month and buys the **next expiry**.
+  Between one roll date and the next, its NAV moves with the price of the contract it holds.
+
+  **`load_curves(path)`**: a dict from date to a dict from expiry to price (a float).
+
+  **`load_spot(path, commodity)`**: a dict from date to price for one commodity.
+
+  **`roll_fund(curves, nav_start)`**: the fund's NAV on every roll date, as a list of `(date, nav)` tuples
+  in date order, starting with `(first date, nav_start)`.
+
+  **`oil_report(curves, spot, nav_start=25.0)`**: a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"spot_return"` | spot on the last roll date over spot on the first, minus one |
+  | `"fund_return"` | the fund's NAV return over the same dates |
+  | `"contango"` | a list, one per roll the fund made (every roll date except the last), of the next expiry's price over the expiring one's, minus one |
+  | `"roll_cost"` | what rolling cost against spot: `(1 + fund_return) / (1 + spot_return) - 1` |
+  | `"line"` | the letter's line, exactly as below |
+
+  `Brent +21.2%, fund -5.8%: rolling cost -22.3%`
+
+  Do not round the numbers. Another fund's curves, in backwardation or contango, must work too.
+acceptance:
+  - "The curves load by date and expiry, prices as floats"
+  - "The fund holds the next expiry after each roll and is valued at that contract's price on the following roll date"
+  - "The contango list has one entry per roll, and the roll cost reconciles fund and spot"
+  - "The letter line matches the format exactly"
+hints:
+  - "Over one month the fund owns exactly one contract. Which one, what did it pay for it, and what is it worth a month later?"
+  - "Expiry months written `YYYY-MM` sort in time order, so `sorted(curve)[1]` is the next expiry after the expiring one. Walk consecutive pairs of roll dates with `zip(dates, dates[1:])`."
+  - "`roll_fund`: for each pair of roll dates (a, b), find the next expiry on a, then multiply the NAV by its price on b over its price on a. `oil_report`: spot from the first and last roll dates, the fund's return from the first and last NAVs, and the contango from each roll date but the last. Format with `f\"{x:+.1%}\"`."
+  - |
+    ```
+    dates = sorted(curves)
+    navs = [(dates[0], nav_start)]
+    for each consecutive (a, b):
+        held = second-earliest expiry on a
+        nav = nav * curves[b][held] / curves[a][held]
+        append (b, nav)
+    contango on date d = curves[d][next expiry] / curves[d][expiring] - 1
+    ```
+  - |
+    ```python
+    def load_curves(path):
+        curves = {}
+        with open(path, newline="", encoding="utf-8") as handle:
+            for row in csv.DictReader(handle):
+                curves.setdefault(row["date"], {})[row["expiry"]] = float(row["price_usd"])
+        return curves
+    ```
+debrief: >-
+  The fund's twelve rolls paid away 22.3% against spot, contango of between 1.6% and 2.6% a month, enough to
+  turn a 21.2% rise in oil into a 5.8% loss. Each number in Camille's letter can be rebuilt from the fund's
+  own reports, which is the point: a client who can check the arithmetic stops suspecting the arithmetic and
+  starts asking about the product.

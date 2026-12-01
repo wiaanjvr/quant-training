@@ -1,0 +1,63 @@
+id: B1.6.implement
+title: Cholesky, by hand
+type: mathematical
+brief_mode: scaffolded
+npc: dev
+concepts: [la.positive_definite, la.cholesky]
+revisits: [la.symmetric_eigen, la.correlation_matrix]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Before Ingrid's stress test simulates anything again, Dev wants the firm's own Cholesky factorisation, so
+  that every simulated scenario can be traced back to arithmetic somebody can explain. Write three functions.
+  Inside `cholesky`, use loops and arithmetic, not `np.linalg.cholesky`, `scipy.linalg.cholesky` or
+  `cho_factor` (the checks use those to judge yours). Elsewhere, NumPy's eigen-solvers are fine.
+
+  **`cholesky(A)`** returns the lower-triangular matrix `L`, with a positive diagonal, such that
+  `L @ L.T` equals `A`, column by column from the formulas in the Understand tab. It raises `ValueError` when
+  `A` is not symmetric (`np.allclose(A, A.T)` is false), and when a quantity under a square root is zero or
+  negative, which means `A` is not positive definite. It does not modify `A`.
+
+  **`is_positive_semidefinite(A, tol=1e-10)`** returns `True` when `A` is symmetric and its smallest
+  eigenvalue is at least `-tol`, and `False` otherwise.
+
+  **`simulate_returns(Sigma, T, rng)`** returns `T` simulated days of returns with covariance `Sigma`, shape
+  `(T, n)`. Factorise `Sigma` with your `cholesky`, draw all the shocks in one call as
+  `Z = rng.standard_normal((T, n))` from the `rng` you are given (a `np.random.Generator`, as A3.2 taught:
+  draw from nothing else), and return `Z @ L.T`.
+acceptance:
+  - "`cholesky` agrees with `np.linalg.cholesky`, gives a lower-triangular factor with a positive diagonal, and leaves `A` unchanged"
+  - "`cholesky` raises `ValueError` for a matrix that is not symmetric or not positive definite, Ingrid's included"
+  - "`is_positive_semidefinite` accepts a singular but valid matrix and rejects an indefinite one"
+  - "`simulate_returns` reproduces from its seed, draws only from `rng`, and its sample covariance matches `Sigma`"
+hints:
+  - "Write out $\\mathbf{L}\\mathbf{L}^\\top$ for a 2 by 2 lower-triangular $\\mathbf{L}$ and match it entry by entry with $\\mathbf{A}$. Which entry of $\\mathbf{L}$ can you find first, and which one next?"
+  - "Work column by column. The diagonal entry of column `j` is a square root of `A[j, j]` minus the squares already in row `j` of `L`; every entry below it is a division by that diagonal entry. `L[j, :j] @ L[j, :j]` is the sum of squares, and `L[i, :j] @ L[j, :j]` the cross sum. `np.linalg.eigvalsh` gives the eigenvalues of a symmetric matrix."
+  - "`cholesky`: check symmetry, make `L = np.zeros((n, n))`, and for each column `j` compute `pivot = A[j, j] - L[j, :j] @ L[j, :j]`; raise if `pivot <= 0`; set `L[j, j] = np.sqrt(pivot)`; then for every row `i` below `j`, `L[i, j] = (A[i, j] - L[i, :j] @ L[j, :j]) / L[j, j]`. `is_positive_semidefinite`: symmetry, then the smallest eigenvalue against `-tol`. `simulate_returns`: your `cholesky`, one draw of shape `(T, n)`, then `Z @ L.T`."
+  - |
+    ```
+    cholesky(A):
+        if A is not symmetric: raise ValueError
+        n = number of rows; L = n by n zeros
+        for j from 0 to n - 1:
+            pivot = A[j, j] - sum of L[j, k] squared for k < j
+            if pivot <= 0: raise ValueError (not positive definite)
+            L[j, j] = square root of pivot
+            for i from j + 1 to n - 1:
+                L[i, j] = (A[i, j] - sum of L[i, k] * L[j, k] for k < j) / L[j, j]
+        give back L
+    ```
+  - |
+    ```python
+    def simulate_returns(Sigma, T, rng):
+        L = cholesky(Sigma)
+        Z = rng.standard_normal((T, Sigma.shape[0]))
+        return Z @ L.T
+    ```
+    `cholesky` is the one that needs care: test it on a 2 by 2 matrix you can factorise on paper.
+debrief: >-
+  Your factorisation agreed with LAPACK's on a covariance matrix whose condition number is above twenty
+  thousand, because MWEI and MWEF are almost the same fund: the second diagonal entry of $\mathbf{L}$, the part of
+  MWEF that MWEI does not explain, is about 0.00017 against 0.0105 for MWEI. Notice what the checks did not
+  ask of `cholesky`. They never fed it a matrix that is singular in exact arithmetic, because in floating point
+  such a matrix fails or passes by a rounding error. That is a question for eigenvalues and a tolerance, which
+  is what `is_positive_semidefinite` is for.

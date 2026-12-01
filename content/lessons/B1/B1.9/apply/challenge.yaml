@@ -1,0 +1,73 @@
+id: B1.9.apply
+title: How many bets, for Eleanor
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [la.pca, la.explained_variance, la.pca_interpretation]
+revisits: [ds.matplotlib_basics, la.covariance_matrix]
+datasets: [v1/market/prices.csv, v1/market/index.csv]
+limits: {check_s: 4}
+brief: |
+  Eleanor Vale's request, in her own words:
+
+  > I want three things on one page. How much of the forty names' movement each direction carries, as a table
+  > and as a chart the investment committee can read. Evidence for or against calling the first direction "the
+  > market". And, for any direction you show me, the names that drive it, so that I can judge for myself
+  > whether it deserves a label.
+  >
+  > E.V.
+
+  `equity_sleeve.csv` lists the forty names and `prices.csv` their closes; use simple daily returns in each
+  share's own currency. `index.csv` holds the firm's universe index (`date`, `level`), in dollars. Principal
+  components are computed as in the Implement stage: the SVD of the centred returns, variances with `ddof=1`,
+  components in columns, each signed so that its loadings add up to a positive number. `X` is a `(T, n)`
+  returns array.
+
+  - **`explained_table(X)`** returns a DataFrame indexed `PC1`, `PC2`, ..., with the columns `variance`
+    (daily), `ratio` and `cumulative`.
+  - **`scree_chart(table, k=10)`** draws the first `k` ratios of such a table as bars, with the cumulative share
+    as a line on the same axes, a title and both axis labels, the vertical axis starting at zero (A3.9), and
+    returns the matplotlib `Figure`.
+  - **`market_check(X, index_returns)`** returns `(correlation, positive_share)`: the correlation between the
+    first component's daily scores and `index_returns` (the index's daily returns on the same days), and the
+    share of the first component's loadings that are positive.
+  - **`leading_names(X, tickers, component, m=5)`** returns a list of `m` pairs `(ticker, loading)`: the names
+    with the largest loadings in absolute value on `component` (1 for the first), largest first, with their
+    signed loadings.
+acceptance:
+  - "The table's first ratio is about 0.30, and 18 components reach 80%"
+  - "The chart shows the bars and the cumulative line, labelled, on an axis from zero"
+  - "The first component's scores correlate at about 0.90 with the index, and every loading is positive"
+  - "The second component is led by Halcyon Data (HLD), with a loading of about -0.82"
+hints:
+  - "Everything Eleanor wants comes from one decomposition of the centred returns. Which parts of it are the table, which are the scores, and which are the loadings?"
+  - "`np.linalg.svd(centred, full_matrices=False)`, then `s ** 2 / (T - 1)` for the variances and `Vt.T` for the components, signed with `np.where(Vt.sum(axis=1) < 0, -1.0, 1.0)`. `np.cumsum` builds the cumulative share. `ax.bar` and `ax.plot` draw on the same axes, and `ax.set_ylim(bottom=0)` anchors the scale. `np.argsort(-np.abs(...))` orders by size."
+  - "`explained_table`: a DataFrame from the three arrays with `index=[f\"PC{i}\" for i in range(1, n + 1)]`. `scree_chart`: `fig, ax = plt.subplots()`, bars of `table[\"ratio\"].iloc[:k]`, a line of `table[\"cumulative\"].iloc[:k]`, title, labels, `set_ylim(0, 1.05)`, return `fig`. `market_check`: `np.corrcoef(scores[:, 0], index_returns)[0, 1]` and `(components[:, 0] > 0).mean()`. `leading_names`: the column `component - 1`, order by absolute size, take `m`."
+  - |
+    ```
+    leading_names(X, tickers, component, m):
+        loadings = column (component - 1) of the signed components
+        order = positions sorted by |loading|, largest first
+        give back [(tickers[i], loadings[i]) for the first m positions in order]
+
+    scree_chart(table, k):
+        fig, ax = new figure
+        bars at 1..k of the first k ratios; a line through the first k cumulative shares
+        title, x label, y label; y axis from 0
+        give back fig
+    ```
+  - |
+    ```python
+    def market_check(X, index_returns):
+        centred = X - X.mean(axis=0)
+        _, s, Vt = np.linalg.svd(centred, full_matrices=False)
+        first = Vt[0] if Vt[0].sum() > 0 else -Vt[0]
+        return float(np.corrcoef(centred @ first, index_returns)[0, 1]), float((first > 0).mean())
+    ```
+debrief: >-
+  One large direction, every loading positive, scores that move with the index at 0.90: the market, and the
+  evidence to call it that. The index's correlation is lower than the equally weighted sleeve's 0.995 because it
+  holds sixty names in dollars, while the sleeve's returns are in four local currencies. The second direction
+  is mostly one company, Halcyon Data, with the other technology names behind it at a distance. That is a
+  reason to hesitate before calling it a technology factor, and the chart's long tail is a reason to hesitate
+  before calling the eighteen components to 80% eighteen bets.

@@ -1,0 +1,62 @@
+id: B4.6.apply
+title: Does diversification survive a bad market?
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [stat.pearson_spearman, stat.correlation_inference]
+revisits: [ds.pandas_rolling, prob.covariance, stat.confidence_intervals]
+datasets: [v1/market/prices.csv, v1/market/regimes.csv, v1/finance/fund_prices.csv, v1/market/index.csv]
+brief: |
+  Ingrid Solberg's risk report assumes one correlation between holdings for all seasons. She suspects that
+  correlations rise exactly when markets fall, which is when the report's diversification is most needed, and she
+  wants it measured on the firm's own data: `prices.csv` (daily closes of the sixty shares), `regimes.csv` (each
+  day's `regime`), `fund_prices.csv` and `index.csv`.
+
+  > **`average_correlation(returns)`**: `returns` is a DataFrame of daily returns, one column per holding. Return
+  > the average Pearson correlation over all distinct pairs of columns.
+  >
+  > **`correlation_by_regime(returns, regimes)`**: `regimes` is a Series of regime names indexed by date. Return a
+  > Series indexed by regime name, in alphabetical order, of the average pairwise correlation of `returns` over the
+  > days in that regime. Use only dates that appear in both.
+  >
+  > **`rolling_correlation(a, b, window)`**: two Series of daily returns indexed by date; return the Series of their
+  > Pearson correlation over each trailing `window` days, aligned on date, NaN until a full window is available.
+  >
+  > Do not change anything you are given. I.S.
+
+  Print the universe's average pairwise correlation by regime, and the range of the 63-day rolling correlation
+  between the Corran Property Investment Trust (CPIT) and the index.
+acceptance:
+  - "The sixty shares' average pairwise correlation is about 0.15 in calm and bull regimes, 0.29 in bear and 0.47 in high-volatility ones"
+  - "`average_correlation` counts each distinct pair once and never a holding with itself"
+  - "CPIT's 63-day correlation with the index moves between about 0.31 and 0.86"
+  - "Nothing passed in is changed"
+hints:
+  - "A correlation matrix holds every pair twice and each holding's correlation with itself once. Which entries belong in the average? And for regimes, what does a correlation measured only on some days describe?"
+  - "`returns.corr()` gives the matrix; `np.triu_indices(k, 1)` selects the entries above the diagonal. Boolean masks select a regime's days, after aligning `regimes` with `returns.index`. `a.rolling(window).corr(b)` gives a rolling correlation."
+  - "`average_correlation`: take the matrix as an array, pick the upper triangle without the diagonal, and average it. `correlation_by_regime`: reindex the regimes to the returns' dates, then for each regime in `sorted(...)` average the correlation of the rows in that regime. `rolling_correlation`: `a.rolling(window).corr(b)`."
+  - |
+    ```
+    average_correlation(returns):
+        matrix = correlation matrix of the columns
+        give back the mean of the entries above the diagonal
+
+    correlation_by_regime(returns, regimes):
+        labels = regimes aligned to the returns' dates
+        for each regime name, alphabetically:
+            average_correlation(returns on the days with that label)
+    ```
+  - |
+    ```python
+    def average_correlation(returns):
+        matrix = returns.corr().to_numpy()
+        upper = np.triu_indices(matrix.shape[0], 1)
+        return float(matrix[upper].mean())
+    ```
+debrief: >-
+  The sixty shares move almost three times as closely together in high-volatility markets as in calm ones, 0.47
+  against 0.15, and CPIT's correlation with the index swings from about 0.3 to above 0.85. A risk report with one
+  correlation for all seasons overstates diversification in exactly the markets where clients need it. Two cautions
+  travel with the regime table. The high-volatility figure rests on 57 days, so it is imprecise. And choosing the
+  most volatile days raises measured correlation on its own, even if nothing about the relationship changed; the
+  diversification lost on those days is real for a client either way, but its cause is partly the selection.

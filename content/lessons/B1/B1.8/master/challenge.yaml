@@ -1,0 +1,100 @@
+id: B1.8.master
+title: "Assessment: every mix that hits the target"
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [la.pseudo_inverse, la.svd]
+revisits: [la.least_squares, la.orthogonality, la.conditioning, la.linear_systems]
+brief: |
+  Naledi Dube has stopped choosing three funds at a time:
+
+  > For a client's target mix of equities, bonds and cash, I now look at the whole approved list at once. With
+  > more funds than asset classes there are endless mixes that hit the target exactly, and some lists contain the
+  > same fund twice in two share classes. I need three things. How many genuinely different funds a list
+  > contains. The mix with the smallest weights, measured by their sum of squares, that hits the target, or
+  > comes as close as possible when nothing hits it. And every switch between funds that changes no exposure at
+  > all, so that I know what freedom I have left.
+  >
+  > N.D.
+
+  `A` is the asset classes by funds matrix (one row per asset class, one column per fund, as in B1.3; any
+  shape), and `b` the target. `factsheets.csv` in your workspace has the approved list. A singular value counts
+  as zero when it is at most `rtol` times the largest.
+
+  - **`numerical_rank(A, rtol=1e-10)`** returns the number of singular values that do not count as zero.
+  - **`smallest_mix(A, b, rtol=1e-10)`** returns the weights: among the mixes that come closest to `b`, the one
+    with the smallest sum of squared weights, dropping the singular values that count as zero.
+  - **`neutral_switches(A, rtol=1e-10)`** returns an array of shape `(n_funds, n_funds - rank)` whose columns are
+    orthonormal and span every change in weights that leaves `A @ w` unchanged.
+
+  Neither may modify its arguments. This is an independent assessment. Hints stop at level 3 and there is no
+  solution to reveal.
+acceptance:
+  - "The full approved list has rank 3, and its smallest mix for 60/30/10 hits the target exactly with every weight positive"
+  - "The neutral switches have orthonormal columns, change no exposure, and are orthogonal to the smallest mix"
+  - "Hidden cases include identical share classes, a target that no mix can hit, figures in per cent, and a square system with a unique answer"
+hints:
+  - "One decomposition answers all three questions. What do its singular values say about the number of different funds, and what do its right singular vectors for the zero singular values describe?"
+  - "`np.linalg.svd(A)` with `full_matrices=True` returns every right singular vector, including those for zero singular values. The pseudo-inverse inverts only the singular values above the cut-off. The rows of `Vt` beyond the rank span the weight changes that `A` sends to zero."
+  - "`numerical_rank`: count `s > rtol * s[0]`. `smallest_mix`: `U, s, Vt` reduced, invert the kept singular values, and return `Vt.T @ (inverse * (U.T @ b))`. `neutral_switches`: with `full_matrices=True`, `Vt[rank:].T`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.pseudo_inverse
+    prompt: >-
+      For 60/30/10 over the whole approved list, the smallest mix puts 13.94% in each Otterburn share class and
+      something in every other fund. Should Naledi recommend it?
+    options:
+      - "Yes: it is the optimal mix"
+      - "Not as it stands: the smallest sum of squares is a convention, not an objective a client has. It spreads weight across similar funds because spreading lowers the sum of squares, which is why the two identical Otterburn classes get equal shares. Choosing between them is about charges, income or accumulation, and tax, none of which is in the matrix"
+      - "Yes, because every weight is positive and they add up to one"
+      - "No, because the weights should be rounded to whole per cent"
+    answer: 1
+    explain: >-
+      Every exact mix hits 60/30/10; the pseudo-inverse picks the shortest weight vector among them, and a
+      shorter vector spreads its weight. Spreading across eight funds can look like diversification while the
+      exposures are identical by construction. The equal split between OBA and OBI is the mathematics refusing to
+      choose between identical columns, not a reason to hold both.
+  - id: u2
+    type: mcq
+    concept: la.svd
+    prompt: >-
+      `neutral_switches` returns five directions for the eight funds. What does a client gain or lose from a
+      switch along one of them?
+    options:
+      - "Nothing at all: the portfolio is unchanged"
+      - "Nothing in equity, bond and cash exposure, which is all the matrix knows about. Everything it does not record can change: charges, tax on the gains realised by selling, regions, sectors, the managers themselves. Neutral in the model is not neutral for the client"
+      - "A higher return, because the switch moves into cheaper funds"
+      - "A higher risk, because the switch has negative weights"
+    answer: 1
+    explain: >-
+      A neutral switch lies in the null space of $\mathbf{A}$, so $\mathbf{A}(\mathbf{w} + \mathbf{d}) = \mathbf{A}\mathbf{w}$. Three numbers per fund
+      describe a fund very coarsely. Selling one fund to buy another can realise a gain, cost dealing charges, or
+      replace a cautious manager with an adventurous one, and none of that is in the three rows. The null space
+      tells Naledi what freedom the targets leave her, not what the freedom costs.
+  - id: u3
+    type: mcq
+    concept: la.conditioning
+    prompt: >-
+      For Otterburn (both classes), Fallowfield and Wenlock, the singular values are 1.358, 0.938 and 0.0018.
+      With `rtol=1e-10` the rank is 3 and the smallest exact mix is -15.4 in each Otterburn class, +18.1 in
+      Fallowfield and +13.75 in Wenlock. With `rtol=0.01` the rank is 2 and the mix misses the target by 5.6
+      points. Factsheets are rounded to a tenth of a percentage point. Which reading is right?
+    options:
+      - "Rank 3, because the third singular value is not zero"
+      - "Rank 2 in practice: rounding each of the twelve entries to the nearest 0.001 can move a singular value by up to about 0.0017, as much as the third singular value itself, so that direction is within rounding noise. Otterburn is almost exactly 55% Fallowfield and 45% Wenlock, and these four funds cannot hit 60/30/10 in any sensible way"
+      - "Rank 2, because two of the columns are identical"
+      - "Neither: rank depends only on the number of funds"
+    answer: 1
+    explain: >-
+      Identical classes remove one dimension, and near-dependence removes another in all but name: 0.55 of
+      Fallowfield and 0.45 of Wenlock give 53.4% equities, 41.4% bonds and 5.3% cash, within 1.7 points of
+      Otterburn. A tolerance should match the accuracy of the inputs; anything finer treats rounding as
+      information, and the weights of plus and minus fifteen are what that looks like. B1.3 called this fragile.
+debrief: >-
+  One SVD gave Naledi all three answers: the rank from the singular values, the smallest mix from the
+  pseudo-inverse, and the neutral switches from the right singular vectors whose singular values count as zero.
+  The two are orthogonal by construction: the smallest mix has no component in the null space, which is exactly
+  why it is the smallest. The hidden case that mattered most is the one in per cent. A tolerance relative to
+  the largest singular value gives the same rank and the same mix in any units. An absolute one would have
+  changed the answer when the figures changed scale.

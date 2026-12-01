@@ -1,0 +1,65 @@
+id: B4.5.implement
+title: How often would a test notice?
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.power]
+revisits: [stat.type_errors, prob.simulation, stat.t_tests]
+brief: |
+  Before his team tests two hundred variations, Tobias wants to know what a test of one rule can and cannot see.
+  He wants the power of the firm's standard test (two-sided, one-sample t-test of a rule's mean monthly active
+  return against zero) computed two ways, so that each checks the other.
+
+  > **`approx_power(edge, sd, n, alpha=0.05)`**: the normal approximation to the power, for a true mean of `edge`
+  > per period, a standard deviation of `sd` per period and `n` observations: the probability that the test
+  > statistic lands beyond the two-sided critical value in either tail, treating it as normal with mean
+  > `edge * sqrt(n) / sd` and variance 1.
+  >
+  > **`simulated_power(edge, sd, n, alpha, trials, rng)`**: simulate `trials` records of `n` normal observations
+  > with mean `edge` and standard deviation `sd`, one record per row of a `(trials, n)` array drawn from `rng` (a
+  > `numpy.random.Generator`, and nothing else); run the two-sided one-sample t-test on every record; return the
+  > share with a p-value below `alpha`.
+  >
+  > **`months_needed(annual_edge, tracking_error, target=0.8, alpha=0.05)`**: the smallest whole number of months,
+  > from two upwards, at which `approx_power` reaches `target` for a rule with this annual edge and annual
+  > tracking error, converted to monthly figures (the edge over 12, the tracking error over the square root of 12).
+  >
+  > T.H.
+
+  Then print the power over research's 36 months, and the months needed, for a rule with a 2% annual edge and a 4%
+  tracking error.
+acceptance:
+  - "`approx_power` with no edge returns `alpha` exactly, and is the same for an edge and its negative"
+  - "`simulated_power` agrees with the exact power of the t-test to within simulation error, reproducibly from `rng`"
+  - "A 2% edge with 4% tracking error has power of about 0.14 over 36 months and needs 377 months for 80%"
+hints:
+  - "Power is the probability of rejecting when the effect is real. What is the distribution of the test statistic when the true mean is `edge` rather than zero, and how much of it lies beyond the critical values on each side?"
+  - "With n observations the statistic is centred on `edge * sqrt(n) / sd`. `stats.norm.ppf(1 - alpha / 2)` is the critical value and `stats.norm.cdf` gives the tail areas. For the simulation, `rng.normal(edge, sd, size=(trials, n))` and `stats.ttest_1samp(records, 0.0, axis=1).pvalue` test every row at once."
+  - "`approx_power`: with `d = edge * sqrt(n) / sd` and `z` the critical value, the power is `Phi(d - z) + Phi(-d - z)`. `simulated_power`: the mean of `pvalues < alpha`. `months_needed`: convert the annual figures once, then count n upwards from 2 until `approx_power` reaches the target."
+  - |
+    ```
+    approx_power(edge, sd, n, alpha):
+        z = normal quantile at 1 - alpha / 2
+        d = edge * sqrt(n) / sd
+        give back Phi(d - z) + Phi(-d - z)
+
+    months_needed(annual_edge, tracking_error, target, alpha):
+        edge = annual_edge / 12 ;  sd = tracking_error / sqrt(12)
+        n = 2
+        while approx_power(edge, sd, n, alpha) < target: n = n + 1
+        give back n
+    ```
+  - |
+    ```python
+    def simulated_power(edge, sd, n, alpha, trials, rng):
+        records = rng.normal(edge, sd, size=(trials, n))
+        pvalues = stats.ttest_1samp(records, 0.0, axis=1).pvalue
+        return float((pvalues < alpha).mean())
+    ```
+debrief: >-
+  Fourteen per cent. A rule as good as research could hope for, an information ratio of 0.5, would be detected in
+  about one 36-month backtest in seven, and needs 377 months, thirty-one years, to be detected four times in five.
+  The approximation and the simulation agree to within a point, and the small gap is real: the t-test pays for
+  estimating the standard deviation, so its exact power is a little below the normal approximation. Every claim
+  that a backtest "found nothing" should carry its power beside it, because a test that could not have found
+  anything has not shown that there was nothing to find.

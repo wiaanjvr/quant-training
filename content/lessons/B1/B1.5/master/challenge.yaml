@@ -1,0 +1,104 @@
+id: B1.5.master
+title: "Assessment: how much of a portfolio is the market?"
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [la.eigen, la.symmetric_eigen, la.power_iteration]
+revisits: [la.covariance_matrix, la.quadratic_forms, la.determinant, la.linear_combinations]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv]
+brief: |
+  Ingrid Solberg now wants the eigen-structure of the sleeve applied to real portfolios:
+
+  > Any portfolio over the forty names is a mix of the sleeve's independent directions of risk. For each
+  > portfolio I want its variance split across those directions, from the riskiest direction to the least
+  > risky, and the share of its variance that comes from the riskiest one alone, the market. Separately, tell
+  > me which unit-length combination of the forty varied least, and by how little.
+  >
+  > I.S.
+
+  `w` is a weight vector of shape `(n,)` and `Sigma` a daily covariance matrix of shape `(n, n)`, symmetric,
+  with no negative eigenvalues. The sleeve's matrix comes from `equity_sleeve.csv` and `prices.csv` as in the
+  Apply stage. Two portfolios to try: the sleeve in equal weights, and ACC0040, the Pemberton-Hale family's
+  sterling account, all of whose holdings are sleeve names (weights from `holdings.csv` market values).
+
+  - **`variance_by_direction(w, Sigma)`** returns shape `(n,)`: the part of $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$ that lies
+    along each eigenvector, ordered from the largest eigenvalue to the smallest. The parts add up to
+    $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$.
+  - **`market_share(w, Sigma)`** returns the fraction of $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$ that lies along the eigenvector
+    of the largest eigenvalue.
+  - **`least_risky(Sigma)`** returns `(variance, v)`: the smallest eigenvalue and a unit eigenvector for it
+    (either sign).
+
+  Ingrid runs all three on the same matrix, so none of them may modify its arguments.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The parts from `variance_by_direction` are never negative, are ordered by eigenvalue, and add up to the portfolio's variance"
+  - "`market_share` is about 0.99 for the equally weighted sleeve and about 0.81 for ACC0040"
+  - "`least_risky` gives the smallest eigenvalue and a unit vector satisfying the eigen equation"
+  - "Hidden cases include a matrix with a repeated eigenvalue, where the eigenvectors are not unique, and a long-short portfolio"
+hints:
+  - "Write the weight vector as a combination of the eigenvectors. What is each coefficient, and how does the quadratic form look in those coordinates?"
+  - "With unit eigenvectors as the columns of V, the coordinates of w are `V.T @ w`, and the variance is the sum of each eigenvalue times its coordinate squared. `np.linalg.eigh` gives ascending order; reverse both arrays for largest first."
+  - "`variance_by_direction`: `values, V = np.linalg.eigh(Sigma)`, reverse both, then return `values * (V.T @ w) ** 2`. `market_share`: the first of those parts divided by `w @ Sigma @ w`. `least_risky`: the first eigenvalue from `eigh` and the first column."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.symmetric_eigen
+    prompt: >-
+      For the sleeve in equal weights, `market_share` is about 0.99. Eleanor asks whether forty names in equal
+      weights make the sleeve well diversified. What is the honest answer?
+    options:
+      - "Yes: forty names in equal weights is as diversified as an equity portfolio gets"
+      - "Diversified across names, not across risks: equal weighting has averaged away almost all of the forty companies' individual risk, and what remains, 99% of the variance, is one common bet on the market direction"
+      - "No: the sleeve should hold fewer names"
+      - "The figure means 99% of the sleeve's return comes from the market"
+    answer: 1
+    explain: >-
+      The variance splits as $\sum_k \lambda_k(\mathbf{v}_k^\top\mathbf{w})^2$. Equal weights have almost no exposure to
+      the directions that separate one company from another, so nearly all of the variance sits on $\mathbf{v}_1$.
+      More names would not change that: adding companies diversifies their individual risks, not the risk they
+      share. The figure is about variance, not about where returns came from.
+  - id: u2
+    type: mcq
+    concept: la.eigen
+    prompt: >-
+      `least_risky` finds a unit-length combination of the forty with an annualised volatility of about 9%:
+      mostly a long-short bet between Pennant Financial and Queensway Land on one side and Garrowby Bank and
+      Castlegate Property on the other. Ingrid's colleague suggests offering it as a low-risk strategy. What
+      should she say?
+    options:
+      - "Agree: it is the least risky combination there is"
+      - "It is the combination that happened to vary least in this sample. The smallest eigenvalues are the least reliable estimates (fitted on the first half of the data, this direction lines up only partly with the one fitted on the second half), it needs short positions no private client can hold, and its in-sample calm is no guarantee of calm to come"
+      - "Agree, provided it is rebalanced daily"
+      - "It cannot be computed, because a covariance matrix has no smallest eigenvalue"
+    answer: 1
+    explain: >-
+      Every sample covariance matrix has a smallest eigenvalue, and its eigenvector is, by construction, the
+      combination that looked calmest in that sample. Fitted on each half of the history separately, the top
+      direction is almost the same (alignment 0.99), while the bottom direction moves a long way (alignment
+      0.79). A precise number from the tail of the spectrum is not a reliable one.
+  - id: u3
+    type: mcq
+    concept: la.determinant
+    prompt: >-
+      The determinant of the sleeve's daily covariance matrix, the product of its forty eigenvalues, is about
+      $10^{-150}$. Does that make the matrix nearly singular?
+    options:
+      - "Yes: a determinant that small means the matrix is all but singular"
+      - "No: forty daily variances of around $10^{-4}$ multiply to a tiny number whatever their structure. The measure of closeness to singular is the condition number, the largest eigenvalue over the smallest, here about 110"
+      - "Yes, because eigenvalues should multiply to one"
+      - "It cannot be known without inverting the matrix"
+    answer: 1
+    explain: >-
+      The determinant scales with units and with size: multiply every return by 100 (per cent) and it grows by
+      $10^{160}$. For a symmetric matrix with positive eigenvalues the condition number is
+      $\lambda_{\max}/\lambda_{\min}$, which ignores scale, and 110 is unremarkable (B1.3). The determinant says the
+      matrix is invertible; the condition number says how comfortably.
+debrief: >-
+  You split a portfolio's variance into independent pieces, $\lambda_k(\mathbf{v}_k^\top\mathbf{w})^2$, and the pieces
+  added up exactly, whatever sign the solver gave each eigenvector, because each coordinate is squared. The
+  hidden check with repeated eigenvalues is the subtle one. When several directions share an eigenvalue, any
+  rotation of their eigenvectors is equally valid, so only the total over the group is defined. That is why
+  the checks compared group totals there, and why B1.9's components need care whenever two eigenvalues sit
+  close together.

@@ -1,0 +1,120 @@
+id: C2.3.master
+title: "Assessment: the reconciliation"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.cash_flow_statement, fin.accruals, fin.free_cash_flow]
+revisits: [fin.balance_sheet, fin.income_statement, fin.working_capital, se.assertions]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+limits: {check_s: 4}
+brief: |
+  Tobias's original request, in full, and for any company.
+
+  > The reconciliation from net income to the change in cash, line by line, for every year, and proof that
+  > the three statements tie before anyone reads it.
+  >
+  > **`reconcile(income, balance, cash_flow, ticker)`**: the three tables as `pd.read_csv` gives them, any
+  > number of companies, rows in any order. A ticker with no statements raises `ValueError`.
+  >
+  > First, prove that the statements articulate. Check these identities in this order, each for every year of
+  > the cash flow statement and within 0.005, and stop at the first that fails with an `AssertionError` whose
+  > message names the column and the year:
+  >
+  > | Column | Must equal |
+  > |---|---|
+  > | `net_income_m` (cash flow statement) | net income in the income statement |
+  > | `change_in_working_capital_m` | minus the change in receivables + inventory - payables between last year's balance sheet and this year's |
+  > | `net_borrowing_m` | the change in short-term plus long-term debt over the year |
+  > | `cash_start_m` | cash on last year's balance sheet |
+  > | `cash_end_m` | `cash_start_m` plus `cash_from_operations_m`, `cash_from_investing_m` and `cash_from_financing_m`; and also cash on this year's balance sheet |
+  > | `retained_earnings_m` (balance sheet) | last year's, plus net income, plus dividends paid and buy-backs (the negative values of `shares_issued_repurchased_m`), both negative as filed |
+  >
+  > Then return the reconciliation: a DataFrame indexed by `fiscal_year`, oldest first, with these columns in
+  > this order, each built from the lines of the cash flow statement, never copied from its subtotals:
+  >
+  > | Column | Lines |
+  > |---|---|
+  > | `net_income_m` | net income |
+  > | `non_cash_items_m` | depreciation and amortisation, impairment, other non-cash items |
+  > | `change_in_working_capital_m` | the working-capital line |
+  > | `cash_from_operations_m` | the three above |
+  > | `investment_in_assets_m` | capital expenditure and capitalised development |
+  > | `free_cash_flow_m` | cash from operations and investment in assets |
+  > | `acquisitions_and_disposals_m` | acquisitions and disposals |
+  > | `financing_m` | net borrowing, shares issued or repurchased, dividends paid |
+  > | `net_change_in_cash_m` | free cash flow, acquisitions and disposals, financing |
+  >
+  > T.H.
+
+  No table may be changed. This is an independent assessment: hints stop at level 3 and there is no solution
+  to reveal.
+acceptance:
+  - "Linnet's reconciliation runs from net income of 28.98 to a change in cash of -21.24 in FY2025"
+  - "Every column is a sum of lines, and each row adds up: profit to operating cash to free cash flow to the change in cash"
+  - "A statement that does not tie raises `AssertionError` naming the first failing column and its year"
+  - "Works for any company, with rows in any order; an unknown ticker raises `ValueError`"
+hints:
+  - "Each identity compares a figure in one statement with figures from another, sometimes from the year before. Index everything by fiscal year and the previous year is a `shift` or a `diff` away. Which balance-sheet year does each cash flow year need?"
+  - "Filter each table to the ticker, index by `fiscal_year`, sort. Build each identity as a pair (reported, expected) of Series on the cash flow statement's years; `(reported - expected).abs() > 0.005` finds the breaks. `clip(upper=0)` keeps only the negative part of a column. The reconciliation is nine columns of sums."
+  - "Working capital and total debt per balance sheet, then `.diff()` for their changes; last year's cash and retained earnings are `.shift()`. Check the identities in the stated order with `assert`, naming the column and the first year that breaks. Then build the reconciliation from the lines, and verify for yourself that each row adds up before you trust it."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.cash_flow_statement
+    prompt: >-
+      In FY2025 Linnet's net income was 28.98m and its cash fell by 21.24m, a gap of 50.22m. Which single line of
+      your reconciliation accounts for most of it?
+    options:
+      - "The rise in receivables, 23.37m"
+      - "Capital expenditure on the data centre, 50.20m, against 16.40m of depreciation added back"
+      - "The dividend of 7.00m"
+      - "Interest on the credit line"
+    answer: 1
+    explain: >-
+      Net income 28.98, plus 16.40 of depreciation, less 22.42 of working capital, gives operating cash of
+      22.96; capex of 50.20 takes free cash flow to -27.24; borrowing of 13.00 and the 7.00 dividend leave a
+      change in cash of -21.24. Capex is the largest single line, and spending more than three times
+      depreciation means the asset base is growing fast. Working capital is the second and the more
+      worrying, because it buys no asset: it is profit not yet collected.
+  - id: u2
+    type: mcq
+    concept: fin.accruals
+    prompt: >-
+      Your `reconcile` ran on Linnet without an `AssertionError`. What has that established?
+    options:
+      - "That Linnet's reported profits are real"
+      - "That the three statements are consistent with each other: every figure in one agrees with the others. It says nothing about whether the revenue will be collected or the data centre will earn its cost"
+      - "That Linnet's cash position is healthy"
+      - "That Linnet's auditors have signed the accounts"
+    answer: 1
+    explain: >-
+      Articulation is internal consistency. Accounts that are wrong in a consistent way, revenue booked that will
+      never be paid, say, articulate perfectly: the receivable sits on the balance sheet and the working-capital
+      line reflects it. A clean reconciliation rules out typing errors and missing lines; judging the quality
+      of the numbers is a separate job, and lesson C2.8's.
+  - id: u3
+    type: mcq
+    concept: fin.free_cash_flow
+    prompt: >-
+      In FY2025 Linnet paid a dividend of 7.00m, its free cash flow was -27.24m and it borrowed 13.00m. A client
+      who owns the shares asks whether the dividend is safe. What is the honest answer?
+    options:
+      - "Yes: Linnet made a record profit, which covers the dividend more than three times"
+      - "The dividend was paid from borrowed money and a shrinking cash balance, not from free cash flow. It continues only while the lender keeps lending or the investment starts paying back"
+      - "Yes, because dividends are paid out of retained earnings, which are rising"
+      - "No, because a company with negative free cash flow is not allowed to pay a dividend"
+    answer: 1
+    explain: >-
+      Earnings cover (EPS of 0.58 against the 0.16 a share declared for FY2025, about 3.6 times) is the
+      comforting number. Cash is the binding one: with free cash flow of -27.24m there was no free cash from
+      which to pay anything, so every dollar of
+      dividend was borrowed or came out of a cash balance that is now 5.05m. Retained earnings are an
+      accounting record, not money. Lesson C2.5 makes this test, dividend cover by free cash flow, routine.
+debrief: >-
+  The reconciliation is the cash flow statement read as an argument: profit, what was not cash, what the
+  assets cost, who paid for the gap. The articulation checks are what make it trustworthy, and the hidden
+  cases planted the errors a hand-built model makes: an opening cash balance that does not match last year's
+  close, a retained-earnings figure that forgot the buy-backs, net borrowing that does not match the change in
+  debt. Each one was caught by comparing a figure with its source in another statement. The real companies
+  added what Linnet lacks: acquisitions and disposals, share issues and buy-backs, and the other non-cash
+  items that only the cash flow statement records.

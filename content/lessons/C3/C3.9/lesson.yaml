@@ -1,0 +1,161 @@
+id: C3.9
+title: Valuation uncertainty
+npc: eleanor
+location: research
+estimated_minutes: 85
+
+ticket:
+  subject: Known to the cent
+  summary: >-
+    A broker's note puts Juniper Foods' fair value at USD 147.32 a share, from five guessed inputs and a
+    WACC of 6.358%. Eleanor wants to know how wide the honest answer is, whether the price leaves any margin of
+    safety, and how research should state a value from now on.
+  dialog:
+    - who: eleanor
+      text: "One hundred and forty-seven dollars and thirty-two cents. Five guesses went into this, and somebody has written down the cents."
+    - who: player
+      text: "The WACC is quoted as six point three five eight per cent. The cents come from the third decimal."
+    - who: eleanor
+      text: "Then the cents are a rumour. I do not want a better number. I want to know how wide the answer is when we are honest about each guess."
+    - who: eleanor
+      text: "And I want to know where today's price sits in that answer. If we hold Juniper for families who cannot afford to be wrong, there had better be some room for error."
+    - who: eleanor
+      text: "From now on, research states a range, and says how it got there. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: se.reproducibility
+    prompt: "Three generators, two seeds. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      a = np.random.default_rng(7).normal(size=3)
+      b = np.random.default_rng(7).normal(size=3)
+      c = np.random.default_rng(8).normal(size=3)
+      print((a == b).all(), (a == c).all())
+    answer: "True False"
+    explain: >-
+      A generator made from the same seed produces exactly the same draws, so `a` and `b` are identical to the
+      last bit. A different seed gives a different stream. This is what makes a simulation reproducible: a
+      colleague with your code and your seed gets your numbers, and a second seed shows how much of a result
+      is sampling noise.
+  - id: q2
+    type: numeric
+    concept: val.monte_carlo_valuation
+    prompt: >-
+      A simulation of 10,000 values per share has a sample standard deviation of 30. What is the standard error
+      of the simulated mean value?
+    answer: 0.3
+    tolerance: 0.001
+    explain: >-
+      30 / sqrt(10,000) = 0.3. The mean of the simulation is known to within a few tenths of a dollar. Halving
+      that needs four times as many draws, because the error shrinks with the square root of n. None of this
+      says anything about whether the input distributions were right.
+  - id: q3
+    type: mcq
+    concept: val.false_precision
+    prompt: "Research's model gives 147.32 on the note's inputs, and 147.23 with the WACC rounded from 6.358% to 6.36%. What do the cents tell you?"
+    options:
+      - "That the model is accurate to the cent, since it is deterministic"
+      - "Nothing: a change in the WACC far smaller than anyone could measure moves them, while realistic doubt about the WACC moves the value by tens of dollars"
+      - "That the value should be quoted as 147.23, the more conservative figure"
+      - "That the analyst made an arithmetic error"
+    answer: 1
+    explain: >-
+      A deterministic model reproduces its own output exactly; that is precision, not accuracy. The value is
+      only as certain as its inputs, and one percentage point on the WACC, a normal margin of error, moves
+      Juniper's value by a quarter or more. Digits beyond what the inputs justify are false precision.
+  - id: q4
+    type: numeric
+    concept: val.margin_of_safety
+    prompt: >-
+      The median of the simulated values is USD 105 and the price is 132.57. Using margin of safety = 1 - price
+      / median value, what is Juniper's margin of safety, as a decimal to four places?
+    answer: -0.2626
+    tolerance: 0.0005
+    explain: >-
+      1 - 132.57 / 105 = -0.2626. The margin is negative: the price is about 26% above the central value, so
+      rather than a cushion against error there is an error already priced in your favour. A margin of safety
+      is something an investor demands before buying, typically a discount of 20% to 30% to a conservative
+      value.
+  - id: q5
+    type: mcq
+    concept: val.monte_carlo_valuation
+    prompt: >-
+      An analyst draws revenue growth and EBITDA margin independently. Tobias believes they move together:
+      faster growth spreads fixed costs and lifts margins. If he is right, what does the independent simulation
+      get wrong?
+    options:
+      - "Nothing important: the mean value is almost the same either way"
+      - "It understates the spread of values: with positive correlation, high growth and high margins (and low and low) arrive together, so the tails are wider than the independent simulation shows"
+      - "It overstates the spread, because correlation cancels risk"
+      - "Correlation only matters for portfolios, not for one company"
+    answer: 1
+    explain: >-
+      The mean barely moves, which is exactly why the mistake goes unnoticed. The width is what changes: for
+      Juniper the standard deviation of values rises from about 26 to about 29 with a correlation of 0.6. A
+      simulation is a set of coherent scenarios drawn at random, and coherence includes how the inputs move
+      together.
+  - id: q6
+    type: mcq
+    concept: fin.forecast_humility
+    prompt: >-
+      An analyst raises the number of draws from 20,000 to 2,000,000 and reports that the valuation range is
+      "now a hundred times more reliable". What is right about that claim?
+    options:
+      - "All of it: more draws means more information"
+      - "Only the simulation error has shrunk, by a factor of ten. The range is still as uncertain as the judgements behind the input distributions, which more draws cannot improve"
+      - "Nothing: more draws make a simulation less accurate"
+      - "The range is ten times narrower now"
+    answer: 1
+    explain: >-
+      A hundred times the draws cuts the standard error of a simulated statistic by a factor of ten, and leaves
+      the width of the range where it was: the range is a property of the inputs, not of n. Beyond a few tens
+      of thousands of draws, the uncertainty that matters is in the beliefs, which is where forecasting's
+      record of error should keep everyone humble.
+
+explore:
+  intro: |
+    **Juniper Foods as a distribution.** The playground draws 20,000 joint sets of inputs from Tobias's view,
+    values each with research's vectorised model in `juniper_model.py`, and prints the percentiles beside the
+    note's 147.32 and the price of 132.57. Growth and margin are drawn together with a correlation `rho`, zero
+    to start with.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Change `seed` to any other number and run again. Which figures move, and by how much?"
+      insight: >-
+        The percentiles move by well under a dollar: that is sampling noise, and with 20,000 draws it is small.
+        Rerunning with the original seed brings back the original numbers exactly. Two seeds tell you how much
+        of a result is the simulation; the width of the range, sixty-odd dollars, is the uncertainty in the
+        inputs, and no seed changes it.
+    - id: e2
+      prompt: "Create `se_mean`, the standard error of the simulated mean: the sample standard deviation of `values` (with `ddof=1`) over the square root of `n`."
+      insight: >-
+        About 0.18. The simulation pins the mean of its own distribution to within a few tens of cents, while
+        the distribution itself runs from the seventies to the mid-hundred-and-forties. Simulation error is
+        the small, controllable part of the uncertainty; model error is the rest.
+    - id: e3
+      prompt: "Set `rho = 0.6` so that growth and margin move together, and run. What happens to the gap between the 10th and 90th percentiles?"
+      insight: >-
+        It widens by several dollars. When strong growth and fat margins arrive together, and weak growth and
+        thin margins too, the extremes become more likely. The median hardly moves, so a summary that reports
+        only a central value would never show the difference.
+
+capability:
+  id: valuation_range
+  name: Valuation ranges
+  description: >-
+    Reproducible Monte Carlo valuations with seeded generators and correlated inputs, a margin of safety read
+    from the whole distribution, reverse DCFs that state what a price implies, and fair values reported as
+    honestly rounded ranges.
+
+debrief:
+  - who: eleanor
+    text: "Seventy-five to a hundred and forty-five, central about a hundred and five, and the price in the top fifth. That I can say to a family."
+  - who: eleanor
+    text: "The broker's hundred and forty-seven thirty-two sits above nine in ten of your outcomes. I sent him your chart. I did not send him a comment."
+  - who: tobias
+    text: "Research notes now carry a range and the inputs that drive it. One analyst asked whether he could at least keep the cents on the central value. He could not."

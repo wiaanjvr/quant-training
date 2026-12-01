@@ -1,0 +1,63 @@
+id: C2.8.implement
+title: Profit against cash
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.accrual_ratio, fin.red_flags]
+revisits: [fin.accruals, fin.cash_flow_statement, fin.working_capital]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv, v1/market/securities.csv]
+brief: |
+  Before anyone looks at Ribble, Tobias wants the measurements built and tested on the sixty companies the
+  firm knows: how far profit runs ahead of cash, and how many days of sales, stock and supplier credit sit
+  in working capital.
+
+  **`quality_metrics(income, balance, cash_flow, securities)`**
+
+  - The first three are the statements as read from their files; `securities` is read from
+    `securities.csv`.
+  - Return a **new** DataFrame with one row per company and year in `income`, indexed by `ticker` and
+    `fiscal_year` (sorted), and these float columns, in order:
+
+  | Column | Definition |
+  |---|---|
+  | `accrual_ratio` | (`net_income_m` - `cash_from_operations_m`) / the average of this year's and last year's `total_assets_m` |
+  | `cash_conversion` | `cash_from_operations_m` / `net_income_m`, defined only when net income is positive |
+  | `dso` | `receivables_m` / `revenue_m` x 365, defined only when revenue is positive |
+  | `dio` | `inventory_m` / `cost_of_sales_m` x 365, defined only when cost of sales is positive |
+  | `dpo` | `payables_m` / `cost_of_sales_m` x 365, defined only when cost of sales is positive |
+
+  - Balances are year-end figures from the balance sheet of the same year. The accrual ratio needs last
+    year's total assets too (FY2020's balance sheet opens FY2021): without them, or with a non-positive
+    average, it is undefined.
+  - Banks and insurers (sector `Financials`) have no receivables, inventory or payables in the firm's
+    template, so their three working-capital days are undefined, not zero.
+
+  Undefined means `NaN`; nothing may be infinite. Do not change what you are given.
+acceptance:
+  - "300 rows indexed by sorted (`ticker`, `fiscal_year`), five float columns in order"
+  - "The accrual ratio scales the gap between profit and operating cash flow by average total assets, opening FY2021 with FY2020"
+  - "Cash conversion is undefined for a loss; working-capital days are undefined for Financials"
+  - "Tamar Homeware's DIO reaches about 103 days in FY2025"
+hints:
+  - "Each measure needs figures from two or three statements for the same company and year, and one of them needs the year before as well. How do you put last year's total assets on this year's row?"
+  - "`merge` on `[\"ticker\", \"fiscal_year\"]` joins the statements. For last year's assets, copy the balance sheet's `ticker`, `fiscal_year` and `total_assets_m`, add one to `fiscal_year`, rename the column, and merge that too. `Series.where` blanks values where a rule fails."
+  - "Start from `income`, merge in the cash flow statement's CFO, this year's balance sheet, and a shifted copy of the balance sheet holding last year's total assets. Compute each column with a guard on its denominator, then blank the three day measures where the sector is Financials. Set the index and sort."
+  - |
+    ```
+    rows = income merged with cash flow (CFO) and balance sheet on ticker and fiscal_year
+    opening = balance (ticker, fiscal_year + 1, total_assets_m renamed) merged in, keeping every income row
+    average assets = (total_assets_m + opening assets) / 2
+    accrual_ratio = (net income - CFO) / average assets, where average assets > 0
+    cash_conversion = CFO / net income, where net income > 0
+    days = balance / flow x 365, each where its flow > 0, and NaN for Financials
+    ```
+  - |
+    ```python
+    opening = balance[["ticker", "fiscal_year", "total_assets_m"]].rename(columns={"total_assets_m": "opening_assets_m"})
+    opening["fiscal_year"] = opening["fiscal_year"] + 1
+    ```
+debrief: >-
+  Look at the two ends of the FY2025 accrual ratios: Helix Renewables at the bottom, because a write-down is a
+  loss with no cash in it, and two financial companies at the top, because their template makes the ratio a
+  modelling artefact. Neither end is a finding about earnings quality. The measurements are now trustworthy;
+  what they mean depends on comparing each company with itself and with its peers, which is next.

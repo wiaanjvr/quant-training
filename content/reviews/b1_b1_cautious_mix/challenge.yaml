@@ -1,0 +1,37 @@
+id: R.b1_b1_cautious_mix
+title: How many bets in a cautious fund mix
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [la.pca, la.explained_variance]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  > Camille has a cautious client who holds the four flagship funds in different proportions: 20% Meridian
+  > ETF (MWEI), 5% Halberd (HAEF), 60% government bonds (SGBE) and 15% gold (KGLD). The client asked whether that
+  > is really more diversified than the flagship itself (40%, 15%, 35%, 10%). The equity models turned out to be
+  > one bet each. Is a fund mix any different?
+  >
+  > Dev
+
+  `fund_prices.csv` gives each fund's daily `nav`; simple daily returns and their sample covariance matrix
+  `Sigma` (four by four, in the order MWEI, HAEF, SGBE, KGLD) describe the funds.
+
+  Write **`bets(w, Sigma, threshold=0.9)`**. It returns `(shares, count)`: `shares`, shape `(4,)`, the share of
+  the portfolio's variance along each principal component of `Sigma`, largest eigenvalue first,
+  $\lambda_k(\mathbf{v}_k^\top\mathbf{w})^2 / \mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$; and `count`, the number of leading
+  components whose shares add up to at least `threshold` (allowing `1e-12` for rounding).
+acceptance:
+  - "The flagship has about 90% of its variance on the first component: one bet at 90%"
+  - "The cautious mix spreads its variance almost equally over three components: three bets"
+  - "The shares add up to one for any portfolio, long-short included"
+hints:
+  - "A portfolio's variance splits across the eigenvectors of the covariance matrix. What is each piece, and does it depend on the eigenvectors' signs?"
+  - "`np.linalg.eigh(Sigma)` gives ascending eigenvalues with eigenvectors as columns; reverse both. The coordinates of `w` are `V.T @ w`, and `np.cumsum` adds up the shares in order."
+  - "`values, V = np.linalg.eigh(Sigma)`; reverse; `parts = values * (V.T @ w) ** 2`; `shares = parts / parts.sum()`; `count = int((np.cumsum(shares) < threshold - 1e-12).sum()) + 1`."
+debrief: >-
+  The flagship is about 90% one bet, equities, because its equity funds are the most volatile holdings. The
+  cautious mix spreads its variance almost equally over three components, and here the components have
+  obvious names: equities, gold and government bonds, each about a third. The labels are safe this time
+  because each component lines up almost exactly with distinct assets, which the forty equity names never
+  did. Diversification across asset classes produces separate bets in a way diversification across sectors does
+  not.

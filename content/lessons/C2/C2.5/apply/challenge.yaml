@@ -1,0 +1,82 @@
+id: C2.5.apply
+title: Camille's question
+type: research
+brief_mode: specified
+npc: camille
+concepts: [fin.dividends, fin.buybacks]
+revisits: [fin.free_cash_flow, fin.capital_allocation, fin.total_return]
+datasets: [v1/finance/income_statement.csv, v1/finance/cash_flow.csv]
+limits: {check_s: 4}
+brief: |
+  Camille Laurent, Head of Client Advisory, puts her question in writing.
+
+  > Several of my families draw their income from Cinder Gas's dividend. I need to tell them whether it is
+  > paid from the cash the business makes, and I need to be able to ask the same question of any company.
+  >
+  > **`dividend_funding(cash_flow, ticker)`**: the cash flow statements as `pd.read_csv` gives them, rows in
+  > any order. For `ticker`, a DataFrame indexed by `fiscal_year`, oldest first, with these columns in order:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `free_cash_flow_m` | as filed |
+  > | `dividends_paid_m` | cash paid as dividends in the year, as a **positive** amount |
+  > | `buy_backs_m` | cash spent buying back shares, as a **positive** amount; 0.0 in a year of net share issues |
+  > | `fcf_dividend_cover` | free cash flow / dividends paid; `NaN` when no dividend was paid |
+  > | `fcf_after_payouts_m` | free cash flow less dividends paid less buy-backs |
+  > | `net_borrowing_m` | as filed |
+  > | `verdict` | see below |
+  >
+  > The verdict for a year is `"no payouts"` if it paid no dividend and bought back no shares; otherwise
+  > `"covered"` if free cash flow paid for the dividend and the buy-backs; otherwise `"dividend covered,
+  > buy-backs not"` if it paid for the dividend alone; otherwise `"dividend not covered"`.
+  >
+  > Then answer for Cinder Gas in a dictionary `FINDINGS` with exactly these keys:
+  >
+  > - `dividend_yield`: the FY2025 dividend per share over the share price of 85.58 rand on 30 October 2026;
+  > - `fcf_cover_fy2025`: the FY2025 free cash flow dividend cover;
+  > - `shortfall_years`: in how many of the five years dividends and buy-backs together took more cash than
+  >   the business freed up;
+  > - `dividend_covered_fy2025`: `True` or `False`, whether FY2025's free cash flow paid for the dividend;
+  > - `note`: two or three sentences I could adapt for a client letter.
+  >
+  > C.L.
+
+  The note is checked for being there and long enough, not for what it says: write it for Camille's families.
+acceptance:
+  - "Cinder Gas's FY2025 row: cover about 1.53, payouts exceeding free cash flow by 12.96m, verdict `dividend covered, buy-backs not`"
+  - "Dividends and buy-backs are positive amounts; a year of share issues has no buy-backs"
+  - "A company that paid no dividend has no cover, and one with no payouts says so"
+  - "`FINDINGS` holds the five keys, with figures that agree with the table"
+hints:
+  - "Camille's question has two parts: did the cash pay for the dividend, and did it pay for everything returned to shareholders? Which lines of the cash flow statement carry each, and what are their signs as filed?"
+  - "Filter to the ticker, index by `fiscal_year`, sort. Flip the signs of `dividends_paid_m`; for buy-backs, `clip(upper=0)` keeps only the negative values of `shares_issued_repurchased_m`, and a minus sign makes them positive. `numpy.select(conditions, choices)` picks a label per row from a list of conditions in order."
+  - "Build the six number columns, then the verdict, testing in the brief's order: no payouts; free cash flow at least dividends plus buy-backs; free cash flow at least dividends; otherwise. For `FINDINGS`, read the FY2025 row of your table and the FY2025 dividend per share from the income statement, and count the years with negative free cash flow after payouts."
+  - |
+    ```
+    dividend_funding(cash_flow, ticker):
+        flows = ticker's rows, indexed by fiscal_year, sorted
+        dividends = minus dividends_paid_m;  buy_backs = minus (negative part of shares_issued_repurchased_m)
+        cover = fcf / dividends where dividends > 0
+        after = fcf - dividends - buy_backs
+        verdict = first matching of:
+            dividends == 0 and buy_backs == 0   -> "no payouts"
+            after >= 0                          -> "covered"
+            fcf >= dividends                    -> "dividend covered, buy-backs not"
+            otherwise                           -> "dividend not covered"
+    ```
+  - |
+    ```python
+    table["verdict"] = np.select(
+        [(dividends == 0) & (buy_backs == 0), after >= 0, flows["free_cash_flow_m"] >= dividends],
+        ["no payouts", "covered", "dividend covered, buy-backs not"],
+        default="dividend not covered",
+    )
+    ```
+debrief: >-
+  Cinder Gas's dividend was covered by free cash flow in four years of five, the exception being FY2021 by a
+  whisker. Its total payouts were not: in FY2024 and FY2025 the buy-backs pushed them past free cash flow, and
+  in both years the company borrowed more. Camille can tell her families the honest version: the dividend is
+  paid from the business's cash, the buy-backs partly from borrowing, and a company under pressure would cut
+  the buy-backs first. Two more things belong in that letter. The dividend per share has been flat for four
+  years while earnings per share fell by half, so cover is thinner than it was; and the yield of 7% sits on a
+  share price that fell 13% over the year, so the families' total return was negative.

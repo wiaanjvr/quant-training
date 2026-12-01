@@ -1,0 +1,70 @@
+id: CAP01.part2
+title: "Part 2: Two thousand companies in one currency"
+type: data
+brief_mode: specified
+npc: tobias
+datasets: [v1/screening/screening.db]
+concepts: [fin.fx_quotes, val.pe, val.pb, val.ev_ebitda, val.multiple_pitfalls, fin.margins, fin.growth_rates, fin.net_debt, fin.leverage_ratios]
+revisits: [fin.roe_dupont, fin.free_cash_flow, fin.dividends, ds.missing_data, ds.pandas_merge]
+limits: {run_s: 10, check_s: 20, cpu_s: 120, wall_s: 150, memory_mb: 1024}
+brief: |
+  A rand is not a dollar, and a loss is not a low price. Tobias's specification for the table every rule
+  and every ranking will read:
+
+  > **`snapshot(conn, as_of, currency="USD")`** returns one row for every company listed on `as_of`
+  > (exactly the rows of `point_in_time`), indexed by `ticker` (index name `ticker`, sorted A to Z), with
+  > the columns `name`, `sector` and then the thirteen metrics below, in this order, as float64.
+  > `currency` is the **base currency**: `"USD"`, `"GBP"`, `"EUR"` or `"ZAR"`. Any other value raises
+  > `ValueError`.
+  >
+  > **One currency.** An amount in currency $c$ is worth amount $\times\, u_c / u_{\text{base}}$ in the
+  > base currency, where $u$ is `usd_per_unit` from `fx_rates` on the last date on or before `as_of`, and
+  > $u_{\text{USD}} = 1$. Every amount converts at that one day's rates: flows, balances and market
+  > capitalisation alike. Filings are in the reporting currency; the close is in the listing currency.
+  >
+  > **Market capitalisation** is `close` $\times$ `shares_m`, in millions of the listing currency before
+  > conversion. Flows are `point_in_time`'s trailing twelve months; balances its latest known quarter.
+  >
+  > | Metric | Definition | Unit |
+  > |---|---|---|
+  > | `market_cap_m` | close $\times$ shares | millions of the base currency |
+  > | `revenue_m` | trailing revenue | millions of the base currency |
+  > | `revenue_growth` | `revenue_m` / `revenue_prior_m` $- 1$ | decimal |
+  > | `ebitda_margin` | `ebitda_m` / `revenue_m` | decimal |
+  > | `net_margin` | `net_income_m` / `revenue_m` | decimal |
+  > | `roe` | `net_income_m` / `total_equity_m` | decimal |
+  > | `debt_to_equity` | `total_debt_m` / `total_equity_m` | ratio |
+  > | `net_debt_to_ebitda` | (`total_debt_m` $-$ `cash_m`) / `ebitda_m` | years of EBITDA |
+  > | `pe` | `market_cap_m` / `net_income_m` | ratio |
+  > | `pb` | `market_cap_m` / `total_equity_m` | ratio |
+  > | `ev_ebitda` | (`market_cap_m` + `total_debt_m` $-$ `cash_m`) / `ebitda_m` | ratio |
+  > | `fcf_yield` | `free_cash_flow_m` / `market_cap_m` | decimal |
+  > | `dividend_yield` | `dividends_m` / `market_cap_m` | decimal |
+  >
+  > **Undefined is not a number.** A metric is NaN whenever any figure in it is NaN, or its denominator
+  > is zero or negative. No cell may hold an infinity. A negative numerator is a real value: a loss over
+  > positive equity is a negative ROE, cash burnt is a negative free cash flow yield, and more cash than
+  > debt is a negative net debt. Financials report no EBITDA, so their three EBITDA metrics are undefined.
+  >
+  > T.H.
+
+  The starter holds the reference solution to part 1, so `point_in_time` is ready to build on (or keep
+  your own). Enterprise value here is market capitalisation plus net debt, as in C2.6. The checks compare
+  every metric of every company, in several currencies and on several days, with the firm's reference to
+  a relative $10^{-9}$. Independent assessment: hints stop at level 3.
+acceptance:
+  - "One row per listed company, indexed and sorted by ticker, with `name`, `sector` and the thirteen metrics in order, as float64"
+  - "Every amount in the base currency at the last rates on or before the day; the close from the listing currency, the accounts from the reporting currency"
+  - "A zero, negative or missing denominator gives NaN; a negative numerator gives a negative number; never an infinity"
+  - "An unknown base currency raises ValueError; `snapshot` runs on the full database in under 1.5 seconds"
+hints:
+  - "Two separate jobs: put every amount into one currency, then divide. Which amounts are in the listing currency and which in the reporting currency? And for each metric, which figure is the denominator, and what should happen when it is not positive?"
+  - "One query, a join to `MAX(date)` per currency over rates on or before the day, gives the day's rates as a Series indexed by currency; add USD as 1.0. `Series.map` turns each company's currency into its rate, and `DataFrame.mul(..., axis=0)` scales every money column by its row's rate. `(top / bottom).where(bottom > 0)` is NaN wherever the denominator is missing, zero or negative."
+  - "Validate `currency` first. Rates: u per currency on the day, u(USD) = 1; the factor for a company is u(reporting currency) / u(base) for its accounts and u(listing currency) / u(base) for its close. Multiply the trailing flows, `revenue_prior_m` and the balances by the first; market capitalisation is close x shares x the second. Then write one helper `ratio(top, bottom)` that returns NaN unless the denominator is positive, and build each metric with it, subtracting 1 for growth. Keep `name` and `sector`, and the index, from `point_in_time`."
+debrief: >-
+  Two lines carry this part. One converts every amount at one day's rates, from the currency it is really
+  in; the other decides, once, what a ratio with a non-positive denominator means. Look at what the second
+  rule removes: about a tenth of the universe has no P/E on any given day, and every one of those companies
+  would otherwise sit at the cheap end of a P/E screen. The first rule matters less often and more
+  dangerously: for the sixty-six companies whose shares and accounts are in different currencies, a single
+  wrong conversion moves the P/E by the whole exchange rate, and nothing about the number looks wrong.

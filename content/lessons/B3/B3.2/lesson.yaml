@@ -1,0 +1,164 @@
+id: B3.2
+title: "Conditional probability and independence"
+npc: dev
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Holdings rarely fall alone
+  summary: >-
+    Ingrid Solberg wants to know how often the firm's bond holdings fell on the days equities did, measured from
+    the firm's own three years of data, and whether the shares in a client's portfolio fall together.
+  dialog:
+    - who: dev
+      text: "Ingrid came by. She does not come by. That is how you know it matters."
+    - who: ingrid
+      text: "Holdings rarely fall alone. Every balanced portfolio we run assumes the bonds hold up when the shares do not. I want to know whether they did."
+    - who: player
+      text: "From our own history? We have three years of daily data."
+    - who: ingrid
+      text: "Three years is what we have. Given that equities fell, how often did bonds fall too? And tell me how much the answer depends on the market we were in."
+    - who: dev
+      text: "The index, the bond fund's prices and research's regime labels are all on the shared drive. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: prob.conditional
+    prompt: "Six days of moves. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      equity_fell = pd.Series([True, True, False, True, True, False])
+      bond_fell = pd.Series([True, False, False, False, False, True])
+      both = (equity_fell & bond_fell).sum()
+      print(both / equity_fell.sum(), both / bond_fell.sum())
+    answer: "0.25 0.5"
+    explain: >-
+      Both fell on one day. Given that equities fell (four days), bonds fell on one of them: 0.25. Given that
+      bonds fell (two days), equities fell on one of them: 0.5. Same intersection, different denominators:
+      conditioning makes the conditioning event the new sample space, so P(A | B) and P(B | A) are different
+      questions.
+  - id: q2
+    type: mcq
+    concept: prob.conditional
+    prompt: >-
+      The index fell on 398 of 782 days and SGBE on 365; both fell on 126. Which of these is P(the index fell
+      given that SGBE fell)?
+    options:
+      - "126 / 398 = 0.317"
+      - "126 / 365 = 0.345"
+      - "126 / 782 = 0.161"
+      - "398 / 782 = 0.509"
+    answer: 1
+    explain: >-
+      Given that SGBE fell, the sample space is SGBE's 365 down days, and the index fell on 126 of them. 126 / 398
+      is the reverse, P(SGBE fell | index fell). 126 / 782 is the probability that both fell, and 398 / 782 the
+      unconditional probability that the index fell.
+  - id: q3
+    type: numeric
+    concept: prob.independence
+    prompt: >-
+      Two shares each have a bad day on 10% of days, and both have one on the same day on 3% of days. What is
+      the lift, P(A and B) / (P(A) P(B))?
+    answer: 3
+    tolerance: 0.001
+    explain: >-
+      0.03 / (0.10 x 0.10) = 3. If the shares were independent, both would have a bad day on 1% of days; they
+      manage it three times as often. Equivalently, P(B | A) = 0.03 / 0.10 = 0.30, three times the
+      unconditional 0.10. A lift of 1 is independence; this pair falls together.
+  - id: q4
+    type: numeric
+    concept: prob.total_probability
+    prompt: >-
+      Suppose 20% of days fall in a stressed regime, on which the index falls 65% of the time, and the rest in a
+      normal regime, on which it falls 45% of the time. What is the overall probability that the index falls on
+      a day? Give a decimal.
+    answer: 0.49
+    tolerance: 0.0005
+    explain: >-
+      The regimes partition the days, so P(fall) = 0.65 x 0.20 + 0.45 x 0.80 = 0.13 + 0.36 = 0.49. Each
+      conditional probability is weighted by how often its regime occurs; a plain average of 0.65 and 0.45 would
+      give 0.55 and pretend that stressed days are as common as normal ones.
+  - id: q5
+    type: mcq
+    concept: prob.independence
+    prompt: >-
+      Over the three years, SGBE was less likely to fall on the days the index fell (a lift of 0.68). What may
+      Ingrid conclude about the balanced portfolios next year?
+    options:
+      - "That bonds will protect them, since the data shows it"
+      - "That in this sample bonds tended to rise when equities fell. The relationship has changed sign in long histories, typically when inflation dominates, so three years describe a period, not a law"
+      - "Nothing, because 782 days is too few to compute any probability"
+      - "That bonds and equities are independent"
+    answer: 1
+    explain: >-
+      The frequencies are a fair description of these three years, and independence clearly failed. What they
+      cannot do is guarantee the sign of the relationship in a different economic climate. A risk report
+      should state the period behind the number and avoid presenting a sample's behaviour as a property of
+      bonds.
+  - id: q6
+    type: mcq
+    concept: prob.total_probability
+    prompt: >-
+      The index fell on 62% of the days research labels `bear`. A colleague proposes to sell equities whenever
+      the market is in a bear regime. What is the problem?
+    options:
+      - "62% is too low to act on"
+      - "The regime labels were assigned with hindsight, after each spell ended. On the day, nobody knew which regime they were in, so the conditional frequency is not available when the decision has to be made"
+      - "Bear regimes never last more than a month"
+      - "There is no problem: conditional probabilities are forecasts"
+    answer: 1
+    explain: >-
+      A probability given an event is only useful for decisions if you can observe the event when you decide.
+      Hindsight labels make the past easy to slice and tell you nothing about recognising the next bear market
+      as it starts. Conditioning on information you would not have had is one of the commonest ways a backtest
+      flatters itself.
+
+explore:
+  intro: |
+    **Ingrid's question, on the firm's own data.** The playground loads the universe index and SGBE's NAV,
+    marks the days each one fell, and works out P(bond fell) and P(bond fell | equity fell).
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/index.csv, v1/finance/fund_prices.csv, v1/market/prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Reverse the condition. Create `p_equity_given_bond`: the share of SGBE's down days on which the index also fell."
+      insight: >-
+        0.345, against 0.317 the other way round. The intersection is the same 126 days; the denominators are
+        398 equity-down days and 365 bond-down days. Which event you condition on is part of the question.
+    - id: e2
+      prompt: "Make the condition rarer: set `threshold = -0.02`, so that equities \"fell\" only on a fall of 2% or more, and run. How many days is the answer based on?"
+      insight: >-
+        26 days, and SGBE fell on 2 of them: 0.08. On the worst equity days the bond fund almost always rose, in
+        this sample. But two days out of twenty-six is a thin basis for any probability; conditioning on rare
+        events buys relevance at the price of evidence.
+    - id: e3
+      prompt: "Measure the departure from independence. Create `lift`: `p_bond_given_equity` divided by `p_bond`."
+      insight: >-
+        At the original threshold, 0.68: SGBE fell about a third less often on equity-down days than on days in
+        general. A lift of 1 would mean independence. Below 1 the two avoid each other, which is what a hedge
+        is.
+    - id: e4
+      prompt: "Now two shares. Load `prices.csv`, compute daily returns for Fenland Electric (FEL) and Wren Health (WRH), and create `p_wrh_given_fel`: the share of FEL's days of -2% or worse on which WRH also returned -2% or worse."
+      insight: >-
+        17 of 41 days: 0.415, against 0.120 for WRH on any day, a lift of 3.45. Shares answer to the same market,
+        so their bad days come together. Ingrid's rule of thumb holds for shares and fails, in this history, for
+        the bond fund.
+
+capability:
+  id: co_movement_probabilities
+  name: Co-movement odds
+  description: >-
+    Conditional probabilities and lifts from the firm's own history: how often one holding falls when another
+    does, how bonds behaved on equity-down days, and how those figures change across market regimes and stress
+    scenarios.
+
+debrief:
+  - who: ingrid
+    text: "Bonds fell on a third of the equity-down days, against nearly half of all days. Good. And I see you put the number of days next to every figure."
+  - who: ingrid
+    text: "I will be using the scenario view in the quarterly risk pack. With the caveat about hindsight in bold, where the committee cannot miss it."
+  - who: dev
+    text: "She said 'good'. I have worked here four years and she has never said 'good' to me."

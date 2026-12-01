@@ -1,0 +1,98 @@
+id: B4.10.master
+title: "Assessment: what may be shuffled"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.permutation_tests, stat.exchangeability]
+revisits: [stat.null_alternative, stat.p_values, stat.multiple_testing, stat.assumption_checks]
+limits: {check_s: 8}
+brief: |
+  Most "group A beats group B" claims that reach Eleanor compare companies across the whole universe, and the groups
+  are rarely spread evenly across sectors: every Real Estate company raised its FY2023 dividend and no Energy company
+  did. Her note:
+
+  > I want one test for these claims that cannot be fooled by sectors. How you build it is yours.
+  >
+  > **`within_group_test(values, labels, strata, n_perm, rng)`**: three sequences of the same length: `values`
+  > (returns), `labels` (True for the group of interest) and `strata` (a group name for each value, such as its
+  > sector). Return the two-sided p-value for the null hypothesis that, within every stratum, the labels make no
+  > difference to the values, from `n_perm` random rearrangements drawn only from `rng`. When the strata differ and
+  > the labels cluster in some of them, it must reject a true null at 5% no more than about 5% of the time; when the
+  > labelled values are higher, or lower, within their strata by a lot, it must say so. It must never return 0, and
+  > must not change what it is given.
+  >
+  > My rule for Tobias's idea, fixed before anyone looks: it goes forward only if both cohorts are significant at 5%
+  > after Holm's correction for two tests, with the raisers ahead in both. Then `FINDINGS` from
+  > `dividend_cohorts.csv`, sectors as strata: `"p_2023"` and `"p_2024"` (your function, 20,000 rearrangements, each
+  > with its own `np.random.default_rng(20261201)`), `"survives_holm"` (whether both cohorts pass Holm's procedure
+  > at 5% for two tests), `"verdict"` (`"raisers outperform"`, `"no evidence either way"` or
+  > `"raisers underperform"`, by my rule) and `"caveat"` (a sentence or two on what the test cannot show).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On simulated universes where sectors differ and the labels cluster in some of them, a true null is rejected at 5% about 5% of the time"
+  - "Large differences within sectors are found in either direction"
+  - "With one stratum it is an ordinary permutation test; the p-value is never 0"
+  - "The cohorts' p-values reproduce from your function, and the verdict follows Eleanor's rule"
+hints:
+  - "Under the null, which rearrangements of the labels leave everything unchanged? Shuffling across sectors moves labels between sectors whose returns differ. And once shuffles stay inside sectors, ask whether your statistic is centred on zero when the null is true: a raw difference in means keeps the sectors' imbalance in every shuffle."
+  - "Shuffle the labels within each stratum separately (`rng.permuted` on each stratum's columns of a tiled label array), so that every stratum keeps its number of labelled values. Compare within strata too: subtract each stratum's mean from its values before taking the difference in means, so that the statistic is about zero under the null."
+  - "Build `L = np.tile(labels, (n_perm, 1))`, shuffle each stratum's columns with `rng.permuted(L[:, mask], axis=1)`, compute the demeaned difference in means for the real labels and for every row of `L`, and count `abs(t) >= abs(observed) - 1e-12`. Holm for two tests: the smaller p-value must be at most 0.025 and the larger at most 0.05."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.exchangeability
+    prompt: "Why does a shuffle across the whole universe give a misleading p-value for Tobias's question?"
+    options:
+      - "Because 54 companies are too few to shuffle"
+      - "Because the null hypothesis Tobias cares about is that raising makes no difference within a sector. Shuffling across sectors also assumes sectors do not matter, so a sector that both raised and rose makes the labels look informative when it is the sector, not the raise, that explains the returns"
+      - "Because permutation tests need normal data"
+      - "Because the cohorts have different numbers of raisers"
+    answer: 1
+    explain: >-
+      A permutation test is valid for exactly the null hypothesis its shuffle encodes. Shuffling within sectors keeps
+      each sector's returns and its number of raisers fixed, so the only thing rearranged is which companies inside a
+      sector raised, which is the question.
+  - id: u2
+    type: mcq
+    concept: stat.multiple_testing
+    prompt: >-
+      Within sectors, FY2024's raisers did worse, with p between about 0.02 and 0.05 for differences in means,
+      depending on how the sectors are weighted (and about 0.26 with within-sector ranks). Should Tobias now tell
+      clients that raising a dividend predicts underperformance?
+    options:
+      - "Yes: the p-value is below 0.05"
+      - "No: it is one of two cohorts, the other pointing the opposite way with no evidence; the p-value moves with the choice of statistic, which invites choosing after looking; under Holm's procedure for two tests it barely passes at best, and Eleanor's rule, fixed in advance, needs both cohorts to agree. It is a pattern to watch in FY2025, not a finding"
+      - "Yes, provided the effect is large"
+      - "No, because permutation tests cannot detect underperformance"
+    answer: 1
+    explain: >-
+      A result that changes with each defensible analysis choice is fragile, and a pre-registered rule exists
+      precisely so that the choice cannot be made after seeing which version clears 0.05. One cohort is one market
+      year; persistence is what would make it useful.
+  - id: u3
+    type: mcq
+    concept: stat.permutation_tests
+    prompt: >-
+      A colleague shuffles within sectors but keeps the raw difference in means as the statistic. His test holds its 5%,
+      yet it almost never detects raisers doing worse within their sectors. Why?
+    options:
+      - "Because permutation tests are one-sided"
+      - "Because raisers are concentrated in sectors that did well, so the raw difference stays large and positive in every shuffle; the null distribution is centred far from zero, and comparing absolute values with an off-centre distribution leaves almost no room to detect a shift in the negative direction"
+      - "Because 20,000 shuffles are too few"
+      - "Because the sectors have different sizes"
+    answer: 1
+    explain: >-
+      Any statistic gives a valid test when the shuffle matches the null, but not every statistic gives a useful one.
+      Removing each sector's mean first centres the statistic on zero under the within-sector null, so a shift either
+      way moves it away from the middle of its null distribution.
+debrief: >-
+  The test now asks Tobias's question: within a sector, do raisers do differently? Your function held its false
+  positives near 5% on simulated universes where sectors differed and labels clustered, which a shuffle across the
+  universe fails badly (it rejects most of the time), and it found large within-sector differences in both directions,
+  which a stratified shuffle of the raw difference cannot. On the cohorts, FY2023 shows nothing and FY2024 a weak
+  underperformance whose p-value depends on the statistic. Eleanor's rule, written before anyone looked, gives the
+  verdict: no evidence either way. That sentence is the most valuable output of the whole exercise.

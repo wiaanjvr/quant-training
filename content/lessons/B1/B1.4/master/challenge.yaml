@@ -1,0 +1,108 @@
+id: B1.4.master
+title: "Assessment: where the risk lives, and what if correlations rise"
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [la.covariance_matrix, la.correlation_matrix, la.quadratic_forms]
+revisits: [la.transpose, la.matmul_shapes, fin.portfolio_weights]
+datasets: [v1/finance/fund_prices.csv, v1/market/prices.csv, v1/market/holdings.csv]
+brief: |
+  Ingrid Solberg has two questions she asks of every portfolio, from the flagship balanced portfolio to a
+  single client account:
+
+  > First: which holdings carry the risk? I want each holding's share of the portfolio's variance, as
+  > fractions that add up to one, so that I can set them beside the weights.
+  >
+  > Second: our correlations come from a history that included good diversification. In a crisis they rise.
+  > Keep every holding's own volatility, set every correlation between two different holdings to a stress
+  > level rho, and tell me the portfolio's annualised volatility at each level I ask for. Rho runs from 0 to
+  > 1; anything outside that is a typing error and should be refused.
+  >
+  > I.S.
+
+  `w` is a weight vector of shape `(n,)` (or a plain list, which `np.asarray` converts) and `Sigma` a
+  **daily** sample covariance matrix of shape `(n, n)` in the same order.
+
+  - **`risk_contributions(w, Sigma)`** returns shape `(n,)`: each holding's share of $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$.
+  - **`stressed_covariance(Sigma, rho)`** returns the `(n, n)` covariance matrix with `Sigma`'s variances and
+    every correlation between different holdings equal to `rho`. It raises `ValueError` unless
+    $0 \le \rho \le 1$, and does not modify `Sigma`.
+  - **`stress_volatilities(w, Sigma, rhos)`** returns an array with one annualised volatility
+    ($\sqrt{252}$) per value in `rhos`, in the same order.
+
+  Two portfolios to try them on: the flagship (40% MWEI, 15% HAEF, 35% SGBE, 10% KGLD, from
+  `fund_prices.csv`) and ACC0053, the Okafor Family Trust's dollar account (`holdings.csv` and `prices.csv`).
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Risk contributions add up to one, and can be negative for a holding that moves against the rest"
+  - "The stressed matrix keeps every variance and is symmetric"
+  - "At rho = 1 a portfolio without short positions has the weighted sum of its volatilities; at rho = 0, the square root of the sum of squared weighted volatilities"
+  - "A rho outside [0, 1] raises `ValueError`"
+hints:
+  - "A portfolio's variance is a sum over pairs. Which part of that sum belongs to holding i? For the stress, which matrix of B1.4 holds the correlations, and how do you rebuild a covariance matrix from it?"
+  - "The vector `Sigma @ w` has one entry per holding: its covariance with the whole portfolio. For the stress, the volatilities are the square roots of the diagonal, and the covariance matrix is D C D, which broadcasting writes as `C * np.outer(s, s)`."
+  - "`risk_contributions`: `w * (Sigma @ w)` divided by `w @ Sigma @ w`. `stressed_covariance`: check rho, build `C` full of rho with ones on the diagonal, and return `C * np.outer(s, s)`. `stress_volatilities`: for each rho, the square root of 252 times `w @ stressed_covariance(Sigma, rho) @ w`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.quadratic_forms
+    prompt: >-
+      In the flagship, the bond fund SGBE has a weight of 0.35 and a risk contribution of about -0.05. What
+      does the negative sign mean?
+    options:
+      - "The bond fund lost money over the period"
+      - "The bond fund's returns tend to move against the rest of the portfolio, so it lowers the portfolio's variance: removing it, with the rest unchanged, would make the portfolio riskier"
+      - "The calculation has failed, because a share of risk cannot be negative"
+      - "The bond fund has negative volatility"
+    answer: 1
+    explain: >-
+      A holding's contribution is its weight times its covariance with the whole portfolio. SGBE's covariance
+      with a portfolio dominated by equities is negative, so its term reduces $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$. It
+      says nothing about whether SGBE made or lost money, which is a question about mean returns, not about
+      how returns move together.
+  - id: u2
+    type: mcq
+    concept: la.covariance_matrix
+    prompt: >-
+      Over the full three years the flagship's volatility is 8.6% a year. Measured within each market regime
+      in the data, it was 5.9% in calm spells and 19.3% in the high-volatility spell. Which sentence belongs in
+      the risk report?
+    options:
+      - "The flagship's risk is 8.6% a year"
+      - "The flagship's risk will be 8.6% next year, give or take a little"
+      - "Measured over November 2023 to October 2026 the flagship's volatility was 8.6% a year, but it ranged from about 6% to about 19% across market regimes; a single historical figure understates the risk in a stressed market"
+      - "The 19.3% is an outlier and should be excluded"
+    answer: 2
+    explain: >-
+      $\hat{\boldsymbol{\Sigma}}$ is an estimate from one history, and an average over regimes that behave very
+      differently. Quoting 8.6% as the risk invites a client to expect it; the same portfolio ran at more
+      than twice that in the high-volatility spell, and over three times its calm-spell figure. Correlations and volatilities both rise in stress, which is why
+      Ingrid asks for the stressed figures as well. A precise number is not a certain one.
+  - id: u3
+    type: mcq
+    concept: la.correlation_matrix
+    prompt: >-
+      In ACC0053, Elmstead Biosciences (ELB) is 21% of the account but carries 29% of its variance. What should
+      Ingrid conclude?
+    options:
+      - "ELB is the account's best investment"
+      - "ELB's weight is understated in the holdings file"
+      - "ELB carries more risk than its weight because it is a large position in a name about twice as volatile as the rest of the account: trimming it would cut the account's risk by more than its weight suggests"
+      - "Risk contributions always exceed weights for the largest holding"
+    answer: 2
+    explain: >-
+      A share of risk above the weight means the holding's covariance with the account is above the
+      account's own variance. For ELB most of that is its own variance: a fifth of the account in a name
+      with a volatility of about 35% a year, against about 15% for the rest of the account, gives 22 of its
+      29 points, and its loose positive correlation with the other holdings adds the other 7. Contributions
+      are where a risk manager starts a conversation about concentration. They are not a verdict on returns, and they move as
+      the covariances do.
+debrief: >-
+  Two tools Ingrid will use every week. The contributions split $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$ into one
+  term per holding, $w_i(\boldsymbol{\Sigma}\mathbf{w})_i$, which is why they add up exactly. The stress rebuilt
+  $\boldsymbol{\Sigma} = \mathbf{D}\mathbf{C}\mathbf{D}$ with a different $\mathbf{C}$, and its two ends were checked: at
+  $\rho = 1$ every pair moves in step and the volatility is Dev's weighted sum, the worst case for a portfolio
+  without short positions; at $\rho = 0$ only each holding's own variance is left. Rho is limited to 0 and
+  above on purpose: below about $-1/(n-1)$ an all-equal correlation matrix is impossible, and its "variance"
+  turns negative.

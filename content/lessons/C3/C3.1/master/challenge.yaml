@@ -1,0 +1,97 @@
+id: C3.1.master
+title: "Assessment: what growth is in the price?"
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [val.present_value, val.gordon_growth, val.multi_stage_ddm]
+revisits: [fin.dividends, fin.time_value, fin.compounding]
+brief: |
+  Camille Laurent's real question, the one she has been working towards, arrives with a list of every utility the
+  family trusts hold for income.
+
+  > I do not want to tell families what a share is worth. I want to tell them what the price already assumes,
+  > so that they can judge whether that assumption is reasonable. Two functions, please. I will run them on
+  > every holding, and on some awkward cases of my own.
+  >
+  > **`implied_growth(price, last_dividend, rate)`**: the constant dividend growth rate, for ever, at which the
+  > Gordon value equals `price`, as a decimal. `price` and `last_dividend` must both be positive; otherwise
+  > raise `ValueError`.
+  >
+  > **`implied_near_term_growth(price, last_dividend, rate, terminal_growth, years)`**: the single growth rate
+  > that, applied in each of the next `years` years and followed by `terminal_growth` for ever, gives a value
+  > equal to `price`. Look for it between -0.99 and 2.0 (from -99% to +200% a year). Raise `ValueError` if
+  > `terminal_growth` is not below `rate`, or if no growth rate in that range reproduces the price.
+  >
+  > Every rate is a decimal; discounting is annual with dividends at year ends, as in the rest of Research.
+  >
+  > Camille
+
+  Eastmere Water (USD): last dividend 3.3283, price 65.26, required return 7%. Highveld Utilities (ZAR): last
+  dividend 17.7946, price 348.23, required return 11.65%, terminal growth 5% after five years. The
+  interpretation questions after you pass will ask about both.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`implied_growth` inverts the Gordon model exactly: the Gordon value at the implied rate is the price"
+  - "A price below the value of a dividend that never grows implies negative growth, and that is reported, not refused"
+  - "`implied_near_term_growth` reproduces the price through the multi-stage model, including growth above the required return for a few years"
+  - "Impossible inputs raise `ValueError`: non-positive prices or dividends, terminal growth at or above the rate, a price no growth in the range can reach"
+hints:
+  - "Both functions run a valuation backwards: the price is known, a growth rate is not. One of the two models can be rearranged with algebra; the other has the growth rate inside every term of a sum."
+  - "Gordon: write P = D0(1 + g) / (r - g), multiply out, and collect the terms in g. Multi-stage: write a function of g alone that is the multi-stage value minus the price, and find its zero with `scipy.optimize.brentq`, which needs the function to change sign across the bracket."
+  - "`implied_growth`: after the guard, g = (P r - D0) / (P + D0). `implied_near_term_growth`: after the guard on terminal growth, define `gap(g)` as the multi-stage value with `[g] * years` minus the price; evaluate it at -0.99 and 2.0, raise `ValueError` if both have the same sign, otherwise return `brentq(gap, -0.99, 2.0)`. The value rises with g, so there is at most one answer."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.gordon_growth
+    prompt: >-
+      At a 7% required return, Eastmere's price implies dividend growth of about 1.8% a year for ever. Its
+      dividend grew by about 5.2% a year over the last four years. What can Camille fairly tell the Thackeray
+      trustees?
+    options:
+      - "The shares are cheap: the market expects 1.8% and the company delivers 5.2%"
+      - "The dividend will grow at 1.8% a year from now on"
+      - "At a 7% required return, today's price only needs modest growth to be justified. Whether the past 5.2% continues is a separate judgement, and the 1.8% itself depends on the 7% assumption"
+      - "The 7% required return is wrong, because it gives the wrong growth rate"
+    answer: 2
+    explain: >-
+      Implied growth is a property of the price and the required return together, not a forecast. Four good
+      years of dividend growth are not evidence that the next forty will match them: a regulated water company's
+      dividend is bounded in the long run by what its regulator allows it to earn. The useful message is
+      conditional: the price is undemanding if you believe the 7%, and here is what it assumes.
+  - id: u2
+    type: numeric
+    concept: val.multi_stage_ddm
+    prompt: >-
+      Using your function: what constant growth rate over the next five years, followed by 5% for ever, does
+      Highveld's price of 348.23 imply at 11.65%? Give a decimal to three places.
+    answer: 0.102
+    tolerance: 0.0006
+    explain: >-
+      About 0.102: Highveld's price is consistent with five more years of roughly 10% dividend growth, then 5%.
+      The dividend grew by 12.4% a year over the last four years, so the price does not need the past to repeat
+      in full, but it does need most of it. Whether a utility can keep raising its dividend by 10% a year is a
+      question about its regulator and its payout ratio, which no discounting formula answers.
+  - id: u3
+    type: mcq
+    concept: val.gordon_growth
+    prompt: >-
+      Raise Eastmere's required return from 7% to 8% and the implied growth rises from about 1.8% to about 2.8%.
+      What does this reveal about what a share price pins down?
+    options:
+      - "Nothing: the two calculations are unrelated"
+      - "That growth and the required return are both determined by the price"
+      - "That the price fixes the gap between them, r - g, which is close to next year's dividend yield, but not either rate on its own. An implied growth rate is only as good as the required return it was computed with"
+      - "That higher required returns make shares more valuable"
+    answer: 2
+    explain: >-
+      P = D1 / (r - g) rearranges to r - g = D1 / P: the forward dividend yield, about 5.2% for Eastmere. Any pair
+      of r and g with that gap fits the price. This is why an analyst who quotes implied growth without the
+      required return behind it has said almost nothing, and why the next lesson's work on where r comes from
+      matters.
+debrief: >-
+  You turned a valuation model round: instead of asking what a share is worth under your assumptions, you asked
+  what assumptions the price already makes. That is often the more honest question to put to a client, because
+  it replaces a single fragile number with a claim the client can judge: is ten per cent dividend growth for five
+  more years plausible? The same reversal, applied to free cash flows, is the reverse DCF you will meet later in
+  this module.

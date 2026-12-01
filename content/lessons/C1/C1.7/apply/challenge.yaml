@@ -1,0 +1,78 @@
+id: C1.7.apply
+title: The buy list, measured
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.tracking_difference, fin.etf_mechanics, fin.pooled_vehicles]
+revisits: [fin.indices, py.default_args]
+datasets: [v1/finance/funds.csv, v1/finance/fund_prices.csv, v1/market/index.csv]
+brief: |
+  Tobias wants every fund on the buy list measured over the firm's latest year, 30 October 2025 to 30
+  October 2026, and over any other window he chooses. Three files are in your workspace:
+
+  - `funds.csv`: one row per fund: `fund_id`, `name`, `structure`, `currency`, `benchmark`,
+    `ongoing_charge` (a decimal), and dealing details.
+  - `fund_prices.csv`: `date,fund_id,nav,market_price`, one row per fund per business day. `market_price`
+    is **empty** for the open-ended funds, which deal only at NAV.
+  - `index.csv`: `date,level`, the Vale & Harrow universe index that MWEI, MWEF and HAEF are measured
+    against.
+
+  Write:
+
+  **`load_funds(path)`**: a dict from `fund_id` to that row as a dict, in file order, with
+  `ongoing_charge` converted to a float.
+
+  **`load_prices(path)`**: a dict from `fund_id` to a dict from date to a **tuple** `(nav, market_price)`,
+  both floats, or `market_price` `None` when the file has none.
+
+  **`load_index(path)`**: a dict from date to level, as a float.
+
+  **`review(funds, prices, index, start, end)`**: a list with one dict per fund, in the order of `funds`,
+  over the business days from `start` to `end` inclusive:
+
+  | Key | Meaning |
+  |---|---|
+  | `"fund_id"`, `"charge"` | the fund and its ongoing charge |
+  | `"nav_return"` | NAV on `end` over NAV on `start`, minus one |
+  | `"price_return"` | the same with market prices; `None` for an open-ended fund |
+  | `"premium"` | the premium (or discount, negative) on `end`; `None` for an open-ended fund |
+  | `"premium_low"`, `"premium_high"` | the lowest and highest premium on any day of the window; `None` for an open-ended fund |
+  | `"tracking_difference"`, `"tracking_error"` | as in your Implement, from NAVs against the index, for funds whose `benchmark` mentions `index.csv`; `None` for the others |
+
+  Do not round. Paste in your Implement functions if you like.
+acceptance:
+  - "The files load into the stated shapes, with `None` where an open-ended fund has no market price"
+  - "Returns and premiums use the window's first and last days; the premium range covers every day in it"
+  - "Tracking figures are computed only for funds benchmarked to `index.csv`, from NAVs, with the sample standard deviation"
+  - "Every fund appears once, in the order of `funds.csv`"
+hints:
+  - "A market price that is not there is information, not a zero. Where must `None` enter, and which measures does it rule out?"
+  - "`csv.DictReader` gives text, and `float('')` raises `ValueError`: test for the empty string before converting. For each fund, `sorted` dates between `start` and `end` give the window; `'index.csv' in benchmark` picks the trackers."
+  - "Load prices into `prices[fund_id][date] = (nav, price)`. In `review`, for each fund build the window's dates, then its NAV list. If the first market price is `None` the fund is open-ended. Premiums are a list comprehension over the window, and `min` and `max` give the range. Reuse `tracking` with the NAV list and the index levels on the same dates."
+  - |
+    ```
+    for each fund_id, row in funds:
+        days = sorted dates d in prices[fund_id] with start <= d <= end
+        navs = [nav on each day]; levels = [index on each day]
+        nav_return = navs last / navs first - 1
+        if the fund has market prices:
+            premiums = [price / nav - 1 for each day]
+            price_return, premium (last), low, high
+        if "index.csv" in row["benchmark"]:
+            difference, error = tracking(navs, levels)
+    ```
+  - |
+    ```python
+    def load_prices(path):
+        prices = {}
+        with open(path, newline="", encoding="utf-8") as handle:
+            for row in csv.DictReader(handle):
+                price = float(row["market_price"]) if row["market_price"] else None
+                prices.setdefault(row["fund_id"], {})[row["date"]] = (float(row["nav"]), price)
+        return prices
+    ```
+debrief: >-
+  Over the year MWEI trailed the index by 0.23 points and MWEF by 0.61, with almost identical tracking
+  errors: the same index, followed as closely, at different prices. HAEF trailed by 2.4 points with a
+  tracking error of 4.4%, which is what an active fund looks like. CPIT spent the whole year between 6% and
+  11% below its assets. The buy list now carries these numbers beside the charges.

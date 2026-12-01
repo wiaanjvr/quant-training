@@ -1,0 +1,64 @@
+id: B3.2.implement
+title: Did the ballast hold?
+type: data
+brief_mode: scaffolded
+npc: ingrid
+concepts: [prob.conditional, prob.independence]
+revisits: [prob.sample_space, ds.pandas_filtering]
+datasets: [v1/market/index.csv, v1/finance/fund_prices.csv]
+brief: |
+  Ingrid Solberg wants her question answered from the firm's own history: on the days equities fell, how
+  often did bonds fall too? Equities are the Vale & Harrow universe index (`index.csv`, column `level`).
+  Bonds are the Stonebridge US Government Bond ETF, SGBE: its daily net asset value is the `nav` column of the
+  rows of `fund_prices.csv` whose `fund_id` is `"SGBE"`. A series **fell** on a day when its simple daily return
+  was strictly below zero.
+
+  Write four functions. Events are boolean pandas Series indexed by date, one value per day.
+
+  **`daily_falls(levels)`**: `levels` is a Series of prices or index levels indexed by date, in date order.
+  Return a boolean Series indexed by date: `True` on the days the series fell. The first date has no return, so
+  it is not included.
+
+  **`conditional(event, given)`**: the probability of `event` given `given`, as a float, measured as a
+  frequency over the days in the two Series. The Series share their dates but not necessarily their order.
+  If `given` never happens, raise `ValueError`: there is nothing to condition on.
+
+  **`independence_gap(a, b)`**: P(a and b) minus P(a) times P(b). Zero for independent events.
+
+  **`lift(event, given)`**: the conditional probability of `event` given `given`, divided by the unconditional
+  probability of `event`.
+
+  Then load the two series and print, for Ingrid: P(bond fell), P(bond fell | equity fell), P(equity fell |
+  bond fell), the gap and the lift.
+acceptance:
+  - "`daily_falls` gives 782 days for the index, 398 of them falls; an unchanged day is not a fall"
+  - "`conditional(bond_fell, equity_fell)` is 126/398, about 0.317, and the reverse is 126/365"
+  - "Events are matched by date, not by position, and conditioning on an event that never happened raises `ValueError`"
+  - "`independence_gap` is zero for independent events and about -0.076 for Ingrid's pair; `lift` is about 0.68"
+hints:
+  - "Conditioning on an event makes it the new sample space. Among the days on which `given` happened, what share also had `event`?"
+  - "`pct_change` gives returns and `.iloc[1:]` drops the first date. With boolean Series, `a & b` is the intersection, `.sum()` counts the True values and `.mean()` gives the share of days. Two Series combine by their index labels."
+  - "`daily_falls`: compute the returns, drop the first date and compare with 0. `conditional`: count the days on which both happened and divide by the days on which `given` happened, after checking that this count is not zero. `independence_gap`: the share of days on which both happened, minus the product of the two shares. `lift`: `conditional(event, given)` over the share of days on which `event` happened."
+  - |
+    ```
+    conditional(event, given):
+        n_given = number of days on which given is True
+        if n_given is zero: raise ValueError
+        n_both = number of days on which event and given are both True
+        give back n_both / n_given
+    ```
+  - |
+    ```python
+    def conditional(event, given):
+        n_given = given.sum()
+        if n_given == 0:
+            raise ValueError("cannot condition on an event that never happened")
+        return float((event & given).sum() / n_given)
+    ```
+    `&` lines the two Series up by date before combining them, which is why their order does not matter.
+debrief: >-
+  On the days the index fell, SGBE fell 32% of the time, against 47% on any day: in this history the bonds were
+  ballast. The two conditional probabilities, 0.317 and 0.345, share a numerator and differ in their
+  denominators, and only one of them answers Ingrid's question. The negative gap and a lift below 1 say the
+  pair was far from independent. All of it describes three years of one market, and the relationship between
+  shares and government bonds has changed sign before, so the report should say over which period it holds.

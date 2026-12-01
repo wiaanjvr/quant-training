@@ -1,0 +1,105 @@
+id: C1.2.master
+title: Naledi's standing orders
+type: programming_puzzle
+brief_mode: specified
+npc: naledi
+concepts: [fin.order_types, fin.primary_secondary, fin.participants]
+revisits: [py.conditionals, py.dicts, py.functions]
+brief: |
+  Naledi left standing orders on the Thackeray Trust's account (USD) for the fortnight from Monday 16
+  November, and the trustees want to know what executed, at what price, and what the custodian will show
+  them on any given day. The starter holds the data:
+
+  - `quotes`: ticker to a dict from ISO date to `(bid, ask)`, the quote at the open of every business day.
+  - `orders`: a list of dicts with `"id"`, `"ticker"`, `"side"` (`"buy"` or `"sell"`), `"type"` (`"market"`,
+    `"limit"` or `"stop"`), `"price"` (the limit or stop; `None` for a market order), `"quantity"` and
+    `"entered"`, the first date on which the order is live.
+  - `opening_shares` (ticker to settled shares) and `opening_cash` (settled USD), at the close on Friday 13
+    November, before any of these orders.
+
+  An order is tested against its ticker's quotes in date order, starting on its `entered` date. It executes
+  in full against the first quote that meets its condition, by the rules of your Implement's `fill_price`,
+  and then never again. Its trade date is that day, and it settles `cycle` business days later (T+1 for
+  these shares).
+
+  **`run_orders(orders, quotes)`**: return a dict from order id to `(trade_date, price)` for every order
+  that executed. Orders that never execute are absent.
+
+  **`positions_on(orders, fills, opening_shares, opening_cash, on_date, cycle=1)`**: what the custodian
+  shows at the end of `on_date`. Return a dict with:
+
+  | Key | Meaning |
+  |---|---|
+  | `"shares"` | ticker to settled shares, for every ticker in `opening_shares` or in a fill; zero stays in |
+  | `"cash"` | settled cash, USD: a settled buy pays quantity times price, a settled sell receives it |
+  | `"pending"` | the ids of fills traded on or before `on_date` that have not settled by its end, sorted |
+
+  Do not round, and do not change the inputs.
+acceptance:
+  - "Each order executes at most once, on the first live quote that meets its condition, at the quote's bid or ask"
+  - "No order executes before its entered date"
+  - "Positions and cash change on the settlement date; trades between trade and settlement are pending"
+  - "The cycle is a parameter, and other quotes and orders must work"
+hints:
+  - "Two clocks run here: the day an order executes, which depends on the quotes, and the day it settles, which depends only on the calendar. Which of the two does a custodian's statement follow?"
+  - "Walk each order's quotes in sorted date order from its entered date and stop at the first fill. For positions, every fill has a settlement date from your `add_business_days`; compare it, and the trade date, with `on_date`."
+  - |
+    ```
+    run_orders: for each order, for each date in sorted(quotes[ticker]) from entered on:
+        price = fill_price(order, bid, ask); if not None: record (date, price) and stop
+    positions_on: shares and cash start from the opening figures
+        for each fill: settles = add_business_days(trade_date, cycle)
+            settles <= on_date: move shares and cash (buy: +shares, -cash; sell: -shares, +cash)
+            trade_date <= on_date < settles: pending
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.order_types
+    prompt: "The Elmstead stop at 52.00 sold at 47.80. One trustee says: 'We set a stop-loss at 52 so that the worst we could do was 52.' What should Sophie, their adviser, tell them?"
+    options:
+      - "The firm made an error: a stop order must sell at its stop price"
+      - "A stop is a trigger, not a price: once triggered it sells at the next available bid, and when the price jumps past the stop overnight that bid can be far below it"
+      - "The stop worked as designed, so the trustees lost nothing relative to the plan"
+      - "The stop should have been a market order, which would have sold at 52.00"
+    answer: 1
+    explain: >-
+      On Friday the bid was 54.40 and on Monday it opened at 47.80: there was no moment at which anyone would
+      buy at 52.00. The stop was triggered and sold at the first available price, 4.20 below the stop. A
+      stop-limit order at 52.00 would have refused that price and kept the shares, with the risk of an even
+      lower price later. Neither order caps the loss in a gap.
+  - id: u2
+    type: mcq
+    concept: fin.participants
+    prompt: "On Friday 20 November the firm's order system shows the Thackeray Trust holding 1,500 Oakhaven Grocers shares. The custodian's statement for the same evening shows none. Which is right?"
+    options:
+      - "The order system: the custodian is a day behind and will correct its statement"
+      - "The custodian: the purchase is not real until it settles, so the firm should not report it"
+      - "Both: the trade was agreed on Friday, so the price risk is the Trust's already, but the shares are delivered, and the cash paid, when it settles on Monday"
+      - "Neither: positions are only meaningful at the month end"
+    answer: 2
+    explain: >-
+      They answer different questions. The trade-date view is right for exposure and performance: Friday's
+      price is locked in and every move in Oakhaven since then is the Trust's. The settled view is right for
+      ownership and cash: the shares arrive, and the USD 82,740 leaves, on Monday. A report that mixes the two
+      views counts the cash twice or the shares not at all.
+  - id: u3
+    type: mcq
+    concept: fin.order_types
+    prompt: "By Friday 27 November Elmstead's bid was back at 50.90. A trustee works out that the stop 'cost' the Trust USD 6,200 against simply holding, and asks for every stop-loss order to be cancelled. What is the sound reply?"
+    options:
+      - "Agree: the fortnight proves that stop-loss orders lose money"
+      - "Disagree: the fortnight proves that stop-loss orders protect the Trust"
+      - "One fortnight's outcome cannot judge a rule. A stop sells into a gap and misses any rebound, and in exchange it gets the Trust out of a slide that keeps going; whether that trade-off suits the Trust is a question about its mandate, not about this week's prices"
+      - "Replace every stop with a limit order at the same price, which has the same protection without the gap risk"
+    answer: 2
+    explain: >-
+      The rebound is one path out of many. Had Elmstead kept falling after the trial result, the same stop
+      would look wise. Judging a rule by the single outcome that followed it is over-reading a sample of one.
+      A sell limit at 52.00 is not a substitute either: while the bid is above 52.00 it sells at once, which
+      is a sale today rather than protection, and once the price is below 52.00 it never sells.
+debrief: >-
+  What executed was decided by the quotes; what the trustees own on a given day is decided by the calendar.
+  The custodian's view lags the firm's by one business day on every trade, and by a weekend on Fridays. The
+  stop that sold at 47.80 is the sentence to carry into client meetings: a stop chooses when to sell, the
+  market chooses the price.

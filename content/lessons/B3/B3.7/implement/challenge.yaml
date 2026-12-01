@@ -1,0 +1,72 @@
+id: B3.7.implement
+title: Nine cells, two assets
+type: mathematical
+brief_mode: scaffolded
+npc: eleanor
+concepts: [prob.joint, prob.conditional_distributions, prob.covariance, prob.sum_variance]
+revisits: [prob.independence, prob.conditional, prob.variance]
+brief: |
+  Eleanor wants the argument made first on research's scenarios, where every number can be checked by hand.
+
+  `joint` is research's table for next year: rows are equity returns `x_values`, columns are gold returns
+  `y_values`, and each cell is the probability of that pair.
+
+  | | gold -0.18 | gold 0.02 | gold 0.26 |
+  |---|---|---|---|
+  | equities -0.20 | 0.02 | 0.05 | 0.08 |
+  | equities 0.06 | 0.10 | 0.30 | 0.10 |
+  | equities 0.18 | 0.13 | 0.17 | 0.05 |
+
+  Write six functions. `joint` is a 2-D NumPy array (or nested lists); the value lists are lists or arrays whose
+  lengths match its rows and columns. Use sums over the cells; no matrix algebra is needed.
+
+  **`marginals(joint)`**: a tuple `(p_x, p_y)` of NumPy arrays, the row and column totals. Raise `ValueError` if
+  any cell is negative or the cells do not add up to 1 (to within 1e-9).
+
+  **`conditional_y(joint, i)`**: the conditional distribution of Y given that X takes its `i`-th value, as a
+  NumPy array. Raise `ValueError` if that value has probability 0.
+
+  **`conditional_means(joint, y_values)`**: a NumPy array with E[Y | X = x] for each row.
+
+  **`covariance(joint, x_values, y_values)`** and **`correlation(joint, x_values, y_values)`**.
+
+  **`mix_sd(joint, x_values, y_values, w)`**: the standard deviation of the return on a mix with `w` in equities
+  and `1 - w` in gold, `wX + (1 - w)Y`.
+
+  Then print the margins, gold's expected return in each kind of equity year, the correlation, and the standard
+  deviation of equities alone, of gold alone and of an 80/20 mix.
+acceptance:
+  - "The margins are 0.15, 0.50, 0.35 for equities and 0.25, 0.52, 0.23 for gold"
+  - "Gold's expected return is 12.1% in the bad equity year and -2.0% in the good one, and averaging these with the equity probabilities gives gold's expected return"
+  - "The covariance is -0.00565 and the correlation -0.30; an independent table gives 0"
+  - "An 80/20 mix has a standard deviation of 9.4%, below both equities (12.3%) and gold (15.2%)"
+hints:
+  - "Every quantity is a sum over the nine cells, weighted by their probabilities. Which cells, and what is summed, changes from one function to the next."
+  - "Row sums give X's margin and column sums Y's (`joint.sum(axis=1)` and `joint.sum(axis=0)`). Dividing a row by its sum gives a conditional distribution. Cov(X, Y) is the sum over the cells of (x - mu_X)(y - mu_Y) times the cell. Var(aX + bY) = a^2 Var X + b^2 Var Y + 2ab Cov(X, Y)."
+  - "`marginals`: validate, then the two sums. `conditional_y`: row i over its total. `conditional_means`: for each row, the sum of y times the conditional probabilities. `covariance`: the means from the margins, then a double loop (or broadcasting) over the cells. `correlation`: divide by both standard deviations. `mix_sd`: the variance formula with a = w and b = 1 - w, then the square root."
+  - |
+    ```
+    covariance(joint, x_values, y_values):
+        p_x, p_y = marginals(joint)
+        mu_x = sum of x times p_x; mu_y = sum of y times p_y
+        total = 0
+        for each row i and column j:
+            total += (x[i] - mu_x) * (y[j] - mu_y) * joint[i][j]
+        give back total
+    ```
+  - |
+    ```python
+    def mix_sd(joint, x_values, y_values, w):
+        p_x, p_y = marginals(joint)
+        var_x = variance(x_values, p_x)
+        var_y = variance(y_values, p_y)
+        cov = covariance(joint, x_values, y_values)
+        return float(np.sqrt(w**2 * var_x + (1 - w) ** 2 * var_y + 2 * w * (1 - w) * cov))
+    ```
+    `variance` here is a small helper of your own: the variance of one margin.
+debrief: >-
+  Gold is the more volatile of the two, 15.2% against 12.3%, and an 80/20 mix is calmer than either, at 9.4%. The
+  margins could not have told you that: the same two margins fit many joint tables, and the mix's spread depends on
+  the cross term, 2w(1 - w) Cov(X, Y), which is negative here because gold tends to do well in bad equity years.
+  The conditional means make that concrete: 12.1% in the bad year, -2.0% in the good one, and the law of total
+  expectation puts them back together into gold's 2.5%.

@@ -1,0 +1,66 @@
+id: B3.8.apply
+title: How fast does it settle?
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [prob.monte_carlo_error, prob.lln, prob.when_averages_fail]
+revisits: [prob.expectation, prob.fat_tails, se.reproducibility]
+brief: |
+  Ingrid wants every simulation the firm runs to report its own error, and to know when the usual error formula
+  cannot be trusted.
+
+  > Take two quantities we simulate. One is the Verity Cloud note's payoff from lesson B3.5. The other is the
+  > multiple returned by a venture stake, which research models as Pareto with tail index 1.5: mean 3, infinite
+  > variance. For each, I want the estimate with its standard error, and a measurement of how fast the error shrinks
+  > as the number of draws grows.
+  >
+  > ```python
+  > def note_payoffs(n, rng):
+  >     r = np.exp(rng.normal(0.06, 0.30, n))
+  >     return 11 + np.where(r >= 0.70, 100.0, 100 * r)
+  >
+  > def venture_multiples(n, rng):
+  >     return 1 + rng.pareto(1.5, n)
+  > ```
+  >
+  > | Function | Returns |
+  > |---|---|
+  > | `mc_estimate(draw, n, rng)` | a tuple `(mean, standard_error)` from one call `draw(n, rng)`: the mean of the draws, and their sample standard deviation (`ddof=1`) over the square root of `n` |
+  > | `spread_by_size(draw, sizes, repeats, rng)` | a list with one number per size, in the order given: the interquartile range (`np.quantile` at 0.75 less at 0.25) of `repeats` estimates of the mean, each from one call `draw(n, rng)`, made one after another |
+  > | `convergence_rate(sizes, spreads)` | the slope of the least-squares line of log(spread) on log(size) |
+  >
+  > I.S.
+
+  `draw` is a function like the two above, which takes `n` and a generator and returns `n` draws. Draw only from
+  `rng`, in the order the table describes, so that a seed reproduces every number. Print both quantities' estimates
+  at 100,000 draws, and both convergence rates over sizes 100, 400, 1,600 and 6,400 with 400 repeats, all from one
+  `np.random.default_rng(20261201)`.
+acceptance:
+  - "The note's estimate at 100,000 draws is within a few hundredths of the exact 107.82, with a standard error of about 0.034"
+  - "Its spread falls by half each time the draws are multiplied by four: a convergence rate close to -0.5"
+  - "The venture multiple's spread falls much more slowly, at a rate of about -0.3"
+  - "Every result reproduces exactly from its `rng`"
+hints:
+  - "The error of an average falls like sigma over the square root of n when sigma is finite. On a log-log chart that is a straight line with slope -1/2. What should happen to the slope when the variance is infinite?"
+  - "For the spread, repeat the estimate many times at a given size and measure how widely the estimates scatter. The interquartile range does not need a finite variance, unlike a standard deviation. `np.polyfit(np.log(sizes), np.log(spreads), 1)[0]` is the slope."
+  - "`mc_estimate`: one call to `draw`, then the mean and `std(ddof=1) / sqrt(n)`. `spread_by_size`: for each size in turn, a list of `repeats` means, each from its own call `draw(n, rng)`, then the difference of the 0.75 and 0.25 quantiles. `convergence_rate`: the slope of a straight-line fit on logs."
+  - |
+    ```
+    spread_by_size(draw, sizes, repeats, rng):
+        spreads = []
+        for n in sizes:
+            means = [mean of draw(n, rng) for each of repeats repeats]
+            spreads.append(quantile(means, 0.75) - quantile(means, 0.25))
+        give back spreads
+    ```
+  - |
+    ```python
+    def convergence_rate(sizes, spreads):
+        return float(np.polyfit(np.log(sizes), np.log(spreads), 1)[0])
+    ```
+debrief: >-
+  The note behaves as the theory says: a standard error of 0.034 at 100,000 draws, and a spread that halves every
+  time the draws are multiplied by four, a slope of about -0.5. The venture multiple does not: its slope is about
+  -0.3, so four times the draws buys only a 35% reduction, and its sample standard deviation is not a measure of
+  anything, because the variance it estimates is infinite. When a quantity is heavy-tailed, report a range from
+  repeated runs, or a median, and say plainly that a few extreme outcomes drive the answer.

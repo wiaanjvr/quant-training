@@ -1,0 +1,138 @@
+id: C1.7
+title: "Funds: ETFs and mutual funds"
+npc: tobias
+location: markets
+estimated_minutes: 60
+
+ticket:
+  subject: Two trackers, one index, two bills
+  summary: >-
+    Two funds on the buy list track the same index at different charges, and a client's previous bank
+    charged far more. Camille wants to know what the difference costs over thirty years, and Tobias wants
+    the buy list's funds measured, not just described.
+  dialog:
+    - who: tobias
+      text: "Camille has a new client whose previous bank put them in an index tracker at 0.9% a year. Ours charges a little over a tenth of that."
+    - who: tobias
+      text: "She asked me what the difference costs over thirty years. I told her it was the wrong question until we know what our own funds actually cost."
+    - who: player
+      text: "Because the charge on the fact sheet is not the whole cost?"
+    - who: tobias
+      text: "It is the part they promise. Then there is how far the fund strays from its index, what you pay on the exchange, and whether the price you pay is even the fund's value. One of our listed funds has traded below its assets for three years."
+    - who: tobias
+      text: "Measure all six on the list. Prices, values, how they track. Then Camille can have her thirty-year number, with its assumptions written on it."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fin.pooled_vehicles
+    prompt: "A fund holds USD 512.6 million of assets, owes USD 1.8 million of accrued expenses and has 8.6 million units in issue. What is its NAV per unit, in USD?"
+    answer: 59.3953
+    tolerance: 0.001
+    explain: >-
+      NAV per unit is what the fund owns less what it owes, divided by the units: (512.6 - 1.8) / 8.6 =
+      59.3953. Leaving out the liabilities overstates it at 59.6047; the expenses belong to the unit
+      holders, accrued day by day, which is how the ongoing charge reaches the NAV.
+  - id: q2
+    type: mcq
+    concept: fin.etf_mechanics
+    prompt: "Over three years MWEI never traded more than 0.55% from its NAV, while CPIT traded between 5.6% and 15.3% below its NAV. What explains the difference?"
+    options:
+      - "MWEI holds bigger companies, which are easier to value"
+      - "Authorised participants can create and redeem MWEI units, which pulls its price back to NAV; CPIT has a fixed number of shares, so only buyers and sellers set its price"
+      - "CPIT's NAV is calculated wrongly, and the market corrects for it"
+      - "ETFs are required by law to trade at NAV"
+    answer: 1
+    explain: >-
+      Creation and redemption is an arbitrage: when an ETF's price strays from its NAV by more than the cost
+      of trading, large dealers swap shares for units (or units for shares) and pocket the gap, which closes
+      it. An investment trust has no such channel, so its price can stay below its assets for years, and the
+      discount can widen just when a seller needs to sell.
+  - id: q3
+    type: predict
+    concept: fin.fees
+    prompt: "USD 1 million for 30 years at an assumed 6% a year, charged 0.10% or 0.90%. What does this print? Type the output exactly."
+    code: |
+      cheap = 1_000_000 * (1.06 * (1 - 0.001)) ** 30
+      dear = 1_000_000 * (1.06 * (1 - 0.009)) ** 30
+      print(f"{cheap - dear:,.0f} {1 - dear / cheap:.1%}")
+    answer: "1,194,554 21.4%"
+    explain: >-
+      After thirty years the cheaper fund holds USD 5,573,662 and the dearer USD 4,379,107. A charge 0.8
+      points higher each year removes 21.4% of the final value, because each year's charge also removes all
+      the growth that money would have earned afterwards. The size of the gap depends on the assumed 6%; the
+      fact that it compounds does not.
+  - id: q4
+    type: mcq
+    concept: fin.tracking_difference
+    prompt: "Over three years, tracker A trailed its index by 0.15% a year with a tracking error of 0.2%. Tracker B trailed by 0.05% a year with a tracking error of 2.5%. Which reading is right?"
+    options:
+      - "B is plainly better: it trailed by less"
+      - "A follows its index far more closely; B's smaller shortfall is within the noise its large tracking error produces, so three years say little about B's cost"
+      - "Tracking error is the annual cost, so A costs 0.2% a year and B 2.5%"
+      - "They are the same fund, because both track the same index"
+    answer: 1
+    explain: >-
+      Tracking difference measures the cost; tracking error measures how much the gap wanders. With a
+      tracking error of 2.5% a year, B's three-year shortfall could easily have been two points worse or
+      better. A's small tracking error makes its 0.15% a reliable estimate of what it costs.
+  - id: q5
+    type: mcq
+    concept: fin.pooled_vehicles
+    prompt: "A client phones at 11:00 to sell their units of HAEF, an open-ended fund, \"at the price on the screen\". What happens?"
+    options:
+      - "The units are sold at once at the last market price"
+      - "There is no market price: the fund buys the units back at the next NAV it calculates, and the cash settles three business days later"
+      - "The units are sold to another investor on the exchange at the bid"
+      - "The sale waits until a buyer is found"
+    answer: 1
+    explain: >-
+      An open-ended fund deals with investors directly, once a day, at the next NAV after the order (forward
+      pricing), and cancels the units it buys back. HAEF's prospectus settles redemptions T+3, as C1.2's
+      Whitlock payment found out. The client avoids a spread but cannot know the price when they place the
+      order.
+
+explore:
+  intro: |
+    **The price, the value and the bill.** The playground holds the last day's NAV and market price for
+    three of the buy list's funds, and a few days of daily returns for MWEI and the index. Use it to see a
+    discount, to make an open-ended fund refuse to give you a premium, and to watch thirty years of a small
+    charge add up.
+
+    Four experiments are waiting. Each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Compute `cheap` and `dear`: USD 1,000,000 after 30 years at a gross 6% a year, charged 0.001 and 0.009 under the convention ((1 + g)(1 - c)) ** n. Then try 10 years."
+      insight: >-
+        USD 5.57 million against 4.38 million at thirty years: a fifth of the final value gone. Over ten
+        years the same charges cost only 7.7%. Charges compound with time, which is why they matter most to
+        the families with the longest horizons.
+    - id: e2
+      prompt: "Compute `mwei_premium` and `cpit_premium` from the last day's prices, each as market price over NAV minus one."
+      insight: >-
+        MWEI sits 0.05% below its NAV; CPIT 7.85% below. The same formula, two structures: creation and
+        redemption keeps an ETF honest, and nothing does the same for an investment trust.
+    - id: e3
+      prompt: "Now compute a premium for MWEF, the open-ended fund, the same way, using its entry in `last_day`. Run it and read the error."
+      insight: >-
+        Python refuses to divide None by a number. That is the right answer: an open-ended fund has no
+        market price, only the NAV at which it deals. A premium for it does not exist, and code should say
+        so rather than invent a zero.
+    - id: e4
+      prompt: "Compute `differences` (MWEI's daily return minus the index's, day by day) and `tracking_error`, their sample standard deviation times the square root of 252."
+      insight: >-
+        About 0.18% a year from just eight days: MWEI follows its index to within a few hundredths of a
+        percent each day. On so few days the figure is rough; Tobias would want years.
+
+capability:
+  id: fund_cost_review
+  name: Fund cost review
+  description: >-
+    Every fund on the buy list is measured, not just described: its discount or premium, how closely it
+    tracks, what it really costs, and what that cost compounds to over a client's horizon.
+
+debrief:
+  - who: tobias
+    text: "MWEI tracks within a fifth of a percent a year and costs what it says, give or take the noise. MWEF tracks as closely and costs more. The buy list now says both."
+  - who: tobias
+    text: "Camille has her thirty-year number, with 6% written next to it as an assumption, in the same size type. I insisted on the type size."

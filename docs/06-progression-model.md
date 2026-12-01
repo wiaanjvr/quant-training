@@ -74,7 +74,8 @@ Bosses follow Master rules: hidden checks, hints capped at level 3, no reveal be
 Stages describe the firm, and the module graph, not the stage number, decides what the player may study. This keeps pacing flexible: a player strong in mathematics can be deep into Stage 2 modules while finishing Stage 1.
 
 - A stage **begins** when the first of its modules is unlocked. Rooms whose `opens_stage` is that stage open then.
-- A stage is **complete** when all of its modules are mastered and Eleanor signs it off in the boardroom. Sign-off is a scene, not a test: she reviews the stage's builds with you.
+- A stage is **complete** when all of its modules **and its capstones** (the capstones whose `stage` in `projects.yaml` is that stage) are mastered. The engine announces it once (`stage_complete`), and the objective line sends the player to the Boardroom.
+- Eleanor then **signs it off**: talking to her plays the stage's `sign_off` dialogue from `meta.yaml` (or a short default) and records the sign-off (`POST /profiles/{id}/stages/{stage}/sign-off`, `rules.xp.stage_sign_off`, 250 XP). Sign-off is a scene, not a test, and it never locks or unlocks content.
 
 | Stage | Name | Modules that must be mastered | Builds delivered |
 |---|---|---|---|
@@ -114,6 +115,8 @@ When a gate is met, Eleanor asks to see the player in the boardroom. Promotion i
 | Apply passed | 40 |
 | Master passed | 60 |
 | Boss passed | 150 |
+| Capstone passed | 450, shared equally between its parts |
+| Stage signed off | 250 |
 | Review drill passed | 10 |
 
 A fully unassisted lesson pays 150 XP. XP for a stage is awarded once, on first completion; replays and resubmissions pay nothing. Failed attempts cost nothing.
@@ -262,7 +265,8 @@ After three sessions the HUD shows Apprentice with 455 of 2,500 XP. More usefull
 | Lesson gates within A1 | Implemented | |
 | XP and hint economics | Implemented | |
 | Spaced repetition with drills | Implemented, with a development control to advance the clock | Interleaving credit implemented in Milestone 2; Master resits not scheduled |
-| Module and stage gates | Shown on the skill tree and plaques | Enforced as modules ship (Milestone 2 onward); stage sign-off scenes (Milestone 3) |
-| Rank promotion | Rank shown; gate displayed | Promotion review in the boardroom (first reachable when CAP01 and CAP02 ship) |
+| Module and stage gates | Shown on the skill tree and plaques | Enforced as modules ship (Milestone 2 onward); stage completion and Eleanor's sign-off implemented in Milestone 3 |
+| Capstones | | Playable from Milestone 3: authored as `kind: capstone` lessons under `content/lessons/CAP/`, locked until the modules in their `requires` are mastered |
+| Rank promotion | Rank shown; gate displayed | Promotion fires when the gate's modules and capstones are mastered and no gate concept is weak (first reachable when CAP01 and CAP02 ship) |
 | Placement checks | | Implemented in Milestone 2 as fast-track: every concept check right at the first attempt lets the player skip Explore, Implement and Apply for no XP and go straight to Master |
 | Open and defended briefs, written explanations | | Milestones 4 to 8 |

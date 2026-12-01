@@ -1,0 +1,110 @@
+id: C2.5.master
+title: "Assessment: the income list"
+type: data
+brief_mode: specified
+npc: camille
+concepts: [fin.dividends, fin.buybacks, fin.eps]
+revisits: [fin.free_cash_flow, fin.total_return, fin.corporate_actions, ds.pandas_index]
+datasets: [v1/finance/income_statement.csv, v1/finance/cash_flow.csv, v1/market/securities.csv, v1/market/prices.csv]
+limits: {check_s: 6}
+brief: |
+  Camille liked the answer about Cinder Gas, and now wants it for every company her income families might
+  hold.
+
+  > Give me the income list: every company yielding at least a given amount, with the evidence on whether
+  > its dividend is paid from cash. One year can flatter anyone, so judge the cash over every year we have.
+  >
+  > **`income_screen(income, cash_flow, securities, prices, min_yield)`**: the three tables as
+  > `pd.read_csv` gives them, rows in any order; `prices` a Series of share prices indexed by ticker;
+  > `min_yield` a decimal. Use the latest fiscal year in the income statement for the dividend and the
+  > earnings, and every year in the cash flow statement for the cash. Leave out Financials, whose free cash
+  > flow in our data is a model quantity. One row per remaining company whose dividend yield is at least
+  > `min_yield`, indexed by ticker, highest yield first (equal yields in ticker order), with these columns
+  > in order:
+  >
+  > - `dividend_yield`: dividend per share over price;
+  > - `earnings_cover`: basic EPS (net income over weighted average shares) over dividend per share;
+  > - `fcf_cover_all_years`: total free cash flow over total dividends paid, across all the years;
+  > - `payouts_cover_all_years`: total free cash flow over total dividends paid plus buy-backs;
+  > - `flag`: `"no dividend"` if the dividend per share is zero; otherwise `"dividend not covered"` if free
+  >   cash flow fell short of the dividends; otherwise `"payouts not covered"` if it fell short of dividends
+  >   and buy-backs together; otherwise `"covered"`.
+  >
+  > A cover with nothing to cover is `NaN`.
+  >
+  > C.L.
+
+  `prices.csv` is in your workspace; the price Camille means is each share's close on 2026-10-30, after
+  every company's FY2025 accounts were published. None of the tables may be changed. This is an independent
+  assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Fifteen non-financial companies yield at least 0.05, Strand Residential first"
+  - "Earnings cover uses the latest year; both cash covers use the totals of every year"
+  - "The flag follows the brief's order, and a cover with nothing to cover is `NaN`"
+  - "Rows in any order, a different latest year, and inputs unchanged"
+hints:
+  - "Three different time spans are in play: the latest year for the dividend and EPS, every year for the cash, and one date for the price. Which table answers each, and how will you line them up?"
+  - "Index everything by ticker. `groupby(\"ticker\")` with `sum` totals the cash lines across years; the latest year is `income[\"fiscal_year\"].max()`. Dividing two Series indexed by ticker aligns them by ticker, not by position. `numpy.select` assigns the flag."
+  - "Latest-year rows give DPS and basic EPS; per-ticker totals give free cash flow, dividends (sign flipped) and buy-backs (the negative part of `shares_issued_repurchased_m`, made positive, summed year by year). Join the sector and the price by ticker, drop Financials, compute the four ratios with NaN where the denominator is zero, keep yields at or above the minimum, sort by yield descending and assign the flags."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.dividends
+    prompt: >-
+      Eastmere Water is on the list with a yield of about 5.1% and an earnings cover of about 1.65, but its
+      free cash flow over five years covered only about 0.36 of its dividends. A family asks whether its income
+      is safe. What should Camille tell them?
+    options:
+      - "Yes: profits cover the dividend more than one and a half times"
+      - "The dividend has been paid mostly from other sources: over five years Eastmere issued new shares and sold businesses, and borrowed in three of the years, while its investment spending consumed almost all its operating cash. That can continue only while those sources do, so the dividend is less secure than its earnings cover suggests"
+      - "No: a cover below 1 means the dividend will be cut next year"
+      - "The cash cover is irrelevant because Eastmere is a regulated utility"
+    answer: 1
+    explain: >-
+      Earnings cover compares the dividend with profit, which for a water company is struck after depreciation
+      of old pipes. The cash tells another story: capital expenditure took nearly all of operating cash, so
+      free cash flow paid for little more than a third of the dividends, and share issues and two disposals
+      filled most of the gap. Utilities often run this way while investing; it is still a dividend not paid
+      from free cash, and it is not a forecast of a cut, only of dependence.
+  - id: u2
+    type: mcq
+    concept: fin.buybacks
+    prompt: >-
+      Crestfall Aerospace's free cash flow covered its dividends about 1.42 times across the five years, but its
+      dividends and buy-backs together only about 0.96 times. What does that mean for an income family?
+    options:
+      - "The dividend is at risk"
+      - "The dividend was paid from free cash flow with room to spare; the buy-backs took slightly more than the rest. Buy-backs are discretionary and would be the first payout cut if cash tightened"
+      - "Buy-backs reduce the dividend per share"
+      - "Nothing: buy-backs are not cash"
+    answer: 1
+    explain: >-
+      Separating the two covers separates the commitment from the choice. A dividend cut is a public admission
+      that a company cannot afford it; stopping a buy-back is not. A payouts cover a little below 1 means that
+      the buy-backs were partly funded from the cash balance or borrowing, a capital allocation decision worth
+      questioning, not a threat to the family's income.
+  - id: u3
+    type: mcq
+    concept: fin.total_return
+    prompt: >-
+      Strand Residential heads the list with a yield of 8.5% and both covers comfortably above 1. A client asks
+      whether that means 8.5% a year from now on. What is the honest answer?
+    options:
+      - "Yes: the dividend is covered, so the return is 8.5%"
+      - "No. The yield is income only; total return also depends on the share price, which can fall by more than the dividend pays, as Cinder Gas's did this year. Five covered years are evidence about the past, not a promise about the next five"
+      - "Yes, as long as the company does not split its shares"
+      - "No, because yields are always quoted before tax"
+    answer: 1
+    explain: >-
+      Total return is price change plus income. A yield is a ratio of last year's dividend to today's price; if
+      the price falls 10%, an 8.5% yield is a loss. The covers are history, measured on five years that may not
+      look like the next five, and any borrowing (Strand's is about nine tenths of its equity) magnifies a bad
+      year for the shareholders. And a split
+      would change the dividend per share without changing the family's income at all.
+debrief: >-
+  The list puts yield next to the evidence, and the evidence rearranges the order. Eastmere Water and Fenland
+  Electric pay generous dividends that their free cash flow has not covered over five years; Mersey Grid and
+  Crestfall cover their dividends and not their buy-backs as well; the property companies cover both. The
+  hidden cases checked the definitions at their edges: companies with no dividend at all, tables in any
+  order with the prices in another, and a latest year that was not FY2025. A screen like this is where
+  every income conversation with a client should start, and none of its numbers is a forecast.

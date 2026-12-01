@@ -1,0 +1,85 @@
+id: C1.2.implement
+title: Settlement dates and fills
+type: programming_puzzle
+brief_mode: guided
+npc: dev
+concepts: [fin.primary_secondary, fin.order_types]
+revisits: [py.conditionals, py.dicts, py.validation]
+brief: |
+  Dev's new forecast needs two building blocks: the date on which a trade settles, and whether an order
+  executes against a quote. Dates are ISO text (`"2026-11-19"`) going in and coming out; business days are
+  Monday to Friday, with no holidays.
+
+  **`add_business_days(day, n)`**
+  Return the ISO date that is `n` business days after `day`. `n` is a whole number, zero or more, and
+  `n = 0` returns `day` itself. Trades are only agreed on business days, so if `day` is a Saturday or a
+  Sunday, raise a `ValueError` whose message contains the date. A negative `n` also raises `ValueError`.
+
+  **`settlement_date(trade_date, instrument, cycles)`**
+  `cycles` maps an instrument type to its settlement cycle in business days, for example
+  `{"share": 1, "etf": 1, "fund": 3}`. Return the ISO settlement date. If `instrument` is not in `cycles`,
+  raise a `ValueError` whose message contains the instrument's name: a trade the forecast cannot date must
+  stop the run, not vanish from it.
+
+  **`fill_price(order, bid, ask)`**
+  `order` is a dict with `"side"` (`"buy"` or `"sell"`), `"type"` (`"market"`, `"limit"` or `"stop"`) and
+  `"price"` (the limit or stop price; `None` for a market order). Return the price at which the order
+  executes against the quote `(bid, ask)`, or `None` if it does not execute:
+
+  | Order | Executes when | At |
+  |---|---|---|
+  | market buy / sell | always | ask / bid |
+  | limit buy | ask at or below the limit | ask |
+  | limit sell | bid at or above the limit | bid |
+  | stop buy | ask at or above the stop | ask |
+  | stop sell | bid at or below the stop | bid |
+
+  Any other `"type"` raises `ValueError`.
+acceptance:
+  - "`add_business_days(\"2026-11-20\", 1)` returns `\"2026-11-23\"`; a weekend start or a negative count raises `ValueError`"
+  - "`settlement_date` uses the instrument's own cycle and names an unknown instrument in its `ValueError`"
+  - "`fill_price` follows the table: buys at the ask, sells at the bid, limits and stops only when their condition holds"
+  - "An order that does not execute returns `None`, not zero"
+hints:
+  - "A business day is a date whose weekday is Monday to Friday. How would you count forward one day at a time, counting only the days that qualify?"
+  - "`date.fromisoformat(day)` gives a date; `+ timedelta(days=1)` moves it on one calendar day; `.weekday()` is 5 or 6 at the weekend; `.isoformat()` turns it back into text. A `while` loop counts business days. For `fill_price`, an `if`/`elif` chain on the order type, then on the side."
+  - "`add_business_days`: check the start date and `n` first and raise if either is wrong. Then step forward one calendar day at a time, adding one to a counter only when the new day's weekday is below 5, until the counter reaches `n`. `settlement_date`: look up the cycle with `in` first, raise if it is missing, then call `add_business_days`. `fill_price`: for each order type, decide whether the quote satisfies the condition, and return the ask for a buy or the bid for a sell when it does."
+  - |
+    ```
+    add_business_days(day, n):
+        current = day as a date
+        if current is a Saturday or Sunday: raise ValueError naming day
+        if n < 0: raise ValueError
+        counted = 0
+        while counted < n:
+            current = current + one day
+            if current is a weekday: counted = counted + 1
+        give back current as ISO text
+
+    fill_price(order, bid, ask):
+        trade_at = ask for a buy, bid for a sell
+        market: give back trade_at
+        limit:  buy -> ask <= price;  sell -> bid >= price
+        stop:   buy -> ask >= price;  sell -> bid <= price
+        when the condition holds give back trade_at, otherwise None
+    ```
+  - |
+    ```python
+    def add_business_days(day, n):
+        current = date.fromisoformat(day)
+        if current.weekday() >= 5:
+            raise ValueError(f"trade dates must be business days, got {day}")
+        if n < 0:
+            raise ValueError(f"n must be zero or more, got {n}")
+        counted = 0
+        while counted < n:
+            current += timedelta(days=1)
+            if current.weekday() < 5:
+                counted += 1
+        return current.isoformat()
+    ```
+debrief: >-
+  Three small functions, and each says no in a specific way: a weekend trade date, an instrument with no
+  known cycle and an order type nobody defined all stop the run with a message. The cycle is data passed in,
+  never a number buried in the code, because the day a fund changes its terms is the day a hard-coded 3
+  becomes a wrong forecast.

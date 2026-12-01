@@ -1,0 +1,84 @@
+id: C2.2.apply
+title: The broker's balance sheet
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.balance_sheet]
+revisits: [ds.data_cleaning, se.assertions, ds.pandas_reshape]
+limits: {check_s: 4}
+check_after_error: true
+brief: |
+  Naledi's figures for Mersey Grid come from a broker's research export, not from the firm's files. Tobias
+  will not discuss them until they have been read properly and shown to balance.
+
+  > The export is in your workspace as `mersey_grid_broker.csv`. Its first line is a title. After that, one
+  > row per balance-sheet line (column `line`) and one column per fiscal year (`FY2021` and so on). The
+  > broker's exports write thousands with commas and a zero as `-`, type line names with careless spaces and
+  > capitals, and repeat the last line of a page at the top of the next.
+  >
+  > **`read_broker_export(path)`**: one row per fiscal year, indexed by the year as an integer (index named
+  > `fiscal_year`, oldest first), and one column per line, named in lower case without surrounding spaces, in
+  > the file's order, each line once. Every value a float. A line that appears twice with the same figures is
+  > one line; a line that appears twice with different figures raises `ValueError`, because nobody can say
+  > which is right.
+  >
+  > **`check_balance_sheet(sheet)`**: for a table shaped like that, assert that every total equals its parts
+  > within 0.005, for every year, checking in this order and stopping at the first that fails:
+  >
+  > | Total | Parts |
+  > |---|---|
+  > | `total_current_assets_m` | cash, receivables, inventory, other current assets |
+  > | `total_assets_m` | total current assets, property plant and equipment, intangibles, other non-current assets |
+  > | `total_current_liabilities_m` | payables, short-term debt, other current liabilities |
+  > | `total_liabilities_m` | total current liabilities, long-term debt, other non-current liabilities |
+  > | `total_equity_m` | share capital, retained earnings |
+  > | `total_assets_m` | total liabilities plus total equity |
+  >
+  > A failure is an `AssertionError` whose message names the total's column and the year. The table it is
+  > given must not change.
+  >
+  > Then read the broker's file, check it, and print what you found.
+  >
+  > T.H.
+acceptance:
+  - "`read_broker_export(\"mersey_grid_broker.csv\")` gives 5 rows (2021 to 2025) and 19 numeric columns"
+  - "Commas, `-` for zero, untidy line names and repeated lines are handled; conflicting repeats raise `ValueError`"
+  - "`check_balance_sheet` raises `AssertionError` naming the first total that fails and its year, and returns quietly when all six hold"
+  - "Your script runs to the end and prints what it found, even when the export does not balance"
+hints:
+  - "Two separate jobs: turn text into numbers in the right shape, then state the facts a balance sheet must satisfy. What does each defect in the export do to a naive `pd.read_csv`?"
+  - "`pd.read_csv(path, skiprows=1, dtype=str)` keeps every cell as text so you can clean it: `.str.strip().str.lower()` on the names, `drop_duplicates()` for exact repeats, `.str.replace(\",\", \"\")` and `pd.to_numeric` for the figures. `.T` turns lines-by-years into years-by-lines. For the checks, `assert condition, message` with a condition reduced to one bool by `.all()` or `.any()`."
+  - "Read as text, tidy the names, drop rows that are exact repeats, and raise if a name is still repeated. Index by name, clean each year's column (strip, `-` to `0`, remove commas, convert), transpose, and turn `FY2021` into 2021. For the checks, compute each total from its parts, find the years where the absolute difference exceeds 0.005, and assert there are none, putting the column and the first such year in the message. Wrap the final check in `try`/`except AssertionError` so the script reports instead of crashing."
+  - |
+    ```
+    read_broker_export(path):
+        raw = the file as text, skipping the title line
+        tidy the line names; drop exact repeat rows
+        if a line name still appears twice: raise ValueError
+        figures = raw indexed by line, each cell cleaned and converted to float
+        sheet = figures turned so that years are rows; index = year numbers, named fiscal_year
+        give back sheet sorted by year
+
+    check_balance_sheet(sheet):
+        for each (total column, its parts) in the stated order:
+            gaps = |sheet[total] - sum of parts|
+            assert no gap exceeds 0.005, naming the total and the first year with a gap
+    ```
+  - |
+    ```python
+    for total, parts in TOTALS:
+        gap = (sheet[total] - sheet[parts].sum(axis=1)).abs()
+        broken = gap[gap > 0.005]
+        assert broken.empty, f"{total} does not equal its parts in {broken.index[0]}"
+    ```
+    The last row of the table (assets against liabilities plus equity) has the same shape: its "parts" are
+    `total_liabilities_m` and `total_equity_m`.
+debrief: >-
+  The broker's FY2023 total liabilities read 39,883.10 where the parts add to 39,883.01: two digits
+  transposed, nine hundredths of a million out. Small, and enough to break both the liabilities total and
+  the balance itself, which is exactly what an assertion is for. Most of the work was the reading, though.
+  Commas, dashes, stray capitals and a page-break repeat are each harmless to a person and each fatal or
+  silently wrong for a parser, and the conflicting-repeat rule is the important one: when two rows disagree,
+  code that keeps the first and moves on has chosen a number nobody chose. Notice also that the check stops
+  at the first failure. The same typo breaks the sixth identity too, and a report that listed both would
+  look like two problems when there is one.

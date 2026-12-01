@@ -343,6 +343,17 @@ def fast_track(profile_id: int, lesson_id: str, session: Session = Depends(get_s
     return {"lesson": lesson_payload(store, game, lesson), "state": game.state()}
 
 
+@router.post("/profiles/{profile_id}/stages/{stage_id}/sign-off")
+def sign_off_stage(profile_id: int, stage_id: int, session: Session = Depends(get_session)) -> dict:
+    """The Managing Partner signs off a firm stage whose modules and capstones are all mastered."""
+    game, _ = _game(session, profile_id)
+    try:
+        game.sign_off_stage(stage_id)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return game.state()
+
+
 # ----------------------------------------------------------------------------- challenges
 
 

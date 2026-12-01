@@ -1,0 +1,61 @@
+id: B1.9.implement
+title: PCA from the SVD
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [la.pca, la.explained_variance]
+revisits: [la.svd, la.covariance_matrix, se.reproducibility]
+datasets: [v1/market/prices.csv]
+brief: |
+  Tobias wants the firm's principal components computed one way, by one function, so that two people running
+  it on the same data always get the same components with the same signs. Write three functions. `X` is a
+  `(T, n)` returns matrix with more days than assets.
+
+  **`pca(X)`** returns `(variances, components, scores)`. Centre each column on its mean and take the SVD of
+  the centred matrix (`np.linalg.svd`, `full_matrices=False`). `variances`, shape `(n,)`, are the components'
+  sample variances (`ddof=1`), largest first. `components`, shape `(n, n)`, holds one unit-length component per
+  **column**, each signed so that its entries add up to a positive number. `scores`, shape `(T, n)`, are the
+  centred returns along each component. Inside `pca`, use the SVD only: no `np.cov`, `eig` or `eigh` (the checks
+  use them to judge yours).
+
+  **`explained_ratio(variances)`** returns each variance as a share of their total.
+
+  **`components_needed(variances, threshold)`** returns the smallest number of components, taken largest first,
+  whose shares add up to at least `threshold`, allowing `1e-12` for rounding (so a threshold of 1 needs all of
+  them).
+acceptance:
+  - "`pca` agrees with the eigen-decomposition of `np.cov(X, rowvar=False)`, up to sign where the convention cannot decide"
+  - "Each component has unit length and a positive sum; the scores are uncorrelated and their variances are `variances`"
+  - "`scores @ components.T` gives back the centred returns"
+  - "`components_needed` counts 18 components for 80% of the forty names' variance, and all of them for 100%"
+hints:
+  - "B1.8 showed that the right singular vectors of the centred returns are the eigenvectors of their covariance matrix. What, then, are the components, and what are their variances in terms of the singular values?"
+  - "`np.linalg.svd(centred, full_matrices=False)` returns `U, s, Vt` with `s` already in descending order. The components are the rows of `Vt`, so `Vt.T` puts them in columns. `np.where(Vt.sum(axis=1) < 0, -1.0, 1.0)` gives each component's sign (`np.sign` would give zero for a sum of exactly zero). `np.cumsum` adds up the shares."
+  - "`pca`: centre, decompose, `variances = s ** 2 / (T - 1)`, `components = Vt.T * np.where(Vt.sum(axis=1) < 0, -1.0, 1.0)`, `scores = centred @ components`. `explained_ratio`: divide by the sum. `components_needed`: the cumulative shares, then the first position at or above `threshold - 1e-12`, plus one."
+  - |
+    ```
+    pca(X):
+        centred = X minus its column means
+        U, s, Vt = SVD of centred (reduced)
+        variances = s squared over (T - 1)
+        components = rows of Vt as columns, each flipped if its entries add up to a negative number
+        scores = centred times components
+        give back variances, components, scores
+
+    components_needed(variances, threshold):
+        cumulative = running total of explained_ratio(variances)
+        give back 1 + the first index where cumulative >= threshold - 1e-12
+    ```
+  - |
+    ```python
+    def components_needed(variances, threshold):
+        cumulative = np.cumsum(explained_ratio(variances))
+        return int(np.argmax(cumulative >= threshold - 1e-12)) + 1
+    ```
+    `np.argmax` on a boolean array gives the position of the first `True`.
+debrief: >-
+  One function, one convention, and the same forty components on any machine. Notice the checks on the signs:
+  they demanded a positive sum only from components whose sum was clearly away from zero, and compared the
+  others up to sign. A convention cannot decide the sign of a component whose loadings add up to nearly
+  nothing, because a rounding error can push the sum either way. That is the honest limit of reproducibility
+  here: values and spans reproduce exactly; signs reproduce only where they are decided.

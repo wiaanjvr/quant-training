@@ -1,0 +1,31 @@
+id: R.b4_8_gilt_curve
+title: Five points on one curve
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.multicollinearity, stat.assumption_checks]
+datasets: [v1/finance/yield_curves.csv]
+brief: |
+  Dev has been asked to explain a client's gilt fund with the daily changes in five points of the GBP government
+  curve: 3 months, 2, 5, 10 and 30 years. Before he reads any coefficient, he wants to know which of them the data
+  can pin down.
+
+  > **`inflation_factors(regressors, threshold=10)`**: a DataFrame, one column per regressor. Return a tuple
+  > `(vifs, flagged)`: a Series of variance inflation factors indexed by column name, in the columns' order, and
+  > the list of the column names whose VIF is above `threshold`, in the same order.
+  >
+  > Use it on the daily changes of the GBP yields in `yield_curves.csv` (`currency` "GBP", tenors `3M`, `2Y`, `5Y`,
+  > `10Y`, `30Y`, in that order), dropping the first day. D.R.
+acceptance:
+  - "The 3-month change has a VIF of about 2.3; the four longer tenors have VIFs between about 43 and 85"
+  - "Every tenor from 2 years out is flagged"
+hints:
+  - "A VIF asks how well one regressor is explained by all the others. Which regression, and which of its outputs, answers that?"
+  - "For each column, regress it on a column of ones and the other columns; VIF is 1 / (1 - R-squared). Equivalently, the diagonal of the inverse of the columns' correlation matrix."
+  - "`vifs = pd.Series(np.diag(np.linalg.inv(regressors.corr().to_numpy())), index=regressors.columns)`; `flagged = [name for name in vifs.index if vifs[name] > threshold]`."
+debrief: >-
+  Only the 3-month change stands apart (VIF about 2.3). The four longer tenors move almost together, with VIFs of 43
+  to 85, so a regression on all five can say how the fund moves with the curve as a whole, and a little about short
+  rates, but not which of 2, 5, 10 or 30 years matters. The usual remedy is to describe the curve with fewer, more
+  distinct factors: its level, its slope, perhaps its curvature. And a VIF is a property of the regressors alone:
+  it warns before a single coefficient has been fitted.

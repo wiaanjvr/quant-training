@@ -1,0 +1,59 @@
+id: C3.1.implement
+title: Two functions for any stream of cash
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [val.present_value, val.gordon_growth]
+revisits: [fin.time_value, ds.numpy_vectorisation, fin.dividends]
+brief: |
+  Before anyone values Eastmere Water, Tobias wants the two building blocks every valuation in Research will
+  call, written once and tested.
+
+  **`present_value(cash_flows, rate)`**
+  `cash_flows` is a list or a NumPy array of amounts received at the **end** of years 1, 2, 3 and so on: the
+  first item is one year away. Return their total value today, discounted at the annual `rate` (a decimal), as a
+  float. Compute it with NumPy, without a Python loop or comprehension: Research will call it on streams
+  thousands of years long.
+
+  **`gordon_value(last_dividend, rate, growth)`**
+  The value today of a share whose most recent dividend was `last_dividend`, when dividends grow at `growth`
+  every year for ever and the required return is `rate`. If `growth` is not below `rate` the stream has no finite
+  value: raise `ValueError` with a message that says so.
+
+  Then use them in the scratch area at the bottom: value Eastmere Water's dividend (FY2025: USD 3.3283) at a 7%
+  required return and 3% growth, and print the result.
+acceptance:
+  - "`present_value([100, 100, 100], 0.10)` is 248.69 to the cent, and the first cash flow is discounted by one year"
+  - "`present_value` accepts lists and arrays and uses no Python loop"
+  - "`gordon_value` discounts next year's dividend, not the last one, and handles zero and negative growth"
+  - "`gordon_value` raises `ValueError` when growth is at or above the required return"
+  - "The two agree: a very long stream of growing dividends, discounted with `present_value`, approaches `gordon_value`"
+hints:
+  - "A present value treats each cash flow by its own year. What exponent does the cash flow at position 0 of the list need?"
+  - "Convert the input with `np.asarray(cash_flows, dtype=float)`, build the years with `np.arange(1, n + 1)`, and let NumPy divide element by element. For Gordon, the numerator is next year's dividend."
+  - "`present_value`: years 1 to n, each cash flow divided by `(1 + rate) ** year`, then summed, then converted to a plain float. `gordon_value`: check `growth >= rate` first and raise; otherwise next year's dividend divided by the gap between the rate and the growth."
+  - |
+    ```
+    present_value:
+        flows = cash_flows as a float array
+        years = 1, 2, ..., number of flows
+        give back the sum of flows / (1 + rate) ** years, as a float
+
+    gordon_value:
+        if growth >= rate: raise ValueError naming both numbers
+        next_dividend = last_dividend * (1 + growth)
+        give back next_dividend / (rate - growth)
+    ```
+  - |
+    ```python
+    def present_value(cash_flows, rate):
+        flows = np.asarray(cash_flows, dtype=float)
+        years = np.arange(1, len(flows) + 1)
+        return float((flows / (1 + rate) ** years).sum())
+    ```
+    `gordon_value` is three lines: the guard, next year's dividend, and the division.
+debrief: >-
+  One check summed three thousand years of growing dividends with your `present_value` and compared the total
+  with your `gordon_value`. Two independent routes to the same number is the strongest test a formula can have:
+  it would catch a wrong exponent, a missing `(1 + g)`, or a year shifted by one, none of which a single
+  hand-picked example is guaranteed to reveal.

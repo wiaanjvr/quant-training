@@ -1,0 +1,81 @@
+id: B1.6.apply
+title: Ingrid's stress matrix, checked and repaired
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [la.positive_definite, la.nearest_psd]
+revisits: [ds.missing_data, se.assertions, se.unit_tests, la.correlation_matrix, la.symmetric_eigen]
+brief: |
+  Ingrid Solberg's request, after the Whitlock trust's tracking variance came out negative:
+
+  > My stress test takes the correlation matrix from my history sheet and applies my stress volatilities to
+  > it. I want four things. The matrix my sheet actually builds, so that I can see what went wrong. The matrix
+  > from the days on which every fund has a return. A check I can run on any correlation matrix before I use
+  > it, which catches what my three checks missed. And a repair, for when the data cannot be fixed.
+  >
+  > I.S.
+
+  `stress_history.csv` holds her sheet: a `date` column and one column per fund (MWEI, MWEF, HAEF, SGBE,
+  KGLD) of daily returns as decimals, empty where her sheet has no return. Read it with
+  `pd.read_csv("stress_history.csv", index_col="date")`.
+
+  - **`stitched_correlation(history)`** returns the correlation matrix as her spreadsheet builds it: each pair
+    of funds measured over the days on which both have a return. A DataFrame with the funds as its index and
+    columns, in the order of `history`'s columns.
+  - **`common_window_correlation(history)`** returns the same kind of DataFrame, measured over the days on
+    which every fund has a return.
+  - **`validate_correlation(C, tol=1e-10)`** checks a correlation matrix (an array or a DataFrame) with
+    `assert` statements, as A3.6 taught, and returns `None` when it passes. Each check states what it
+    found: the matrix is square, symmetric, has ones on its diagonal and entries between -1 and 1, and its
+    smallest eigenvalue is at least `-tol`.
+  - **`repair_correlation(C, floor=1e-6)`** returns a NumPy array: raise every eigenvalue of `C` below
+    `floor` to `floor`, rebuild the matrix from its eigenvectors, and divide entry `(i, j)` by
+    `sqrt(B[i, i] * B[j, j])` to restore the unit diagonal. It does not modify `C`.
+
+  Ingrid also wants **tests**. Write at least two functions whose names start with `test_`, each calling
+  `repair_correlation` on a small matrix you build by hand and asserting something that must be true of the
+  result. She will run them against two broken repairs: one that clips the eigenvalues but never restores the
+  unit diagonal, and one that restores the unit diagonal but never clips. Your tests must pass on a correct
+  repair and fail on both broken ones.
+
+  Then print the Whitlock trust's tracking error, $\sqrt{\mathbf{a}^\top\mathbf{D}\mathbf{C}\mathbf{D}\mathbf{a}}$, under
+  each of the three matrices. The starter gives the stress volatilities and the active weights $\mathbf{a}$.
+acceptance:
+  - "`stitched_correlation` reproduces her sheet, smallest eigenvalue about -0.017; `common_window_correlation` uses the 96 complete days and is positive semi-definite"
+  - "`validate_correlation` passes a valid matrix and raises `AssertionError` for one that is not symmetric, has the wrong diagonal, or has a negative eigenvalue"
+  - "`repair_correlation` gives a matrix with ones on the diagonal that `np.linalg.cholesky` accepts, honours `floor`, and returns a valid matrix essentially unchanged"
+  - "Your `test_` functions pass on a correct repair and catch both broken ones"
+hints:
+  - "Two questions decide everything here. On which days was each entry of her matrix measured? And what can a matrix fail that symmetry, a unit diagonal and entries between -1 and 1 cannot detect?"
+  - "pandas' `.corr()` already skips missing values pair by pair, and `.dropna()` keeps only the complete rows. `np.linalg.eigh` gives the eigenvalues and eigenvectors, `np.maximum(values, floor)` raises the small ones, and `np.allclose` compares within rounding. For the tests, a 3 by 3 matrix such as correlations of 0.9, 0.9 and -0.5 is impossible, and you know what any correlation matrix must look like."
+  - "`stitched_correlation` is `history.corr()`; `common_window_correlation` is `history.dropna().corr()`. `validate_correlation`: convert with `np.asarray`, then one `assert` per property, each with a message. `repair_correlation`: `values, V = np.linalg.eigh(C)`, `B = V @ np.diag(np.maximum(values, floor)) @ V.T`, `scale = np.sqrt(np.diag(B))`, and return `B / np.outer(scale, scale)`. Tests: one asserting a unit diagonal on a repaired impossible matrix, one asserting its smallest eigenvalue is above zero."
+  - |
+    ```
+    validate_correlation(C, tol):
+        C = as an array
+        assert C is square, "..."
+        assert C equals its transpose (within rounding), "..."
+        assert the diagonal is all ones (within rounding), "..."
+        assert every entry lies between -1 and 1, "..."
+        assert the smallest eigenvalue >= -tol, "... found <the eigenvalue>"
+
+    test_repair_has_unit_diagonal:
+        R = repair_correlation(an impossible 3 by 3 matrix)
+        assert the diagonal of R is all ones
+    ```
+  - |
+    ```python
+    def repair_correlation(C, floor=1e-6):
+        values, V = np.linalg.eigh(np.asarray(C, dtype=float))
+        B = V @ np.diag(np.maximum(values, floor)) @ V.T
+        scale = np.sqrt(np.diag(B))
+        return B / np.outer(scale, scale)
+    ```
+    The second test is the one that catches a repair that never clips.
+debrief: >-
+  The stitched matrix failed only the check Ingrid did not have, the eigenvalues, and the two remedies
+  disagree in an instructive way. The common window gives a tracking error of about 1.1% from 96 days of data;
+  the repair gives about 1.2% from three years for four funds and three months for one, glued together and
+  then adjusted. Neither is the truth. Measured over three years with MWEF's own history, the tracking error is
+  about 1.05%. Notice also what your tests had to say: a repaired matrix has ones on its diagonal and no
+  negative eigenvalue. Those two facts define a correlation matrix, and each broken repair lost one of them.

@@ -1,0 +1,76 @@
+id: C1.3.apply
+title: The Nakamura sale
+type: data
+brief_mode: scaffolded
+npc: eleanor
+concepts: [fin.order_book, fin.liquidity, fin.trading_costs]
+revisits: [py.sorting_keys, py.accumulators, py.loops]
+datasets: [v1/market/prices.csv]
+brief: |
+  Eleanor wants the Nakamura Family Trust's 39,700 Kestrel Capital (KSC, USD) shares costed two ways: what
+  the visible book would pay today, and what a model says the whole sale would cost. Two files are in your
+  workspace:
+
+  - `kestrel_book.csv`: `side,price,quantity`, the book at 15:00 on 30 October 2026, one row per level,
+    `side` `BID` or `ASK`, **in the order the feed sent them**, which is no order at all.
+  - `prices.csv`: the firm's daily prices, `date,ticker,close,volume`, every ticker, sorted by date.
+
+  Paste in `walk_book` from your Implement and write:
+
+  **`load_book(path)`**: return `(bids, asks)`, two lists of `(price, quantity)` tuples with the price a
+  float and the quantity an int, bids from the highest price down and asks from the lowest up.
+
+  **`average_daily_volume(path, ticker, end, days=20)`**: the mean daily volume of `ticker` over the last
+  `days` trading days up to and including `end`.
+
+  **`sale_estimate(bids, asks, quantity, adv, daily_vol, coefficient=1.0, max_participation=0.2)`**:
+  return a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"mid"` | halfway between the best bid and the best ask |
+  | `"book_filled"`, `"book_average"` | what a market sale of `quantity` achieves against the visible bids |
+  | `"book_shortfall_bps"` | `(mid - book_average) / mid * 10_000` |
+  | `"participation"` | `quantity / adv` |
+  | `"model_cost_bps"` | the square-root model for the whole sale in one day, $Y \sigma \sqrt{Q / V} \times 10{,}000$, with $Y$ = `coefficient` and $\sigma$ = `daily_vol` |
+  | `"model_proceeds"` | `quantity * mid * (1 - model_cost_bps / 10_000)`, USD |
+  | `"days_needed"` | business days to sell at `max_participation` of ADV per day, rounded **up**, an int |
+
+  The model is the firm's rule of thumb, with its coefficient stated: it is not a quote. Ingrid's risk
+  system gives Kestrel's daily volatility as `0.022`. Do not round anything except `days_needed`.
+acceptance:
+  - "The book loads sorted best first on each side, prices as floats and quantities as ints"
+  - "Average daily volume is the mean of the right ticker's last `days` volumes up to `end`"
+  - "The visible book fills 2,450 shares at about 163.62, 77.8 bps below the mid"
+  - "The model's cost, proceeds and days follow from the stated formula and parameters"
+hints:
+  - "The book can only be walked once it is in order. Which way does each side run, and what happens if you sort the prices while they are still text?"
+  - "`csv.DictReader` reads both files. `sorted(..., key=..., reverse=True)` orders the bids by price, highest first. For volume, keep the rows for one ticker with `date <= end`, in date order, and take the last `days` with a slice. `math.sqrt` and `math.ceil` finish the model."
+  - "`load_book`: convert `price` with `float` and `quantity` with `int` before sorting, then sort bids by price descending and asks ascending. `average_daily_volume`: collect the volumes, then `sum(window) / len(window)` for `window = volumes[-days:]`. `sale_estimate`: the mid from the two best prices, the book part from `walk_book(bids, quantity)`, and the rest is arithmetic on the formula in the brief."
+  - |
+    ```
+    load_book(path):
+        bids, asks = [], []
+        for each row: level = (float(price), int(quantity)); append it to bids or asks by side
+        give back (bids sorted by price, highest first), (asks sorted by price, lowest first)
+
+    sale_estimate(...):
+        mid = (best bid + best ask) / 2
+        filled, average = walk_book(bids, quantity)
+        model_cost_bps = coefficient * daily_vol * sqrt(quantity / adv) * 10,000
+        days_needed = ceil(quantity / (max_participation * adv))
+    ```
+  - |
+    ```python
+    def average_daily_volume(path, ticker, end, days=20):
+        with open(path, newline="", encoding="utf-8") as handle:
+            volumes = [int(row["volume"]) for row in csv.DictReader(handle)
+                       if row["ticker"] == ticker and row["date"] <= end]
+        window = volumes[-days:]
+        return sum(window) / len(window)
+    ```
+debrief: >-
+  The visible book pays 163.62 for 2,450 shares and then has nothing more to say about the other 37,250.
+  The model fills the silence with 662 bps, USD 433,000, for a one-day sale it was never fitted to, and 46
+  business days for a patient one. Eleanor now has three numbers and, more usefully, the reasons each could
+  be wrong: a photograph, a rule of thumb and a calendar with nine weeks of price risk in it.

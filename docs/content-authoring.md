@@ -81,6 +81,20 @@ debrief:                      # 2 or 3 lines from the colleague once the lesson 
 For each idea: what it is, a minimal runnable example, why it matters here. For maths: the formula, every
 symbol named, then the Python. Tables for comparisons. End with the caveat a professional would add.
 
+**Maths and money in Markdown.** Inline maths is `$...$`; display maths goes between `$$` lines on their own:
+
+```
+$$
+\text{FCF} = \text{CFO} - \text{capex}
+$$
+```
+
+A `$` always starts maths, so never write money with a dollar sign ("$100 and $200" becomes one broken
+formula). Write the currency code: USD 1,250, GBP 3.2 million, ZAR 40 million. KaTeX handles `bmatrix`,
+`aligned`, `\sum`, `\mathbb{E}`, `\operatorname{Var}`, `\binom` and `\text`. Run
+`cd backend && uv run python ../tools/check_maths.py <your lesson ids>` before you finish: it typesets every
+brief, hint, question and explanation as the client does and reports formulas that fail or read like prose.
+
 ### Explore
 
 `explore.py` must run cleanly as shipped and must not already satisfy any experiment. Experiment checks run even when the player's code raised, so an experiment can ask the player to provoke an error: detect it with `s.error` (`None`, or a dict with `type`, `message` and `line`). Experiments ask the
@@ -98,6 +112,21 @@ Interactive demonstrations rendered above the playground. Available:
 | `format_lab` | `value` (number), `specs` (list of format specs to offer) | live result of `format(value, spec)` from real Python |
 | `weights_bar` | `holdings` (mapping ticker to market value) | editable position values with weights that always sum to one |
 | `drawdown_stepper` | `prices` (list), `label` | steps a loop through a price path showing running peak and drawdown |
+| `distribution_explorer` | see below | pdf/pmf and cdf of six distributions, tail probability at a threshold, moments, normal overlay |
+| `clt_sampler` | see below | histograms of sample means from skewed or fat-tailed parents against N(mu, sigma^2/n) |
+| `matrix_transform` | see below | a 2x2 matrix acting on the plane: determinant, eigenvectors, covariance ellipses |
+| `gradient_descent` | see below | contour plot of a loss with the path of gradient descent, learning rate and momentum |
+| `discount_sensitivity` | see below | DCF value against the discount rate, terminal-value share, a 3x3 sensitivity grid |
+
+Parameters of the Milestone 3 widgets (every one is optional; rates are decimals):
+
+| `widget` | `widget_params` and defaults |
+|---|---|
+| `distribution_explorer` | `distributions`: any of `normal`, `t`, `lognormal`, `uniform`, `binomial`, `poisson` (default all); `initial` (default the first offered); `threshold` in x-axis units, applied to the initial distribution (`-0.02` is a 2% daily loss for `normal` and `t`) |
+| `clt_sampler` | `parents`: any of `uniform`, `exponential`, `t`, `bernoulli` (default all); `n` 5, snapped to the nearest of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200; `samples` 1000 (200 to 5,000); `seed` 1 |
+| `matrix_transform` | `matrix` `[[1, 0], [0, 1]]`; `presets`: any of `identity`, `rotation`, `shear`, `scaling`, `reflection`, `singular`, `covariance` (default all); `covariance` false (start in covariance mode, sigma1 1.5, sigma2 0.8, rho 0.6) |
+| `gradient_descent` | `surface`: `round` (default), `elongated` or `line_fit`; `learning_rate` (default 0.1, 0.085 or 0.1 by surface; 0.001 to 1.2) and `start` `[w1, w2]`, both for the initial surface only; `momentum` false |
+| `discount_sensitivity` | `cash_flow` 100, `currency` "GBP", `units` "m", `growth` 0.05, `terminal_growth` 0.02, `rate` 0.08, `years` 5 |
 
 Omit `widget` when none fits; the playground and experiments are sufficient. New widgets are React
 components in `frontend/src/ui/widgets/` registered by name.
@@ -255,6 +284,7 @@ For Explore, declare them under `explore.datasets` in `lesson.yaml`.
 | `v1/universe.csv` | 60 fictional companies as a custodian exports them: fundamentals with deliberate defects (see `v1/manifest.json`) |
 | `v1/market/*` | Clean and as-exported market data: securities, daily prices with market regimes, annual fundamentals, clients, accounts, holdings, transactions (see `v1/market/manifest.json`) |
 | `v1/firm.db` | The same market data as a SQLite database, for SQL challenges |
+| `v1/finance/*` | Income statements, balance sheets (FY2020 opening to FY2025) and cash flow statements for the 60 companies, tied exactly to `fundamentals.csv`; daily government yield curves and policy-rate decisions for USD, GBP, EUR and ZAR; monthly CPI and unemployment, quarterly GDP; daily gold and Brent; six funds with NAVs and market prices; 64 bonds with clean prices. Read `v1/finance/manifest.json` (conventions, identities, planted stories) before using any of it. |
 
 ### SQL challenges
 
@@ -346,6 +376,57 @@ Checks can inspect either: matplotlib figures stay open while checks run (`plt.g
 the sandbox for multiprocessing lessons. Functions sent to worker processes must be picklable: define them in a module under `files/`, not in `checks.py`. A player thread that deadlocks inside a check cannot be interrupted by the per-check time limit; the run's overall time limit stops it instead, and the submission is reported as timed out, so design concurrency checks with timeouts the player's code must honour. Use `multiprocessing.get_context("fork")`; the spawn start method
 cannot import the player's code. Threads and `asyncio` need no option.
 
+### Numbers: tolerances, randomness and cross-checks
+
+Assess what the mathematics fixes, never the presentation, and allow only the error a correct method makes.
+`expect.close(actual, expected, kind=...)` applies the house policy (`qcheck.TOLERANCES`):
+
+| `kind` | Allows | Use for |
+|---|---|---|
+| `closed_form` | relative 1e-9 | a formula evaluated directly |
+| `numerical` | relative 1e-6 | root-finding (a yield), numerical derivatives and integrals, optimiser output |
+| `money` | 0.005 absolute | amounts reported to the cent (or to the hundredth of a million in statements) |
+| `rate` | 5e-7 absolute | yields and returns as decimals, to a hundredth of a basis point |
+
+Every formula the player implements is cross-checked against an independent computation in `checks.py`: a
+closed form, a library (`numpy`, `scipy.stats`, `scipy.optimize`) or a hand-verified value, never the
+player-facing solution.
+
+**Randomness.** A function that draws random numbers takes `rng`, a `numpy.random.Generator` made with
+`np.random.default_rng(seed)` (as A3 taught), and draws only from it. State this in the brief and the
+signature. Checks then use:
+
+- `s.expect_reproducible("simulate", ..., n=1000)`: the same seed gives the same result and another seed a
+  different one (the helper passes `rng=` itself);
+- `s.uses_global_random(within="simulate")`: true if the code draws from hidden global state
+  (`np.random.normal`, `random.random`);
+- `expect.estimate(value, truth, se, z=4.0, what=...)`: a sampled estimate is within `z` standard errors of the
+  true value. Compute `se` from the sample size the check itself chose. At z = 4 a correct simulation fails
+  about once in 16,000 runs.
+
+Never compare a player's random draws with yours exactly unless the brief fixes the generator, the seed and
+the order of every draw. `scipy.stats` draws take the generator as `random_state=rng`; `.rvs(...)` without it
+counts as global randomness. With `rel=`, `expect.close` keeps an absolute floor of `1e-9` unless you pass
+`tol=0`: set it explicitly when the expected values are themselves tiny.
+
+### Structured findings
+
+Research-style challenges end with the player's findings as a dictionary their code builds, so that
+conclusions are assessed as well as numbers:
+
+```python
+found = s.findings({"sharpe": "number", "significant": "bool",
+                    "verdict": ("skill", "luck", "cannot tell"), "limitations": "text"})
+expect.close(found["sharpe"], reference_sharpe, kind="numerical", what="FINDINGS['sharpe']")
+expect.true(found["verdict"] == "cannot tell", "...")
+```
+
+`s.findings(fields, variable="FINDINGS", min_words=12)` checks that the dict exists with exactly those keys
+and kinds (`"number"`, `"bool"`, `"text"` of at least `min_words` words, or a tuple of allowed strings) and
+returns it. The brief names the variable and every key. Judge the content in further checks: reported figures
+must reproduce from the player's own computation and from yours, and a choice must follow from the evidence.
+Free text is checked for presence and length only; say so in the brief, and never claim to have assessed it.
+
 ### Libraries
 
 Player code can import: `numpy`, `pandas`, `scipy`, `matplotlib`, `seaborn`, `plotly`, `polars`, `pyarrow`,
@@ -359,6 +440,14 @@ Player code can import: `numpy`, `pandas`, `scipy`, `matplotlib`, `seaborn`, `pl
 no `understanding`. A drill is a five-minute favour for a colleague that re-tests a mastered concept **in a
 context different from the lesson that taught it**. Write at least two drills per important concept so that
 consecutive reviews differ.
+
+## Capstones
+
+A capstone from `curriculum/projects.yaml` is authored as a lesson in `content/lessons/CAP/<id>/` with
+`kind: capstone`, the same shape as a boss (a briefing in `understand.md`, then `parts`). It opens when every
+module in its `requires` list is mastered, and its parts share `rules.xp.capstone`. Its brief is the
+capstone's own: a problem, constraints and acceptance criteria at the capstone's independence level, nothing
+about method. Rank gates name capstones, so a capstone is never optional.
 
 ## Boss lessons
 

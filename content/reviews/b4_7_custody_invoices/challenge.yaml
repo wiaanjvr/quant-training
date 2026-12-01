@@ -1,0 +1,32 @@
+id: R.b4_7_custody_invoices
+title: What the custodian really charges
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.ols, stat.coefficient_inference]
+brief: |
+  The custodian's contract says GBP 1,500 a month plus 0.1 basis points a month of the assets it holds. Dev has a
+  year of invoices and wants to know whether they agree, before he signs off the renewal.
+
+  > **`fee_terms(assets_m, fees)`**: two lists of the same length: month-end assets under custody in GBP millions,
+  > and that month's fee in GBP. Regress the fees on the assets with an intercept and return a dict: `"fixed"` (the
+  > intercept, GBP a month), `"rate_bp"` (the slope in basis points of assets a month: GBP per GBP million divided
+  > by 100), `"rate_se_bp"` (its standard error, classical, in the same units) and `"r2"`.
+  >
+  > Assets (GBP m): 842, 861, 875, 868, 890, 912, 905, 931, 948, 940, 963, 987.
+  > Fees (GBP): 9955, 10062, 10262, 10240, 10378, 10611, 10591, 10753, 10998, 10870, 11156, 11356.
+  >
+  > D.R.
+acceptance:
+  - "A fixed charge of about GBP 1,661 a month and a rate of about 0.098 bp a month, with a standard error of about 0.0025 bp"
+  - "R-squared of about 0.993"
+hints:
+  - "A fixed charge plus a rate per unit of assets is a straight line. Which part of the line is the fixed charge, and which the rate?"
+  - "Regress fees on assets with an intercept: the intercept is the fixed charge, the slope the GBP per GBP million. One basis point of GBP 1 million is GBP 100, so the slope over 100 is basis points."
+  - "`fit = stats.linregress(assets_m, fees)`; return `fit.intercept`, `fit.slope / 100`, `fit.stderr / 100` and `fit.rvalue ** 2`."
+debrief: >-
+  The invoices agree with the contract's rate: 0.098 bp a month, with a 95% interval of about 0.093 to 0.104 that
+  contains the contract's 0.1. The fixed charge is less sure. The estimate is GBP 1,661 with a standard error of GBP 231,
+  because twelve months of assets between 840 and 990 million sit far from zero, and the intercept is a long
+  extrapolation back to an empty account. When a regression's intercept lies far outside the data, read it with its
+  standard error, not on its own.

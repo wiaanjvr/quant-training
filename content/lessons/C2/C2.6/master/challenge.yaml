@@ -1,0 +1,94 @@
+id: C2.6.master
+title: "Assessment: cheap against whom?"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [val.pe, val.pb, val.ev_ebitda, val.multiple_pitfalls]
+revisits: [fin.net_debt, fin.roe_dupont, fin.ebitda, ds.outlier_rules, ds.missing_data, ds.pandas_groupby]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv, v1/market/prices.csv]
+brief: |
+  Camille Laurent's clients keep asking whether a company is "cheap". Tobias wants one table that answers
+  the only version of that question research will stand behind: cheap against its own sector, on the
+  multiple that sector is valued on.
+
+  > **`relative_value(income, balance, securities, close, fiscal_year=2025)`**
+  >
+  > The inputs are as in the multiples table: the statements and the security list as read from the files,
+  > and `close`, the latest close by ticker. Return a new DataFrame with one row per ticker in
+  > `securities`, indexed by `ticker` (sorted A to Z), with exactly these columns, in this order:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `sector` | from `securities` |
+  > | `basis` | the multiple the sector is valued on: `"pb"` for Financials and Real Estate, `"ev_ebitda"` for every other sector |
+  > | `multiple` | the company's value of that multiple, from the statements of `fiscal_year` |
+  > | `sector_median` | the median of the defined `multiple` values of every company in the same sector, the company itself included |
+  > | `premium` | `multiple` / `sector_median` - 1: positive is dearer than its peers, negative cheaper |
+  >
+  > The multiples are defined exactly as before: market cap from the year-end shares of `fiscal_year`,
+  > P/B only for positive equity, enterprise value with net debt (cash taken off), and EV/EBITDA only for
+  > positive EBITDA. A company whose multiple is undefined has no premium, and a sector in which no
+  > company has one has no median. Undefined is `NaN`; nothing is infinite. Do not change the inputs.
+  >
+  > T.H.
+
+  This is an independent assessment: three hint levels, hidden cases, and no solution to reveal. Hidden
+  cases include small invented universes built to separate a right answer from a nearly right one.
+acceptance:
+  - "One row per security, sorted by ticker, with `sector`, `basis`, `multiple`, `sector_median` and `premium` in that order"
+  - "Financials and Real Estate are judged on P/B; every other sector on EV/EBITDA with net debt"
+  - "Each sector's benchmark is the median of its defined multiples, so one extreme company cannot move it far"
+  - "Undefined multiples give undefined premiums; a sector with no defined multiple has no median"
+hints:
+  - "Each company needs one number: the multiple its sector is valued on. Once every row has that number, the benchmark is a calculation within each sector. Which pandas operation keeps one row per company while computing a per-sector figure?"
+  - "Compute both candidate multiples for every company (P/B and EV/EBITDA, each NaN where undefined), then choose between them with `numpy.where` or `Series.where` on the sector. `groupby(\"sector\")[\"multiple\"].transform(\"median\")` gives each row its sector's median and skips NaN."
+  - "Reindex the year's statements and the close onto the sorted tickers. P/B is market cap over equity where equity is positive; EV/EBITDA is (market cap + short-term debt + long-term debt - cash) over EBITDA where EBITDA is positive. Set `basis` from the sector, take `multiple` from the matching column, transform the median within sectors, and divide."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.multiple_pitfalls
+    prompt: "Corran Apparel trades at a premium of about -0.70: an EV/EBITDA 70% below its sector's median. A client asks whether that makes it a buy. What should research say?"
+    options:
+      - "Yes: it is the most undervalued company in Consumer Discretionary"
+      - "It is priced at a deep discount to its peers on one year's EBITDA. That is a reason to find out why (slower growth, higher risk, a peak year, a business in decline) before calling it cheap"
+      - "No: a discount that large proves the business is failing"
+      - "The premium is meaningless because Corran reports in euros"
+    answer: 1
+    explain: >-
+      A relative multiple says how the market prices a company against its peers on one year's figures. It
+      cannot say whether the market is right. Deep discounts are often deserved: the market may expect falling
+      profits, see risks the accounts do not yet show, or know the year was exceptional. The number tells the
+      analyst where to look. Ratios of figures in the same currency compare fairly across currencies, so the
+      euro listing is not the problem.
+  - id: u2
+    type: mcq
+    concept: val.pb
+    prompt: "The Real Estate companies trade at a median P/B of about 0.57, and their median return on equity is under 0.05. What is the most careful reading of a property company below book value?"
+    options:
+      - "Every property company is cheap: you can buy its buildings for 57 pence in the pound"
+      - "P/B = P/E x ROE: with an ROE under 5%, even an ordinary P/E gives a P/B well below one; the market may also doubt the property valuations behind book value"
+      - "Book value must be wrong, because P/B cannot be below one"
+      - "The low P/B is caused by the companies' large debts, which P/B subtracts"
+    answer: 1
+    explain: >-
+      A P/B below one says the market will not pay full book value for equity that earns under 5% a year,
+      which is roughly what it could earn on a government bond with far less risk. Equity earning a low return
+      is worth less than its book value. The discount can also reflect doubts about the valuations of the
+      buildings themselves, which is why property analysts read the valuation notes. P/B does not subtract
+      debt; book equity already has.
+  - id: u3
+    type: numeric
+    concept: val.multiple_pitfalls
+    prompt: "Healthcare has five defined EV/EBITDA multiples in FY2025. How much higher is their mean than their median? Give the difference to one decimal place."
+    answer: 8.6
+    tolerance: 0.06
+    explain: >-
+      The median is about 8.8 and the mean about 17.4: one company, Sable Therapeutics, priced at about 50.6
+      times its EBITDA, doubles the average on its own. Benchmarked against the mean, every other Healthcare
+      company would look about a third to more than half cheaper than its peers. The median is the typical company, which is the
+      benchmark the question asks for.
+debrief: >-
+  You chose the multiple by what kind of business each sector is, not by which number was available, and
+  you let the median set the benchmark so that one extreme company could not reprice its whole sector.
+  Those two decisions matter more than any formula in the table. A premium is still only a price relative to
+  peers on one year's figures: the next lessons ask whether those figures deserve to be believed.

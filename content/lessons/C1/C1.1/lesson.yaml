@@ -1,0 +1,134 @@
+id: C1.1
+title: "Equity markets: what a share is"
+npc: dev
+location: markets
+estimated_minutes: 55
+
+ticket:
+  subject: A holding down 50% overnight that never fell
+  summary: >-
+    The Hartwell Family Office's statement shows Pellow Instruments down 49.8% in a day. The company split its
+    shares two for one. Make the firm's returns understand splits, dividends and what a share actually is.
+  dialog:
+    - who: dev
+      text: "They have opened the Markets Room for you. Screens, a ticker board, and Camille on the phone to a very worried family office."
+    - who: dev
+      text: "The Hartwells' statement says their Pellow Instruments shares lost half their value overnight. The company is fine. It split its shares, two for one."
+    - who: player
+      text: "So the report compared an old share's price with a new share's price."
+    - who: dev
+      text: "Exactly that. And it ignores the dividends too, so even on a good day it undersells what they earned. Camille needs a figure she can put in a letter."
+    - who: dev
+      text: "Ticket's on your terminal. Splits, dividends, and while you are in there, how the index we compare them with is even built."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: fin.equity
+    prompt: "Pellow Instruments trades at GBP 30.21 with 18.4 million shares in issue, then splits 2 for 1. If nothing else changes, what is its market capitalisation straight after the split?"
+    options:
+      - "About GBP 278 million: the price has halved"
+      - "About GBP 556 million: twice the shares at half the price"
+      - "About GBP 1,112 million: the share count has doubled"
+      - "It cannot be known until the shares have traded"
+    answer: 1
+    explain: >-
+      Market capitalisation is price times shares in issue. After a 2-for-1 split there are 36.8 million shares
+      at about GBP 15.105: still about GBP 556 million. A split cuts the cake into more slices; it does not make
+      more cake.
+  - id: q2
+    type: numeric
+    concept: fin.total_return
+    prompt: "A share bought at 40.00 pays a dividend of 1.20 during the year and ends the year at 42.00. What is its total return for the year, as a decimal?"
+    answer: 0.08
+    tolerance: 0.0005
+    explain: >-
+      Total return counts the dividend: (42.00 + 1.20) / 40.00 - 1 = 0.08. The price return alone is
+      42.00 / 40.00 - 1 = 0.05, so three of the eight percentage points came from the dividend.
+  - id: q3
+    type: predict
+    concept: fin.corporate_actions
+    prompt: "Two closes either side of a 2-for-1 split. What does this print? Type the output exactly."
+    code: |
+      closes = {"2026-06-12": 30.21, "2026-06-15": 15.16}
+      naive = closes["2026-06-15"] / closes["2026-06-12"] - 1
+      adjusted = closes["2026-06-15"] / (closes["2026-06-12"] / 2) - 1
+      print(f"{naive:.4f} {adjusted:.4f}")
+    answer: "-0.4982 0.0036"
+    explain: >-
+      The naive comparison mixes an old share with a new one and reports a 49.82% loss. Dividing the pre-split
+      close by the split ratio puts both prices in today's shares, and the true change is a rise of 0.36%.
+  - id: q4
+    type: mcq
+    concept: fin.indices
+    prompt: "A price-weighted index holds Pellow (GBP 30.21, market cap GBP 556 million) and Stanmore Construction (GBP 10.82, market cap GBP 3,381 million). Which company moves the index more when its price rises 1%?"
+    options:
+      - "Stanmore, because it is the larger company"
+      - "Pellow, because its price per share is higher"
+      - "Both equally, because each is one member of the index"
+      - "Neither: price-weighted indices ignore daily moves"
+    answer: 1
+    explain: >-
+      A price-weighted index sums prices, so a 1% rise adds 0.30 points of price for Pellow and 0.11 for
+      Stanmore. The smaller company dominates because its shares happen to cost more, which says nothing about
+      its economic importance. In a capitalisation-weighted index Stanmore's weight would be about six times
+      Pellow's.
+  - id: q5
+    type: mcq
+    concept: fin.corporate_actions
+    prompt: "Pellow paid a dividend of GBP 0.34 per share in May, before its 2-for-1 split in June. In a history adjusted to today's shares, what is that dividend?"
+    options:
+      - "GBP 0.34: dividends are cash and are never adjusted"
+      - "GBP 0.17: it was paid on old shares, each of which is now two shares"
+      - "GBP 0.68: twice as many shares now share the payment"
+      - "Zero: dividends before a split are dropped from adjusted histories"
+    answer: 1
+    explain: >-
+      A holder of one old share received GBP 0.34 and now holds two shares, so per share of today the dividend
+      was GBP 0.17. Adjusting prices but not dividends would overstate the dividend yield of the past by the
+      split ratio.
+
+explore:
+  intro: |
+    **A split changes the units, never the value.** The playground holds four of Pellow's closes around the
+    split, exactly as the exchange printed them, and a snapshot of four GBP-listed companies for building an
+    index. The bar above shows market capitalisations as weights: change any company's value and watch every
+    weight move, while the total stays one.
+
+    Three experiments are waiting. Each is detected when you run code that completes it.
+  widget: weights_bar
+  widget_params:
+    holdings:
+      PLW: 555.86
+      BWS: 2009.9
+      TRS: 1458.5
+      STC: 3380.7
+  experiments:
+    - id: e1
+      prompt: "Build `adjusted`, a new dict in which every close before `split_date` is divided by `ratio`, then compute `adjusted_return` from the first close to the last."
+      insight: >-
+        About -0.0306 over the four days, against a naive -0.5153. The adjusted series is in today's shares
+        throughout, so the return measures what the company did rather than what its share count did.
+    - id: e2
+      prompt: "Show that the split changed nothing of value: compute `value_before` (4,000 shares at the 12 June close) and `value_after` (8,000 shares at the 15 June close)."
+      insight: >-
+        GBP 120,840 on Friday and GBP 121,280 on Monday: the holding rose GBP 440, about 0.36%, over the weekend
+        of the split. A statement that reports a 49.8% loss is reporting a change of units.
+    - id: e3
+      prompt: "Compute `price_weights` and `cap_weights`: dicts from ticker to weight, each summing to one, using `index_prices` and `index_shares`."
+      insight: >-
+        Pellow is half of the price-weighted index (its shares cost the most) and 7.5% of the capitalisation-
+        weighted one (it is the smallest company). Same four companies, two very different indices.
+
+capability:
+  id: split_aware_returns
+  name: Split-aware returns
+  description: >-
+    Price and total returns that see through splits and count dividends, so that no client letter reports a
+    change of units as a loss.
+
+debrief:
+  - who: dev
+    text: "Camille's letter went out. Up 17.1% on price, 20.5% with the dividends, and a paragraph on what a split is. The Hartwells sent flowers."
+  - who: dev
+    text: "Well. They sent an email. But it was a nice email."

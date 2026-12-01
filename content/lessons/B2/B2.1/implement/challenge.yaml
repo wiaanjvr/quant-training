@@ -1,0 +1,66 @@
+id: B2.1.implement
+title: Every frequency, and the limit
+type: mathematical
+brief_mode: scaffolded
+npc: camille
+concepts: [calc.functions, calc.limits, calc.exp_log]
+revisits: [fin.compounding, ds.numpy_vectorisation, ds.matplotlib_basics]
+brief: |
+  Camille Laurent wants to show the Ashworth family what compounding frequency is worth on their deposit of
+  GBP 1,000,000 for ten years at 4%, from yearly to every second (31,536,000 times in a 365-day year), and
+  what it approaches. Write five functions. Rates are decimals; `m` is the number of compounding periods a year.
+
+  **`compound_value(principal, rate, years, m)`** returns $V_0(1 + r/m)^{mT}$. `m` may be a number or a NumPy
+  array of frequencies, in which case the result is an array of the same shape. It must be accurate to one
+  part in a billion (relative error below `1e-9`) for every `m` from 1 to `10**18`. Rates at or below `-m`
+  are outside the domain: raise `ValueError` (for an array, if any frequency is affected).
+
+  **`continuous_value(principal, rate, years)`** returns the value under continuous compounding, the limit of
+  `compound_value` as `m` grows without bound.
+
+  **`continuous_rate(rate, m)`** returns the continuously compounded rate that grows money as fast as `rate`
+  compounded `m` times a year, and **`periodic_rate(continuous, m)`** converts back. Both accept arrays of `m`
+  and must be accurate to one part in a billion for every `m` up to `10**18`. `continuous_rate` raises
+  `ValueError` outside the domain, as `compound_value` does.
+
+  **`compounding_figure(principal, rate, years, frequencies)`** returns a matplotlib `Figure` with one axes:
+  the value at each frequency in `frequencies` plotted against the frequency on a **logarithmic** x-axis, the
+  continuous value drawn as a horizontal line, a title, and both axes labelled.
+acceptance:
+  - "`compound_value(1_000_000, 0.04, 10, 12)` is about 1,490,832.68 and every second is about 1,491,824.70, to one part in a billion"
+  - "An array of frequencies gives an array of values, and frequencies up to `10**18` reach the continuous limit without passing it"
+  - "Negative rates work; a rate at or below `-m` raises `ValueError`"
+  - "`continuous_rate` and `periodic_rate` undo each other, accurately at any frequency"
+  - "The figure shows the values on a log x-axis with the continuous limit as a horizontal line"
+hints:
+  - "What happens to `1 + r / m` when `m` is a hundred million or more, given that a float holds about sixteen significant digits? Which quantity do you need to keep small?"
+  - "`np.log1p(x)` is ln(1 + x) and `np.expm1(x)` is e to the x minus 1, both accurate for tiny x. The identity a to the b = exp(b ln a) turns the power into something `log1p` can compute. For the picture: `plt.subplots()`, `ax.plot`, `ax.set_xscale(\"log\")`, `ax.axhline`."
+  - "`compound_value`: check the domain with `np.any(rate <= -periods)`, where `periods = np.asarray(m, dtype=float)`, then return the principal times exp(m times years times log1p(rate / m)). `continuous_value`: the principal times exp(rate times years). `continuous_rate`: m times log1p(rate / m). `periodic_rate`: m times expm1(continuous / m). The figure: plot the values against `frequencies`, set the log scale, draw the limit with `axhline`, then title and label."
+  - |
+    ```
+    compound_value(principal, rate, years, m):
+        periods = m as a float array
+        if any rate <= -periods: raise ValueError
+        give back principal * exp(periods * years * log1p(rate / periods))
+
+    compounding_figure(principal, rate, years, frequencies):
+        fig, ax = new figure
+        plot compound_value at the frequencies against the frequencies
+        log scale on x; horizontal line at continuous_value; title; labels
+        give back fig
+    ```
+  - |
+    ```python
+    def continuous_rate(rate, m):
+        periods = np.asarray(m, dtype=float)
+        if np.any(rate <= -periods):
+            raise ValueError(f"a rate of {rate} is outside the domain for {m} periods a year")
+        return periods * np.log1p(rate / periods)
+    ```
+    `periodic_rate` mirrors it with `np.expm1`, and needs no domain check: e to any power is positive.
+debrief: >-
+  Every second is worth GBP 32.69 more than daily over ten years, and continuous compounding four hundredths
+  of a penny more again: the limit is reached, for any practical purpose, by daily compounding. The other
+  lesson is in the checks that failed the formula as written. The mathematics of a limit says the value
+  approaches e to the rT; a float only delivers that if you never form 1 + r/m, which is why `log1p` and
+  `expm1` exist and why every pricing library uses them.

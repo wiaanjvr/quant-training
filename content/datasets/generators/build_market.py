@@ -1491,7 +1491,7 @@ COLUMNS = {
         "sector": "One of ten sectors.",
         "currency": "Listing currency: USD, GBP, EUR or ZAR. Prices, dividends and statements are in this currency.",
         "listed": "Date the share was first listed, ISO YYYY-MM-DD. Always before the first price date.",
-        "beta": "Loading on the simulated market factor (dimensionless). A regression on index.csv estimates it with noise.",
+        "beta": "Loading on the simulated market factor (dimensionless), which drives each stock's local-currency return. index.csv is a USD index, so a regression of local-currency returns on it mixes in currency moves and does not recover this beta: most estimates come out lower, by more than their standard errors. Treat the vendor beta and a regression beta on index.csv as answers to different questions.",
     },
     "prices.csv": {
         "date": "Business day (Mon-Fri, no holidays), ISO YYYY-MM-DD.",

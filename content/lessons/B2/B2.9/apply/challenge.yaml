@@ -1,0 +1,73 @@
+id: B2.9.apply
+title: The Goldfarb sleeve and the price of the cap
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [calc.kkt, calc.constrained_solvers]
+revisits: [calc.lagrange_multipliers, calc.convex_sets_functions, ds.scipy_optimize, fin.portfolio_weights]
+datasets: [v1/market/prices.csv]
+limits: {check_s: 6}
+brief: |
+  The Goldfarb Family Office's US equity sleeve is the lowest-variance portfolio of the sixteen names in
+  `TICKERS`, under the mandate: fully invested, no short positions, at most 10% in any holding. The trustees want to
+  know what the 10% rule costs.
+
+  > **`covariance(prices, tickers)`**: the annualised covariance matrix of the tickers' simple daily returns, from the
+  > closes in `prices.csv` (a DataFrame with `date`, `ticker` and `close`), in the order of `tickers`: 252 times the
+  > sample covariance (`ddof=1`, pandas' default).
+  >
+  > **`mandate_portfolio(cov, cap)`**: the minimum-variance weights with $\sum_i w_i = 1$ and $0 \le w_i \le$ `cap`. Its
+  > variance must be right to about one part in a million, so tighten the solver's tolerance or polish its answer.
+  >
+  > **`kkt_multipliers(weights, cov, cap, tol=1e-6)`**: a tuple `(budget, caps, floors)` read from the KKT conditions
+  > at `weights`: `budget` is $\lambda$; `caps` and `floors` are arrays with one multiplier per holding, zero wherever
+  > that bound does not bind. A weight within `tol` of a bound counts as on it. Raise `ValueError` if any multiplier
+  > would be negative, because then `weights` is not an optimum.
+  >
+  > Then set:
+  > - `SLEEVE`, the mandate portfolio with the 10% cap;
+  > - `CAPPED_VOL` and `UNCAPPED_VOL`, the volatilities with the cap and with no cap at all (long-only still);
+  > - `AT_CAP`, the sorted list of the tickers held at the cap;
+  > - `CAP_PRICE`, the rate at which the sleeve's minimum variance changes per unit increase in every cap together,
+  >   from the multipliers;
+  > - `CAP_PRICE_CHECK`, the same rate from re-solving with caps of 0.099 and 0.101.
+  >
+  > N.D.
+
+  The checks read your multipliers to about one part in ten thousand, unless you polish, in which case they are exact.
+acceptance:
+  - "`CAPPED_VOL` is about 12.25% and `UNCAPPED_VOL` about 10.54%: the rule costs about 1.7 points of volatility"
+  - "Seven holdings sit at the cap, each with a positive multiplier; two are excluded, with positive floor multipliers"
+  - "`CAP_PRICE` and `CAP_PRICE_CHECK` agree: about -0.093 of variance per unit of cap"
+  - "`kkt_multipliers` refuses a portfolio that breaks a KKT sign condition"
+hints:
+  - "Which holdings would like more than 10%, and how do the KKT conditions say so? For a free holding the marginal variance equals the budget's multiplier; for a capped one it is lower; for an excluded one it is higher. Each gap is a price."
+  - "SLSQP with `bounds=[(0, cap)] * n` and an equality constraint for the budget, `options={'ftol': 1e-12}`. Marginal variances are `2 * cov @ w`. Classify each weight as free, capped or excluded with `tol`; lambda is the mean of the free holdings' marginal variances. Changing every cap by delta changes the minimum variance by about minus delta times the sum of the cap multipliers."
+  - "`kkt_multipliers`: g = 2 cov w; masks for capped (w >= cap - tol) and excluded (w <= tol); budget = mean of g over the free holdings; caps = budget - g where capped, else 0; floors = g - budget where excluded, else 0; raise if any is below -tol. To polish, solve for the free weights and lambda with the capped weights fixed at the cap and the excluded ones at zero."
+  - |
+    ```
+    kkt_multipliers(weights, cov, cap, tol):
+        g = 2 cov weights
+        capped = weights >= cap - tol; excluded = weights <= tol; free = neither
+        budget = mean of g over free
+        caps = budget - g where capped, else 0
+        floors = g - budget where excluded, else 0
+        if any cap or floor multiplier < -tol: raise ValueError
+    ```
+  - |
+    ```python
+    def mandate_portfolio(cov, cap):
+        n = len(cov)
+        result = minimize(lambda w: w @ cov @ w, np.full(n, 1 / n), jac=lambda w: 2 * cov @ w, method="SLSQP",
+                          bounds=[(0.0, cap)] * n,
+                          constraints=[{"type": "eq", "fun": lambda w: w.sum() - 1, "jac": lambda w: np.ones(n)}],
+                          options={"ftol": 1e-12, "maxiter": 1000})
+        return result.x
+    ```
+debrief: >-
+  The rule costs about 1.7 points of volatility, 10.5% without it and 12.2% with it, and the KKT conditions say where
+  the cost comes from. Seven of the names would each like more than a tenth, and their multipliers price each cap:
+  Oakhaven Grocers' cap is worth about ten times Elmstead Biosciences'. All the caps together cost about 0.093 of variance per
+  unit, and re-solving with slightly looser and tighter caps confirmed it to many digits. That is a local price,
+  valid while the same seven bind, measured on three years of covariances. The trustees can now decide whether
+  the rule's protection against concentration, and against those covariances being wrong, is worth it.

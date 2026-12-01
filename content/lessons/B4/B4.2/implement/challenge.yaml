@@ -1,0 +1,62 @@
+id: B4.2.implement
+title: How an estimate behaves
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.estimators, stat.sampling_distribution]
+revisits: [prob.simulation, prob.standard_error, prob.lln]
+datasets: [v1/market/index.csv]
+brief: |
+  Before anyone argues about the fund database, Tobias wants a tool that shows how any estimator behaves when it
+  is applied to sample after sample, so that "how far can we trust this number?" has an answer.
+
+  > **`sampling_distribution(population, statistic, n, trials, rng)`**: draw `trials` samples of `n` values
+  > each, with replacement, from `population` (a 1-D array), as one `(trials, n)` array drawn from `rng`, a
+  > `numpy.random.Generator`. Draw from nothing else. `statistic` is a function that takes that 2-D array and
+  > returns one estimate per row, such as `lambda x: x.mean(axis=1)`. Return the 1-D array of the `trials`
+  > estimates.
+  >
+  > **`estimator_report(estimates, truth)`**: a dict with `"bias"` (the average estimate minus `truth`),
+  > `"standard_error"` (the sample standard deviation of the estimates, `ddof=1`) and `"rmse"` (the square root
+  > of the average squared distance from `truth`). `estimates` may be a list or an array.
+  >
+  > T.H.
+
+  Then treat the index's 782 daily returns from `index.csv` as the population and report three estimators with
+  20,000 trials from `np.random.default_rng(20261201)`: the mean of 21 days; the variance of 5 days with
+  `ddof=0` and with `ddof=1`, against the population's own variance (which divides by N, since nothing about it is
+  being estimated); and the median of 21 days, as an estimator of the population mean.
+acceptance:
+  - "`sampling_distribution` returns `trials` estimates, drawn only from `rng`, reproducibly"
+  - "Sample means of 21 days are centred on the population mean, with a standard error close to sigma / sqrt(21)"
+  - "`estimator_report` gives bias, standard error and RMSE, and RMSE squared is about bias squared plus standard error squared"
+  - "The `ddof=0` variance of 5 days shows a bias of about one fifth of the population variance"
+hints:
+  - "A sampling distribution is many estimates, one per imagined sample. How do you get many samples at once from one generator, and how does `statistic` turn them into estimates?"
+  - "`rng.choice(population, size=(trials, n))` draws with replacement into the shape the brief asks for. `np.asarray(estimates, dtype=float)` makes a list behave like an array; the bias, standard error and RMSE are each one numpy expression."
+  - "`sampling_distribution`: draw the `(trials, n)` array, pass it to `statistic`, and return the result as an array. `estimator_report`: bias is `e.mean() - truth`; the standard error is `e.std(ddof=1)`; the RMSE is the square root of the mean of `(e - truth) ** 2`. For the report, the population mean and the population variance (`np.var(returns)`) are the truths."
+  - |
+    ```
+    sampling_distribution(population, statistic, n, trials, rng):
+        samples = trials rows of n draws from population, with replacement, from rng
+        give back statistic(samples) as a 1-D array
+
+    estimator_report(estimates, truth):
+        e = estimates as a float array
+        bias = mean(e) - truth
+        standard_error = sample sd of e
+        rmse = square root of mean((e - truth) squared)
+    ```
+  - |
+    ```python
+    def sampling_distribution(population, statistic, n, trials, rng):
+        samples = rng.choice(np.asarray(population), size=(trials, n))
+        return np.asarray(statistic(samples), dtype=float)
+    ```
+debrief: >-
+  Three estimators, three lessons. The mean of 21 days aims exactly at the population mean, but its standard error,
+  0.0023, is ten times the thing it estimates. The variance with `ddof=0` aims low by a fifth at n = 5, and
+  `ddof=1` corrects it, which is all `ddof=1` is for. The median of 21 days aims at neither the population's mean
+  nor its median, because the returns are not symmetric; an estimator is only unbiased for something in
+  particular. And each figure here was computed by treating 782 days as the whole world, which is itself an
+  assumption about the sample.

@@ -1,0 +1,135 @@
+id: B3.8
+title: "The law of large numbers"
+npc: dev
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Eighty-one, or eighty-six?
+  summary: >-
+    Two runs of the advisers' retirement model, with the same inputs, told Camille that the Ashworths' money lasts
+    with probability 81% and 86%. Work out how much any simulated figure can be trusted, how many paths it takes to
+    stop the answer moving, and when an average is the wrong figure to report.
+  dialog:
+    - who: dev
+      text: "Camille has a printout in each hand. Same family, same inputs, same model. One says eighty-one per cent and the other eighty-six."
+    - who: camille
+      text: "The Ashworths asked whether their money will last. I cannot give them two answers. Which run is right?"
+    - who: player
+      text: "Probably neither exactly. How many paths does the model run?"
+    - who: camille
+      text: "Four hundred, I think. Is that a lot? Tell me how many it needs before the answer stops moving, and what I should say about the bit that still moves."
+    - who: dev
+      text: "The model is on the shared drive. Eleanor has a question for you about averages as well. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: prob.monte_carlo_error
+    prompt: >-
+      A simulation of 400 paths finds that the money lasts on 81% of them. What is the standard error of that success
+      rate? Give a decimal to four places.
+    answer: 0.0196
+    tolerance: 0.00005
+    explain: >-
+      Each path is a 0-or-1 indicator with variance p(1 - p), so the rate's standard error is
+      sqrt(0.81 x 0.19 / 400) = 0.0196: about two percentage points. A difference of five points between two such
+      runs is less than two standard errors of their difference, which is why it should not surprise anyone.
+  - id: q2
+    type: numeric
+    concept: prob.monte_carlo_error
+    prompt: "A run of 400 paths has a standard error of two percentage points. How many paths would halve it, to one point?"
+    answer: 1600
+    tolerance: 0
+    explain: >-
+      The standard error falls like 1 / sqrt(n), so halving it takes four times the paths: 1,600. Doubling the paths
+      only divides the error by sqrt(2), about 1.41. Precision gets expensive quickly: another halving needs 6,400.
+  - id: q3
+    type: mcq
+    concept: prob.lln
+    prompt: "What does the law of large numbers promise about a simulated success rate?"
+    options:
+      - "That after enough paths, every run gives exactly the true probability"
+      - "That, for independent paths, the rate converges to the true probability as the number of paths grows: the chance of missing by any given margin goes to zero. It says nothing about how close a particular run of 400 is"
+      - "That after a run of failures, successes become more likely, so the rate catches up"
+      - "That the rate is correct once it stops changing between two runs"
+    answer: 1
+    explain: >-
+      Convergence is a statement about the probability of large errors shrinking, not about any run being exact, and
+      the paths have no memory: a bad streak is diluted by later paths, never corrected by them. How fast the error
+      shrinks is a separate fact, the 1 / sqrt(n) of the standard error.
+  - id: q4
+    type: predict
+    concept: prob.when_averages_fail
+    prompt: "A bet that gains 50% or loses 40% with equal probability. What does this print? Type the output exactly."
+    code: |
+      up, down = 1.5, 0.6
+      print(round(0.5 * up + 0.5 * down, 2), round(up * down, 2))
+    answer: "1.05 0.9"
+    explain: >-
+      The expected growth factor in a year is 1.05, a 5% expected return. But a good year followed by a bad one, in
+      either order, multiplies wealth by 0.9: returns compound. Half of all two-year paths lose 10%, a quarter gain
+      125% and a quarter lose 64%; the average is pulled up by the lucky quarter.
+  - id: q5
+    type: mcq
+    concept: prob.when_averages_fail
+    prompt: >-
+      Venture multiples are modelled as Pareto with tail index 1.5: mean 3, infinite variance. You simulate 10,000
+      multiples and report the mean with a standard error of sample sd / sqrt(n). What is wrong with that?
+    options:
+      - "Nothing: the standard error formula applies to any distribution"
+      - "The mean exists, so the average does converge, but slowly; and with infinite variance the sample standard deviation never settles, so sample sd / sqrt(n) is not a valid measure of the error and usually understates it"
+      - "The simulation should use fewer draws to keep the standard deviation small"
+      - "The mean does not exist, so nothing converges"
+    answer: 1
+    explain: >-
+      The law of large numbers needs a finite mean; the sigma / sqrt(n) rate needs a finite variance. With a tail index
+      between 1 and 2 you have the first and not the second: the error of the average shrinks like n^(-1/3), and a
+      single extreme draw can move it a long way. Report a range from repeated runs, or a median, and say that the
+      tail drives the answer.
+
+explore:
+  intro: |
+    **Averages that settle, and averages that do not.** The playground draws `n` returns from a normal distribution
+    and prints the running average after 10, 100 and 1,000 draws.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `n = 100_000` and add 10,000 and 100,000 to the checkpoints."
+      insight: >-
+        The running average closes in on 0.05, with a typical error of 0.15 / sqrt(n): about 0.005 after 1,000
+        draws and 0.0005 after 100,000. A hundred times the draws buys one more decimal place. That is the
+        square-root law, and the reason precise simulations are expensive.
+    - id: e2
+      prompt: "Create `se`: the standard error of the final average, `draws.std(ddof=1) / np.sqrt(n)`. Compare it with how far the average is from 0.05."
+      insight: >-
+        The standard error is computed from the draws alone, without knowing the true mean, and the actual error is
+        usually within one or two of it. That is how a simulation reports its own precision.
+    - id: e3
+      prompt: "Make the draws heavy-tailed: `draws = 1 + rng.pareto(1.5, n)`, a Pareto with minimum 1 and mean 3. Run it with a few seeds."
+      insight: >-
+        The running average lurches whenever one enormous draw arrives, and runs that agree to two decimal places
+        are rare even after 100,000 draws. The mean is 3, and the average does get there, but its error shrinks
+        like n^(-1/3) rather than n^(-1/2), and the sample standard deviation keeps growing with n.
+    - id: e4
+      prompt: "Try `draws = rng.standard_cauchy(n)`: a variable with no mean at all."
+      insight: >-
+        The running average never settles. A Cauchy variable is symmetric about 0 but has no expected value, and the
+        average of n draws has exactly the same distribution as one draw. The law of large numbers has a condition,
+        a finite mean, and this is what happens without it.
+
+capability:
+  id: simulation_error_budgets
+  name: Simulation error budgets
+  description: >-
+    Every simulated figure reported with its Monte Carlo standard error and the number of paths a stated precision
+    needs, with heavy-tailed quantities and one-off bets flagged where an average is the wrong summary.
+
+debrief:
+  - who: camille
+    text: "Eighty-three per cent, with a standard error of half a point. And I know now why the two printouts disagreed: neither was wrong, both were small."
+  - who: eleanor
+    text: "The son's strategy has an expected return of five per cent a year and leaves three families in four poorer. I asked him which of the four he planned to be."
+  - who: dev
+    text: "Every simulation on the shared drive now prints its standard error under its answer. I ran the old ones again. Several of them should not have had three decimal places."

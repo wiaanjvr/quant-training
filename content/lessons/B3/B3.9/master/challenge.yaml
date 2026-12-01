@@ -1,0 +1,114 @@
+id: B3.9.master
+title: "Assessment: an honest error bar"
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [prob.clt_limits, prob.clt, prob.standard_error]
+revisits: [prob.lln, prob.sum_variance, prob.fat_tails, prob.common_distributions]
+brief: |
+  Before the firm adopts the standard error as its yardstick for every manager, Eleanor wants to know when it can
+  be believed.
+
+  > The usual error bar on a record of n months is the average plus or minus 1.96 standard errors, with the
+  > standard error estimated from the record itself. If the theorem's conditions hold, the true mean should lie
+  > inside that bar for about 95% of records; for fewer than that, the bar is overconfident. I want the share of
+  > records with an honest bar for three kinds of return, and Oriel's record restated with an error that allows
+  > for its months depending on each other.
+  >
+  > ```python
+  > def normal_months(size, rng):
+  >     return rng.normal(0.003, 0.02, size)
+  >
+  > def smoothed_months(size, rng):
+  >     phi = 0.4                       # each month carries 40% of the last month's surprise
+  >     x = rng.normal(0.0, 0.02, size)
+  >     for t in range(1, size[-1]):
+  >         x[..., t] = phi * x[..., t - 1] + np.sqrt(1 - phi**2) * x[..., t]
+  >     return 0.003 + x                # mean 0.003, standard deviation 0.02
+  >
+  > def venture_multiples(size, rng):
+  >     return 1 + rng.pareto(1.5, size)    # mean 3, infinite variance
+  > ```
+  >
+  > **`honest_share(draw, n, samples, mu, rng)`**: from one call `draw((samples, n), rng)`, treat each row as a
+  > record of `n` months: its average, and its standard error, the row's sample standard deviation (`ddof=1`) over
+  > the square root of `n`. Return the share of records whose average is within 1.96 of its own standard errors of
+  > the true mean `mu`.
+  >
+  > **`ar1_standard_error(x)`**: the standard error of the mean of the series `x`, allowing for lag-one dependence:
+  > the usual standard error times the square root of (1 + rho) / (1 - rho), where rho is the correlation of each
+  > value with the previous one, as `pandas.Series.autocorr` computes it.
+  >
+  > **`record_summary(x)`**: a dict with `"mean"`, `"naive_se"` (the usual standard error), `"ar1_se"`, and the
+  > mean over each standard error, `"naive_ratio"` and `"ar1_ratio"`.
+  >
+  > E.V.
+
+  `x` may be a list, an array or a Series, and must not be changed. Print the share of honest bars for each of the
+  three draws with 36 months and 20,000 records, from one `np.random.default_rng(20261201)` (the true means are
+  0.003, 0.003 and 3), and Oriel's record summary. This is an independent assessment. Hints stop at level 3 and
+  there is no solution to reveal.
+acceptance:
+  - "Independent normal months: about 94% of bars are honest, close to the nominal 95%"
+  - "Smoothed months: only about 79%; venture multiples: about 66%"
+  - "Oriel's average is 1.39 naive standard errors from zero and 0.93 once the dependence is allowed for"
+  - "Every result reproduces exactly from its `rng`"
+hints:
+  - "An error bar is honest when the standard error it uses describes how far averages really scatter. Which of the theorem's conditions does each of the three draws break, and in which direction should that push the share?"
+  - "For each row: the mean and `std(ddof=1) / sqrt(n)` along `axis=1`, then the share of rows with `abs(mean - mu) <= 1.96 * se`. For the dependence, Var(mean) is a double sum of covariances; for a lag-one correlation rho that fades geometrically it is about sigma^2 / n times (1 + rho) / (1 - rho)."
+  - "`honest_share`: one draw of shape `(samples, n)`, the row means and row standard errors, then a boolean mask and its mean. `ar1_standard_error`: convert to a Series, take `autocorr()`, and scale the usual standard error. `record_summary`: the three numbers and the two ratios."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.clt_limits
+    prompt: >-
+      Oriel's average is 1.39 standard errors from zero on the usual formula and 0.93 once the lag-one correlation of
+      0.38 is allowed for. Which statement belongs in the note to Eleanor?
+    options:
+      - "Oriel has skill, because the usual formula is the standard one"
+      - "Oriel's months depend on each other, as smoothed valuations of illiquid assets would produce, so 36 months hold much less independent evidence than their number suggests. On the honest error bar the record is within one standard error of no outperformance at all, and the correlation is itself estimated from 36 months, so even 0.93 is uncertain"
+      - "The record shows that Oriel underperforms"
+      - "The two figures cancel out, so the record should be ignored"
+    answer: 1
+    explain: >-
+      The adjustment changes the precision, not the average: 0.41% a month is still what the record shows. What it
+      says is that a record whose months move together is weaker evidence, and here weak enough that luck explains
+      it comfortably. Asking how a manager values its holdings is part of reading its record.
+  - id: u2
+    type: mcq
+    concept: prob.standard_error
+    prompt: >-
+      A manager with no skill and Oriel's volatility would match its record about 8% of the time. A trustee
+      concludes that there is a 92% chance Oriel has skill. What is wrong?
+    options:
+      - "Nothing: 100% - 8% = 92%"
+      - "The 8% is the probability of a record this good if Oriel has no skill, not the probability that Oriel has no skill given the record. That second probability depends on how common real skill is among the managers who come to pitch, which is a base rate (lesson B3.3), and those managers are the ones whose records happened to be good"
+      - "The figure should be 95%, because the error bar uses 1.96"
+      - "The 8% is wrong because the months are skewed"
+    answer: 1
+    explain: >-
+      P(record | no skill) and P(no skill | record) are different quantities, related by Bayes' theorem. If skill is
+      rare among managers, most records like Oriel's come from lucky managers without it, exactly as most flagged
+      accounts in lesson B3.3 were not misstated. A small chance of luck producing a record is not a large chance of
+      skill.
+  - id: u3
+    type: mcq
+    concept: prob.clt
+    prompt: "For the venture multiples, only about 66% of the error bars are honest. Why, and what should the firm report instead?"
+    options:
+      - "Because 36 draws are too few; at 360 the share would be 95%"
+      - "Because the multiples have infinite variance, the theorem's normal limit does not apply and a sample's standard deviation usually understates the spread: most samples miss the rare enormous multiples that drive the mean. Report the outcome's distribution from repeated simulations, a median or quantiles, and say that a few extreme outcomes dominate the average"
+      - "Because the mean of a Pareto distribution does not exist"
+      - "Because the venture multiples are not returns"
+    answer: 1
+    explain: >-
+      With tail index 1.5 the mean exists and the law of large numbers holds, but there is no finite sigma for
+      sigma / sqrt(n) to estimate. More draws barely rescue the error bar: in simulation the share is about 74% at 360
+      draws and 78% at 3,600, still far from 95%, because the problem is the formula, not only the sample size.
+debrief: >-
+  With independent normal months the bar is honest about 94% of the time; the shortfall from 95% is the small-sample
+  effect of estimating sigma from 36 months, which lesson B4.3 corrects with the t distribution. Smoothed months
+  break independence and bring the share down to 79%; infinite variance breaks the theorem itself and brings it to
+  66%. Oriel's record falls from 1.39 standard errors to 0.93 on the honest one. The standard error is the firm's
+  yardstick from now on, with two questions asked before it is read: are the months independent, and is the
+  variance finite?

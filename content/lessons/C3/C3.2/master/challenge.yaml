@@ -1,0 +1,101 @@
+id: C3.2.master
+title: "Assessment: which analyst is wrong?"
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [val.currency_consistency, val.cost_of_equity]
+revisits: [fin.fx_return, fin.compounding, val.present_value]
+datasets: [v1/finance/yield_curves.csv, v1/market/fx_rates.csv]
+brief: |
+  Back to the two Yarrow models. The rand analyst forecast cash flows to shareholders, per share, in rand, and
+  discounted them at Yarrow's rand cost of equity, 12.20%. The dollar analyst took the same rand forecasts,
+  translated each year's figure into dollars at the forward exchange rate for that year, and discounted the
+  dollars at the same 12.20%.
+
+  > I want a tool that values any stream of local-currency cash flows in dollars, both ways, so that this
+  > argument never needs me again.
+  >
+  > **`convert_rate(rate, rf_from, rf_to)`**: the discount rate in the target currency for the same risk as
+  > `rate` in the source currency, given the two risk-free rates, using
+  > `1 + r_to = (1 + rate) * (1 + rf_to) / (1 + rf_from)`.
+  >
+  > **`dollar_values(cash_flows, spot, rate_local, rf_local, rf_usd)`**: `cash_flows` are local-currency amounts
+  > at the ends of years 1, 2, 3 and so on; `spot` is US dollars per unit of the local currency today (as in
+  > `fx_rates.csv`); `rate_local` is the local discount rate; the two risk-free rates are annual effective. The
+  > forward rate for year k is `spot * ((1 + rf_usd) / (1 + rf_local)) ** k`, in dollars per unit. Return a dict
+  > with exactly these keys, each a value in US dollars today:
+  >
+  > | Key | Route |
+  > |---|---|
+  > | `"local_route"` | value the cash flows in the local currency at `rate_local`, then convert at `spot` |
+  > | `"dollar_route"` | convert each year at its forward rate, then discount at `rate_local` converted to dollars |
+  > | `"dollar_at_local_rate"` | convert each year at its forward rate, then discount at `rate_local` itself |
+  >
+  > Do not change the list of cash flows. T.H.
+
+  The rand analyst's forecast is 7.80, 8.30, 8.85, 9.40 and 9.95 rand per share for FY2026 to FY2030, plus a
+  terminal value of 145.00 per share at the end of FY2030, so the fifth cash flow is 154.95. In the scratch area,
+  take the 10-year yields and the rand spot rate on 30 October 2026 from your workspace, convert the yields to
+  annual effective, and run Yarrow through your tool (beta 0.56, house premium 5%).
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`convert_rate` keeps the risk and swaps the currency; converting there and back returns the original rate"
+  - "For Yarrow, the rand route and the dollar route agree to a fraction of a cent; the dollar analyst's route does not"
+  - "Equal risk-free rates make all three routes identical; a currency with lower rates than the dollar has forwards above spot"
+  - "The cash flows are left unchanged"
+hints:
+  - "Three routes, one stream. Which of them puts a rand-sized expectation of weakness into the cash flows, and which into the discount rate? A consistent route puts it in exactly one place."
+  - "Build the years as `np.arange(1, n + 1)`, the forwards from the spot and the ratio of the two risk-free rates raised to each year, and the dollar discount rate with `convert_rate`. Each route is then a present value of an array."
+  - "`convert_rate`: `(1 + rate) * (1 + rf_to) / (1 + rf_from) - 1`. `dollar_values`: `flows = np.array(cash_flows, dtype=float)`; local route `spot * (flows / (1 + rate_local) ** k).sum()`; forwards `spot * ((1 + rf_usd) / (1 + rf_local)) ** k`; dollar route `(flows * forwards / (1 + r_usd) ** k).sum()` with `r_usd = convert_rate(rate_local, rf_local, rf_usd)`; the third route uses `rate_local` in place of `r_usd`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.currency_consistency
+    prompt: >-
+      Your tool gives Yarrow about USD 6.44 per share by the local (rand) route and by the dollar route, and about USD 5.18
+      by the dollar analyst's route. What do you tell Tobias?
+    options:
+      - "Both analysts are wrong, because they disagree with each other"
+      - "The dollar analyst is wrong: the forward rates already carry the rand's interest-rate premium over the dollar, and the rand discount rate charges for it again. Discounted at the dollar rate, 6.76%, the dollar figures give the rand analyst's answer"
+      - "The rand analyst is wrong, because the client reports in dollars"
+      - "The dollar analyst is right, because forward rates are more conservative"
+    answer: 1
+    explain: >-
+      The rand rate is higher than the dollar rate, and covered interest parity builds that same gap into the
+      forward rates, which fall by about 4.8% a year. Forwards are set by the gap, not by anyone's forecast. Using
+      both the forwards and the rand rate charges the cash flows twice for one effect, which is why the dollar analyst's figure is about a fifth too low. Valuing in either currency gives
+      the same answer once the rate and the cash flows are in the same currency.
+  - id: u2
+    type: mcq
+    concept: fin.fx_return
+    prompt: >-
+      The forward rates you built show the rand losing about 4.8% a year against the dollar. Over the last three
+      years in the data the rand actually rose, from 0.0536 to 0.0570 dollars. Does that undermine the method?
+    options:
+      - "Yes: the forwards were wrong before, so the valuation should use today's spot rate for every year"
+      - "Yes: the dollar route should be abandoned"
+      - "No: forward rates are the exchange rates that can be locked in today given the two interest rates, not predictions. The consistent valuation does not need them to come true; it needs the rate and the cash flows in one currency"
+      - "No, because currencies always move as the forward rates say over long periods"
+    answer: 2
+    explain: >-
+      A forward rate is set so that converting money now and earning the foreign interest rate gives the same as
+      earning the home rate and converting later; otherwise there would be a riskless profit. It is not a forecast,
+      and the rand's recent rise is exactly the kind of outcome it does not rule out. Converting at today's spot
+      rate for every year, and discounting at the dollar rate, would value Yarrow at about USD 8.03: rand growth
+      partly caused by rand inflation, counted in dollars that do not have it.
+  - id: u3
+    type: numeric
+    concept: val.cost_of_equity
+    prompt: "Using your functions: what is Yarrow's cost of equity in dollars, converted from 12.20% in rand? Give a decimal to four places."
+    answer: 0.0676
+    tolerance: 0.00006
+    explain: >-
+      1.12197 x 1.04095 / 1.09397 - 1 = 0.0676. That is close to, but not the same as, a CAPM figure built directly
+      on the dollar risk-free rate, 0.0410 + 0.56 x 0.05 = 0.0690. The conversion keeps the valuation consistent
+      between currencies exactly; the separate CAPM figure is a different estimate of the same risk.
+debrief: >-
+  You proved, with numbers, the rule Tobias stated before opening either model: a discount rate belongs to a
+  currency. Notice that the consistent dollar route and the rand route agree to the last decimal. That is not a
+  coincidence of the data but an identity, and identities are the cheapest tests there are: whenever two routes
+  must agree, compute both.

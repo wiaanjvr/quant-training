@@ -1,0 +1,3 @@
+def rate_for_currency(rate, quoted_rf_from, coupons_from, quoted_rf_to, coupons_to):
+    """The discount rate in another currency for the same risk, from quoted government yields."""
+    ...

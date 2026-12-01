@@ -1,0 +1,99 @@
+id: B4.5.master
+title: "Assessment: before the two hundred"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.power, stat.multiple_testing, stat.economic_significance]
+revisits: [stat.type_errors, stat.p_values, prob.bayes, prob.simulation]
+limits: {check_s: 8}
+brief: |
+  Next quarter Tobias's team will test two hundred variations of their screens. Eleanor has agreed on one condition:
+  the firm decides now, before any result exists, how a discovery will be declared. Her note:
+
+  > I want one function that turns any batch of p-values into the firm's list of discoveries, and I will judge it by
+  > how it behaves, not by how it is written.
+  >
+  > **`discoveries(p_values, alpha=0.05)`**: `p_values` is a list or array, one per hypothesis tested. Return the
+  > positions (from 0) of the hypotheses declared discoveries, as a sorted list of ints (empty if there are none,
+  > or if the batch is empty). The chance of declaring even
+  > one false discovery must be at most `alpha`, whether none of the hypotheses is real or some of them are. Real
+  > effects that are strong must still be found. Do not change what you are given.
+  >
+  > Then `FINDINGS` on research's forty rules (`screen_backtests.csv`, `screen_rules.csv`; two-sided one-sample
+  > t-tests of the monthly active returns): `"expected_false_positives"` from forty rules with no edge at 5%,
+  > `"survivors"` (how many of the forty your function declares), `"best_rule"` (the id with the smallest p-value),
+  > `"best_rule_net"` (its annual edge, the mean monthly active return times 12, minus its annual cost),
+  > `"months_needed"` (months of data for 80% power to detect a 2% annual edge with a 4% tracking error at 5%,
+  > two-sided), `"evidence_of_edge"` (whether any rule shows evidence of an edge once the forty tests are counted)
+  > and `"caveat"` (a sentence or two on what this cannot show).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On thousands of simulated batches, with and without real effects, `discoveries` declares a false one no more than 5% of the time, and finds strong real effects"
+  - "On research's forty rules it declares none; R28 has the smallest p-value and earns about 5.1% a year after costs"
+  - "About 377 months are needed for 80% power on a 2% edge with 4% tracking error"
+  - "`FINDINGS` follows from the data and from your function"
+hints:
+  - "Eleanor's condition is about the whole batch: the chance of even one false discovery. Which kind of correction controls that whatever the number of real effects, and which kind only controls the share of false ones among the discoveries?"
+  - "Bonferroni and Holm control the family-wise error rate; Benjamini-Hochberg controls the false discovery rate, which is weaker when real effects are present. Holm rejects everything Bonferroni does and sometimes more. You can check yourself: simulate batches of uniform p-values (true nulls) mixed with a few tiny ones (real effects) and count how often any null is declared."
+  - "Holm: sort the p-values, compare the k-th smallest (from 0) with alpha / (m - k), stop at the first failure, and return the original positions of those before it, sorted. For the findings, `stats.ttest_1samp(returns, 0.0).pvalue` on the forty columns, `idxmin` for the best rule, and a loop over months with the normal approximation to the power."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.multiple_testing
+    prompt: >-
+      Next quarter the best of the two hundred variations comes out at p = 0.004, and the team calls it "highly
+      significant". What should the note to Eleanor say?
+    options:
+      - "That it is highly significant and should go to the investment committee"
+      - "That the smallest of two hundred p-values from rules with no edge is typically about 1/201, roughly 0.005, so 0.004 is what the best of two hundred useless rules looks like; it is far above Holm's first threshold of 0.00025, and is not a discovery"
+      - "That it is significant at 1%, which is stricter than 5%"
+      - "That the p-value should be multiplied by two because the test is two-sided"
+    answer: 1
+    explain: >-
+      Selecting the best of many is part of the experiment, and the p-value of the winner has to be judged against the
+      distribution of winners, not of single tests. With two hundred true nulls, the minimum p-value is uniform-order
+      small: its expectation is 1/(m + 1). Holm's first step, alpha / 200, is exactly the correction for having looked
+      two hundred times.
+  - id: u2
+    type: mcq
+    concept: stat.economic_significance
+    prompt: >-
+      R28 earned 5.8% a year above its benchmark before costs and 5.1% after them over the three years. A client who
+      has read research's note asks to be put into it. What should Camille say?
+    options:
+      - "Yes: 5.1% a year after costs is an excellent edge"
+      - "That the figure is a backtest over 36 months, consistent with no edge at all once the forty rules tested are counted, and that a rule with a genuine edge of that size would still need decades of data to confirm; past backtested returns are not a forecast"
+      - "That 5.1% is the expected return of the rule from now on"
+      - "No, because momentum rules never work"
+    answer: 1
+    explain: >-
+      A backtest describes the past of a rule chosen because its past looked good. Once the forty tests are counted,
+      nothing distinguishes R28 from luck, and its 5.1% is the kind of figure the luckiest of forty useless rules
+      produces. Presenting it to a client as an expected return would be presenting a historical simulation as
+      evidence of future performance.
+  - id: u3
+    type: mcq
+    concept: stat.power
+    prompt: "No rule survives the correction. Does that show that none of the forty rules has an edge?"
+    options:
+      - "Yes: if any had an edge, it would have survived"
+      - "No: with 36 months, a rule with an information ratio of 0.5 is detected about one time in seven even before any correction; after it, almost never. The data could not have shown a realistic edge, so the honest finding is that the evidence cannot tell"
+      - "Yes, because the p-values are all above 0.0125"
+      - "No, because the correction is too strict and should be dropped"
+    answer: 1
+    explain: >-
+      Not finding is evidence of absence only when the test could have found. Here its power was about 0.14 before
+      correction. Dropping the correction would not help: it would restore the power by restoring the false positives.
+      The way forward is more data or a smaller set of better-motivated hypotheses, decided in advance.
+debrief: >-
+  The firm now has its rule for declaring a discovery, written before the results exist. On research's forty it
+  declares nothing, and on simulated batches it keeps its promise: one false discovery in twenty batches at most,
+  whatever the real effects among them, while still finding the strong ones. A Benjamini-Hochberg list would have
+  found more, and with real effects present would have let a false one in far more often than one batch in twenty;
+  that is a legitimate trade for a list of candidates, and the wrong one for a list of screens that will run client
+  money. The thirty-one years needed for 80% power are the other half of the answer to Tobias: two hundred rules on
+  three years of data are two hundred chances to be fooled, and very little chance to learn.

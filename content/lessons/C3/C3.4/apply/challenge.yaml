@@ -1,0 +1,67 @@
+id: C3.4.apply
+title: The explicit forecast, with its tests
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [val.explicit_forecast, val.fcff_dcf]
+revisits: [fin.driver_forecasting, val.present_value, se.unit_tests, val.wacc]
+brief: |
+  Eleanor wants the forecast as a function she can rerun with her own drivers, and Tobias wants proof that it is
+  right before either of them trusts a number from it.
+
+  > **`forecast_fcff(base_year, base_revenue, base_nwc, drivers)`**
+  >
+  > `drivers` is a dict with the keys `"growth"` (a list: one revenue growth rate per forecast year),
+  > `"ebitda_margin"`, `"da_pct"`, `"capex_pct"`, `"nwc_pct"` (each a share of that year's revenue) and
+  > `"tax_rate"`. Return a DataFrame indexed by fiscal year, from `base_year + 1` for as many years as there are
+  > growth rates, with exactly these columns in this order:
+  >
+  > `revenue`, `ebitda`, `d_and_a`, `ebit` (EBITDA less D&A), `nopat` (EBIT after tax), `capex` (a positive amount
+  > spent), `change_nwc` (this year's NWC less last year's, where NWC is `nwc_pct` of revenue and the base year's
+  > NWC is `base_nwc`), and `fcff` (NOPAT plus D&A less capex less the change in NWC).
+  >
+  > **`pv_of_forecast(fcff, wacc)`**: the present value of a Series of yearly cash flows, the first of which
+  > arrives one year from now, the next two years from now, and so on, whatever years label them.
+  >
+  > Do not change `drivers`. E.V.
+
+  > And write at least three tests, functions whose names start with `test_`, for those two functions. I will run
+  > them against your code, where they must pass, and against versions with the mistakes I see most often, which
+  > they must catch. Assert on values you have worked out by hand, within a tolerance. T.H.
+
+  BKL's base year is FY2025: revenue 1,242.97 and NWC 148.76 (ZAR millions). Eleanor's drivers: growth 9%, 8%, 7%,
+  6% and 5%; EBITDA margin 17.5%; D&A 4.67% of revenue; capex 6.3%; NWC 12%; tax 26.5%. Discount at 14.4%.
+acceptance:
+  - "BKL's FCFF for FY2026 to FY2030 is about 91.86, 101.13, 109.83, 118.18 and 125.96"
+  - "The table has the eight columns in order and fiscal years as its index; the change in NWC starts from the base year's NWC"
+  - "`pv_of_forecast` discounts the first cash flow by one year; BKL's five years are worth about 364.20"
+  - "Your tests pass on your code and catch a year-zero discount, an NWC level used as a change, and capex added instead of subtracted"
+hints:
+  - "Write the FY2026 column by hand first, with a calculator: revenue, EBITDA, D&A, EBIT, NOPAT, capex, NWC and its change, FCFF. Then the function only has to do the same thing five times."
+  - "Revenue is the base times the cumulative product of one plus each growth rate. Every other line is a share of revenue or follows from the lines above it. The change in NWC needs the base NWC in front of the forecast NWC before taking differences: `np.diff`."
+  - "Build the columns as NumPy arrays, put them in a dict in the required order, and make the DataFrame with `index=range(base_year + 1, base_year + n + 1)`. For the present value, the years are `np.arange(1, len(fcff) + 1)`, not the labels. Your tests can use small numbers you can check by hand: one cash flow of 110 at 10% is worth 100."
+  - |
+    ```
+    revenue    = base_revenue * cumulative product of (1 + growth)
+    ebitda     = ebitda_margin * revenue
+    d_and_a    = da_pct * revenue
+    ebit       = ebitda - d_and_a
+    nopat      = ebit * (1 - tax_rate)
+    capex      = capex_pct * revenue
+    nwc        = nwc_pct * revenue
+    change_nwc = differences of [base_nwc, nwc...]
+    fcff       = nopat + d_and_a - capex - change_nwc
+
+    test idea: drivers with growth [0.0], margin 0.2, da 0.05, capex 0.05, nwc equal to base, tax 0.25,
+               revenue 100: fcff must be 15 x 0.75 + 5 - 5 - 0 = 11.25
+    ```
+  - |
+    ```python
+    def test_pv_first_year_is_discounted_once():
+        assert abs(pv_of_forecast(pd.Series([110.0], index=[2026]), 0.10) - 100.0) < 1e-9
+    ```
+    Write one test like it for each mistake Tobias names, each with numbers you have checked by hand.
+debrief: >-
+  Your tests are now part of the model: anyone who changes it later will learn immediately if they reintroduce one of
+  the three most common slips. Notice that none of the tests needed BKL's data. Small, hand-checkable cases test
+  the arithmetic; real data tests nothing except that the code runs.

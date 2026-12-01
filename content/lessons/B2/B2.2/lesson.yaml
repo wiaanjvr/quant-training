@@ -1,0 +1,149 @@
+id: B2.2
+title: "Derivatives: sensitivity"
+npc: tobias
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Two hundred million for a tenth of a point
+  summary: >-
+    Tobias's valuation of Fenwick Medical falls by more than EUR 200 million when the discount rate rises by
+    a tenth of a percentage point. He wants the sensitivity as a number, derived exactly and checked
+    numerically, and Ingrid wants to know why the risk sheet's version of it wobbles.
+  dialog:
+    - who: tobias
+      text: "Fenwick Medical. Ten point six billion euros at seven and a half per cent. At seven point six, ten point four. The forecast did not change."
+    - who: tobias
+      text: "The investment committee will ask how much the answer depends on the rate. I would like to say a number, not 'quite a lot'."
+    - who: player
+      text: "The derivative of the value with respect to the rate. Per basis point, it is just scaled."
+    - who: tobias
+      text: "Derived by hand, please, and checked by a computer. Ingrid's risk sheet already estimates it by nudging the rate, and Dev tells me it gives a different answer depending on the size of the nudge."
+    - who: tobias
+      text: "I would like to know which of those answers to believe, and why. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: calc.numerical_diff
+    prompt: "The derivative of x squared at x = 1 is 2. Here is a forward difference with a very small step. What does this print? Type the output exactly."
+    code: |
+      f = lambda x: x**2
+      h = 1e-17
+      print((f(1 + h) - f(1)) / h)
+    answer: "0.0"
+    explain: >-
+      `1 + 1e-17` is stored as exactly 1.0, because a float carries about sixteen significant digits. So
+      f(1 + h) and f(1) are the same number and the difference is zero. A step can be too small: below a
+      certain size, rounding error swamps the change you are trying to measure.
+  - id: q2
+    type: numeric
+    concept: calc.derivative
+    prompt: "A payment of 100 in two years, discounted annually, is worth $PV(r) = 100(1 + r)^{-2}$. What is $PV'(0.05)$? Give two decimal places."
+    answer: -172.77
+    tolerance: 0.01
+    explain: >-
+      The power rule with n = -2 gives PV'(r) = -200(1 + r) to the power -3, and at r = 0.05 that is
+      -200 / 1.157625 = -172.77. The units are money per unit of rate: a one basis point rise lowers the value by
+      about 172.77 x 0.0001 = 0.0173.
+  - id: q3
+    type: mcq
+    concept: calc.differentiation_rules
+    prompt: "The terminal term of a valuation contains the product $(r - g_\\infty)^{-1}(1 + r)^{-N}$. What is its derivative with respect to $r$?"
+    options:
+      - "$(r - g_\\infty)^{-2} \\cdot N(1 + r)^{-N-1}$"
+      - "$-(r - g_\\infty)^{-2}(1 + r)^{-N} - N(r - g_\\infty)^{-1}(1 + r)^{-N-1}$"
+      - "$-(r - g_\\infty)^{-2}(1 + r)^{-N}$"
+      - "$-N(r - g_\\infty)^{-2}(1 + r)^{-N-1}$"
+    answer: 1
+    explain: >-
+      Product rule: the derivative of the first factor times the second, plus the first times the derivative of
+      the second. The first factor's derivative is -(r - g) to the -2; the second's is -N(1 + r) to the -N - 1.
+      Both are negative, so a higher rate lowers the terminal value through both channels. Multiplying the two
+      derivatives together, the first option, is the classic wrong guess.
+  - id: q4
+    type: numeric
+    concept: calc.numerical_diff
+    prompt: "A central difference with h = 0.01 is out by 4e-6. Roughly how far out is it with h = 0.005, while rounding error is still negligible?"
+    answer: 1.0e-6
+    tolerance: 2.0e-7
+    explain: >-
+      The central difference's error is about h squared over 6 times the third derivative, so halving h divides
+      it by four: 4e-6 becomes about 1e-6. A forward difference would only halve, to 2e-6, because its error is
+      proportional to h.
+  - id: q5
+    type: mcq
+    concept: calc.derivative
+    prompt: "A valuation has $V'(r) = -215{,}392$, in EUR million per unit of discount rate. What does that say about a rise of ten basis points?"
+    options:
+      - "The value falls by about EUR 215,392 million"
+      - "The value falls by about EUR 215 million"
+      - "The value falls by about EUR 21.5 million"
+      - "The value falls by about 21.5%"
+    answer: 1
+    explain: >-
+      Ten basis points is 0.001 of a unit of rate, so the change is about -215,392 x 0.001 = EUR -215 million.
+      One basis point would be about EUR 21.5 million. The derivative is a rate of change per whole unit of the
+      input; the step you multiply it by must be in the same unit.
+  - id: q6
+    type: mcq
+    concept: calc.numerical_diff
+    prompt: "You will check a valuation's derivative at a discount rate of 0.075 with a central difference. Which step is the best choice?"
+    options:
+      - "h = 0.01, so that the change in value is large and easy to see"
+      - "h = 1e-6: small enough that the truncation error is negligible, large enough that rounding error stays small"
+      - "h = 1e-15, because the derivative is a limit as h goes to zero"
+      - "Any of them: the step makes no difference to a central difference"
+    answer: 1
+    explain: >-
+      At h = 0.01 the truncation error is several per cent for a valuation this curved. At h = 1e-15 the step is
+      lost in the sixteenth significant digit of the rate and the numerator is mostly rounding noise. Around 1e-6
+      both errors are tiny: the bottom of the V.
+
+explore:
+  intro: |
+    **One valuation, two kinds of error.** The playground holds Tobias's Fenwick Medical valuation, its exact
+    derivative from the rules, and the two finite differences. Halve the step to see how each error shrinks,
+    shrink it far too much to see rounding take over, draw the whole picture, and then move the discount rate
+    towards the terminal growth rate.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Halve the step: compute `fwd_ratio = errors(0.001)[0] / errors(0.0005)[0]` and `cen_ratio = errors(0.001)[1] / errors(0.0005)[1]` and print both."
+      insight: >-
+        About 2 and about 4. The forward difference's error is proportional to h and the central difference's to
+        h squared, so the central one improves twice as fast in the exponent. That is the whole reason to prefer it.
+    - id: e2
+      prompt: "Shrink the step far too much: set `tiny_errors = errors(1e-13)` and print it."
+      insight: >-
+        Both errors are far worse than at h = 1e-7: the forward one more than a hundred times, the central one
+        hundreds of thousands of times. At 1e-13 the two values of the function differ only in their last few
+        digits, which are rounding noise, and dividing by a tiny h magnifies the noise. A derivative
+        is a limit, but a computer cannot take it all the way.
+    - id: e3
+      prompt: "Draw the picture: `steps = 10.0 ** -np.arange(1, 14)`, compute both errors at every step, and plot them against `steps` on one axes with `ax.set_xscale(\"log\")` and `ax.set_yscale(\"log\")`."
+      insight: >-
+        Two V shapes. On the right, truncation: the forward line falls with slope one and the central with slope two.
+        On the left, rounding: both rise as h shrinks. The central difference reaches the bottom at a larger step,
+        about 1e-7 here against 1e-9, which is what makes it the safer default.
+    - id: e4
+      prompt: "Move the discount rate towards the terminal growth rate: set `rate = 0.03` and run the whole playground again."
+      insight: >-
+        The value is about ten times larger than at 7.5% and the slope about a hundred times. The terminal term
+        divides by r - g, and its derivative by (r - g) squared, so as r approaches g the value and, faster still,
+        its sensitivity grow without bound.
+        A valuation whose discount rate sits just above its terminal growth is mostly an assumption about that gap.
+
+capability:
+  id: discount_rate_sensitivity
+  name: Discount-rate sensitivity
+  description: >-
+    Exact derivatives of the firm's valuations with respect to the discount rate, checked against finite
+    differences whose step sizes are chosen rather than guessed, and quoted per basis point.
+
+debrief:
+  - who: tobias
+    text: "Twenty-one and a half million euros per basis point. The committee wrote it down, which is the highest compliment it pays."
+  - who: tobias
+    text: "And Ingrid's sheet now bumps centrally, by a step someone can defend. Dev has stopped describing the wobble as 'market noise'."

@@ -1,0 +1,101 @@
+id: B1.1.master
+title: "Assessment: Ingrid's sector scenarios"
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [la.vectors, la.matrices, la.linear_combinations]
+revisits: [fin.portfolio_weights, ds.numpy_broadcasting]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv, v1/market/securities.csv]
+brief: |
+  Ingrid Solberg, Head of Risk, writes her stress scenarios by sector, and wants them run against the whole
+  book:
+
+  > A scenario is a handful of sector moves, for example `{"Energy": -0.15, "Materials": -0.08,
+  > "Utilities": 0.02}`: every share in a named sector moves by that return at once, from today's close,
+  > and every other share stays where it is. For each account I need the profit or loss in its own
+  > currency, as a signed amount. I will be running dozens of these, adding them together and scaling
+  > them, so the arithmetic must behave. And if I mistype a sector, I want to be told, not handed a
+  > reassuring zero.
+  >
+  > I.S.
+
+  Write three functions. `tickers` is a list; `Q` is a quantity matrix of shape `(m, n)` and `prices` a
+  vector of shape `(n,)`, both with their columns in the order of `tickers` (your `quantity_matrix` from
+  the Apply stage builds `Q`). `securities` is the DataFrame read from `securities.csv`.
+
+  - **`sector_matrix(securities, tickers)`** returns `(sectors, S)`: every sector in `securities`, in
+    alphabetical order, and a float array `S` of shape `(n, k)` with a 1 where ticker `j` belongs to sector
+    `s` and 0 elsewhere.
+  - **`shock_vector(scenario, sectors)`** turns a scenario dictionary into a vector of shape `(k,)` in the
+    order of `sectors`, zero for sectors it does not mention. A sector name that is not in `sectors` raises
+    `ValueError`.
+  - **`scenario_pnl(Q, prices, S, shocks)`** returns each account's profit or loss under the shocks, shape
+    `(m,)`.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`S` has one row per ticker and one column per sector, and every row contains a single 1"
+  - "`shock_vector` follows the order of `sectors`, fills unmentioned sectors with zero, and refuses unknown sector names"
+  - "`scenario_pnl` gives each account's gain or loss in its own currency, from today's closes"
+  - "Hidden cases combine and scale scenarios, and reorder or shorten the ticker list"
+hints:
+  - "There are two maps here, applied in turn: sector shocks to ticker returns, then ticker returns to money for each account. Which matrix performs each one?"
+  - "A ticker's scenario return is the shock of its sector: `S` times the shock vector, a combination of the sector columns. An account's loss is each position's value times its scenario return, added up: quantities times prices times returns, one dot product per account."
+  - "`sector_matrix`: look up each ticker's sector and put a 1 in that column of its row. `shock_vector`: reject any key not in `sectors`, then read each sector's shock with a default of 0. `scenario_pnl`: compute the ticker returns `S @ shocks` first, multiply each price by its ticker's return, then multiply `Q` by that vector."
+understanding:
+  - id: u1
+    type: numeric
+    concept: la.matrices
+    prompt: >-
+      Run Ingrid's example scenario, Energy -0.15, Materials -0.08 and Utilities +0.02, on the book at the
+      last close. What is the profit or loss of ACC0027, the Okafor Family Trust's sterling account, in GBP?
+      Give it to the nearest pound, with its sign.
+    answer: -301462
+    tolerance: 1.5
+    explain: >-
+      ACC0027 holds two energy shares, Borealis Energy and Meridian Oil, and one materials share, Greywell
+      Chemicals, and no utilities. Their values times their shocks add to a loss of GBP 301,462 (GBP
+      301,462.20 to the penny). The account's other five holdings sit in sectors the scenario leaves alone,
+      so they contribute exactly zero.
+  - id: u2
+    type: mcq
+    concept: la.vectors
+    prompt: >-
+      Ranked by `scenario_pnl`, the worst account under the same scenario is ACC0021, a rand trust, at
+      -7,257,885; next come two more rand accounts, and only then ACC0029, a euro account, at -501,339.
+      What should Ingrid tell Eleanor?
+    options:
+      - "ACC0021 is by far the most exposed account, losing over fourteen times as much as ACC0029"
+      - "Nothing yet: the amounts are in four currencies, so neither the ranking nor a total across accounts means anything until each is converted. At the last close ACC0021's ZAR 7.26 million is about USD 0.41 million, and ACC0029's EUR 0.50 million is about USD 0.54 million, the larger loss"
+      - "The rand accounts should be excluded, since rand is a volatile currency"
+      - "Add the 72 numbers to get the firm's total loss under the scenario"
+    answer: 1
+    explain: >-
+      Each entry of the result is in its own account's currency, and a vector does not carry units. Sorting
+      or summing it treats rand, sterling, euro and dollars as one unit, which produces a clean, precise,
+      meaningless number. Converting at the day's rates (0.057047 dollars per rand, 1.067683 per euro)
+      reverses the order of the two accounts. A clean number is not a correct number.
+  - id: u3
+    type: mcq
+    concept: la.linear_combinations
+    prompt: >-
+      Ingrid wants to add one more line to a scenario: Brightwater Software (BWS) falls 30% on an accounting
+      investigation, and no other technology share moves. How can she express it?
+    options:
+      - "As a Technology shock of -0.30, which has the same effect"
+      - "As a Technology shock of -0.05, since BWS is one of six technology names"
+      - "It cannot be written as sector shocks: every vector `S @ shocks` moves all six technology names together, so a move in BWS alone lies outside the span of the sector columns. She needs a ticker-level vector, with -0.30 at BWS, added to the sector part"
+      - "By deleting BWS from the ticker list before running the scenario"
+    answer: 2
+    explain: >-
+      The scenarios this function can produce are exactly the combinations of the ten sector columns of
+      `S`. Each column moves a whole sector as one. A single-name shock is a different direction, so no
+      choice of sector shocks reaches it. Because the arithmetic is linear, a ticker-level vector can simply
+      be added to `S @ shocks` and the losses add up as well.
+debrief: >-
+  Ingrid's scenario is two linear maps applied in turn: `S` turns ten sector shocks into sixty ticker
+  returns, and the quantities and prices turn those into seventy-two amounts of money. That is why her
+  scenarios can be added and scaled freely, and why a hidden check could combine two of them and expect the
+  losses to add. The same structure also sets the limits: only moves inside the span of the sector columns
+  can be expressed, and the output is a vector of amounts in four currencies that must be converted before
+  anyone compares them.

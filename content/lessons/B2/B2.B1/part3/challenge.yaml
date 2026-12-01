@@ -1,0 +1,106 @@
+id: B2.B1.part3
+title: "Part 3: The answer"
+type: boss
+brief_mode: specified
+npc: camille
+xp: 50
+limits: {check_s: 10, run_s: 20}
+concepts: [calc.taylor, calc.lagrange_multipliers]
+revisits: [calc.derivative, calc.gradient, calc.constrained_solvers, calc.convexity_tests, fin.compounding, ds.scipy_optimize]
+brief: |
+  Turn the plan into the answer Camille takes to the O'Riordans. The starter holds the reference code for Parts 1
+  and 2.
+
+  **`least_cost(r, d, cap)`**: the cost today of the cheapest plan for those assumptions.
+
+  **`cost_sensitivity(r, d, cap, h)`**: a tuple `(first, second)`: the first and second derivatives of `least_cost`
+  with respect to `r`, by central differences with step `h`, re-solving the plan at every point.
+
+  **`commitment_prices(r, d, cap)`**: an array of three: what one more euro of each commitment, due on that
+  commitment's date, would add to the cheapest plan's cost today. The income's is per euro of its value at $t = 10$.
+
+  Then build `FINDINGS`, a dict with exactly these keys, for $r$ = 4%, $d$ = 6% and the EUR 200,000 limit unless the
+  key says otherwise:
+
+  | Key | Value |
+  |---|---|
+  | `"cost"` | the cheapest plan's cost today, EUR |
+  | `"cost_per_point"` | the change in that cost per percentage point of `r`: 0.01 times the first derivative with `h` = 0.0001 |
+  | `"taylor_3pct"` | the second-order Taylor estimate of the cost at $r$ = 3%, from the derivatives at 4% with `h` = 0.0001 |
+  | `"resolved_3pct"` | the cost at $r$ = 3%, re-solved |
+  | `"house_price"`, `"pledge_price"`, `"income_price"` | `commitment_prices` |
+  | `"dearest_commitment"` | `"house deposit"`, `"pledge"` or `"retirement income"`: the one whose next euro costs most |
+  | `"cap_to_raise"` | `"year 0"` to `"year 9"`: the year whose limit, raised by one euro, would lower the cost most |
+  | `"plan_is_global"` | True or False: whether the KKT conditions prove the plan is the cheapest of all, not just of its neighbours |
+  | `"assumption_risk"` | a few sentences in your own words: what could make this plan fail the family |
+
+  `"assumption_risk"` is checked for presence and length only (at least 12 words); it is your statement, and Camille
+  will read it.
+acceptance:
+  - "A percentage point a year on the fund's return is worth about EUR 34,000 of plan cost today, and the Taylor estimate at 3% is within about EUR 100 of re-solving"
+  - "The house deposit's next euro costs about 87 cents today, the pledge's about 72 and the income's about 59, and re-solving with a larger commitment confirms each price"
+  - "The choices in `FINDINGS` follow from the figures"
+hints:
+  - "Everything needed exists: the least cost is the cheapest plan's cost, the derivatives are differences of re-solved costs, and the prices are the funding multipliers from Part 2, gathered by which constraints each commitment appears in."
+  - "Commitment j's amount enters b[j], b[j + 1] and so on, each discounted by (1 + r)^-tau_j, so one more euro of it raises the least cost by (1 + r)^-tau_j times the sum of funding multipliers j onwards. The cap to raise is the year with the largest cap multiplier. Taylor: V(r + delta) is about V + V' delta + V'' delta^2 / 2, with delta = -0.01."
+  - |
+    ```
+    cost_sensitivity(r, d, cap, h):
+        up, mid, down = least_cost at r + h, r, r - h
+        first = (up - down) / (2h); second = (up - 2 mid + down) / h^2
+    commitment_prices(r, d, cap):
+        funding = kkt_prices(cheapest_plan(r, d, cap), r, d, cap)[0]
+        price_j = (1 + r)^-tau_j x sum of funding[j:]
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.lagrange_multipliers
+    prompt: "Why does a euro of the house deposit cost about 87 cents today while a euro of the income, valued at t = 10, costs about 59?"
+    options:
+      - "Because the house is more important to the family"
+      - "Each extra euro is funded by the part-filled year just before its commitment: the house's by year 1, the income's by year 7. A euro needed at t = 3 must be put aside at t = 1, costing 1.04^-2 x 1.06^-1, about 0.87 today; one needed at t = 10 can wait until t = 7, costing 1.04^-3 x 1.06^-7, about 0.59. The multipliers price the timing, which is what the family's 6% makes expensive"
+      - "Because the income is paid continuously"
+      - "Because the solver rounded them differently"
+    answer: 1
+    explain: >-
+      A shadow price is the cost of the cheapest way to meet one more unit of the constraint. Here that is always the
+      latest year with room to contribute before the commitment, and money put aside earlier costs more because the
+      business earns more than the fund. Each price reproduces exactly from that one year's arithmetic.
+  - id: u2
+    type: mcq
+    concept: calc.taylor
+    prompt: >-
+      The plan costs EUR 1.11 million at 4%, and about EUR 36,300 more if the fund earns 3%. Camille's draft says: "Fund
+      the plan with these ten contributions and every promise is met." What is wrong with it?
+    options:
+      - "Nothing: the KKT conditions prove the plan is optimal"
+      - "The cheapest plan leaves the fund at exactly zero after every commitment, so it has no margin at all. If the fund earns less than 4% and the family keeps to these contributions, the fund is overdrawn and a promise is missed. The EUR 36,300 is the cost of re-planning at 3%, not of doing nothing. The plan must be reviewed and topped up when returns disappoint, or given a buffer it does not have today"
+      - "The plan should use the Taylor estimate instead of re-solving"
+      - "Contributions should be equal every year"
+    answer: 1
+    explain: >-
+      Optimal under an assumption means tight against it. The sensitivity measures how the cheapest cost moves when the
+      plan can adapt; it does not protect a plan that cannot. A precise optimum is not a safe one, and the honest
+      advice says what has to happen if the assumed return is not earned.
+  - id: u3
+    type: mcq
+    concept: calc.convexity_tests
+    prompt: "Why can Camille say the plan is the cheapest of all possible schedules, not merely better than its neighbours?"
+    options:
+      - "Because SLSQP reported success"
+      - "Because the objective and every constraint are linear, so the problem is convex: the feasible set of schedules is convex and the cost is a linear, hence convex, function on it. For a convex problem, a point satisfying the KKT conditions, which the multipliers showed, is a global minimum"
+      - "Because the plan uses every year's limit"
+      - "Because ten variables is a small problem"
+    answer: 1
+    explain: >-
+      A solver's success flag is a statement about its stopping rule. Convexity turns the KKT conditions from
+      necessary into sufficient: positive prices on the binding constraints and the right signs everywhere else leave
+      no direction in which a feasible change could lower the cost.
+debrief: >-
+  EUR 1.11 million today, contributed as late as the promises allow, because the family's business out-earns the fund.
+  A point less on the fund's return adds about EUR 34,000 by the derivative, and EUR 36,300 when the plan is re-solved.
+  The second-order Taylor estimate gets within about EUR 100 of that. The multipliers price the promises by their
+  timing, 87, 72 and 59 cents a euro, and the year-3 limit is the one most worth raising. The plan's real fragility
+  is the one your statement names: it is optimal because it is tight, and a tight plan needs reviewing when the
+  return it assumed does not arrive.

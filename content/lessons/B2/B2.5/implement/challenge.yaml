@@ -1,0 +1,62 @@
+id: B2.5.implement
+title: Every input at once
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [calc.partial_derivatives, calc.gradient, calc.hessian]
+revisits: [calc.numerical_diff, ds.numpy_arrays]
+brief: |
+  Tobias's Fenwick Medical valuation depends on two assumptions at once, the discount rate and the terminal
+  growth rate, and he wants its sensitivity to both, and to both together. First build the general tools,
+  then the exact derivatives. Vectors are 1-D NumPy arrays; `h` is an absolute step.
+
+  **`gradient(f, x, h)`** estimates $\nabla f(\mathbf{x})$ with a central difference in each coordinate, moving one
+  input at a time. It returns an array of shape `(n,)` and must not change `x`.
+
+  **`hessian(f, x, h)`** estimates $\mathbf{H}$, shape `(n, n)`: second differences on the diagonal and the
+  four-point formula from the Understand tab off it, so that the result is symmetric.
+
+  **`valuation(x, cash_flows)`** is B2.2's valuation with `x = np.array([rate, terminal_growth])`: the forecast
+  `cash_flows` (years 1 to N, EUR million) discounted annually, plus a terminal value growing at
+  `terminal_growth`. Raise `ValueError` when the rate is not above the growth rate.
+
+  **`valuation_gradient(x, cash_flows)`** and **`valuation_hessian(x, cash_flows)`** return the exact gradient,
+  shape `(2,)`, and Hessian, shape `(2, 2)`, ordered (rate, terminal growth), from the differentiation rules.
+  They are compared with exact references to one part in a billion.
+acceptance:
+  - "`gradient` and `hessian` are exact for a quadratic, up to rounding, and the Hessian is symmetric"
+  - "For Fenwick Medical at (0.075, 0.025), the gradient is about (-215,392, 178,215): value falls with the rate and rises with growth"
+  - "The exact Hessian matches a finite-difference Hessian of `valuation`, cross partial included"
+  - "`gradient` does not modify the `x` it is given"
+hints:
+  - "A partial derivative holds every other input still. How do you move only coordinate i of a NumPy array, without touching the caller's array? For the exact Hessian, which terms of the valuation involve the terminal growth at all?"
+  - "Build a step vector of zeros with h in position i (`np.zeros(n)`, then `step[i] = h`) and evaluate `f(x + step)` and `f(x - step)`: adding makes a new array. For the cross partials, step in i and j together. The exact derivatives use the power, product and quotient rules; only the terminal term depends on g."
+  - "`gradient`: for each i, (f(x + h e_i) - f(x - h e_i)) / (2h). `hessian`: the diagonal is (f(x + h e_i) - 2 f(x) + f(x - h e_i)) / h squared, and entry (i, j) is the four-point formula, filled in symmetrically. Exactly: dV/dg = FCFF_N (1 + r) to the 1 - N over (r - g) squared; d2V/dg2 = 2 FCFF_N (1 + r) to the 1 - N over (r - g) cubed; the cross partial differentiates dV/dg in r with the product rule; d2V/dr2 differentiates B2.2's slope once more."
+  - |
+    ```
+    hessian(f, x, h):
+        n = len(x); H = zeros (n, n)
+        for i in 0..n-1:
+            H[i, i] = (f(x + h e_i) - 2 f(x) + f(x - h e_i)) / h^2
+            for j in i+1..n-1:
+                H[i, j] = (f(x + h e_i + h e_j) - f(x + h e_i - h e_j) - f(x - h e_i + h e_j) + f(x - h e_i - h e_j)) / (4 h^2)
+                H[j, i] = H[i, j]
+        give back H
+    ```
+  - |
+    ```python
+    def gradient(f, x, h):
+        x = np.asarray(x, dtype=float)
+        result = np.zeros(len(x))
+        for i in range(len(x)):
+            step = np.zeros(len(x))
+            step[i] = h
+            result[i] = (f(x + step) - f(x - step)) / (2 * h)
+        return result
+    ```
+debrief: >-
+  EUR 21.5 million per basis point of discount rate, EUR 17.8 million per basis point of terminal growth, and a
+  negative cross partial: the rate sensitivity grows as growth rises, and the growth sensitivity grows as the
+  rate falls, so the closer the two assumptions, the more fragile the valuation is to both. The general tools are the ones every optimiser in the next lessons needs, a gradient
+  and a Hessian from function values alone. Checking them on a quadratic, whose gradient and Hessian you know
+  exactly, is the test that makes them safe to use on functions you do not.

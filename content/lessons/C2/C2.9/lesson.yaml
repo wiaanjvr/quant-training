@@ -1,0 +1,135 @@
+id: C2.9
+title: Financial statement forecasting
+npc: tobias
+location: research
+estimated_minutes: 100
+
+ticket:
+  subject: The balance sheet stops balancing in year three
+  summary: >-
+    Tobias's forecasting spreadsheet balances for two years and then drifts. Build a forecast that is driven
+    by stated assumptions, linked so that it must balance, tested so that it keeps balancing, and honest
+    about how far forecasts usually miss.
+  dialog:
+    - who: tobias
+      text: "Forty tabs. Revenue on tab three, margins on tab nine, and the balance sheet on tab thirty-one, out by four million in year three."
+    - who: player
+      text: "Out by the same amount every year after that?"
+    - who: tobias
+      text: "Growing. Which tells me a flow is going somewhere it should not, and I have spent two weekends failing to find it."
+    - who: tobias
+      text: "I want a model with a handful of assumptions I can argue about, statements that cannot disagree with each other, and tests that tell me the moment they do. And I want to know how wrong a forecast like this usually is, before I put my name to one."
+    - who: player
+      text: "Drivers, links, tests, then a look at the base rates."
+    - who: tobias
+      text: "In that order. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fin.driver_forecasting
+    prompt: "Revenue of 200 grows 10% and then 5%. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      growth = np.array([0.10, 0.05])
+      revenue = 200 * np.cumprod(1 + growth)
+      print(round(float(revenue[-1]), 2))
+    answer: "231.0"
+    explain: >-
+      `np.cumprod(1 + growth)` is [1.10, 1.155]: the growth factors compound. Year two's revenue is
+      200 x 1.10 x 1.05 = 231.0. Adding the growth rates (200 x 1.15 = 230.0) would understate it, because the
+      second year's 5% applies to the larger first-year revenue.
+  - id: q2
+    type: numeric
+    concept: fin.three_statement_model
+    prompt: "A company's PP&E was 500 at the start of the year. It spends 80 on capital expenditure and depreciates 60. What is its PP&E at the year end?"
+    answer: 520
+    tolerance: 0.005
+    explain: >-
+      PP&E rolls forward: 500 + 80 - 60 = 520. Capex adds to the asset and D&A wears it down. A model that adds
+      D&A back in the cash flow statement but forgets to take it off PP&E will find its assets too large by
+      the cumulative D&A, growing every year, which is exactly how a balance sheet stops balancing.
+  - id: q3
+    type: mcq
+    concept: fin.three_statement_model
+    prompt: "In a linked forecast, why is cash the balancing item rather than a typed-in assumption?"
+    options:
+      - "Because cash never changes in a forecast"
+      - "Because cash is the result of every other flow: once operations, investment, dividends and debt are recorded on both statements they touch, cash is whatever they leave, and the balance sheet balances by construction"
+      - "Because accountants prefer round numbers for cash"
+      - "Because cash is not on the balance sheet"
+    answer: 1
+    explain: >-
+      Every transaction either moves cash or moves something on the balance sheet against something else. If
+      cash is computed from the cash flow statement, which is itself computed from the income statement and the
+      balance sheet changes, the two sides cannot disagree. Typing cash in would let them.
+  - id: q4
+    type: mcq
+    concept: fin.forecast_humility
+    prompt: "A company with a 10% operating margin is forecast to grow revenue 6% next year; its revenue comes in 4% below the forecast with costs as planned. Roughly what happens to its operating profit against the forecast?"
+    options:
+      - "It falls about 4% short, the same as revenue"
+      - "It falls much more than 4% short, because most costs were committed and the lost revenue comes almost entirely out of a thin profit"
+      - "It is unchanged, because margins are fixed"
+      - "It rises, because lower revenue means lower costs"
+    answer: 1
+    explain: >-
+      If costs were planned at 90% of the forecast revenue and stay there, a 4% revenue shortfall removes 4
+      points of forecast revenue from a profit worth 10 points: operating profit falls about 40% short. Small
+      errors in a large number become large errors in the small number left after costs, which is why profit
+      forecasts are much less reliable than revenue forecasts.
+  - id: q5
+    type: mcq
+    concept: se.unit_tests
+    prompt: "Which test would catch a model that pays dividends out of cash but forgets to deduct them from equity?"
+    options:
+      - "A test that the model returns a DataFrame"
+      - "A test that revenue grows at the stated rate"
+      - "A test that assets equal liabilities plus equity in every year, or that equity grows by exactly net income less dividends"
+      - "A test that the model runs in under a second"
+    answer: 2
+    explain: >-
+      The fault leaves cash lower than it should be with equity unchanged, so assets fall short of liabilities
+      plus equity by the cumulative dividends. A balance test catches it at once, and a test of the equity
+      roll-forward names it precisely. Tests of type or speed pass a broken model.
+
+explore:
+  intro: |
+    **A three-year forecast in a dozen lines.** The playground forecasts three years for a simplified Tamar Homeware from
+    a handful of drivers and checks that the balance sheet balances. Change the drivers, break a link on
+    purpose, and see what moves. Nothing here is graded.
+  datasets: [v1/finance/income_statement.csv]
+  experiments:
+    - id: e1
+      prompt: "Change `growth` to three years of 0.12 and run again. Create `revenue_2028`: the forecast revenue for FY2028."
+      insight: >-
+        About 1,690 million, against about 1,393 at the starter's growth. Three years of a growth assumption
+        compound into a revenue a fifth larger: the single most consequential number in most forecasts is the one
+        typed into the growth cell.
+    - id: e2
+      prompt: "Break a link: in the loop, stop subtracting `dividends` from `equity` (leave the cash line alone). Run it and look at `gaps`."
+      insight: >-
+        The balance check is no longer zero, and the gap grows every year by that year's dividend. That is the
+        signature of a flow recorded on one statement and not the other, and exactly the kind of error that
+        made Tobias's spreadsheet drift.
+    - id: e3
+      prompt: "Create `history_growth`: Tamar Homeware's actual revenue growth for FY2022 to FY2025, from `income`, as a Series. Compare it with the growth you assumed."
+      insight: >-
+        Tamar's growth ranged from about 2% to 14% a year. A single steady growth assumption is a simplification
+        of a much bumpier history, and the forecast should carry a range that reflects that bumpiness.
+
+capability:
+  id: linked_forecast_model
+  name: Linked forecast model
+  description: >-
+    A driver-based three-statement forecast that balances by construction, a set of tests that fail the
+    moment a link breaks, and a measured base rate of how far simple revenue forecasts miss.
+
+debrief:
+  - who: tobias
+    text: "Your tests found my year-three error in the time it took me to describe it. Depreciation, added back to cash, never taken off the fixed assets."
+  - who: tobias
+    text: "And four per cent. The typical miss on revenue alone, a year ahead, using only what we knew. I will be quoting ranges from now on."
+  - who: tobias
+    text: "Eleanor asked whether the model can tell her what Tamar will earn. I told her it can tell her what Tamar would earn if I am right, which is a different and much less exciting thing."

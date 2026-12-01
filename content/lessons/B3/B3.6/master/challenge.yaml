@@ -1,0 +1,110 @@
+id: B3.6.master
+title: "Assessment: ten days from one"
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [prob.standard_deviation, prob.variance, prob.moments]
+revisits: [prob.fat_tails, prob.expectation, fin.simple_return]
+datasets: [v1/market/index.csv, v1/market/regimes.csv]
+brief: |
+  Ingrid's risk system turns every daily volatility into a ten-day one with the square root of 10, and into an
+  annual one with the square root of 252. She wants a standard test of whether the data supports that, for the
+  index and for any holding.
+
+  > For a price series and a horizon of h days, I want to see whether the variance of h-day returns grows as the
+  > rule says, whether their tails thin out as they would if days were independent, and how strongly the size of
+  > one day's move predicts the next. And I want the volatility in each of research's regimes, because a figure
+  > measured in a calm spell is not the risk of a turbulent one.
+  >
+  > **`horizon_returns(prices, h)`**: the non-overlapping h-day simple returns of `prices`, a pandas Series in
+  > date order: the returns between the prices on days 0, h, 2h and so on, counting the first price as day 0. A
+  > final stretch shorter than h days is left out. Return a Series indexed by the date each return ends on.
+  >
+  > **`horizon_report(prices, h)`** returns a dict with exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"daily_vol"` | the sample standard deviation (`ddof=1`) of the daily returns, times the square root of 252 |
+  > | `"horizon_vol"` | the sample standard deviation of the h-day returns, times the square root of 252 / h |
+  > | `"variance_ratio"` | the sample variance of the h-day returns over h times the sample variance of the daily returns |
+  > | `"daily_kurtosis"`, `"horizon_kurtosis"` | the excess kurtosis of the daily and of the h-day returns, as `scipy.stats.kurtosis` computes it with its defaults |
+  > | `"iid_kurtosis"` | the h-day excess kurtosis that independent, identically distributed days would give: `daily_kurtosis / h` |
+  > | `"size_autocorrelation"` | the correlation between the absolute daily return and the previous day's, as `Series.autocorr` computes it |
+  >
+  > **`regime_volatility(prices, regimes)`**: a dict from each regime label to the annualised volatility (`ddof=1`,
+  > square root of 252) of the daily returns in that regime. A return belongs to the regime of the date it ends on.
+  > `regimes` is a Series of labels indexed by date, and may cover dates that `prices` does not.
+  >
+  > Run it on the index for 5 and 10 days, and for the regimes in `regimes.csv`.
+  >
+  > I.S.
+
+  Daily returns are simple returns, `P_t / P_{t-1} - 1`. Neither function may change the data it is given. This is
+  an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "For the index, 156 five-day returns and 78 ten-day returns, with variance ratios of about 1.09 and 0.98"
+  - "Five-day excess kurtosis 4.13, against 0.85 if days were independent; size autocorrelation 0.31"
+  - "Annualised volatility by regime from 11% (calm) to 37% (high volatility)"
+  - "The report works for any price series and horizon, including h = 1"
+hints:
+  - "Two different claims are being tested. The square-root-of-time rule for the variance needs only uncorrelated days. Thinning tails need independent days. Clustering of large moves breaks the second without the first."
+  - "`prices.iloc[::h]` keeps days 0, h, 2h and so on; `pct_change()` then gives the h-day returns. `scipy.stats.kurtosis` with its defaults gives the excess kurtosis. `returns.abs().autocorr()` is the lag-1 correlation of the sizes of moves. For the regimes, align the labels to the return dates with `reindex` and group."
+  - "`horizon_report`: compute the daily and the h-day returns, then each figure from its definition. `variance_ratio` is `var(h-day) / (h * var(daily))`, both with `ddof=1`. `regime_volatility`: daily returns, labels reindexed to their dates, then the standard deviation in each group times `sqrt(252)`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.variance
+    prompt: >-
+      The variance ratio is 1.09 at 5 days and 0.98 at 10 days, and 1.19 at 21 days, where three years give only 37
+      non-overlapping returns. A colleague concludes that the rule understates monthly risk by 19%. What should
+      Ingrid reply?
+    options:
+      - "He is right: 1.19 is the measured ratio"
+      - "A variance estimated from 37 returns is very noisy, so a ratio of 1.19 is well within what chance produces when the true ratio is 1. Taken together the ratios say the variance grows roughly as the rule says; where the rule fails, the kurtosis and the regimes show it"
+      - "The rule overstates monthly risk, because the ratio at 10 days is below 1"
+      - "Variance ratios cannot be computed from simple returns"
+    answer: 1
+    explain: >-
+      The sampling error of a variance from n returns is roughly a fraction sqrt(2 / n) of the variance, more with
+      fat tails: about a quarter for 37 returns. A clean-looking number from a small sample is not a measurement of
+      a 19% effect. The daily returns' correlation with the next day's is 0.02, and every ratio is consistent with
+      1; the evidence against the rule is elsewhere.
+  - id: u2
+    type: mcq
+    concept: prob.moments
+    prompt: >-
+      The risk system treats ten-day returns as close to normal, on the grounds that each is a sum of ten daily
+      returns. Ten-day excess kurtosis is 1.81, against 0.43 if days were independent. What follows?
+    options:
+      - "Nothing: 1.81 is close enough to 0"
+      - "The thinning of the tails that the system relies on needs independent days. Because large moves cluster, ten-day returns stay fat-tailed, so a normal ten-day model understates the chance of an extreme ten days, even though its standard deviation is about right"
+      - "The square-root-of-time rule gives the wrong ten-day standard deviation"
+      - "Ten-day returns are thinner-tailed than daily ones, so the system is conservative"
+    answer: 1
+    explain: >-
+      Uncorrelated is not independent. The sizes of moves are strongly correlated (0.31 from one day to the next),
+      so a violent day tends to be followed by others and their sum can be extreme. The variance still adds up;
+      the shape does not settle down as fast as independence would make it.
+  - id: u3
+    type: mcq
+    concept: prob.standard_deviation
+    prompt: >-
+      The data ends in a calm spell, and the last three months' daily standard deviation, scaled by the square root
+      of 252, is about 12%. Over three years it was 16.6%, and in high-volatility spells 37%. A client asks how
+      volatile the index is. What should the answer be built on?
+    options:
+      - "12%, because it is the most recent figure"
+      - "Each figure is a correct scaling of the days it was measured on. Volatility clusters, so the calm-spell figure describes calm markets, not the year ahead: give the long-run figure, say that recent months were calmer, and that turbulent spells have run at more than twice the average"
+      - "37%, because risk figures should always be the worst case"
+      - "The average of the three"
+    answer: 1
+    explain: >-
+      The square-root-of-time rule scales a daily standard deviation correctly only if that standard deviation
+      describes the days that follow. When volatility comes in regimes, a recent quiet spell is information about
+      the recent past. Stating which regime a figure came from is what makes it honest.
+debrief: >-
+  The variance followed the rule closely enough: ratios near 1 at five and ten days, from returns that are almost
+  uncorrelated. Everything beyond the variance did not: five-day kurtosis of 4.1 where independence predicts 0.85,
+  a 0.31 correlation in the size of moves, and volatility of 11% in calm markets and 37% in turbulent ones. The
+  square root of ten is a rule about the variance of uncorrelated days. Used for tails, or applied to a calm
+  spell's figure, it is a rule about a market the firm does not have.

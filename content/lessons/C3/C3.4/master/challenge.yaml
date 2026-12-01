@@ -1,0 +1,95 @@
+id: C3.4.master
+title: "Assessment: Blackwater from the statements up"
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [val.fcff_dcf, val.explicit_forecast, val.fcfe]
+revisits: [val.present_value, val.gordon_growth, val.wacc, fin.working_capital, val.wacc_pitfalls]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv]
+brief: |
+  Eleanor's request, in full, for the investment committee:
+
+  > I want one function that values a company from its own statements, and one page of assumptions that I can
+  > change. I will run it on Blackwater, and on other companies the committee asks about.
+  >
+  > **`dcf_valuation(income, balance_sheet, ticker, base_year, assumptions)`**
+  >
+  > - `income` and `balance_sheet` are the two statement tables as `pd.read_csv` returns them.
+  > - The base year's revenue is its `revenue_m`; its NWC is `receivables_m + inventory_m - payables_m`.
+  > - `assumptions` is a dict with the keys `"growth"` (one revenue growth rate per forecast year), `"ebitda_margin"`,
+  >   `"da_pct"`, `"capex_pct"`, `"nwc_pct"`, `"tax_rate"`, `"wacc"` and `"terminal_growth"`.
+  > - Forecast free cash flow to the firm exactly as Research's forecast does: a DataFrame indexed by fiscal year
+  >   with the columns `revenue`, `ebitda`, `d_and_a`, `ebit`, `nopat`, `capex`, `change_nwc`, `fcff`.
+  > - Discount each year's FCFF at the WACC, the first year one year away. After the last forecast year, the
+  >   terminal value is that year's FCFF grown once at `terminal_growth`, divided by `wacc - terminal_growth`,
+  >   standing at the end of the last forecast year.
+  >
+  > Return a dict with exactly the keys `"forecast"` (the DataFrame), `"pv_explicit"`, `"terminal_value"` (at the end
+  > of the forecast), `"pv_terminal"` and `"enterprise_value"`. Raise `ValueError` if the WACC is not above terminal
+  > growth, or if the statements have no row for the ticker and year. Change neither the tables nor the assumptions.
+  >
+  > And put my base case at the top of your file, as a dict called `ASSUMPTIONS`, so that anyone can see it.
+  > E.V.
+
+  Eleanor's base case for BKL, from FY2025: growth 9%, 8%, 7%, 6% and 5%; EBITDA margin 17.5%; D&A 4.67% of
+  revenue; capex 6.3%; NWC 12%; tax 26.5%; WACC 14.4%; terminal growth 5%.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "BKL's enterprise value in Eleanor's base case is about ZAR 1,082 million, about two thirds of it from the terminal value"
+  - "The base year is read from the statements; any company, any base year and any number of forecast years work"
+  - "The terminal value stands at the end of the forecast and is discounted by its length"
+  - "`ASSUMPTIONS` holds Eleanor's base case; impossible inputs raise `ValueError`; nothing passed in is changed"
+hints:
+  - "Three stages, each of which you have built before: read the base year from the statements, forecast the cash flows from the drivers, then discount them and add a Gordon value for everything after the last year."
+  - "Filter each statement to the ticker and base year and raise if the selection is empty. Your Apply forecast does the middle stage unchanged; the discount factors are `(1 + wacc) ** np.arange(1, n + 1)`, and the terminal value is discounted by the last of them."
+  - "Guard first (`wacc <= terminal_growth`), then base revenue and base NWC from the two filtered rows, then the forecast table, then `pv_explicit = sum(fcff / factors)`, `terminal_value = fcff[-1] * (1 + g) / (wacc - g)`, `pv_terminal = terminal_value / factors[-1]`, and their sum. Build `ASSUMPTIONS` as a plain dict literal with the eight keys."
+understanding:
+  - id: u1
+    type: numeric
+    concept: val.fcff_dcf
+    prompt: "Using your function: what is BKL's enterprise value in Eleanor's base case, in ZAR millions, to the nearest million?"
+    answer: 1082
+    tolerance: 1
+    explain: >-
+      About ZAR 1,082 million: 364 from FY2026 to FY2030 and 718 from the terminal value. Two thirds of the value
+      rests on what is assumed about the years after 2030, which is where the next lesson goes.
+  - id: u2
+    type: mcq
+    concept: val.fcff_dcf
+    prompt: >-
+      The market values BKL's equity at ZAR 1,939 million and its net debt is 336, an enterprise value of about
+      2,276: more than twice your model's figure. What should go to the committee?
+    options:
+      - "That BKL is overvalued by more than half, and the position should be sold"
+      - "That the model must be wrong, because the market knows better"
+      - "That the price and these assumptions disagree. At these cash flows the price implies a WACC of about 9.5%, or much faster growth; the committee should decide which assumptions it believes before concluding anything"
+      - "That the WACC should be lowered until the model matches the price"
+    answer: 2
+    explain: >-
+      A DCF does not discover a true value; it says what value follows from stated assumptions. The gap is large
+      enough to matter, and it points to specific questions: is BKL's risk lower than its beta says, will it grow
+      faster, or is the price optimistic? Tuning the inputs to match the price hides the question, and declaring the
+      shares overvalued treats a set of assumptions as a fact.
+  - id: u3
+    type: mcq
+    concept: val.fcfe
+    prompt: >-
+      Tobias suggests a cross-check: forecast BKL's free cash flow to equity for FY2026 to FY2030 and discount it at
+      the WACC. What do you tell him?
+    options:
+      - "Good idea: the two methods must give the same enterprise value"
+      - "FCFE belongs to shareholders alone and must be discounted at the cost of equity, 15.9%, to give equity value. It also needs a forecast of BKL's borrowing, and it agrees with the FCFF route only if that borrowing matches the debt in the WACC's weights"
+      - "FCFE should be discounted at the cost of debt"
+      - "FCFE cannot be forecast"
+    answer: 1
+    explain: >-
+      Cash flow to equity is after lenders have been paid, a riskier claim than the whole firm's cash flow, so its
+      rate is the cost of equity, and its result is equity value, not enterprise value. Because FCFE includes net
+      borrowing, it depends on a financing plan; the FCFF route hides that plan in the WACC's weights. When the two
+      disagree, the usual cause is that the plan and the weights describe different companies.
+debrief: >-
+  You built the whole chain: statements, drivers, forecast, discounting, terminal value. Eleanor can change any
+  assumption and see the value move, which is the point of the exercise. Notice how much the result depends on
+  inputs outside the forecast table: the WACC and the terminal growth rate are two numbers, and between them they
+  decide most of the answer.

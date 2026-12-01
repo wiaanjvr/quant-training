@@ -1,0 +1,76 @@
+id: B3.1.implement
+title: Five dividends, one question
+type: mathematical
+brief_mode: scaffolded
+npc: camille
+concepts: [prob.sample_space, prob.complement_union, prob.simulation]
+revisits: [ds.numpy_random, ds.numpy_indexing, se.reproducibility]
+brief: |
+  Camille Laurent needs one figure for the Vale Charitable Foundation's trustees: the probability that at
+  least one of the foundation's five largest holdings cuts its dividend this year. Tobias has sent research's
+  estimate for each company.
+
+  | Holding | Company | Probability of a cut this year |
+  |---|---|---|
+  | FLM | Fairlight Machinery | 0.04 |
+  | CFA | Crestfall Aerospace | 0.09 |
+  | QWL | Queensway Land | 0.06 |
+  | GWC | Greywell Chemicals | 0.11 |
+  | LWO | Lowther Offices | 0.05 |
+
+  Write four functions. `probs` is a list or NumPy array of probabilities, one per holding.
+
+  **`prob_at_least_one(probs)`** returns the probability that at least one of the events happens, treating
+  them as unconnected: knowing that one happened tells you nothing about the others.
+
+  **`union_bounds(probs)`** returns a tuple `(lower, upper)`: the smallest and the largest value the
+  probability of at least one event can take, whatever the connection between them.
+
+  **`simulate_cuts(probs, n, rng)`** returns a NumPy array of booleans with shape `(n, len(probs))`: one row
+  per simulated year, one column per holding, `True` where that holding cuts. Each column is `True` with its
+  own probability, independently of the others. `rng` is a `numpy.random.Generator`: draw only from it.
+
+  **`share_with_any(cuts)`** returns the share of rows of such an array that contain at least one `True`.
+
+  Then make one generator with `np.random.default_rng(20261201)`, simulate 100,000 years, and print the exact
+  answer, the simulated estimate and the bounds for Tobias's five estimates.
+acceptance:
+  - "`prob_at_least_one` gives about 0.3057 for Tobias's five estimates, and handles a single holding, a probability of zero and a certainty"
+  - "`union_bounds` gives `(0.11, 0.35)` for the five, and never an upper bound above 1"
+  - "`simulate_cuts` returns an `(n, k)` boolean array whose columns occur at their own rates, reproducibly from `rng`"
+  - "`share_with_any` of a large simulation agrees with the exact answer to within sampling error"
+hints:
+  - "For at least one event, which is easier to count: the outcomes in which at least one happens, or the single outcome in which none does? For the bounds, ask what the union of events must contain, and what the axioms say about adding probabilities."
+  - "The complement rule, P(at least one) = 1 - P(none), with the product rule for unconnected events. For the bounds: the largest single probability, and the sum capped at 1. For the simulation, `rng.random((n, k))` compared with the probabilities, and `.any(axis=1)` for the share."
+  - "`prob_at_least_one`: multiply together one minus each probability (that is the chance that none happens) and subtract the product from one. `union_bounds`: the lower bound is the maximum probability and the upper bound is the smaller of 1 and the sum. `simulate_cuts`: draw an `(n, k)` array of uniform numbers and compare it with the probabilities; a row of `k` values broadcasts across every row. `share_with_any`: ask each row whether any entry is True, and take the mean."
+  - |
+    ```
+    prob_at_least_one(probs):
+        none = product of (1 - p) over the probabilities
+        give back 1 - none
+
+    union_bounds(probs):
+        give back (largest probability, smaller of 1 and the sum)
+
+    simulate_cuts(probs, n, rng):
+        u = uniform draws from rng, shape (n, number of holdings)
+        give back u < probs
+
+    share_with_any(cuts):
+        give back the mean of "any True in the row"
+    ```
+  - |
+    ```python
+    def prob_at_least_one(probs):
+        probs = np.asarray(probs, dtype=float)
+        return float(1 - np.prod(1 - probs))
+    ```
+    `union_bounds` uses `probs.max()` and `min(1.0, probs.sum())`; the two simulation functions are one line
+    each.
+debrief: >-
+  You have two answers to Camille's question and they do different jobs. The exact 0.3057 rests on the
+  assumption that the cuts are unconnected; the bounds of 0.11 and 0.35 rest on nothing but the axioms and
+  research's five numbers. Of the four advisers, the 5% and the 50% guesses fall outside the bounds, so they
+  were not opinions but arithmetic errors. The simulation agreed with the exact figure to within a few tenths
+  of a point, which is what a check is for: when you can count, simulate to confirm the count; when you cannot,
+  the simulation is the count.

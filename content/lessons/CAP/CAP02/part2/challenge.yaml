@@ -1,0 +1,84 @@
+id: CAP02.part2
+title: "Part 2: Analytics"
+type: data
+brief_mode: specified
+npc: tobias
+datasets: [v1/market/securities.csv, v1/market/prices.csv]
+concepts: [fin.margins, fin.roic, fin.net_debt, fin.one_offs, fin.red_flags, val.ev_ebitda, val.pe, val.multiple_pitfalls]
+revisits: [fin.roe_dupont, fin.leverage_ratios, fin.eps, fin.accrual_ratio, fin.working_capital, fin.peer_comparison, fin.point_in_time_fundamentals, ds.pandas_groupby]
+limits: {run_s: 30, check_s: 40, cpu_s: 240, wall_s: 300, memory_mb: 1024}
+brief: |
+  The figures are checked. Now one set of definitions for every number an analyst reads first, and the
+  problems a committee should hear about. Tobias's specification:
+
+  > **`ratios(company)`** takes a dict from `load_company` and returns a DataFrame indexed by `fiscal_year`
+  > (the income statement's years) with these float columns, in order. Balances are year-end; "underlying"
+  > figures, net debt and the normalised tax rate are the briefing's.
+  >
+  > | Column | Definition |
+  > |---|---|
+  > | `revenue_growth` | revenue / last year's revenue - 1 |
+  > | `gross_margin`, `ebitda_margin`, `underlying_ebitda_margin`, `operating_margin`, `underlying_operating_margin`, `net_margin` | each figure / revenue |
+  > | `roe` | net income / total equity |
+  > | `roic` | underlying operating profit x (1 - normalised tax rate) / (total equity + net debt) |
+  > | `net_debt` | net debt, in millions |
+  > | `net_debt_to_ebitda` | net debt / underlying EBITDA |
+  > | `interest_cover` | underlying operating profit / interest expense |
+  > | `fcf_margin` | free cash flow / revenue |
+  > | `eps`, `underlying_eps` | net income, underlying net income / weighted average shares |
+  > | `dps` | dividend per share declared |
+  >
+  > A ratio is `NaN` when its denominator is zero, negative or missing. For Financials, the margins
+  > other than net margin, `roic`, `net_debt`, `net_debt_to_ebitda`, `interest_cover` and `fcf_margin` are
+  > `NaN` in every year.
+  >
+  > **`peer_table(folder=".", as_of=None)`** returns a DataFrame indexed by `ticker`, one row for every
+  > company with a filing in `folder`, with the columns `sector`, `price_date`, `fiscal_year`, `close`,
+  > `market_cap`, `net_debt`, `enterprise_value`, `pe`, `underlying_pe`, `pb` and `ev_ebitda`, in that
+  > order. `price_date` is the latest date in `prices.csv` on or before `as_of` (ISO text); each company's
+  > figures are those of the latest fiscal year known on that date, in the versions known then. `pe` and
+  > `underlying_pe` divide market capitalisation by net income and underlying net income, `pb` by total
+  > equity, `ev_ebitda` divides enterprise value by underlying EBITDA. For Financials, `net_debt`,
+  > `enterprise_value` and `ev_ebitda` are `NaN`.
+  >
+  > **`quality_review(company)`** returns a DataFrame with the columns `problem`, `fiscal_year` and
+  > `measure`: one row for each problem in the company's latest fiscal year, and a `restated_down` row for
+  > every year whose net income the company has restated downwards. `measure` is the number that shows the
+  > problem. Use only these names:
+  >
+  > | `problem` | Raise it when |
+  > |---|---|
+  > | `receivables_build` | customers are taking materially longer to pay than they used to |
+  > | `inventory_build` | stock is building up materially faster than it is sold |
+  > | `payables_stretch` | suppliers are being paid materially later than they used to |
+  > | `rising_accruals` | profit runs materially further ahead of operating cash flow than it used to |
+  > | `capitalising_more` | a materially larger share of spending is capitalised instead of expensed |
+  > | `one_off_gain`, `one_off_charge` | profit includes a material one-off gain, or a material write-down |
+  > | `restated_down` | a year's net income has been restated downwards |
+  >
+  > "Materially" is yours to decide, once, for every company: high enough that noise raises nothing, low
+  > enough that a real problem is never missed. Banks and insurers have no trade working capital in the
+  > template, so their reviews never raise the first four. None of the three functions changes the
+  > company it is given.
+  >
+  > T.H.
+
+  The starter includes research's reference solution to part 1. The checks run your review on all forty
+  companies: every problem in `manifest.json`'s `planted_latest` must be found, and at most two problems
+  may be raised that research did not plant (the movements it lists as `unassessed_latest` count neither
+  way). Hidden cases plant problems where you have not looked. Your code must not read the manifest.
+acceptance:
+  - "Ratios follow research's definitions, with one-off items out of the underlying figures"
+  - "Net cash is negative net debt; losses and negative EBITDA leave multiples undefined, never negative"
+  - "The peer table uses the latest close and the accounts known on that date, for any date"
+  - "Every planted problem is found and no more than two false alarms are raised across the forty"
+hints:
+  - "Three different shapes of question: one company over five years, every company on one date, and one company's latest year against its own past. For each, which statements and which years does it need, and which loaded companies can it reuse?"
+  - "For `ratios`, reindex the balance sheet and cash flow onto the income statement's years and divide with a guard (`(top / bottom).where(bottom > 0)`). For `peer_table`, load each company with `as_of` set to the price date and take its last row. For the review, compute each measure as a Series over the years, compare the latest value with the mean of the earlier ones, and read restatements from `company['issues']`."
+  - "Underlying EBITDA is EBITDA - other operating income; underlying operating profit adds back impairment too; underlying net income is net income + (impairment - other operating income) x 0.75. For the review: DSO, DIO and DPO in days on year-end balances and a 365-day year, the accrual ratio on average total assets, the capitalisation rate as capitalised development over (operating expenses + capitalised development), and one-off items as a share of revenue; thresholds of about ten days, one point of assets, two points of spending and one per cent of revenue separate the planted problems from the noise in this delivery. A `restated_down` row comes from a net income restatement whose `as_used` is below its `as_filed`."
+debrief: >-
+  Look at what one set of definitions does to an argument. Sable's reported P/E is undefined and its underlying
+  P/E is a number; both are now on the page, and nobody can quietly choose the one that suits their case. Look
+  too at Quillon on 30 June 2025: the review, run on the accounts as first published, raised a receivables build
+  eight months before the company admitted it. A screen tested on today's restated history would never have
+  seen it, which is why every backtest of a flag must use the figures as they were known at the time.

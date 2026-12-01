@@ -1,0 +1,109 @@
+id: B2.5.master
+title: "Assessment: prices and the rand together"
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [calc.partial_derivatives, calc.gradient, calc.hessian, calc.multivariable_chain]
+revisits: [calc.taylor, ds.numpy_arrays]
+datasets: [v1/market/holdings.csv, v1/market/accounts.csv, v1/market/securities.csv, v1/market/prices.csv, v1/market/fx_rates.csv]
+brief: |
+  The Nkosi Family Trust reports in rand and holds shares in three accounts: rand, sterling and dollars. Its
+  value moves with every share price and with the rand's exchange rates at once, and the trustees want to
+  know how.
+
+  > Write the value in rand as a function of the local prices $p_i$ and the exchange rates (rand per unit of
+  > each currency, 1 for the rand itself), with $s_{\text{ccy}(i)}$ the rate of holding $i$'s currency:
+  > $V = \sum_i q_i\, p_i\, s_{\text{ccy}(i)}$. `prices` and
+  > `quantities` are arrays with one entry per holding, `fx` an array with one rate per currency, and
+  > `currency_index` an integer array giving each holding's position in `fx`.
+  >
+  > **`client_value(prices, fx, quantities, currency_index)`**: $V$.
+  >
+  > **`value_gradient(...)`** (same arguments): a tuple of two arrays, the partial derivatives of $V$ with
+  > respect to every price and with respect to every exchange rate (one per entry of `fx`).
+  >
+  > **`value_hessian(...)`**: the Hessian of $V$ with the prices first and the exchange rates after them, a
+  > square array with `len(prices) + len(fx)` rows.
+  >
+  > **`scenario_change(prices, fx, quantities, currency_index, price_moves, fx_moves)`**: the second-order
+  > Taylor estimate of the change in $V$ when each price moves by the proportion in `price_moves` and each
+  > exchange rate by the proportion in `fx_moves` (`-0.15` is a fall of 15%).
+  >
+  > **`market_slope(prices, fx, quantities, currency_index, betas, fx_betas)`**: $dV/d\theta$ at $\theta = 0$
+  > when every price follows a market factor $\theta$ as $p_i(1 + \beta_i \theta)$ and every exchange rate $s$ as
+  > $s(1 + \gamma\theta)$, with each currency's $\gamma$ in `fx_betas`.
+  >
+  > Then, for the trust's holdings at the close of 30 October 2026, with `fx` ordered ZAR, GBP, USD: set
+  > `RAND_WEAKER` to your estimate of the change in value if every share falls by 15% and the rand weakens by
+  > 10% against both the pound and the dollar, and `MARKET_SLOPE` to the market slope with each share's `beta`
+  > from `securities.csv` and $\gamma$ = 0, -0.6, -0.6 (the rand tends to weaken when markets fall).
+  >
+  > C.L.
+
+  The trust is client `C023` in `accounts.csv`. `fx_rates.csv` gives US dollars per unit of EUR, GBP and ZAR.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`value_gradient` gives every partial derivative: each price's is its quantity times its exchange rate, each rate's is the local value held in that currency"
+  - "`value_hessian` is symmetric, zero except where a price meets its own currency's rate"
+  - "`scenario_change` agrees with a full repricing, even for large moves"
+  - "`RAND_WEAKER` is about ZAR -90.7 million and `MARKET_SLOPE` follows from the multivariable chain rule"
+hints:
+  - "Hold everything but one input fixed: what is the derivative of one holding's q p s in its price, and in its currency's rate? Which second derivatives are not zero? For the market, every input moves with the factor at once."
+  - "The partial in each price is its quantity times its currency's rate; the partial in each rate adds up quantity times price over the holdings in that currency (`np.bincount` with `weights=` does it in one line). The only non-zero second derivatives are the cross partials, each holding's quantity, at its own row and at the column of its currency's rate (`len(prices) + currency_index`), and their mirror images. A proportional move becomes an absolute one by multiplying by the starting value. The market slope is the gradient dotted with the rates of change: each price times its beta, each exchange rate times its gamma."
+  - "`scenario_change`: build the change vector (prices times price_moves, then fx times fx_moves), and return gradient dot change plus half of change times Hessian times change. For the trust, select C023's accounts, merge the holdings with the 30 October closes and with `securities.csv` for currency and beta, and build fx from USD per unit: rand per pound is GBP's USD rate divided by ZAR's, rand per dollar is one divided by ZAR's."
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.hessian
+    prompt: >-
+      Your second-order estimate of RAND_WEAKER equals a full repricing to the cent, although the moves are 15%
+      and 10%. The bond estimates of B2.3 drifted at large shocks. Why is this one exact?
+    options:
+      - "Because the moves are small"
+      - "Because V is linear in each price and in each exchange rate separately: all its third and higher derivatives are zero, so the second-order Taylor polynomial is V itself. The only curvature is the cross term, each quantity times the price change times the rate change"
+      - "Because exchange rates do not have curvature"
+      - "It is a coincidence of these numbers"
+    answer: 1
+    explain: >-
+      Taylor's error is the first term left out. For a bond, the third derivative is not zero, so the error grows
+      with the cube of the shock. Here V is a sum of products q_i p_i s_c: differentiate any term three times and
+      you get zero. The first-order estimate misses exactly the cross term, about ZAR 3.8 million here: the
+      shares fell 15% in a currency that rose 10%.
+  - id: u2
+    type: mcq
+    concept: calc.multivariable_chain
+    prompt: >-
+      MARKET_SLOPE is about ZAR 506 million per unit of the market factor; with the rand held fixed it would be
+      about ZAR 657 million. Camille wants to tell the trustees that the rand protects them in a crash. What
+      should you say?
+    options:
+      - "Agree: the slope proves the protection"
+      - "The slope says that, near today and if the rand moves with the market as assumed, a weaker rand offsets about a quarter of the market's effect, through the third of the portfolio held abroad. The 0.6 is an assumed tendency, not a contract; in some crises it fails, and a derivative at a factor of zero says little about a large move"
+      - "Disagree: exchange rates cannot be included in a derivative"
+      - "Agree, and add that the trust should hold only foreign shares"
+    answer: 1
+    explain: >-
+      The multivariable chain rule adds the two channels exactly, but only for the inputs and the assumed rates of
+      change. The gamma of -0.6 is a description of how the rand has tended to move, and the rand holdings, about
+      two thirds of the trust, get no cushion at all. A clean number is not a guarantee.
+  - id: u3
+    type: mcq
+    concept: calc.partial_derivatives
+    prompt: "The partial derivative of V with respect to the rand-per-dollar rate is about 7.56 million. What does it measure?"
+    options:
+      - "The trust's value in rand"
+      - "The trust's dollar holdings valued in dollars: each extra rand per dollar adds that many rand to the value, so a 1% weaker rand, about 0.175 on the rate, adds about ZAR 1.3 million"
+      - "The number of dollar shares held"
+      - "The change in value for a 1% move in the rate"
+    answer: 1
+    explain: >-
+      Holding every price fixed, V changes with the dollar rate through the dollar holdings only, at their dollar
+      value per unit of the rate: USD 7.56 million. The partial is the trust's dollar exposure. Multiplying by a
+      proportional move of the rate, 1% of 17.53, turns it into rand.
+debrief: >-
+  A value that depends on prices and exchange rates is linear in each and curved only where they meet, so its
+  Hessian is almost all zeros and its second-order Taylor polynomial is exact. The multivariable chain rule
+  turned one market scenario into two channels, shares and the rand, added exactly. Everything uncertain sits
+  in the inputs you assumed, the betas and the rand's tendency to weaken in a sell-off, which is the sentence
+  the trustees most need to hear.

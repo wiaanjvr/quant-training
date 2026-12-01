@@ -1,0 +1,150 @@
+id: B2.3
+title: "The chain rule and Taylor approximation"
+npc: dev
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Every bond, every shock, before nine o'clock
+  summary: >-
+    Ingrid's stress test reprices every bond under every scenario and takes most of the morning. She wants two
+    numbers per bond that estimate any small shock in one line, and to know exactly when the estimate stops
+    being good enough.
+  dialog:
+    - who: dev
+      text: "Ingrid's stress spreadsheet reprices all sixty-four bonds under eleven scenarios, every morning. It finishes at about ten past ten."
+    - who: dev
+      text: "She says the risk desk at her last firm had two numbers per bond and did the whole thing in a column. Duration and something."
+    - who: player
+      text: "Convexity. A first and a second derivative of the price, and a Taylor approximation to put them together."
+    - who: dev
+      text: "She also wants to know when the column is wrong. Her words: 'a shortcut I cannot bound is not a shortcut'."
+    - who: dev
+      text: "The second derivative needs the chain rule twice, apparently. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: calc.chain_rule
+    prompt: "What is the derivative of $(1 + y/2)^{-20}$ with respect to $y$?"
+    options:
+      - "$-20(1 + y/2)^{-21}$"
+      - "$-10(1 + y/2)^{-21}$"
+      - "$-20(1 + y/2)^{-19}$"
+      - "$-40(1 + y/2)^{-21}$"
+    answer: 1
+    explain: >-
+      Outside: u to the -20, whose derivative is -20u to the -21. Inside: u = 1 + y/2, whose derivative is 1/2.
+      Multiply: -20 x 1/2 x (1 + y/2) to the -21 = -10(1 + y/2) to the -21. Forgetting the inner derivative gives
+      the first option, twice too steep: the classic chain-rule slip.
+  - id: q2
+    type: numeric
+    concept: calc.chain_rule
+    prompt: "A payment of 1,000 in five years, discounted continuously at rate $r$, is worth $1000\\,e^{-5r}$. What is its derivative at $r = 0.04$? Give two decimal places."
+    answer: -4093.65
+    tolerance: 0.01
+    explain: >-
+      Outside e to the u, inside u = -5r with derivative -5. So the derivative is -5 x 1000 x e to the -0.2 =
+      -4,093.65. Divided by the value it is exactly -5: under continuous discounting a single payment's
+      proportional sensitivity is its time to payment.
+  - id: q3
+    type: mcq
+    concept: calc.second_derivative
+    prompt: "Every term of a bond's $P''(y)$ is positive. What does that say about the bond?"
+    options:
+      - "Its price rises with its yield"
+      - "Its price curve bends upwards: for the same size of move, the price rises more when yields fall than it falls when they rise"
+      - "Its duration is constant"
+      - "Nothing useful: second derivatives are only a refinement"
+    answer: 1
+    explain: >-
+      A positive second derivative means the slope increases with y: the curve is convex. Starting from today's
+      yield, the tangent line lies below the curve on both sides, so the true price after a fall in yields is
+      above the linear estimate and after a rise it is above it too. Lower losses and higher gains than the
+      duration alone predicts.
+  - id: q4
+    type: numeric
+    concept: calc.taylor
+    prompt: "A bond has modified duration 7 and convexity 60. Estimate, to second order, the proportional change in its price if its yield rises by 100 basis points."
+    answer: -0.067
+    tolerance: 0.0001
+    explain: >-
+      -7 x 0.01 + 0.5 x 60 x 0.01 squared = -0.07 + 0.003 = -0.067, a fall of 6.7%. The first-order estimate,
+      -7%, overstates the loss because it ignores the curve bending back up.
+  - id: q5
+    type: mcq
+    concept: calc.taylor
+    prompt: "You halve the size of a yield shock. Roughly what happens to the errors of the first-order and second-order Taylor estimates?"
+    options:
+      - "Both halve"
+      - "The first-order error falls by about four times and the second-order error by about eight"
+      - "Both fall by about four times"
+      - "Neither changes, because the derivatives are the same"
+    answer: 1
+    explain: >-
+      The first-order estimate leaves out the term in the shock squared, so its error scales like the square of
+      the shock; the second-order estimate leaves out the cube. Halving the shock divides them by 2 squared and
+      2 cubed. For the 2046 gilt, going from 100 to 50 basis points takes the errors from 1.42% to 0.37% and from
+      0.095% to 0.012%.
+  - id: q6
+    type: predict
+    concept: calc.second_derivative
+    prompt: "The second derivative of x cubed is 6x. Here is a second difference at x = 1. What does this print? Type the output exactly."
+    code: |
+      f = lambda x: x**3
+      h = 0.1
+      print(round((f(1 + h) - 2 * f(1) + f(1 - h)) / h**2, 6))
+    answer: "6.0"
+    explain: >-
+      (1.331 - 2 + 0.729) / 0.01 = 0.06 / 0.01 = 6, exactly the true f''(1). The second difference's error
+      involves the fourth derivative, which is zero for a cubic, so even a large step is exact here. Rounding is
+      left to `round`: the float arithmetic is off in the fifteenth digit.
+
+explore:
+  intro: |
+    **One gilt, one shock, three answers.** The playground prices the 1.5% gilt of 2046 at its yield, derives its
+    slope and curvature with the chain rule, and compares a full repricing with the first-order and
+    second-order estimates. Shrink the shock, then make it large and negative, then push a second difference
+    past its limits and draw the whole picture.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Halve the shock: set `shock = 0.005` and run again. Compare both errors with the ones at `0.01`."
+      insight: >-
+        The first-order error falls from 1.42% to 0.37%, about four times; the second-order error from 0.095% to
+        0.012%, about eight times. Each estimate's error is the size of the first term it leaves out: the shock
+        squared for first order, the shock cubed for second.
+    - id: e2
+      prompt: "Now a large fall in yields: set `shock = -0.03`."
+      insight: >-
+        The repriced gain is 65%, the first-order estimate 49% and the second-order 62%. Convexity works in the
+        holder's favour: the tangent line lies below the curve, so it understates gains and overstates losses.
+        At three points even the parabola is three points out, and the stress test should reprice.
+    - id: e3
+      prompt: "Push the second difference too far: set `curv_tiny = second_difference(price, y0, 1e-9)` and print it next to `curvature(y0)`."
+      insight: >-
+        Zero: the formula says the gilt has no curvature at all. At a step of 1e-9 the curvature moves the
+        numerator by about 3e-16 of the price, less than a float can resolve, so the numerator is pure rounding,
+        and here it happens to cancel completely. Dividing by h squared makes a second difference far more
+        fragile than a first: its best step is about 1e-5 here, where it agrees with the chain-rule curvature to
+        about eight digits.
+    - id: e4
+      prompt: "Draw the picture: for `shocks = np.linspace(-0.03, 0.03, 61)`, plot the repriced change and both estimates against the shock on one axes."
+      insight: >-
+        A curve, its tangent and a parabola that hugs it. Near zero all three agree; the tangent peels away
+        first, symmetrically, and the parabola later and only a little. That picture is the Taylor approximation,
+        and its gaps are the errors Ingrid wanted bounded.
+
+capability:
+  id: rate_shock_estimates
+  name: Rate-shock estimates
+  description: >-
+    Modified duration and convexity for every bond from the chain rule, with second-order estimates of any
+    parallel rate shock whose error is measured against full repricing.
+
+debrief:
+  - who: dev
+    text: "Ingrid's stress test runs in a column now. It finished before I had taken my coat off."
+  - who: dev
+    text: "She kept the full repricing for the three-point scenarios, where your table showed the column is out by more than two points. 'Bounded', she said. She sounded pleased."

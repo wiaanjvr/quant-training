@@ -1,0 +1,65 @@
+id: C1.5.implement
+title: Price from yield, yield from price
+type: mathematical
+brief_mode: guided
+npc: eleanor
+concepts: [fin.bond_basics, fin.price_yield]
+revisits: [fin.time_value, py.loops]
+brief: |
+  Before the firm's bond list can be priced, it needs the two directions of the price-yield relationship on
+  a coupon date, where whole coupon periods remain. `years` is always a whole number of coupon periods
+  (`10`, `2.5` for a semi-annual bond), so the number of coupons is `round(years * coupons_per_year)`.
+
+  **`bond_price(coupon_rate, years, ytm, coupons_per_year=2, face=100.0)`**: the price, in the same units as
+  `face`, of a bond paying `face * coupon_rate / coupons_per_year` each period and `face` at maturity,
+  discounted at the yield `ytm` compounded `coupons_per_year` times a year:
+
+  $$
+  P = \sum_{k=1}^{n} \frac{F c / f}{(1 + y/f)^{k}} + \frac{F}{(1 + y/f)^{n}}
+  $$
+
+  **`bond_yield(price, coupon_rate, years, coupons_per_year=2, face=100.0, tolerance=1e-10)`**: the yield
+  at which `bond_price` equals `price`, found by bisection on the bracket from `0.0` to `1.0`. Before
+  searching, check that `price` lies between the prices at those two yields, and raise `ValueError` if it
+  does not. Halve the bracket until it is narrower than `tolerance`, then return its midpoint: the checks
+  expect the answer to about a millionth of the yield, which the default tolerance comfortably gives.
+
+  **`price_change(coupon_rate, years, ytm, shift, coupons_per_year=2)`**: the change in price, as a decimal,
+  when the yield moves from `ytm` to `ytm + shift`. A negative `shift` is a fall in yields.
+acceptance:
+  - "A bond whose coupon equals its yield is priced at par; below and above par follow"
+  - "Annual and semi-annual coupons, any face value and a zero coupon all work"
+  - "`bond_yield` recovers the yield that produced a price, and raises `ValueError` outside the bracket"
+  - "`price_change` is negative when yields rise, and larger for longer bonds"
+hints:
+  - "A higher yield always means a lower price. How can you use that to close in on the yield that gives a particular price?"
+  - "`bond_price` is a loop over the coupon periods with an accumulator. `bond_yield` is a `while` loop that keeps a `low` and a `high` yield and replaces one of them with the midpoint each time. `price_change` calls `bond_price` twice."
+  - "`bond_price`: add `coupon / (1 + y/f) ** k` for k from 1 to n, then `face / (1 + y/f) ** n`. `bond_yield`: price the bond at 0.0 and at 1.0; if the target is above the first or below the second, raise. Otherwise, while `high - low > tolerance`, price at the midpoint: a price above the target means the yield is too low, so move `low` up to the midpoint, otherwise move `high` down to it."
+  - |
+    ```
+    bond_yield(price, ...):
+        low, high = 0.0, 1.0
+        if price > bond_price at low or price < bond_price at high:
+            raise ValueError
+        while high - low > tolerance:
+            mid = (low + high) / 2
+            if bond_price at mid > price: low = mid
+            else: high = mid
+        give back (low + high) / 2
+    ```
+  - |
+    ```python
+    def bond_price(coupon_rate, years, ytm, coupons_per_year=2, face=100.0):
+        n = round(years * coupons_per_year)
+        coupon = face * coupon_rate / coupons_per_year
+        growth = 1 + ytm / coupons_per_year
+        price = face / growth ** n
+        for k in range(1, n + 1):
+            price += coupon / growth ** k
+        return price
+    ```
+debrief: >-
+  Price and yield are two descriptions of the same bond, and bisection is the bridge back from one to the
+  other. The ValueError matters as much as the search: without it, an impossible price returns a confident
+  yield at the edge of the bracket. Repricing the same 4% bond from 4% to 5% costs a 2-year bond 1.9% and a
+  30-year bond 15.5%, which is the Sinclair Trust's year in two numbers.

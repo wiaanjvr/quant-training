@@ -1,0 +1,72 @@
+id: B2.8.apply
+title: Which optimal portfolio to believe
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [calc.convexity_tests, calc.convex_sets_functions]
+revisits: [calc.hessian, calc.local_global, calc.stationary_points, ds.scipy_optimize]
+brief: |
+  Naledi Dube's allocation search maximises research's mean-variance utility over four asset classes (global
+  equities, government bonds, gold, listed property), with the rest in cash:
+  $U(\mathbf{w}) = \mathbf{w}^\top \mathbf{m} - \tfrac{\lambda}{2}\,\mathbf{w}^\top \boldsymbol{\Sigma}\,\mathbf{w}$, where
+  `M` holds the expected returns over cash and `RISK_AVERSION` is $\lambda = 3$. The starter has research's
+  volatilities and correlation matrix, and the correlation matrix Naledi used, stitched from three spreadsheets. A
+  covariance matrix is `np.outer(VOL, VOL) * correlation`. Her two runs, with the stitched matrix and different
+  starting weights, returned `RUN_A` and `RUN_B`, each reported as optimal.
+
+  > **`utility(w, m, cov, risk_aversion)`** and **`utility_gradient(w, m, cov, risk_aversion)`**: $U$ and its gradient.
+  >
+  > **`shape(cov, tol=1e-10)`**: what the covariance matrix makes $U$: `"strictly concave"` if every eigenvalue of
+  > `cov` is above `tol`, `"concave"` if none is below `-tol` but one is within `tol` of zero, `"not concave"` if
+  > any is below `-tol`.
+  >
+  > **`run_verdict(w, m, cov, risk_aversion, tol=1e-6)`**: `"not stationary"` if the gradient's norm at `w` is above
+  > `tol`; otherwise `"optimal"` if $U$ is concave (strictly or not) and `"saddle"` if it is not.
+  >
+  > **`lowest_variance_direction(cov)`**: a tuple `(d, variance)`: the unit vector `d` with the smallest
+  > $\mathbf{d}^\top \boldsymbol{\Sigma}\,\mathbf{d}$, and that value.
+  >
+  > **`best_portfolio(m, cov, risk_aversion)`**: the unique maximiser of $U$, exactly; raise `ValueError` when $U$ is
+  > not strictly concave, because then there is no unique best portfolio.
+  >
+  > Then set `NALEDI_SHAPE` (the stitched matrix's shape), `NALEDI_VERDICTS` (a list of the verdicts on `RUN_A` and
+  > `RUN_B`), `IMPOSSIBLE` (the variance of the lowest-variance direction with the stitched covariance),
+  > `RESEARCH_BEST` (the best portfolio with research's covariance) and `SCIPY_BEST` (the point
+  > `scipy.optimize.minimize` reaches maximising $U$ with research's covariance from `RUN_A`, with your exact gradient).
+  >
+  > N.D.
+acceptance:
+  - "`NALEDI_SHAPE` is `\"not concave\"` and `NALEDI_VERDICTS` is `[\"saddle\", \"not stationary\"]`: neither run is an optimum, because none exists"
+  - "`IMPOSSIBLE` is negative: a portfolio with negative variance"
+  - "`RESEARCH_BEST` solves the first-order condition exactly, and `SCIPY_BEST` has the same utility and a near-zero gradient"
+  - "`run_verdict` calls both of two different portfolios optimal when the utility is concave but flat along the line between them"
+hints:
+  - "Concavity of U depends only on its Hessian, -lambda times the covariance matrix. What do the covariance matrix's eigenvalues tell you, and what does a zero gradient mean at a point where U is not concave?"
+  - "`np.linalg.eigvalsh(cov)` gives the eigenvalues in increasing order and `np.linalg.eigh(cov)` the eigenvectors too, as the columns of its second output; the first column belongs to the smallest eigenvalue and is already a unit vector. The gradient of U is m - lambda cov w; where it is zero, cov w = m / lambda, which `np.linalg.solve` solves."
+  - "`shape`: compare the smallest eigenvalue with tol and -tol. `run_verdict`: the norm of the gradient first, then the shape. `best_portfolio`: if the shape is strictly concave, return `np.linalg.solve(cov, m / risk_aversion)`, otherwise raise. For `SCIPY_BEST`, minimise the negative of U with `jac` returning the negative gradient."
+  - |
+    ```
+    run_verdict(w, m, cov, risk_aversion, tol):
+        if norm(utility_gradient(w, ...)) > tol: "not stationary"
+        if shape(cov) is "not concave": "saddle"
+        otherwise: "optimal"
+
+    lowest_variance_direction(cov):
+        values, vectors = eigh(cov)
+        give back (vectors[:, 0], values[0])
+    ```
+  - |
+    ```python
+    def best_portfolio(m, cov, risk_aversion):
+        if shape(cov) != "strictly concave":
+            raise ValueError("U has no unique maximum with this covariance matrix")
+        return np.linalg.solve(cov, m / risk_aversion)
+    ```
+debrief: >-
+  Naledi's matrix has a negative eigenvalue, so her utility is not concave. RUN_A has a zero gradient but is a saddle,
+  and RUN_B, which her search reported as optimal, has a higher utility than RUN_A and is not stationary at all.
+  Neither can be believed, because with this matrix no best portfolio exists: along the impossible negative-variance
+  portfolio the utility climbs without limit. With research's matrix the utility is strictly concave, its stationary
+  point is the global maximum, and an optimiser started anywhere agrees with the exact solution: about 50%
+  equities, 18% bonds, 16% gold, 10% property and 5% in cash. Check the shape of the problem before arguing about its
+  answer.

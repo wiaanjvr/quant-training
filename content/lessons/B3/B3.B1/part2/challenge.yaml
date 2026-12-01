@@ -1,0 +1,48 @@
+id: B3.B1.part2
+title: "Part 2: The odds"
+type: boss
+brief_mode: specified
+npc: camille
+xp: 50
+limits: {run_s: 20, check_s: 10, cpu_s: 60, wall_s: 90}
+concepts: [prob.monte_carlo_error, prob.conditional, prob.when_averages_fail]
+revisits: [prob.simulation, prob.expectation, prob.lln, prob.standard_error, ds.numpy_vectorisation]
+brief: |
+  Run the Pryces' plan and measure what Camille asked for: the odds with their error, what is left at the end, and
+  what a poor start does to the odds. The starter holds the reference code for Part 1.
+
+  **`success_rate(success)`**: a tuple `(rate, standard_error)`: the share of paths on which the money lasted, and
+  its Monte Carlo standard error.
+
+  **`ending_wealth(path, inflation)`**: from a `path` array as `simulate_paths` returns it, a dict with the
+  `"mean"`, `"median"`, `"p10"` and `"p90"` (the 10% and 90% quantiles, as `np.quantile` computes them) of the
+  wealth left at the end, in today's money. The number of years is the number of columns less one.
+
+  **`start_and_success(success, returns, first_years)`**: a dict with `"poor_start"`, the success rate among paths
+  with a poor start over their first `first_years` years (as the briefing defines it), `"good_start"`, the success
+  rate among all the others, and `"poor_share"`, the share of paths with a poor start.
+
+  Then run the plan with 100,000 paths of research's model from `np.random.default_rng(20261201)` and print all
+  three.
+acceptance:
+  - "The money lasts on about 85% of paths, with a standard error of about 0.11 percentage points"
+  - "About GBP 1.67 million is left in the median path and GBP 2.49 million on average, in today's money, while the 10% quantile is 0"
+  - "After a poor first five years the odds are about 59%; after any other start, about 93%"
+hints:
+  - "Each figure is an average or a quantile over paths, and one is a conditional probability: the success rate within a subset of paths chosen by something that happened early on."
+  - "A success rate's standard error is sqrt(p(1 - p) / n). Divide the last column by (1 + inflation) to the power of the number of years for today's money. For the start, the growth factor is `np.prod(1 + returns[:, :first_years], axis=1)`; the poor starts are those at or below `np.quantile` of it at 0.25."
+  - |
+    ```
+    start_and_success(success, returns, first_years):
+        growth = product of (1 + returns) over the first first_years columns, for each path
+        poor = growth <= its 0.25 quantile
+        poor_start = mean of success where poor; good_start = mean of success where not poor
+        poor_share = mean of poor
+    ```
+debrief: >-
+  Eighty-five per cent, with a standard error of a tenth of a point: at 100,000 paths the simulation noise is no
+  longer the question. What is left is skewed. The median path leaves GBP 1.67 million in today's money, the mean
+  GBP 2.49 million, held up by the paths in which markets were kind, and in about one path in seven nothing is left at all.
+  And the odds depend heavily on when the bad years come: 59% after a poor first five years, 93% after any other
+  start, from the same average return. That is sequence risk, and it is the reason a plan needs a review rule, not
+  just a probability.

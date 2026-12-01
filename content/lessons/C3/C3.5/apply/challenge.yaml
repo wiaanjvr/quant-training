@@ -1,0 +1,88 @@
+id: C3.5.apply
+title: What does growth have to earn?
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [val.terminal_sanity, val.terminal_growth]
+revisits: [fin.roic, fin.capital_allocation, val.explicit_forecast]
+brief: |
+  Tobias has pointed out that the simple perpetuity formula never mentions the return on the money BKL reinvests to
+  grow. Eleanor wants that return made visible.
+
+  > Two functions.
+  >
+  > **`value_driver_terminal(nopat_next, terminal_growth, ronic, wacc)`**: the terminal value when NOPAT grows at
+  > `terminal_growth` and new investment earns `ronic`, so that a share `terminal_growth / ronic` of each year's
+  > NOPAT is reinvested and the rest is free cash flow: `nopat_next * (1 - g / ronic) / (wacc - g)`. Raise
+  > `ValueError` if growth is not below the WACC, if `ronic` is not positive, or if growth is above `ronic` (that
+  > would mean reinvesting more than the whole NOPAT).
+  >
+  > **`implied_ronic(nopat, d_and_a, capex, change_nwc, terminal_growth)`**: the return on new capital that a final
+  > forecast year implicitly assumes when it is grown at `terminal_growth` for ever. Net reinvestment is
+  > `capex - d_and_a + change_nwc`; the reinvestment rate is that over NOPAT; the implied return is growth divided by
+  > the reinvestment rate. Raise `ValueError` unless growth and net reinvestment are both positive or both negative.
+  >
+  > E.V.
+
+  BKL's FY2030 forecast, in ZAR millions: NOPAT 164.33, D&A 81.38, capex 109.78, change in NWC 9.96. Terminal growth
+  5%, WACC 14.4%. BKL's FY2025 return on its opening invested capital was 12.1%. In the scratch area, compute the return the base
+  case implies, and the terminal value with new capital earning the WACC and earning 12.1%.
+acceptance:
+  - "BKL's base case implicitly assumes new capital earns about 21% for ever"
+  - "With new capital earning the WACC, the terminal value is next year's NOPAT over the WACC, whatever the growth rate"
+  - "At the implied return, the value-driver formula reproduces the simple perpetuity exactly"
+  - "Impossible combinations raise `ValueError`"
+hints:
+  - "Growth has a price: to grow, a business reinvests part of what it earns. If each rand reinvested earns RONIC, how much must be reinvested to grow NOPAT by g?"
+  - "Reinvestment rate = g / RONIC, so free cash flow is NOPAT times (1 - g / RONIC). In the other direction, the forecast's own reinvestment rate is (capex - D&A + change in NWC) / NOPAT, and RONIC = g / that rate."
+  - "`value_driver_terminal`: guards, then `nopat_next * (1 - g / ronic) / (wacc - g)`. `implied_ronic`: `reinvestment = capex - d_and_a + change_nwc`; guard on the signs; `rate = reinvestment / nopat`; return `g / rate`."
+  - |
+    ```
+    value_driver_terminal:
+        if g >= wacc or ronic <= 0 or g > ronic: raise ValueError
+        give back nopat_next * (1 - g / ronic) / (wacc - g)
+
+    implied_ronic:
+        reinvestment = capex - d_and_a + change_nwc
+        if not (g > 0 and reinvestment > 0) and not (g < 0 and reinvestment < 0): raise ValueError
+        give back g / (reinvestment / nopat)
+    ```
+  - |
+    ```python
+    def value_driver_terminal(nopat_next, terminal_growth, ronic, wacc):
+        if terminal_growth >= wacc or ronic <= 0 or terminal_growth > ronic:
+            raise ValueError("impossible terminal assumptions")
+        return nopat_next * (1 - terminal_growth / ronic) / (wacc - terminal_growth)
+    ```
+understanding:
+  - id: u1
+    type: numeric
+    concept: val.terminal_sanity
+    prompt: "Using your functions: what return on new capital does BKL's base case imply? Give a decimal to three places."
+    answer: 0.214
+    tolerance: 0.0006
+    explain: >-
+      Net reinvestment of 38.36 on NOPAT of 164.33 is a rate of 0.233, and 5% growth on it means each rand of new
+      capital earns 0.05 / 0.233 = 0.214, for ever. BKL earned 12.1% on its capital in FY2025, less than its 14.4%
+      WACC. The simple formula looked neutral; it was assuming BKL's new investments will be far better than its old.
+  - id: u2
+    type: mcq
+    concept: fin.capital_allocation
+    prompt: >-
+      With new capital earning 12.1%, BKL's FY2025 return, the terminal value is lower than with no growth at all.
+      What does that mean for the committee?
+    options:
+      - "Nothing: it is an artefact of the formula"
+      - "That growth which earns less than the cost of capital destroys value: every rand BKL reinvests at 12.1% is worth less than the rand it cost, so the more it grows on those terms, the less it is worth"
+      - "That BKL should be valued with a higher growth rate to compensate"
+      - "That the WACC is wrong"
+    answer: 1
+    explain: >-
+      Growth is not good in itself. A company that reinvests at a return below what its investors require turns each
+      rand they leave in the business into less than a rand of value. For a shareholder, the question about BKL's
+      expansion is not how fast it will grow, but whether its new depots and fleets will earn more than 14.4%.
+debrief: >-
+  Three terminal values from one forecast: 1,407 if BKL earns 21% on new capital for ever, 1,198 if it earns exactly
+  its cost of capital, 1,077 if it keeps earning what it earns today. Earning the cost of capital in the long run is
+  what competition usually delivers, which makes 1,198 the figure many professionals would defend. The growth rate
+  barely matters; the return on growth matters a great deal.

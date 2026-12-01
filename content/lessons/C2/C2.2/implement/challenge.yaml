@@ -1,0 +1,69 @@
+id: C2.2.implement
+title: What stands in front of the shareholders
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.balance_sheet, fin.working_capital, fin.net_debt, fin.leverage_ratios]
+revisits: [fin.income_statement, ds.pandas_merge]
+datasets: [v1/finance/balance_sheet.csv, v1/finance/income_statement.csv]
+limits: {check_s: 4}
+brief: |
+  Tobias wants Mersey Grid's debt measured, and measured the same way for every company, so that it can be
+  compared with its peers.
+
+  `balance_sheet.csv` (year ends FY2020 to FY2025) and `income_statement.csv` (FY2021 to FY2025) are in your
+  workspace, in millions of each company's listing currency.
+
+  **`leverage_table(balance, income)`**
+  Both tables as `pd.read_csv` gives them, rows in any order. Return a new DataFrame with one row for every
+  company and year that has **both** a balance sheet and an income statement, sorted by `ticker` then
+  `fiscal_year`, numbered afresh from 0, with exactly these columns:
+
+  | Column | Definition |
+  |---|---|
+  | `ticker`, `fiscal_year` | as in the files |
+  | `working_capital` | receivables + inventory - payables |
+  | `total_debt` | short-term debt + long-term debt |
+  | `net_debt` | total debt - cash |
+  | `debt_to_equity` | total debt / total equity |
+  | `net_debt_to_ebitda` | net debt / EBITDA |
+  | `interest_cover` | operating profit / interest expense |
+
+  If either table holds the same company and year twice, raise `ValueError` rather than count it twice.
+  Neither table may be changed. The six Financials get rows like everyone else, but in this template their
+  deposits and policy reserves sit outside debt, so their working capital, net debt and leverage ratios are
+  arithmetic, not analysis.
+acceptance:
+  - "300 rows (FY2021 to FY2025 for 60 companies), sorted, numbered 0 to 299, with the eight columns in order"
+  - "Mersey Grid's FY2025 net debt is 42,792.50 and its interest cover about 1.49"
+  - "A company with more cash than debt has negative net debt"
+  - "A repeated company-year raises `ValueError`; rows in any order give the same table"
+hints:
+  - "Every ratio needs one line from each statement for the same company and year. What joins the two tables, and what should happen to FY2020, which has a balance sheet and no income statement?"
+  - "`balance.merge(income, on=[\"ticker\", \"fiscal_year\"], validate=\"one_to_one\")`. The default `how=\"inner\"` keeps only company-years in both. Both files have a `currency` column: include it in `on`, or the merge renames the copies. Then add columns by arithmetic on whole columns and select the eight you need."
+  - "Merge on ticker, fiscal year and currency with one-to-one validation (pandas raises a `MergeError`, which is a kind of `ValueError`, if a key repeats). Compute working capital, total debt and net debt from the balance-sheet columns, then the three ratios using `ebitda_m`, `operating_profit_m` and `interest_expense_m`. Sort by ticker and year, reset the index, keep the eight columns."
+  - |
+    ```
+    leverage_table(balance, income):
+        both = balance merged with income on ticker, fiscal_year, currency (inner, one-to-one)
+        both.working_capital = receivables + inventory - payables
+        both.total_debt = short-term debt + long-term debt
+        both.net_debt = total debt - cash
+        both.debt_to_equity = total debt / total equity
+        both.net_debt_to_ebitda = net debt / EBITDA
+        both.interest_cover = operating profit / interest expense
+        give back the eight columns, sorted by ticker and year, index reset
+    ```
+  - |
+    ```python
+    both = balance.merge(income, on=["ticker", "fiscal_year", "currency"], validate="one_to_one")
+    both["net_debt"] = both["short_term_debt_m"] + both["long_term_debt_m"] - both["cash_m"]
+    ```
+debrief: >-
+  One merge and six columns, and Mersey Grid's position is plain: 42,792.50m of net debt, 7.78 years of EBITDA,
+  interest covered 1.49 times. Look at how its FY2021 row compares: every ratio has moved the wrong way. Two
+  details in the table deserve a second look. Thornbury Bank shows negative net debt, and Garrowby Bank a net
+  debt to EBITDA of about eight, a number that means nothing for a bank, because deposits are not debt in this
+  template: for the six Financials these columns are arithmetic, not analysis. And the `validate` argument is the cheapest insurance in pandas. A
+  repeated company-year in either file would otherwise double a row silently, and every average built on
+  the table would quietly count that company twice.

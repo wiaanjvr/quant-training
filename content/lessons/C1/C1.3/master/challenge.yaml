@@ -1,0 +1,112 @@
+id: C1.3.master
+title: Naledi's pre-trade cost sheet
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [fin.trading_costs, fin.liquidity, fin.order_book, fin.bid_ask_spread]
+revisits: [fin.order_types, py.sorting_keys, py.accumulators]
+brief: |
+  Before Naledi sends a rebalance to the brokers, she wants every order costed: what it would fill against
+  the current book, what it would cost in commission, tax and price, and whether it is too large for one
+  day. The starter holds four books, four orders, each ticker's 20-day average daily volume and the fee
+  schedule.
+
+  - `books[ticker]` is a dict with `"bids"` and `"asks"`: lists of `(price, quantity)` levels **in no
+    particular order**, prices in the order's currency.
+  - Each order has `"ticker"`, `"currency"`, `"side"` (`"buy"` or `"sell"`), `"quantity"` and `"limit"`
+    (a limit price, or `None` for a market order). A limit order fills only at levels at its limit or
+    better; the rest of it stays unfilled.
+  - `fees`: `"commission_rate"` on the value filled, with `"minimum_commission"` per order that fills
+    anything; `"stamp_duty"` maps a currency to the tax rate on **purchases** in that currency (the GBP
+    shares here are UK companies, which pay 0.5% on purchases; no tax on sales).
+
+  **`trade_cost(book, order, adv, fees)`**: `book` is one ticker's book and `adv` that ticker's average
+  daily volume, a number. Return a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"filled"`, `"unfilled"`, `"average_price"` | the fill against the book; `average_price` is `None` if nothing fills |
+  | `"mid"` | halfway between the best bid and the best ask |
+  | `"commission"`, `"tax"` | the explicit costs, in the order's currency |
+  | `"implicit"` | what the fill gave up against the mid, in the order's currency: positive for a buy above the mid or a sale below it |
+  | `"total_bps"` | commission, tax and implicit together, in bps of the filled quantity at the mid; `None` if nothing fills |
+  | `"participation"` | the order's quantity over `adv` |
+
+  An order that fills nothing costs nothing: zero commission, tax and implicit cost.
+
+  **`cost_sheet(books, orders, adv, fees, max_participation=0.1)`**: here `books` and `adv` are the
+  starter's dicts by ticker. Return a list with one dict per order, in the order given: the order's
+  `"ticker"`, every key of `trade_cost`, and `"split"`, `True` when participation is above
+  `max_participation` and the order should be spread over more than one day.
+
+  Do not round, and do not change the inputs.
+acceptance:
+  - "Each side of each book is used best level first; limit orders stop at their limit"
+  - "Commission has its minimum; stamp duty applies to purchases in a taxed currency only"
+  - "Implicit cost is measured against the mid, on the quantity filled"
+  - "An empty fill costs nothing and has no average or total"
+  - "Large orders are flagged against the participation cap"
+hints:
+  - "Each order is three questions: how much fills and where, what the invoice says, and what the price itself cost. Which of those does the mid answer?"
+  - "Sort a copy of each side with `sorted(..., key=...)`, keep only the levels a limit allows, and walk them as in your Implement. Commission is `max(rate x value, minimum)` when anything fills."
+  - |
+    ```
+    trade_cost: bids sorted high to low, asks low to high; mid from the two best
+        levels = asks for a buy, bids for a sale, keeping only those at the limit or better
+        filled, average = walk(levels, quantity)
+        value = filled x average
+        commission = max(rate x value, minimum)   (0 if nothing filled)
+        tax = stamp duty for the currency x value, buys only
+        implicit = (average - mid) x filled for a buy, (mid - average) x filled for a sale
+        total_bps = (commission + tax + implicit) / (filled x mid) x 10,000
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.trading_costs
+    prompt: "The sheet says the Tarn Steel purchase costs 83.3 bps. Naledi asks whether that is what it will cost when the order goes to the broker tomorrow morning. What is the honest answer?"
+    options:
+      - "Yes: every figure reconciles exactly with the book, so the cost is known to a hundredth of a basis point"
+      - "No: it is the cost of trading against this afternoon's snapshot; tomorrow's book will differ, the 3,000 unfilled shares may cost more or never fill, and none of that is in the 83.3"
+      - "No: the true cost will always be lower, because brokers improve on the displayed prices"
+      - "Yes, as long as the order is sent before 10:00"
+    answer: 1
+    explain: >-
+      The figure is exact about a photograph and silent about the trade. Books change between snapshots,
+      other buyers may appear first, and the unfilled part carries an opportunity cost if Tarn rises while
+      it waits. A precise estimate is not an accurate forecast; present it as the cost against today's book,
+      not as the cost of the trade.
+  - id: u2
+    type: mcq
+    concept: fin.liquidity
+    prompt: "The Calder Semiconductors sale is 15% of a day's volume and flagged to split. Spreading it over two days instead of one does what?"
+    options:
+      - "Removes all market impact, because each day's slice is below the cap"
+      - "Lowers the expected impact of each slice, but leaves the unsold half exposed to Calder's price overnight: a smaller expected cost for more uncertainty"
+      - "Doubles the commission, so it always costs more"
+      - "Makes no difference, because the total quantity is the same"
+    answer: 1
+    explain: >-
+      Impact grows with the size of each slice relative to the day's volume, so two smaller slices are
+      expected to cost less. The price of that is time: whatever Calder does overnight lands on the shares
+      not yet sold. Commission is a rate on value and barely changes. The choice trades expected cost against
+      risk, and the sheet's job is to show both.
+  - id: u3
+    type: mcq
+    concept: fin.trading_costs
+    prompt: "For the small Brightwater purchase, explicit costs are several times the implicit cost. For the Calder sale it is the other way round. Why?"
+    options:
+      - "Brightwater's broker is more expensive"
+      - "A small order in a liquid share barely moves the price, so the stamp duty and the minimum commission dominate; a larger order in a thinner share walks the book, so its price cost dominates"
+      - "Sales never have explicit costs"
+      - "Implicit costs are always smaller than explicit ones; the Calder figure must be wrong"
+    answer: 1
+    explain: >-
+      Brightwater's 3,000 shares take two levels of a deep book, 12.6 bps against the mid, while 0.5% stamp
+      duty is 50 bps and the minimum commission adds 11. Calder's 9,000 shares walk five levels, 41 bps of
+      price against 10 bps of commission and no tax on a sale. Which cost matters depends on size relative to
+      liquidity, which is why the sheet reports both.
+debrief: >-
+  Four orders, four different stories: Tarn is mostly tax and a limit that leaves 3,000 shares waiting,
+  Calder is mostly the walk through a thin book, Brightwater is mostly the invoice, and Corran's limit
+  protected the price at the cost of 30 unsold shares. A single "cost" column would have hidden all of that.

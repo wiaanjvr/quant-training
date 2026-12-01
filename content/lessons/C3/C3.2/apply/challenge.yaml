@@ -1,0 +1,108 @@
+id: C3.2.apply
+title: What Yarrow's lenders demand today
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [val.cost_of_debt]
+revisits: [fin.bond_basics, fin.credit_ratings, fin.leverage_ratios, ds.scipy_optimize]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  Yarrow Provisions has two bonds outstanding, VHB063 and VHB064, and `bonds.csv` holds their clean prices on
+  30 October 2026. Tobias wants Yarrow's cost of debt from them, and a yield solver Research can point at any bond
+  in the file.
+
+  > Three functions. Use the market's conventions exactly, because I will test them on bonds you have not seen.
+  >
+  > **Coupon dates** are the maturity date and every `12 // coupons_per_year` months before it: step back from
+  > maturity with `pd.DateOffset(months=...)`. The *previous* coupon date is the latest one on or before
+  > settlement; the *next* is the earliest one after it.
+  >
+  > **`accrued_interest(coupon_rate, coupons_per_year, settlement, maturity)`**: per 100 of face value, the
+  > coupon per period times the days from the previous coupon date to settlement, divided by the days from the
+  > previous coupon date to the next.
+  >
+  > **`dirty_price(quoted_yield, coupon_rate, coupons_per_year, settlement, maturity)`**: per 100 of face value,
+  > the present value of every remaining payment (each coupon, and 100 with the last). With `w` the days from
+  > settlement to the next coupon date divided by the days from the previous coupon date to the next, the j-th
+  > remaining payment is discounted by `(1 + quoted_yield / coupons_per_year) ** (w + j - 1)`.
+  >
+  > **`yield_to_maturity(clean_price, coupon_rate, coupons_per_year, settlement, maturity)`**: the quoted yield
+  > at which the dirty price equals the clean price plus accrued interest, found with `scipy.optimize.brentq`
+  > between -0.5 and 1.0. If the pricing error has the same sign at both ends, raise `ValueError`.
+  >
+  > Dates arrive as ISO strings or as Timestamps. Rates are decimals.
+  >
+  > T.H.
+
+  In the scratch area, solve both of Yarrow's bonds, convert each yield to annual effective, and work out
+  Yarrow's after-tax cost of debt from VHB063. Its effective tax rate in FY2025 was 25.89%. The questions after
+  you pass will ask for it.
+acceptance:
+  - "VHB063 has accrued interest of about 1.7113 per 100 on 30 October 2026 and yields about 0.101728, quoted semi-annually"
+  - "Priced at its own yield, every bond returns its dirty price; a bond at par on a coupon date yields its coupon"
+  - "Annual-coupon bonds and bonds with one payment left both work"
+  - "A price that no yield between -0.5 and 1.0 produces raises `ValueError`"
+hints:
+  - "Everything hangs on two dates around settlement: the coupon date just before it and the one just after. Once you have those, accrued interest and the fraction `w` are both ratios of day counts."
+  - "Build the schedule by stepping back from maturity, `maturity - pd.DateOffset(months=12 // f * k)` for k = 0, 1, 2, ..., until a date is on or before settlement: that one is the previous coupon date, and the dates you passed are the remaining payments. `(later - earlier).days` counts actual days. For the yield, a function of the yield alone returning the dirty price minus the target goes to `brentq`."
+  - "`accrued_interest`: `100 * coupon_rate / f * (settlement - previous).days / (next - previous).days`. `dirty_price`: payments are `100 * coupon_rate / f` for each remaining date with 100 added to the last; exponents are `w + np.arange(m)`. `yield_to_maturity`: target is the clean price plus accrued; evaluate the error at -0.5 and 1.0, raise `ValueError` if the signs agree, otherwise return `brentq(error, -0.5, 1.0)`."
+  - |
+    ```
+    schedule(f, settlement, maturity):
+        remaining = empty list; k = 0; date = maturity
+        while date is after settlement:
+            add date to remaining; k = k + 1
+            date = maturity minus (12 // f) * k months
+        give back date (the previous coupon date) and remaining in time order
+
+    dirty_price:
+        w = days(settlement to first remaining) / days(previous to first remaining)
+        payments = coupon per period for each remaining date, plus 100 on the last
+        give back the sum of payments / (1 + y / f) ** (w + 0, w + 1, ...)
+    ```
+  - |
+    ```python
+    def error(y):
+        return dirty_price(y, coupon_rate, coupons_per_year, settlement, maturity) - target
+
+    if error(-0.5) * error(1.0) > 0:
+        raise ValueError("no yield in the range reproduces this price")
+    return brentq(error, -0.5, 1.0)
+    ```
+    `target` is the clean price plus your `accrued_interest`; the schedule is the part to get right first.
+understanding:
+  - id: u1
+    type: numeric
+    concept: val.cost_of_debt
+    prompt: >-
+      Using your functions: what is Yarrow's after-tax cost of debt from VHB063, as an annual effective rate after
+      tax at 25.89%? Give a decimal to four places.
+    answer: 0.0773
+    tolerance: 0.00006
+    explain: >-
+      The quoted yield of 0.101728 is 0.104315 annual effective, and 0.104315 x (1 - 0.2589) = 0.0773. Interest
+      is deductible, so each rand of interest Yarrow pays costs it 74 cents after tax. Using the quoted yield
+      instead of the effective one, or forgetting the tax, are the two easy slips: 0.0754 and 0.1043.
+  - id: u2
+    type: mcq
+    concept: fin.credit_ratings
+    prompt: >-
+      VHB063 yields 0.1017 quoted. Rand government bonds maturing at about the same time yield about 0.0865. Yarrow
+      is rated A on the firm's scale; the Republic of South Africa is rated BB. What does the 1.5-point gap measure,
+      and what does it not?
+    options:
+      - "It measures Yarrow's probability of default: 1.5% a year"
+      - "It is the extra yield lenders demand to hold Yarrow's debt rather than the government's: compensation for default risk, for weaker liquidity and for any other difference. It is a price, not a default probability"
+      - "It shows that the rating agencies have made a mistake, because an A-rated company should yield less than a BB-rated government"
+      - "It is Yarrow's cost of equity minus its cost of debt"
+    answer: 1
+    explain: >-
+      A credit spread bundles expected loss with a premium for bearing that risk and for holding a less liquid bond.
+      Expected default losses for an A-rated borrower are usually a small part of it. A company can carry a higher
+      rating than its government on a scale of its own, and still pay more to borrow in that government's currency,
+      because lenders price the issuer, the currency and the market together.
+debrief: >-
+  Notice how little of this was finance and how much was convention: which day counts, which dates, which
+  compounding. Yield solvers that disagree by a few basis points almost always disagree about a convention, not
+  about mathematics. Your repricing check is the professional's habit: a yield is only right if it reproduces the
+  price it came from.

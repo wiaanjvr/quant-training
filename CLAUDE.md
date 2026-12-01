@@ -32,18 +32,25 @@ cd frontend && npm run build   # type-check and build; FastAPI serves frontend/d
 
 ## Status
 
-Milestones 1 and 2 are built. 55 lessons are authored and playable: A1 (10), A2 (13), A3 (15, including
-project A3.P1), A4.1 to A4.3, and A5 (14, including project A5.P1). That is 165 graded challenges and 88
-review drills, on frozen datasets under `content/datasets/v1/`, whose hashes are pinned by
-`tests/test_datasets.py`. The rest of the curriculum map (406 lessons) renders on the skill tree as planned.
-Next is Milestone 3 (B1 to B4, C1 to C3; the market simulator): see `docs/09-roadmap.md`.
+Milestones 1 to 3 are built. 130 lessons are authored and playable: A1 (10), A2 (13), A3 (15), A4.1 to A4.3,
+A5 (14), B1 to B3 (10 each), B4 (12), C1 (10), C2 (11), C3 (10), and the capstones CAP01 and CAP02 (under
+`content/lessons/CAP/`). That is 392 graded challenges and 173 review drills, on frozen datasets under
+`content/datasets/v1/` (`market`, `finance`, `screening`, `firm.db`), whose hashes are pinned by
+`tests/test_datasets.py`. Stage 1 can be completed and signed off, and Junior Analyst promotion is reachable.
+The rest of the curriculum map (406 lessons) renders on the skill tree as planned. Next is Milestone 4 (B5,
+C4 to C8; the market environment selector, backtest harness): see `docs/09-roadmap.md`.
 
 ## Working notes
 
 - Authoring content: follow `docs/content-authoring.md`; `content/lessons/A1/A1.1/` is the reference lesson.
   Parallel authoring by subagents works well with a shared brief, prefixed drill names, a scratch folder per
   author, and at most about five authors at a time (eight at once hit the usage limit twice).
-- `tools/playthrough.py` masters every authored lesson through the live API; run it after content changes.
+- `tools/playthrough.py` masters every authored lesson through the live API and signs off completed stages; run it
+  after content changes. `tools/check_maths.py` typesets all authored Markdown as the client does.
+- Authoring briefs for parallel authors are in `docs/briefs/`; generators for lesson-specific data files are in
+  `content/datasets/generators/lesson_files/`. Every half-module got an independent key reviewer after its
+  author: reviewers that re-derive keys and put alternative correct solutions through `assessment.judge` found
+  real defects in every module.
   The running server caches content: `POST /api/debug/reload-content` (debug mode) or restart it.
   With the server in debug mode, `POST /api/debug/reload-content` re-reads `content/` without a restart.
 - In development builds the client exposes `window.__quantum` (the Zustand store), `window.__scene` (the

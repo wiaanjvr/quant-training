@@ -1,0 +1,135 @@
+id: C1.6
+title: Foreign exchange
+npc: dev
+location: markets
+estimated_minutes: 60
+
+ticket:
+  subject: Up 8% in dollars, down 6% in rand
+  summary: >-
+    The van der Merwe Family's dollar account rose 8% in 2025, and their rand statement shows it falling 6%.
+    Both figures are right. Build the currency arithmetic that shows why, and what a hedge would have done.
+  dialog:
+    - who: dev
+      text: "Camille has Mrs van der Merwe on the line from Johannesburg. Their dollar account made 8% last year. Their statement, in rand, says it lost 6%."
+    - who: player
+      text: "So one of the reports converted at the wrong rate?"
+    - who: dev
+      text: "I checked. Both are right. The rand had a very good year against the dollar, and a dollar bought a lot fewer rand in December than in January."
+    - who: dev
+      text: "Camille wants to explain it properly: how much was the investments and how much was the currency. And whether a hedge would have helped, because the family's tax adviser has asked."
+    - who: dev
+      text: "Fair warning: the file stores every rate as dollars per unit, and the rand is quoted the other way round on every dealer's screen. That has caught me before."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: fin.fx_quotes
+    prompt: "`fx_rates.csv` gives the rand at 0.051931 USD per unit on 31 March 2025. A dealer quotes USD/ZAR. What number is on the dealer's screen?"
+    options:
+      - "0.0519: the file and the dealer quote the same thing"
+      - "19.2563: rand per dollar, the inverse of the file's figure"
+      - "1.0519: one plus the rate"
+      - "It cannot be known without the dealer's spread"
+    answer: 1
+    explain: >-
+      USD/ZAR is the price of one dollar in rand. The file gives the price of one rand in dollars, so the
+      dealer's figure is 1 / 0.051931 = 19.2563. A spread would put a bid and an ask either side of that
+      mid, but would not turn 0.0519 into the quote.
+  - id: q2
+    type: numeric
+    concept: fin.fx_quotes
+    prompt: "On 30 September 2025 the file gives GBP at 1.275722 and ZAR at 0.057383 USD per unit. How many rand does one pound buy?"
+    answer: 22.2317
+    tolerance: 0.001
+    explain: >-
+      A cross rate goes through the dollar: one pound buys 1.275722 dollars, and each rand costs 0.057383
+      dollars, so one pound buys 1.275722 / 0.057383 = 22.2317 rand. Multiplying the two rates gives
+      0.0732, which has no meaning: check the units before you combine two rates.
+  - id: q3
+    type: predict
+    concept: fin.fx_return
+    prompt: "A dollar account rose 8% while the dollar fell 13% against the rand. What does this print? Type the output exactly."
+    code: |
+      local, currency = 0.08, -0.13
+      exact = (1 + local) * (1 + currency) - 1
+      approx = local + currency
+      print(f"{exact:.4f} {approx:.4f}")
+    answer: "-0.0604 -0.0500"
+    explain: >-
+      Returns in different currencies multiply: 1.08 x 0.87 - 1 = -0.0604. Adding them gives -0.0500 and
+      misses the cross term, 0.08 x -0.13 = -0.0104, which is the currency loss on the dollar gains. The
+      larger either return, the larger the error from adding.
+  - id: q4
+    type: mcq
+    concept: fin.fx_return
+    prompt: "In 2025 the rand rose 14.9% against the dollar. A rand-based family held only dollar cash all year, earning nothing on it. What was their return in rand?"
+    options:
+      - "+14.9%: the rand rose"
+      - "-14.9%: the same move, against them"
+      - "-13.0%: at the end of the year a dollar bought 1 / 1.149 of the rand it bought at the start"
+      - "0%: cash cannot lose value"
+    answer: 2
+    explain: >-
+      The family's rand value of each dollar is rand per dollar, which fell by 1 / 1.1494 - 1 = -13.0%. A
+      rise of 14.9% in one direction is a fall of 13.0% in the other, not 14.9%. Cash has no local return,
+      but in a foreign currency it is fully exposed to the currency return.
+  - id: q5
+    type: mcq
+    concept: fin.fx_hedging_intro
+    prompt: "On 31 December 2025 spot USD/ZAR was 16.7664 and the three-month forward 16.8970. What does the higher forward tell you?"
+    options:
+      - "The market expects the rand to weaken by about 0.8% over the quarter"
+      - "Rand interest rates were higher than dollar rates; the forward is set by that difference, not by a forecast"
+      - "Banks charge 0.8% for every forward contract"
+      - "The rand was overvalued at spot"
+    answer: 1
+    explain: >-
+      Covered interest parity fixes the forward: anyone can borrow one currency, convert at spot and deposit
+      the other, so the forward must make the two deposits worth the same. Rand rates of about 7.5% against
+      dollar rates of about 4.2% put the forward 0.78% above spot for 90 days. It is arithmetic about
+      interest rates, and says nothing about where spot will be.
+
+explore:
+  intro: |
+    **One move, two numbers.** The playground holds the firm's rates for the start and end of 2025, as the
+    file stores them (USD per unit), and the three-month yields on 31 December 2025. It prints how far the
+    rand rose against the dollar. Your experiments turn that into what a rand family actually experienced,
+    and price a forward.
+
+    Four experiments are waiting. Each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Invert the rand rates to get `zar_per_usd_start` and `zar_per_usd_end`, then compute `currency_return`: the change in the price of a dollar in rand. Compare it with the printed rise of the rand."
+      insight: >-
+        -13.0% against +14.9%. Both describe the same year, seen from opposite sides. A rand family holding
+        dollars experiences the first; a dollar family holding rand would have experienced the second.
+    - id: e2
+      prompt: "The dollar account made `local_return` = 0.08. Compute `rand_return` by multiplying the two growth factors, and `additive` by adding the two returns."
+      insight: >-
+        -6.04% against -5.00%. The missing percentage point is the cross term: the dollar gains were
+        themselves worth 13% less in rand by December.
+    - id: e3
+      prompt: "Compute `zar_per_gbp`, the cross rate on 31 December 2025, from the two dollar rates in `end`."
+      insight: >-
+        About 20.689 rand per pound: USD per pound over USD per rand. Every pair can be built from two rates
+        against the dollar, which is why the file needs only one column.
+    - id: e4
+      prompt: "Compute `forward`, the 90-day USD/ZAR forward from `spot_end` and the two yields. Then compute `forward_same_rate`, using the dollar yield for both currencies. Why is it not exactly spot?"
+      insight: >-
+        The forward is 16.8970, above spot by the interest gap. With equal rates it is still slightly below
+        spot, because the same rate earns more over 90 days on an ACT/360 basis than on ACT/365. Day counts
+        are small, but a forward is a small number on a large notional.
+
+capability:
+  id: currency_lens
+  name: Currency lens
+  description: >-
+    Every foreign holding can be shown in a family's own currency, split into what the investment did and
+    what the currency did, with the forward rate and the effect of a hedge beside it.
+
+debrief:
+  - who: dev
+    text: "Camille's letter is out: 8.0% from the investments, minus 13.0% from the dollar, minus 6.0% overall, and a page on why the forward is not a forecast."
+  - who: dev
+    text: "Mrs van der Merwe wrote back to ask if we could make the rand do that again. Camille said no, very kindly."

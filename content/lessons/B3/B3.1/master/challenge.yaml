@@ -1,0 +1,110 @@
+id: B3.1.master
+title: "Assessment: will the grants be covered?"
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [prob.sample_space, prob.complement_union, prob.simulation]
+revisits: [ds.numpy_random, ds.numpy_indexing, py.sets, se.reproducibility]
+brief: |
+  The trustees have moved on from "will a dividend be cut?" to the question they actually care about: will
+  this year's dividend income cover the grants they have already promised? Camille has the figures and a
+  specification.
+
+  > The foundation expects this dividend income from its five largest holdings this year, in GBP:
+  >
+  > | Holding | Expected income (GBP) | Probability of a cut |
+  > |---|---|---|
+  > | FLM | 30,000 | 0.04 |
+  > | CFA | 52,000 | 0.09 |
+  > | QWL | 41,000 | 0.06 |
+  > | GWC | 47,000 | 0.11 |
+  > | LWO | 38,000 | 0.05 |
+  >
+  > Research expects a cut, if it comes, to take a quarter off that holding's dividend. The grants already
+  > promised come to GBP 193,000. A **shortfall** is a year in which total income is strictly below the grants.
+  >
+  > **`shortfall_probability(income, cut_probs, cut_fraction, grants)`**: the exact probability of a
+  > shortfall, treating the cuts as unconnected. A cut reduces that holding's income by `cut_fraction` of it
+  > (0.25 for a quarter). It must work for any number of holdings.
+  >
+  > **`simulate_income(income, cut_probs, cut_fraction, n, rng)`**: a NumPy array of `n` simulated total
+  > incomes, one per simulated year, with unconnected cuts. Draw only from `rng`, a `numpy.random.Generator`.
+  >
+  > **`possible(guess, cut_probs)`**: `True` if `guess`, someone's stated probability that at least one
+  > holding cuts, is consistent with the estimates in `cut_probs` under *some* connection between the cuts,
+  > and `False` otherwise. A number outside 0 to 1 is never possible.
+  >
+  > Then tell me the shortfall probability, check it with 100,000 simulated years from
+  > `np.random.default_rng(20261201)`, and say which of the advisers' four guesses for "at least one cut"
+  > (0.05, 0.12, 0.30 and 0.50) could be right.
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`shortfall_probability` is exact: it weighs every outcome by its own probability, for any number of holdings"
+  - "A year whose income exactly equals the grants is not a shortfall"
+  - "`simulate_income` returns `n` totals, reproducibly from `rng`, whose shortfall share agrees with the exact figure to within sampling error"
+  - "`possible` accepts exactly the guesses the axioms allow and nothing outside 0 to 1"
+hints:
+  - "List the sample space: every combination of cut and no cut across the holdings. Each outcome has a total income and a probability of its own, and they are not equally likely. Which outcomes belong to the event \"shortfall\"? For `possible`, what range did the axioms give for at least one event?"
+  - "`itertools.product([False, True], repeat=k)` lists the 2 to the power k outcomes. An outcome's probability, with unconnected cuts, is the product of p for each holding that cuts and 1 - p for each that does not. For the simulation, compare an `(n, k)` array of `rng.random` draws with the probabilities and turn each row into a total."
+  - "`shortfall_probability`: for each outcome, compute its income (a holding that cuts contributes income times one minus the fraction) and its probability; add the probabilities of the outcomes whose income is strictly below the grants. `simulate_income`: cuts = uniform draws below the probabilities; the totals are the row sums of income times one minus the fraction where a cut happened. `possible`: the guess must lie between the largest probability and the smaller of 1 and the sum, inclusive."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.complement_union
+    prompt: >-
+      Your shortfall figure, about 4.1%, treats the five cuts as unconnected. In the research universe's record,
+      dividend cuts came in clusters, eight of the eleven in 2023 and 2024. If these five companies' cuts also
+      tend to come together, the true chance of a shortfall is most likely:
+    options:
+      - "Lower, because connected events make \"at least one cut\" less likely"
+      - "Higher: a shortfall needs two cuts in the same year, and connected cuts arrive together. If the cuts nested completely it would be 9%, the second-largest probability"
+      - "Unchanged, because each company's own probability is unchanged"
+      - "Zero, because research's estimates are all below 12%"
+    answer: 1
+    explain: >-
+      Connection pulls two numbers in opposite directions. It makes "at least one cut" less likely, down
+      towards 11%, because the cuts overlap; and it makes "two or more cuts" more likely, because they arrive
+      together. The grants are missed only if more than GBP 15,000 of income is lost, which takes two cuts
+      here, so it is the second number that matters.
+      This is why the assumption of unconnected events must be stated next to any probability built on it.
+  - id: u2
+    type: mcq
+    concept: prob.complement_union
+    prompt: "One adviser told the trustees there is a 50% chance that at least one dividend is cut. On research's estimates, what should Camille tell them?"
+    options:
+      - "That it is a pessimistic but reasonable view"
+      - "That it is impossible on these estimates: at least one cut can never be more likely than the five probabilities added together, 35%. To defend 50%, the adviser would have to argue that research's individual estimates are too low"
+      - "That it is correct if the cuts are connected"
+      - "That 50% is the right answer for an uncertain event"
+    answer: 1
+    explain: >-
+      The union bound needs no assumption about the connection: overlaps can only shrink a union, so its
+      probability is at most the sum. A guess above it contradicts the inputs, not the model. The productive
+      conversation is about the inputs: which company does the adviser think research has underestimated?
+  - id: u3
+    type: mcq
+    concept: prob.simulation
+    prompt: >-
+      The exact enumeration gives 0.0414 and your 100,000-year simulation 0.0408. What belongs in the trustees'
+      paper?
+    options:
+      - "0.0408, because the simulation is closer to how the world really works"
+      - "The average of the two, 0.0411"
+      - "About 4%, from the exact calculation, stating that it rests on research's estimates and on cuts being unconnected; the simulation's agreement checks the arithmetic, not those assumptions"
+      - "4.1417%, the exact figure to four decimal places"
+    answer: 2
+    explain: >-
+      The simulation estimates the same quantity as the enumeration under the same assumptions, so where they
+      differ the exact figure wins and the difference is sampling noise. Neither tells you whether research's
+      estimates are right or whether the cuts are unconnected, which is where the real uncertainty sits.
+      Quoting four decimal places would claim a precision the inputs, each a judgement to two places, cannot
+      support.
+debrief: >-
+  The trustees' question was never "at least one cut": one quarter off one dividend still left the grants
+  covered. The event that mattered needed two cuts in one year, and you found it by listing outcomes with their
+  own weights rather than counting them. That reframing, from the event that is easy to state to the event that
+  actually hurts, is most of the work in risk. It also flips the role of dependence: the connection between
+  cuts that made the advisers' "at least one" smaller makes the foundation's real risk larger.

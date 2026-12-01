@@ -1,0 +1,68 @@
+id: B2.6.apply
+title: The Abiodun family's savings rate
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [calc.objective_design, calc.stationary_points, calc.local_global]
+revisits: [calc.second_derivative, calc.chain_rule, calc.exp_log]
+brief: |
+  Camille Laurent needs one savings rate for the Abiodun family, and a reason it is the best one.
+
+  > Research's planning simulations give the chance that the family fund both school fees and retirement, as a
+  > function of the share of income they save, $s$ (a decimal): $p(s) = 1/(1 + e^{-(s - s_{50})/w})$, with
+  > $s_{50} = 0.15$ and $w = 0.03$. The family's trade-off is $\lambda = 2$: an extra percentage point of income saved
+  > is worth it only if it raises the chance by at least two percentage points. They cannot save more than 35% of
+  > income. "Best" means the largest $U(s) = p(s) - \lambda s$ on $[0, 0.35]$.
+  >
+  > **`funding_chance(s, s50, width)`**: $p(s)$, for a number or a NumPy array of rates.
+  >
+  > **`objective(s, s50, width, trade_off)`**: $U(s)$.
+  >
+  > **`objective_slope(s, s50, width, trade_off)`**: $U'(s)$, exactly.
+  >
+  > **`stationary_rates(s50, width, trade_off)`**: every rate on the whole real line where $U'(s) = 0$, as a list
+  > of `(rate, kind)` tuples sorted by rate, with `kind` `"minimum"` or `"maximum"` from the second-order
+  > condition; an empty list if there are none. Exact, to about one part in a billion.
+  >
+  > **`best_rate(s50, width, trade_off, s_max)`**: the rate in $[0, s_{\max}]$ with the largest $U$.
+  >
+  > Then set `BEST_RATE` to the family's best rate, `WORST_RATE` to the local minimum between 0 and it (the
+  > worst plan in the middle of the range), and `CHANCE_ONLY_RATE` to the best rate if the objective were the
+  > chance alone, $\lambda = 0$.
+  >
+  > C.L.
+acceptance:
+  - "`stationary_rates(0.15, 0.03, 2)` is a local minimum near 0.0696 and a local maximum near 0.2304, exact and classified"
+  - "`stationary_rates` is empty when the trade-off is too steep for the chance curve ever to repay it"
+  - "`best_rate` compares the local maximum with both ends of the range, and can return either end"
+  - "`BEST_RATE`, `WORST_RATE` and `CHANCE_ONLY_RATE` follow from your functions"
+hints:
+  - "Where is U's slope zero? Its slope is the chance curve's slope minus the trade-off, and the chance curve's slope has a maximum. How many times can a hump-shaped curve cross a horizontal line? Which crossing bends up and which bends down?"
+  - "Chain rule: p'(s) = p(1 - p)/w. Setting U'(s) = 0 gives p(1 - p) = lambda w, a quadratic in p with solutions p = (1 +- sqrt(1 - 4 lambda w))/2, which exist only when lambda w < 1/4. Invert the logistic to turn each p back into a rate: s = s50 + w ln(p/(1 - p)). U''(s) = p(1 - p)(1 - 2p)/w^2."
+  - "The root with p below one half has U'' > 0, a local minimum; the root with p above one half is the local maximum. For `best_rate`, the candidates are 0, s_max and the local maximum if it lies inside [0, s_max]; return the one with the largest U. With lambda = 0, U' = p(1 - p)/w is never zero, so the best rate is an end."
+  - |
+    ```
+    stationary_rates(s50, width, trade_off):
+        k = trade_off * width
+        if k <= 0 or k > 1/4: no stationary points
+        root = sqrt(1 - 4k)
+        for p in ((1 - root)/2, (1 + root)/2):
+            rate = s50 + width * ln(p / (1 - p))
+            kind = "minimum" if p < 1/2 else "maximum"
+    ```
+  - |
+    ```python
+    def best_rate(s50, width, trade_off, s_max):
+        candidates = [0.0, s_max]
+        for rate, kind in stationary_rates(s50, width, trade_off):
+            if kind == "maximum" and 0 <= rate <= s_max:
+                candidates.append(rate)
+        return max(candidates, key=lambda s: objective(s, s50, width, trade_off))
+    ```
+debrief: >-
+  The family's best rate is about 23% of income, for a 94% chance at the trade-off they chose. Two other numbers
+  matter as much. The local minimum near 7% is the worst plan of all, worse than saving nothing towards these goals:
+  it costs real money and buys almost no chance. And the chance-only objective recommends saving everything the
+  range allows, which is why the trade-off had to be written down before anything was solved. A family that values
+  today's spending more steeply has its best point at zero, and that conversation is about changing the goals,
+  not the rate.

@@ -1,0 +1,63 @@
+id: B2.2.apply
+title: The bump that lied
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [calc.numerical_diff, calc.derivative]
+revisits: [py.float_precision, ds.matplotlib_basics]
+brief: |
+  Ingrid Solberg's risk sheet estimates every sensitivity by bumping an input and repricing. It bumps the
+  discount rate by one basis point with a forward difference. Dev wants to switch to a bump of `1e-12`, "for
+  precision". Ingrid wants evidence before either of them touches it.
+
+  > Measure the error of both methods across bump sizes, on Fenwick Medical, where Tobias has the exact slope,
+  > and tell me which bump to use for each.
+  >
+  > **`difference_errors(f, x, exact, steps)`**: a DataFrame indexed by the steps in `steps` (absolute bumps,
+  > in the order given), with columns `forward` and `central`: the absolute error of each finite-difference
+  > estimate of $f'(x)$, measured against `exact`.
+  >
+  > **`best_step(errors, method)`**: the step with the smallest error in column `method` of such a table.
+  >
+  > **`error_chart(errors)`**: a matplotlib `Figure` with both columns plotted against the step on logarithmic
+  > x and y axes, one line per method, labelled `forward` and `central`, with a title and axis labels.
+  >
+  > Then set `RECOMMENDED = {"forward": ..., "central": ...}`: the best step for each method on Fenwick Medical
+  > at 7.5%, over the steps `10.0 ** -np.arange(1, 14)`.
+  >
+  > I.S.
+
+  `fenwick.py` in your workspace gives Tobias's `value(rate)` and its exact `slope(rate)`, in EUR million, and
+  `RATE = 0.075`.
+acceptance:
+  - "`difference_errors` gives one row per step and the two methods' absolute errors"
+  - "Halving a large step halves the forward error and quarters the central one; at tiny steps both errors grow again"
+  - "`best_step` picks the step with the smallest error for the method asked"
+  - "`RECOMMENDED` holds the best forward and central bumps for Fenwick Medical, and the chart shows both on log-log axes"
+hints:
+  - "Two errors pull in opposite directions as the bump shrinks. Which one falls with h, and which one grows because the two values of the function become nearly equal?"
+  - "Build the two estimates for each step with the formulas from the Implement stage, subtract `exact`, and take `abs`. A DataFrame built from a dict of two lists, with `index=steps`, is the table; `Series.idxmin()` returns the index label of the smallest value. `ax.loglog` or `set_xscale` and `set_yscale` make the chart."
+  - "`difference_errors`: loop over the steps (or vectorise), computing `(f(x + h) - f(x)) / h` and `(f(x + h) - f(x - h)) / (2 * h)`, and store their distances from `exact`. `best_step`: `errors[method].idxmin()`. `error_chart`: one `ax.plot(errors.index, errors[column], label=column)` per column, log scales, legend, title, labels. For `RECOMMENDED`, call `difference_errors(value, RATE, slope(RATE), steps)` and `best_step` twice."
+  - |
+    ```
+    difference_errors(f, x, exact, steps):
+        forward = [abs((f(x + h) - f(x)) / h - exact) for each h]
+        central = [abs((f(x + h) - f(x - h)) / (2 h) - exact) for each h]
+        give back a DataFrame {"forward": forward, "central": central} indexed by steps
+
+    best_step(errors, method):
+        give back the index label where errors[method] is smallest
+    ```
+  - |
+    ```python
+    def best_step(errors, method):
+        return float(errors[method].idxmin())
+    ```
+    The table is a dict comprehension or two list comprehensions away.
+debrief: >-
+  Both bumps in the argument were wrong, for opposite reasons. One basis point with a forward difference is
+  out by 0.2%, which is truncation: Fenwick's value curves strongly with the rate. A bump of 1e-12 is out by
+  more than 1e-5, which is rounding: the two values agree in their first eleven digits, so their difference
+  keeps only about five good digits and rounding fills the rest. A central bump near 1e-7 is accurate to about one part in ten billion. The general lesson is
+  the V on your chart. Any numerical method with a step has a best step, and it is found by measuring against
+  something exact, not by assuming that smaller is better.

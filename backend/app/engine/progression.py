@@ -135,6 +135,9 @@ class Game:
         module = self.store.module_of(lesson_id)
         if module is not None and not self.module_available(module.id):
             return "locked"
+        capstone_requires = self.store.capstone_requires(lesson_id)
+        if capstone_requires is not None and not all(self.module_mastered(m) for m in capstone_requires):
+            return "locked"
         if not all(self.lesson_mastered(required) for required in self.store.lesson_prerequisites(lesson_id)):
             return "locked"
         row = self._lessons.get(lesson_id)
@@ -302,7 +305,76 @@ class Game:
                     "description": lesson.capability.description,
                 }
             )
+        self._check_stages()
         self._check_promotion()
+
+    # ---- firm stages ----------------------------------------------------------------------
+    def stage_capstones(self, stage_id: int) -> list[str]:
+        return [c.id for c in self.store.capstones.values() if c.stage == stage_id]
+
+    def stage_complete(self, stage: dict) -> bool:
+        """A firm stage is complete when every one of its modules and capstones is mastered."""
+        modules = [m for m in stage.get("modules", []) if m in self.store.modules]
+        capstones = self.stage_capstones(stage["id"])
+        if not modules and not capstones:
+            return False
+        return all(self.module_mastered(m) for m in modules) and all(self.lesson_mastered(c) for c in capstones)
+
+    def stage_signed_off(self, stage_id: int) -> bool:
+        return any(e.kind == "stage_signed_off" and e.ref == str(stage_id) for e in self.profile.events)
+
+    def _check_stages(self) -> None:
+        """Announce, once, each stage whose work is now complete: the Managing Partner signs it off."""
+        announced = {e.ref for e in self.profile.events if e.kind == "stage_complete"}
+        for stage in self.store.meta.get("stages", []):
+            if str(stage["id"]) in announced or not self.stage_complete(stage):
+                continue
+            self.log("stage_complete", str(stage["id"]))
+            self.notices.append({"kind": "stage_complete", "stage": stage["id"], "name": stage.get("name", "")})
+
+    def sign_off_stage(self, stage_id: int) -> dict:
+        """Eleanor Vale signs off a completed stage. Returns the notice; raises ValueError if not ready."""
+        stage = next((s for s in self.store.meta.get("stages", []) if s["id"] == stage_id), None)
+        if stage is None:
+            raise ValueError(f"There is no stage {stage_id}.")
+        if self.stage_signed_off(stage_id):
+            raise ValueError(f"Stage {stage_id} is already signed off.")
+        if not self.stage_complete(stage):
+            raise ValueError(f"Stage {stage_id} is not complete yet.")
+        self.log("stage_signed_off", str(stage_id))
+        xp = self.award_xp(int(self.rules.get("xp", {}).get("stage_sign_off", 250)), "stage_sign_off", str(stage_id))
+        notice = {"kind": "stage_signed_off", "stage": stage_id, "name": stage.get("name", ""), "xp": xp}
+        self.notices.append(notice)
+        return notice
+
+    def stages_state(self) -> list[dict]:
+        store = self.store
+        result = []
+        for stage in store.meta.get("stages", []):
+            modules = [m for m in stage.get("modules", []) if m in store.modules]
+            result.append(
+                {
+                    "id": stage["id"],
+                    "name": stage.get("name", ""),
+                    "summary": stage.get("summary", ""),
+                    "builds": stage.get("builds", []),
+                    "modules": [
+                        {"id": m, "name": store.modules[m].name, "mastered": self.module_mastered(m)} for m in modules
+                    ],
+                    "capstones": [
+                        {
+                            "id": c,
+                            "name": store.capstones[c].name,
+                            "done": self.lesson_mastered(c),
+                            "authored": c in store.lessons,
+                        }
+                        for c in self.stage_capstones(stage["id"])
+                    ],
+                    "complete": self.stage_complete(stage),
+                    "signed_off": self.stage_signed_off(stage["id"]),
+                }
+            )
+        return result
 
     def _check_promotion(self) -> None:
         ranks = self.store.meta.get("ranks", [])
@@ -719,6 +791,7 @@ class Game:
             "challenges": challenges,
             "concepts": concepts,
             "modules": modules,
+            "stages": self.stages_state(),
             "capabilities": capabilities,
             "reviews": self.due_reviews(),
             "stats": {

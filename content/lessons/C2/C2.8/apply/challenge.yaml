@@ -1,0 +1,91 @@
+id: C2.8.apply
+title: Red flags in the consumer book
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [fin.red_flags, fin.accrual_ratio]
+revisits: [fin.working_capital, fin.common_size, ds.outlier_rules]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv, v1/market/securities.csv]
+brief: |
+  Naledi Dube runs the portfolios with the most consumer companies in them, and she wants the earnings
+  quality of all twelve checked before Eleanor's Ribble question turns into a habit. The measurements from
+  the previous challenge are in your starter as `quality_metrics`. Her specification:
+
+  > **`red_flags(metrics, fiscal_year=2025, days_threshold=15.0)`** takes a table like the one
+  > `quality_metrics` returns and returns a new DataFrame indexed by `ticker` (one row per company in
+  > `metrics`, sorted), with these columns, in order:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `dso_change`, `dio_change`, `dpo_change`, `accrual_change` | the measure in `fiscal_year` minus the mean of the company's earlier years in `metrics`, ignoring undefined values (floats) |
+  > | `receivables_flag`, `inventory_flag`, `payables_flag` | `True` when `dso_change`, `dio_change` or `dpo_change` is greater than `days_threshold` |
+  > | `accrual_flag` | `True` when `accrual_change` is above the upper interquartile fence of the `accrual_change` values of the companies in `metrics`: Q3 + 1.5 x (Q3 - Q1), with quartiles from `Series.quantile` |
+  > | `flags` | how many of the four flags are `True` (an int) |
+  >
+  > A change that is undefined raises no flag. Flags are bools. Do not change the table you are given.
+  >
+  > N.D.
+
+  Run it on the twelve Consumer Discretionary and Consumer Staples companies, which the starter selects.
+acceptance:
+  - "One row per company, four float changes against the company's own earlier years, four bool flags and an int count"
+  - "Days flags compare each change with `days_threshold`; the accrual flag uses the interquartile fence of the companies given"
+  - "Undefined changes raise no flag"
+  - "In the consumer book only Tamar Homeware is flagged: inventory, payables and accruals"
+hints:
+  - "Each flag asks whether a company moved away from its own normal. What is the company's normal, and what makes a move large enough to flag: a fixed number of days, or the spread of everyone else's moves?"
+  - "`unstack(\"fiscal_year\")` turns one column of `metrics` into companies by years; the mean of the earlier year columns is the baseline. `Series.quantile(0.25)` and `quantile(0.75)` give the quartiles and skip NaN; comparisons with NaN are False, which is what an undefined change needs."
+  - "For each of the four measures, subtract the mean of the earlier years from the `fiscal_year` column. Flag days changes above `days_threshold`. For accruals, compute Q1 and Q3 of `accrual_change`, the fence Q3 + 1.5 x (Q3 - Q1), and flag values above it. Count the flags by summing the four bool columns as ints."
+  - |
+    ```
+    for each measure in dso, dio, dpo, accrual_ratio:
+        wide = metrics[measure] by ticker and year
+        change = wide[fiscal_year] - mean of wide's earlier years (skipping NaN)
+    day flags = change > days_threshold
+    q1, q3 = quartiles of accrual_change; fence = q3 + 1.5 * (q3 - q1)
+    accrual_flag = accrual_change > fence
+    flags = sum of the four flags as an int
+    ```
+  - |
+    ```python
+    def change(metrics, measure, fiscal_year):
+        wide = metrics[measure].unstack("fiscal_year")
+        earlier = [y for y in wide.columns if y < fiscal_year]
+        return wide[fiscal_year] - wide[earlier].mean(axis=1)
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.red_flags
+    prompt: "Tamar Homeware raises three flags: inventory, payables and accruals. What should Naledi tell the advisers of the families who hold it?"
+    options:
+      - "Sell: three flags mean the accounts are unreliable"
+      - "Nothing yet: flags are only statistics"
+      - "That research has found stock building up far faster than sales, funded by paying suppliers later, and is asking the company why; the holding is under review, with no conclusion yet about the accounts"
+      - "That the company is committing fraud"
+    answer: 2
+    explain: >-
+      The flags describe what happened: about forty more days of inventory since FY2021, funded by forty more days of
+      supplier credit, with profit running further ahead of cash than usual. That is a business risk (unsold
+      stock, suppliers who may want paying) and a question for management. It is not evidence of fraud, and it
+      is too specific to say nothing about.
+  - id: u2
+    type: mcq
+    concept: fin.common_size
+    prompt: "Why is the accrual ratio divided by average total assets rather than reported as net income minus operating cash flow in millions?"
+    options:
+      - "To convert it into the same currency as the other companies"
+      - "To express the gap as a share of the business, so that a large company and a small one can be compared, and one company can be compared with itself as it grows"
+      - "Because total assets are the only figure that is never revised"
+      - "To remove the effect of depreciation"
+    answer: 1
+    explain: >-
+      Like a common-size statement, the ratio scales a figure by the size of the business. A gap of 30 million
+      is trivial for a company with 20 billion of assets and alarming for one with 200 million. Dividing by
+      assets also lets a growing company be compared with its own earlier years; it does not change the
+      currency or remove depreciation, which is why the level differs between capital-heavy and light businesses.
+debrief: >-
+  Only one company in twelve raised a flag, which is how a screen should behave: if every company is flagged,
+  nothing is. Notice that the accrual fence came from the twelve companies themselves. Run the same function
+  on all sixty and the fence moves, because the peers moved; a flag is always relative to the group it was
+  computed in, and the brief must say which group that was.

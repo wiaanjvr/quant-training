@@ -1,0 +1,68 @@
+id: B4.1.implement
+title: One definition for every figure
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [stat.location_spread, stat.quantiles, stat.annualisation]
+revisits: [prob.moments, prob.standard_deviation]
+brief: |
+  Eleanor has written the firm's definitions down and wants them in code that every fact sheet will use.
+  `model_portfolios.csv` in your workspace holds the daily values of the firm's model portfolios, one column
+  each, indexed by `date`.
+
+  > **`return_summary(values)`**
+  >
+  > `values` is a pandas Series of one portfolio's daily values, oldest first, with no gaps. Work from its daily
+  > simple returns. Return a dict with exactly these keys, every value a float:
+  >
+  > | Key | Definition |
+  > |---|---|
+  > | `"since_launch"` | the total return from the first value to the last, as a decimal |
+  > | `"annual_return"` | the compound annual return over the whole record, on 252 trading days a year |
+  > | `"arithmetic_annual"` | the mean daily return times 252 |
+  > | `"annual_volatility"` | the sample standard deviation of daily returns (`ddof=1`) times the square root of 252 |
+  > | `"median_daily"` | the median daily return |
+  > | `"q05_daily"` | the 5th percentile of daily returns, interpolating linearly (the numpy and pandas default) |
+  > | `"skewness"` | as `scipy.stats.skew` computes it by default |
+  > | `"excess_kurtosis"` | as `scipy.stats.kurtosis` computes it by default |
+  >
+  > Do not change the Series you are given.
+  >
+  > E.V.
+
+  Then print the summary for the `balanced` portfolio.
+acceptance:
+  - "For `balanced`, `annual_return` is about 0.0461 and `annual_volatility` about 0.0840"
+  - "`arithmetic_annual` is larger than `annual_return` for a volatile portfolio; a record of exactly 252 returns has `annual_return` equal to `since_launch`"
+  - "The volatility uses `ddof=1`, and `q05_daily` matches `np.quantile(returns, 0.05)`"
+  - "The result is a dict with exactly the eight keys, and the input Series is unchanged"
+hints:
+  - "Every figure starts from the same daily simple returns. Which figures need every return, and which need only the first and last value?"
+  - "`values.pct_change().dropna()` gives the daily returns. The compound annual return is the total growth raised to the power 252 over the number of returns. pandas' `.std()`, `.median()` and `.quantile()` use the definitions in the table by default; `scipy.stats.skew` and `scipy.stats.kurtosis` do the shape."
+  - "Compute the returns once. `since_launch` is the last value over the first, less one. With n returns, `annual_return` is (1 + since_launch) to the power 252 / n, less one. The two annual figures from the returns are the mean times 252 and the standard deviation times the square root of 252. Convert every value with `float()` so that the dict holds plain numbers."
+  - |
+    ```
+    return_summary(values):
+        r = daily simple returns of values, first (empty) one dropped
+        n = number of returns
+        total = last value / first value - 1
+        give back a dict:
+            since_launch       total
+            annual_return      (1 + total) ** (252 / n) - 1
+            arithmetic_annual  mean of r times 252
+            annual_volatility  sample sd of r times sqrt(252)
+            median_daily, q05_daily, skewness, excess_kurtosis from r
+    ```
+  - |
+    ```python
+    r = values.pct_change().dropna()
+    total = values.iloc[-1] / values.iloc[0] - 1
+    annual_return = (1 + total) ** (252 / len(r)) - 1
+    ```
+    The other six entries are one line each.
+debrief: >-
+  Eight numbers, two of which are often confused. `arithmetic_annual` is the average day scaled up; `annual_return`
+  is the growth the money actually had. For Balanced the gap is a quarter of a percentage point; for Growth, with
+  more than half again the volatility, it is close to a full point. Notice also what the median says: Balanced's
+  typical day was almost exactly flat, and its growth came from the days being slightly more often and more
+  strongly up than down. A summary is a set of numbers because no single one of them describes a distribution.

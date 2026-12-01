@@ -1,0 +1,107 @@
+id: C1.6.master
+title: Would a hedge have helped?
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [fin.fx_hedging_intro, fin.fx_return, fin.fx_quotes]
+revisits: [fin.compounding, py.dicts, py.tuples]
+datasets: [v1/market/fx_rates.csv, v1/finance/yield_curves.csv]
+brief: |
+  The van der Merwes' tax adviser asks what their dollar account would have returned in rand in 2025 had it
+  been hedged with three-month forwards, renewed each quarter. Camille wants the answer for any family, any
+  foreign account and any base currency. The two loaders in the starter are written for you:
+  `load_rates` gives `{(date, currency): usd_per_unit}` from `fx_rates.csv`, and `load_curves` gives
+  `{(date, currency): three-month yield}` from `yield_curves.csv` (government money-market yields, simple
+  interest, standing in for the rates a dealer would use).
+
+  **`hedge_report(values, foreign, base, rates, curves)`**: `values` maps ISO dates to the value of an
+  account held in `foreign`, in that currency, on each hedge date (every date is a business day in both
+  files; the keys may come in any order). Between each pair of consecutive dates there is one hedge: on the
+  first date the family sells the account's value at that date forward, at the covered-interest-parity
+  forward rate for the second date, with each currency's own day count (`DAY_COUNT` in the starter). On the
+  second date, in `base`, the family holds the account at spot plus the forward's gain or loss:
+
+  $$
+  V_1 S_1 + V_0 (F - S_1)
+  $$
+
+  where $S$ and $F$ are prices of one unit of `foreign` in `base`. Return a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"periods"` | a list, in date order, of one dict per hedge with `"start"`, `"end"`, `"spot_start"`, `"spot_end"`, `"forward"`, `"unhedged"` and `"hedged"` (the period's returns in `base`) |
+  | `"local"` | the account's return in `foreign` from the first date to the last |
+  | `"currency"` | the return on one unit of `foreign` in `base` over the whole span |
+  | `"unhedged"`, `"hedged"` | the returns in `base` over the whole span, each the periods' returns chain-linked |
+
+  Do not round, and do not change the inputs.
+acceptance:
+  - "Spots and forwards are prices of one unit of the foreign currency in the base currency, through cross rates where needed"
+  - "Each forward uses the base and foreign currencies' three-month yields on the hedge date, each on its own day count"
+  - "Period returns follow the stated holding, and the whole-span returns chain-link them"
+  - "Any pair works, including a dollar-based family and two currencies neither of which is the dollar"
+hints:
+  - "A hedge period has three prices of the foreign currency: spot at the start, spot at the end, and the forward agreed at the start. Which of them does each return need?"
+  - "The forward is covered interest parity with the pair written as FOREIGN/BASE: the base currency's rate goes on top. Chain-linking means multiplying the periods' growth factors, `1 + r`, and subtracting one at the end."
+  - |
+    ```
+    dates = sorted(values)
+    for each consecutive (a, b):
+        s0, s1 = price of one foreign in base on a and on b   (USD per foreign / USD per base)
+        days = actual days from a to b
+        f = s0 * (1 + base yield on a * days / basis[base]) / (1 + foreign yield on a * days / basis[foreign])
+        unhedged = values[b] * s1 / (values[a] * s0) - 1
+        hedged = (values[b] * s1 + values[a] * (f - s1)) / (values[a] * s0) - 1
+    chain both lists of returns; local and currency from the first and last dates
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.fx_hedging_intro
+    prompt: "Hedged, the van der Merwe dollar account returned about +10.8% in rand in 2025, against -6.0% unhedged. The tax adviser proposes hedging every foreign holding from now on. What is the best reply?"
+    options:
+      - "Agree: the hedge has been shown to add almost 17 percentage points a year"
+      - "Disagree: 2025's gap came from the rand rising 15%. In a year when the rand falls, the hedge gives back the currency gain. Whether to hedge depends on what the family will spend in rand, not on last year's outcome"
+      - "Disagree: hedging always loses money because forwards are priced above spot"
+      - "Agree, because the forward premium is a guaranteed return"
+    answer: 1
+    explain: >-
+      The hedge did not create 17 points; it removed a currency loss that happened to be large. A hedge
+      removes surprises in both directions, so in a year when the rand weakens the unhedged account wins.
+      The interest gap the family earned (about 3% a year) is the only part that is known in advance, and
+      only while rand rates stay above dollar rates. The decision follows from the family's spending, not
+      from one year's result.
+  - id: u2
+    type: mcq
+    concept: fin.fx_hedging_intro
+    prompt: "In every quarter of 2025 the forward was above spot, yet the rand strengthened. Did the forward get the rand wrong?"
+    options:
+      - "Yes: forwards are the market's forecast, and the market was wrong four times"
+      - "No: a forward is set by the two currencies' interest rates so that no one can lock in a riskless profit; it was never a forecast of the rand"
+      - "No: the forward was right on average over the four quarters"
+      - "Yes, because the government yields used here were too low"
+    answer: 1
+    explain: >-
+      Covered interest parity is an arbitrage condition: a bank can always borrow dollars, convert at spot
+      and deposit rand, so the forward must equal spot grown at the rand rate and shrunk at the dollar rate.
+      Higher rand rates put the forward above spot whatever anyone believes about the rand. Reading a
+      forward as a forecast is a common and expensive mistake.
+  - id: u3
+    type: mcq
+    concept: fin.fx_return
+    prompt: "A New York family holds a rand bond account and hedges it the same way. Compared with the van der Merwes, what do they see?"
+    options:
+      - "The same: hedging always earns the interest gap"
+      - "They pay the interest gap: selling rand forward for dollars happens below spot, which costs them roughly 3% a year while rand rates are higher"
+      - "Nothing: a dollar family has no currency risk"
+      - "They earn twice the gap, because the rand is the higher-yielding currency"
+    answer: 1
+    explain: >-
+      The forward is the same price seen from the other side. For the rand family the dollar sells forward
+      above spot; for the dollar family the rand sells forward below spot. The gap is a gain to one and a
+      cost to the other, and it is why a dollar investor in high-yielding rand bonds rarely hedges in full.
+debrief: >-
+  Unhedged, the account lost 6.0% in rand; hedged it would have made about 10.8%: 8% from the investments
+  and roughly 3% from the rand-dollar interest gap, less a little because each quarter's gains were not
+  hedged. The hedged figure looks like a lesson about hedging. It is a lesson about 2025's rand, and the
+  firm says so in the same letter.

@@ -1,0 +1,102 @@
+id: C1.9.master
+title: How much of the calm is arithmetic?
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [fin.illiquidity, fin.private_market_returns, fin.alternatives]
+revisits: [fin.pooled_vehicles, py.accumulators, fin.compounding]
+datasets: [v1/market/index.csv]
+brief: |
+  Eleanor wants the Montague trustees to see Kingsbridge's quarterly reports beside what listed shares did in
+  the same quarters, and beside what the reports look like once the appraisal lag is taken out. Two files
+  are in your workspace, with loaders in the starter:
+
+  - `kingsbridge_quarterly.csv`: `quarter_end,called,distributed,nav`, the fund's quarterly capital
+    account for the trust in GBP, from 29 December 2023 to 30 September 2026. The first row gives the
+    opening NAV only.
+  - `index.csv`: the firm's daily index levels, which include every quarter-end date in the statement.
+
+  Ingrid's research puts the appraisal model's alpha for funds like Kingsbridge at 0.2, and the manager
+  reported +3.3% for the quarter before the statement begins.
+
+  **`smoothing_review(statement, index, alpha, previous)`**: `statement` is a list of the statement's rows
+  as dicts, in date order. Return a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"reported"` | the fund's reported return for each quarter after the first row: the NAV at the quarter end plus that quarter's distributions less its calls, over the previous NAV, minus one (the flows are at the quarter end) |
+  | `"unsmoothed"` | for each reported return, $r_t = \big(r^*_t - (1 - \alpha) r^*_{t-1}\big) / \alpha$, where $r^*_{t-1}$ for the first quarter is `previous` |
+  | `"listed"` | the index's return over each of the same quarters |
+  | `"annual_reported"`, `"annual_unsmoothed"` | each series compounded and annualised: $\prod_t (1 + r_t)^{4/n} - 1$ |
+  | `"vol_reported"`, `"vol_unsmoothed"`, `"vol_listed"` | each series' sample standard deviation times $\sqrt{4}$ |
+  | `"worst_reported"`, `"worst_unsmoothed"`, `"worst_listed"` | each series' lowest quarterly return |
+
+  The square root of 4 annualises quarterly figures, as the Understand tab explains; it is not the firm's
+  daily $\sqrt{252}$. Do not round, and do not change the inputs.
+acceptance:
+  - "Reported returns account for the quarter's distributions and calls"
+  - "Unsmoothing starts from the given previous report and uses each quarter's own predecessor after that"
+  - "Listed returns cover exactly the statement's quarters"
+  - "Annual returns compound with the power 4 / n; volatilities use the sample standard deviation times 2"
+hints:
+  - "Three series over the same quarters: what the manager reported, what the reports imply happened, and what the market did. Each needs the previous quarter's value. Where does the very first one come from?"
+  - "A distribution paid at the quarter end was value the trust received, so it belongs with the NAV in the numerator. `statistics.stdev` is the sample standard deviation. Pair each reported return with its predecessor using `zip(reported, [previous] + reported[:-1])`."
+  - |
+    ```
+    for each consecutive pair of rows (before, now):
+        reported = (now.nav + now.distributed - now.called) / before.nav - 1
+        listed = index[now.quarter_end] / index[before.quarter_end] - 1
+    predecessors = [previous] + reported without its last
+    unsmoothed = [(r - (1 - alpha) * p) / alpha for each r, p]
+    annual = product of (1 + r) to the power 4 / n, minus 1
+    vol = stdev(series) * 2
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.illiquidity
+    prompt: "Unsmoothed, Kingsbridge's volatility is about 15%; reported, about 4%. Tobias is asked to put 15% in the trustees' pack as \"the fund's true volatility\". What should he write instead?"
+    options:
+      - "Exactly that: unsmoothing reveals the true figure"
+      - "That the reported figure understates the risk, and that an estimate of about 15% rests on an assumed alpha of 0.2 and eleven quarters, so it is a range, not a measurement"
+      - "That private equity has no volatility because it is not traded"
+      - "The average of the two, about 9.5%"
+    answer: 1
+    explain: >-
+      Unsmoothing is a model: alpha is estimated, and with a different alpha the number moves a long way.
+      Eleven quarters are few for any volatility. What is robust is the direction: a quarter in which listed
+      companies fell 17% and the fund reported +0.1% is a quarter whose news has been deferred, not avoided.
+      A clean number is not a correct number, and the pack should say which parts are assumption.
+  - id: u2
+    type: mcq
+    concept: fin.alternatives
+    prompt: "The trustees propose classing Kingsbridge as \"low risk\" in their allocation, because of its reported volatility, and adding to it to calm the portfolio. What is the soundest objection?"
+    options:
+      - "None: reported volatility is how every fund is measured"
+      - "Its underlying companies carry equity risk much like listed shares; smoothing hides it from the measurement, not from the portfolio, so adding more raises equity exposure while appearing to lower risk"
+      - "Private equity is always high risk, whatever the data says"
+      - "The fund's IRR is too high to be low risk"
+    answer: 1
+    explain: >-
+      A portfolio's risk depends on what its assets are, not on how often they are valued. Treating stale
+      prices as low volatility makes private assets look like diversifiers, and families that relied on that
+      have found the risk arriving all at once, when the valuations caught up.
+  - id: u3
+    type: mcq
+    concept: fin.illiquidity
+    prompt: "The trust may need GBP 3 million next spring for a beneficiary's house. Could Kingsbridge supply it?"
+    options:
+      - "Yes: redeem units at the next quarterly NAV"
+      - "Not on demand: the fund pays distributions when it sells companies, on its own timetable; a sale of the stake to another investor is possible but slow and usually at a discount to NAV, and the trust still owes GBP 500,000 of unfunded commitment"
+      - "Yes, because the stake is worth more than GBP 3 million"
+      - "Only if the fund's reported return stays positive"
+    answer: 1
+    explain: >-
+      A private equity stake is not a fund unit that can be redeemed. Its value is real but locked: cash
+      comes back when the manager decides, and the secondary market prices the inconvenience. Money the
+      trust may need within a year belongs somewhere that can be sold within days.
+debrief: >-
+  The pack shows three lines over eleven quarters: the market falling 17% in early 2024, the reports
+  barely dipping, and the unsmoothed series falling with the market. Annualised volatility: about 16% for
+  listed shares, 15% unsmoothed, 4% as reported. The trustees still like the fund, which is fine. They no
+  longer think it is calm.

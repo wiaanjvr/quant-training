@@ -1,0 +1,103 @@
+id: B2.3.master
+title: "Assessment: the risk model speaks continuously"
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [calc.chain_rule, calc.second_derivative, calc.taylor]
+revisits: [calc.exp_log]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  Ingrid Solberg's new risk model states every scenario as a shift in **continuously compounded** yields,
+  $y_c = m \ln(1 + y/m)$, the same shift for every bond whatever its coupon frequency. Her sensitivities are
+  with respect to each bond's own yield $y$. She needs them restated.
+
+  > A bond is `times`, `flows` and `m` as before, priced at its yield `y` (compounded `m` times a year).
+  >
+  > **`continuous_sensitivities(y, times, flows, m)`**: a tuple `(first, second)`, the exact first and second
+  > derivatives of the price with respect to $y_c$, at the $y_c$ that corresponds to `y`. They are compared with
+  > exact references to one part in a billion.
+  >
+  > **`scenario_estimate(y, shift, times, flows, m)`**: the second-order Taylor estimate of the change in price
+  > (per 100 of face) when $y_c$ moves by `shift`.
+  >
+  > **`scenario_repriced(y, shift, times, flows, m)`**: the same change from a full repricing.
+  >
+  > **`scenario_table(bonds, shift)`**: for the table as `pd.read_csv("bonds.csv")` gives it, a DataFrame
+  > indexed by `bond_id` in the table's order with columns `estimate` and `repriced`, both as proportional
+  > changes in price (decimals).
+  >
+  > Then show me the bond where the estimate is furthest from repricing at a shift of +50 basis points.
+  >
+  > I.S.
+
+  `bond_tools.py` gives `schedule(...)` and `bond_yield(dirty_price, times, flows, m)` as in the last task; a
+  buyer pays the clean price plus accrued interest.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`continuous_sensitivities` gives the exact first and second derivatives with respect to the continuously compounded yield, for annual and semi-annual bonds"
+  - "`scenario_estimate` and `scenario_repriced` agree closely for small shifts, and their gap shrinks with the cube of the shift"
+  - "`scenario_table` covers all 64 bonds; at +50 basis points no estimate is out by more than three hundredths of a percentage point"
+  - "Hidden cases include a zero-coupon bond, an annual bond, a fall in yields and a short bond"
+hints:
+  - "The price depends on y, and y depends on y_c. What is y as a function of y_c, and how fast does it move? For the second derivative, remember that the inner derivative itself changes with y_c."
+  - "Invert y_c = m ln(1 + y/m) to get y = m(e to the y_c/m, minus 1), whose derivatives are e to the y_c/m = 1 + y/m and (1 + y/m)/m. The second-order chain rule is f''(g) g' squared + f'(g) g''. Alternatively, rewrite every discount factor (1 + y/m) to the -m t as e to the -y_c t and differentiate that directly."
+  - "first = P'(y)(1 + y/m) and second = P''(y)(1 + y/m) squared + P'(y)(1 + y/m)/m, which simplify to -sum of t CF e to the -y_c t and sum of t squared CF e to the -y_c t. The estimate is first times shift plus half second times shift squared. To reprice, convert y to y_c, add the shift, convert back with `np.expm1`, and price."
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.chain_rule
+    prompt: >-
+      For the 2046 gilt, the modified duration with respect to its own semi-annual yield is 16.17, and the
+      duration with respect to the continuously compounded yield, -(dP/dy_c)/P, is 16.47. Ingrid asks which one
+      is right.
+    options:
+      - "16.17: the bond's own yield convention is the correct one"
+      - "Both, each for its own variable. A shift of one basis point in y_c moves the semi-annual yield by 1 + y/2 basis points, about 1.018, so the price moves about 1.8% more per basis point of y_c; the chain rule's inner derivative is exactly that factor"
+      - "16.47, because continuous compounding is more accurate"
+      - "Neither: duration is not defined for continuous yields"
+    answer: 1
+    explain: >-
+      A sensitivity is always with respect to something. Converting it to another variable multiplies by the
+      inner derivative, dy/dy_c = 1 + y/m. The continuous one has a bonus interpretation: it is exactly the
+      present-value-weighted average time to the bond's payments, which C7 calls the Macaulay duration.
+  - id: u2
+    type: mcq
+    concept: calc.taylor
+    prompt: >-
+      At +50 basis points every bond's estimate is within three hundredths of a point of its repricing. Ingrid's
+      deputy proposes using the column for the regulator's +300 basis point scenario as well. What should
+      Ingrid say?
+    options:
+      - "Fine: the column has been shown to be accurate"
+      - "No. The error of a second-order estimate grows with the cube of the shift, so six times the shift means about two hundred times the error: around five points on the longest bonds. Reprice the large scenarios"
+      - "Fine, if the convexity term is doubled"
+      - "No, because the column cannot handle a rise in yields"
+    answer: 1
+    explain: >-
+      Accuracy measured at one size of shock says little about another, because the leftover term is in the
+      shift cubed: 6 cubed is 216. The 2056 euro bond's gap, 0.03 points at +50, becomes about 4.9 points at
+      +300 when you reprice. A column that is good enough for daily risk is not evidence for a stress test.
+  - id: u3
+    type: mcq
+    concept: calc.second_derivative
+    prompt: >-
+      A colleague computed the second derivative with respect to y_c as P''(y) times (1 + y/m) squared, and got
+      a number 2 to 3% too large for the long gilts and 20% too large for the 2029 Treasury. What did they
+      leave out?
+    options:
+      - "Nothing: their formula is the chain rule"
+      - "The term P'(y) times the second derivative of y with respect to y_c. The inner function's slope, 1 + y/m, itself grows with y_c, and because P'(y) is negative that term lowers the curvature, proportionally more for short bonds whose slope is large relative to their curvature"
+      - "A factor of one half"
+      - "The accrued interest"
+    answer: 1
+    explain: >-
+      The second-order chain rule has two parts: the outer curvature times the inner slope squared, and the outer
+      slope times the inner curvature. Here the inner curvature is (1 + y/m)/m. For a long bond the first part
+      dominates; for a short bond P'' is small relative to P', so the forgotten term matters more.
+debrief: >-
+  The chain rule converted every sensitivity in one line, and its second-order form caught the term that
+  intuition forgets: when the inner function curves, its curvature passes through. Writing each discount factor
+  as e to the -y_c t shows the answer in another light. With respect to a continuously compounded yield, a
+  bond's duration is the present-value-weighted average time to its payments and its convexity the weighted
+  average of the squared times. That is the bridge to C7, where duration has a name and a history.

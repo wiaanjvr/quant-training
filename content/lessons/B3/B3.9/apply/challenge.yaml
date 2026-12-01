@@ -1,0 +1,73 @@
+id: B3.9.apply
+title: Is thirty-six months enough for the normal?
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [prob.clt, prob.clt_limits]
+revisits: [prob.moments, prob.common_distributions, prob.standard_deviation]
+brief: |
+  Oriel's returns looked close to normal. Many strategies do not, and Tobias wants to know how far the normal
+  approximation to a 36-month average can be trusted when they do not.
+
+  > Two kinds of manager worry me. One loses a little most months and occasionally makes a lot: a lottery. The
+  > other earns a steady 0.8% a month and loses 15% about one month in thirty: it sells insurance. For each, I
+  > want to know what a 36-month average really looks like, against the normal curve the theorem promises.
+  >
+  > ```python
+  > def lottery_months(size, rng):
+  >     return rng.exponential(0.02, size) - 0.02            # mean 0, standard deviation 0.02
+  >
+  > def crash_months(size, rng):
+  >     return np.where(rng.random(size) < 0.03, -0.15, 0.008)
+  > ```
+  >
+  > | Function | Returns |
+  > |---|---|
+  > | `two_point_moments(p, low, high)` | a tuple `(mean, sd, skewness)` for a return that is `low` with probability `p` and `high` otherwise |
+  > | `sample_means(draw, n, samples, rng)` | the NumPy array of `samples` averages of `n` draws each, from one call `draw((samples, n), rng)` |
+  > | `clt_report(means, mu, sigma, n)` | a dict for simulated `means` of `n` draws from a parent with mean `mu` and standard deviation `sigma` (see below) |
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"sd_ratio"` | the sample standard deviation (`ddof=1`) of `means` over sigma / sqrt(n) |
+  > | `"skewness"` | the skewness of `means`, as `scipy.stats.skew` computes it with its defaults |
+  > | `"below_2se"` | the share of `means` at or below mu - 2 sigma / sqrt(n) |
+  > | `"above_2se"` | the share of `means` at or above mu + 2 sigma / sqrt(n) |
+  >
+  > T.H.
+
+  The normal approximation puts 2.28% of averages in each of the two tails. Print both managers' reports for
+  `n = 36` from 20,000 samples each, from one `np.random.default_rng(20261201)`, beside the skewness the theory
+  predicts for an average, the parent's skewness over sqrt(n).
+acceptance:
+  - "The crash manager's months have mean 0.00326, standard deviation 0.0270 and skewness -5.51"
+  - "Both averages scatter by sigma / sqrt(36): an `sd_ratio` of about 1"
+  - "The lottery's average lands below the lower band about 1.3% of the time and above the upper one about 3.1%"
+  - "The crash manager's average never lands above the upper band, and below the lower one about 2.2% of the time"
+hints:
+  - "The theorem fixes the centre and the spread of the average exactly at any n. What it promises about the shape is only a limit. Where would you expect a skewed parent's average to differ from the normal at n = 36?"
+  - "A two-point variable has mean p low + (1 - p) high, variance p(1 - p)(high - low)^2 and skewness (1 - 2p) / sqrt(p(1 - p)) when low is the rare value, with the sign flipped, because the long tail is on the low side. Simulate the averages with one `(samples, n)` draw; then count the shares beyond mu plus or minus two standard errors."
+  - "`two_point_moments`: compute the mean, then the variance and third central moment by weighing the two deviations by their probabilities. `sample_means`: draw, then `.mean(axis=1)`. `clt_report`: compute the standard error sigma / sqrt(n) once, then the ratio of the means' standard deviation to it, their skewness, and the two shares with `<=` and `>=`."
+  - |
+    ```
+    clt_report(means, mu, sigma, n):
+        se = sigma / sqrt(n)
+        sd_ratio = sample sd of means / se
+        below = share of means <= mu - 2 se; above = share of means >= mu + 2 se
+    ```
+  - |
+    ```python
+    def two_point_moments(p, low, high):
+        mean = p * low + (1 - p) * high
+        var = p * (low - mean) ** 2 + (1 - p) * (high - mean) ** 2
+        third = p * (low - mean) ** 3 + (1 - p) * (high - mean) ** 3
+        ...
+    ```
+debrief: >-
+  The theorem's promise about the spread held exactly: both managers' averages scattered by sigma over sqrt(36). Its
+  promise about the shape did not, yet. The lottery's average is still skewed right at 36 months, with 3.1% of
+  averages above the upper band and 1.3% below the lower one, against 2.28% each for the normal. The crash
+  manager's average cannot land above the upper band at all, because 0.8% a month is the most it can earn, and its
+  skewness at 36 months, about -0.9, is still far from the normal's zero. A normal error bar around a three-year
+  average is a reasonable description of a manager with ordinary returns, and a misleading one for a manager whose
+  risk is concentrated in rare months.

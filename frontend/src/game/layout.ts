@@ -51,7 +51,7 @@ export const ALWAYS_OPEN = new Set(['quant_lab', 'research', 'boardroom'])
 export type FurnitureKind =
   | 'desk' | 'desk_wide' | 'monitor' | 'monitor_dual' | 'chair' | 'plant' | 'bookshelf' | 'lamp' | 'rug'
   | 'table' | 'whiteboard' | 'cabinet' | 'printer' | 'rules_board' | 'screener' | 'sofa' | 'coffee'
-  | 'lectern' | 'papers' | 'sheet' | 'window' | 'rack' | 'console'
+  | 'lectern' | 'papers' | 'sheet' | 'window' | 'rack' | 'console' | 'ticker'
 
 export interface Furniture {
   kind: FurnitureKind
@@ -62,6 +62,7 @@ export interface Furniture {
   tint?: number
   solid?: boolean
   capability?: string // appears only once this firm capability has been built
+  anyCapability?: string[] // appears once any one of these capabilities has been built
   until?: string // disappears once this capability has been built
   room?: string // belongs to a room that opens later: shown only once that room is open
   sealed?: string // dust sheet in a sealed room: shown only while that room is sealed
@@ -71,6 +72,7 @@ const Q = roomById('quant_lab')
 const R = roomById('research')
 const B = roomById('boardroom')
 const D = roomById('data_eng')
+const M = roomById('markets')
 
 export const FURNITURE: Furniture[] = [
   // ---- Quant Corner (the converted storeroom) ----
@@ -116,6 +118,29 @@ export const FURNITURE: Furniture[] = [
   { kind: 'plant', x: D.x + 372, y: D.y + 330, solid: true, room: 'data_eng' },
   { kind: 'cabinet', x: D.x + 40, y: D.y + 236, solid: true, room: 'data_eng' },
 
+  // ---- The Quant Lab grows: a second desk arrives with the first mathematics build ----
+  { kind: 'desk', x: Q.x + 330, y: Q.y + 334, solid: true, anyCapability: ['factor_lens', 'funding_planner', 'retirement_simulator', 'manager_review'] },
+  { kind: 'monitor', x: Q.x + 312, y: Q.y + 312, capability: 'retirement_simulator' },
+  { kind: 'monitor', x: Q.x + 352, y: Q.y + 312, capability: 'funding_planner' },
+  { kind: 'rules_board', x: Q.x + 120, y: Q.y + 44, capability: 'factor_lens' },
+  { kind: 'lectern', x: Q.x + 250, y: Q.y + 338, solid: true, capability: 'manager_review' },
+
+  // ---- Financial Markets Room (opens when the first markets work arrives) ----
+  { kind: 'rug', x: M.x + 208, y: M.y + 236, w: 280, h: 120, tint: 0x2b2617, room: 'markets' },
+  { kind: 'ticker', x: M.x + 208, y: M.y + 46, w: 300, room: 'markets' },
+  { kind: 'desk_wide', x: M.x + 208, y: M.y + 172, solid: true, room: 'markets' },
+  { kind: 'monitor_dual', x: M.x + 172, y: M.y + 150, room: 'markets' },
+  { kind: 'monitor_dual', x: M.x + 244, y: M.y + 150, room: 'markets' },
+  { kind: 'chair', x: M.x + 172, y: M.y + 200, room: 'markets' },
+  { kind: 'chair', x: M.x + 244, y: M.y + 200, room: 'markets' },
+  { kind: 'desk', x: M.x + 92, y: M.y + 320, solid: true, room: 'markets' },
+  { kind: 'monitor', x: M.x + 92, y: M.y + 298, room: 'markets' },
+  { kind: 'lamp', x: M.x + 56, y: M.y + 150, room: 'markets' },
+  { kind: 'plant', x: M.x + 384, y: M.y + 120, solid: true, room: 'markets' },
+  { kind: 'plant', x: M.x + 36, y: M.y + 332, solid: true, room: 'markets' },
+  { kind: 'lectern', x: M.x + 340, y: M.y + 316, solid: true, room: 'markets', capability: 'client_briefing_book' },
+  { kind: 'screener', x: M.x + 230, y: M.y + 330, solid: true, room: 'markets', capability: 'equity_screening_engine' },
+
   // ---- Investment Research ----
   { kind: 'rug', x: R.x + 208, y: R.y + 236, w: 270, h: 120, tint: 0x1b2a3d },
   { kind: 'bookshelf', x: R.x + 42, y: R.y + 72, w: 58, solid: true },
@@ -131,6 +156,9 @@ export const FURNITURE: Furniture[] = [
   { kind: 'screener', x: R.x + 330, y: R.y + 318, solid: true, capability: 'screener_v0' },
   { kind: 'sheet', x: R.x + 330, y: R.y + 318, w: 84, h: 44, solid: true, until: 'screener_v0' },
   { kind: 'plant', x: R.x + 384, y: R.y + 180, solid: true },
+  { kind: 'printer', x: R.x + 44, y: R.y + 240, solid: true, capability: 'company_analysis_tool' },
+  { kind: 'whiteboard', x: R.x + 232, y: R.y + 44, capability: 'valuation_model' },
+  { kind: 'cabinet', x: R.x + 384, y: R.y + 268, solid: true, capability: 'company_analysis_system' },
 
   // ---- Boardroom ----
   { kind: 'rug', x: B.x + 208, y: B.y + 250, w: 320, h: 170, tint: 0x33201f },
@@ -179,6 +207,15 @@ export const FIXED_INTERACTABLES: Interactable[] = [
   { kind: 'capability', id: 'screening_rules', capability: 'screening_rules', x: R.x + 118, y: R.y + 84, radius: 50, label: 'Read the rules board' },
   { kind: 'capability', id: 'screener_v0', capability: 'screener_v0', x: R.x + 330, y: R.y + 340, radius: 56, label: 'Inspect the Screener terminal' },
   { kind: 'capability', id: 'research_database', capability: 'research_database', x: D.x + 330, y: D.y + 210, radius: 54, label: 'Inspect the research database' },
+  { kind: 'capability', id: 'client_briefing_book', capability: 'client_briefing_book', x: M.x + 340, y: M.y + 330, radius: 50, label: 'Read the client briefing book' },
+  { kind: 'capability', id: 'equity_screening_engine', capability: 'equity_screening_engine', x: M.x + 230, y: M.y + 346, radius: 54, label: 'Inspect the screening engine' },
+  { kind: 'capability', id: 'company_analysis_tool', capability: 'company_analysis_tool', x: R.x + 44, y: R.y + 258, radius: 50, label: 'Inspect the analysis pack printer' },
+  { kind: 'capability', id: 'valuation_model', capability: 'valuation_model', x: R.x + 232, y: R.y + 84, radius: 52, label: 'Study the valuation board' },
+  { kind: 'capability', id: 'company_analysis_system', capability: 'company_analysis_system', x: R.x + 370, y: R.y + 282, radius: 50, label: 'Open the company files' },
+  { kind: 'capability', id: 'factor_lens', capability: 'factor_lens', x: Q.x + 120, y: Q.y + 84, radius: 50, label: 'Inspect the factor lens' },
+  { kind: 'capability', id: 'retirement_simulator', capability: 'retirement_simulator', x: Q.x + 312, y: Q.y + 350, radius: 40, label: 'Run the retirement simulator' },
+  { kind: 'capability', id: 'funding_planner', capability: 'funding_planner', x: Q.x + 352, y: Q.y + 350, radius: 40, label: 'Open the funding planner' },
+  { kind: 'capability', id: 'manager_review', capability: 'manager_review', x: Q.x + 250, y: Q.y + 352, radius: 42, label: 'Read the manager reviews' },
 ]
 
 export interface CharacterLook { skin: number; hair: number; suit: number; accent: number }

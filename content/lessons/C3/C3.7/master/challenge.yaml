@@ -1,0 +1,100 @@
+id: C3.7.master
+title: "Assessment: the comps sheet"
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [val.peer_selection, val.relative_valuation, val.multiple_drivers]
+revisits: [val.pe, val.pb, val.ev_ebitda, fin.peer_comparison, ds.robust_summaries, val.exit_multiple]
+brief: |
+  Naledi Dube holds Juniper Foods (JNF) for several families, and it has become the most expensive company
+  in its sector on every measure she looks at. She wants the firm's standard comps sheet for it, and then
+  for anything else she holds. Tobias has written the specification.
+
+  > **`comps_sheet(data, target, peers)`** returns a DataFrame with one row for each multiple, indexed
+  > `["ev_ebitda", "pe", "pb"]` in that order, and exactly these columns:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `peers_used` | how many peers have a meaningful value of the multiple (an `int`) |
+  > | `peer_median` | the median over those peers; `NaN` if fewer than three have one |
+  > | `target_multiple` | the target's own multiple, `NaN` if it is not meaningful |
+  > | `premium` | `target_multiple / peer_median - 1`, `NaN` if either is `NaN` |
+  > | `implied_price` | the target's price per share at the peer median, `NaN` if the median is `NaN` or the multiple is not meaningful for the target |
+  >
+  > `data` is research's comps input as `pd.read_csv("comps_input.csv")` gives it: one row per company with
+  > its FY2025 figures in millions and its close on 30 October 2026. Market capitalisation is price times
+  > `shares_m`; enterprise value adds `total_debt_m` and takes off `cash_m`; net debt is the difference of
+  > those two. A multiple is meaningful only when its denominator (EBITDA, net income or equity) is
+  > positive, and EV/EBITDA is never meaningful for Financials. An implied price from EV/EBITDA crosses the
+  > bridge: median times EBITDA, less net debt, per share.
+  >
+  > `peers` is a list of tickers. A company is never its own peer, even if someone has put it on the list. A
+  > ticker that is not in `data` raises a `ValueError` naming it. Do not change the inputs.
+  >
+  > T.H.
+
+  Juniper's sector peers are `["NGB", "OKG", "RVD", "SLH", "YRP"]`. This is an independent assessment: hints
+  stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Three rows (`ev_ebitda`, `pe`, `pb`) and the five columns, `peers_used` as an integer"
+  - "Medians use only peers with a meaningful value, and need at least three of them"
+  - "The EV/EBITDA price takes net debt off; a loss-making target has no P/E price; a financial company has no EV/EBITDA row values"
+  - "The target is excluded from its own peers; an unknown ticker raises `ValueError`"
+hints:
+  - "Every cell of the sheet is one of two questions: is this multiple meaningful for this company, and if so, what is it? Answer both for every company in `data` once, and the sheet is a matter of looking things up."
+  - "Build the three multiples for all companies with `.where(...)` as in the multiples table, indexed by ticker. Then, for each multiple, select the peers' column with `.loc`, `dropna()` it, and count before taking the median."
+  - "Check the peer list against the index and raise `ValueError` for anything missing; remove the target from it. For each multiple, `peers_used` is the size of the peers' non-NaN values and `peer_median` their median when there are at least three. The target's multiple is its own value in the same column. The implied price is median times EBITDA less net debt, over shares, for EV/EBITDA; median times net income over shares for P/E; median times equity over shares for P/B, and NaN wherever the target's own multiple is NaN."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.multiple_drivers
+    prompt: >-
+      Juniper trades at roughly twice its peers' median on EV/EBITDA and on P/E. Naledi asks whether the
+      comps sheet shows that it is overvalued. What does it show?
+    options:
+      - "That it is overvalued by about half, and should be sold"
+      - "That the market prices Juniper far above similar companies. Whether that is a mispricing or a justified premium depends on its growth, returns and risk, which the sheet does not test, and on whether the peers are fairly priced themselves"
+      - "Nothing at all, because comparables are unreliable"
+      - "That the peers are undervalued"
+    answer: 1
+    explain: >-
+      A comps sheet measures relative price. Juniper grows at about 7% a year with a 17% EBITDA margin and a
+      return on equity near 27%, all at or near the top of its group, so part of the premium is what the drivers of a
+      multiple would predict. The sheet raises the question; a DCF or a justified-multiple argument has to
+      answer it. And if the whole sector were dear, Juniper could be expensive and the comps would never say so.
+  - id: u2
+    type: numeric
+    concept: val.relative_valuation
+    prompt: >-
+      From your sheet, what price per share does the peer median EV/EBITDA imply for Juniper, in US dollars?
+      Give two decimal places.
+    answer: 57.19
+    tolerance: 0.02
+    explain: >-
+      The peer median EV/EBITDA is Oakhaven's 9.69. Times Juniper's EBITDA of USD 78.85m that is an enterprise
+      value of about 764m; less net debt of 131.13m leaves equity of about 633m, or 57.19 on 11.072m shares,
+      against a close of 132.57. A price less than half the market's is a reason to ask what the market is
+      paying for, not a target.
+  - id: u3
+    type: mcq
+    concept: val.exit_multiple
+    prompt: >-
+      A colleague's DCF of Juniper uses an exit multiple of 20 times final-year EBITDA, "because that is where
+      Juniper trades". What is the problem?
+    options:
+      - "None: the company's own multiple is the most relevant one"
+      - "It assumes that in five years' time Juniper will still command a premium of about double its sector's multiple, so the terminal value, usually most of a DCF, assumes the premium is permanent instead of testing it"
+      - "Exit multiples must always be lower than the current multiple"
+      - "An exit multiple cannot be used with EBITDA"
+    answer: 1
+    explain: >-
+      An exit multiple is a claim about how the market will value the business at the end of the forecast. Using
+      today's premium multiple builds the premium into most of the value, which makes the DCF agree with the
+      market by construction. A peer median, or the multiple implied by a perpetuity-growth terminal value, is
+      the test; today's own multiple is the thing being tested.
+debrief: >-
+  The rule that sets a median to `NaN` below three peers matters more than it looks. A median of two is an
+  average, and a median of one is a single company's opinion. Writing the count beside every median lets the
+  reader see how much weight it can bear, which for some targets in this universe is not much. Notice also
+  how the sheet treats a loss-maker: it still has an EV/EBITDA price and a P/B price, but no P/E price,
+  because no multiple of a loss is a price.

@@ -1,0 +1,158 @@
+id: B2.7
+title: "Gradient descent"
+npc: tobias
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: The curve fit that lies or never finishes
+  summary: >-
+    The trend fit behind Tobias's growth forecasts runs by gradient descent. Sometimes it returns nonsense,
+    sometimes it never finishes, and once it reported that Brightwater Software grows at 0.3% a year. He wants to
+    understand what the optimiser is doing, and a routine he can trust.
+  dialog:
+    - who: tobias
+      text: "My growth forecasts start from a trend line through each company's revenue. The routine that fits it has started to misbehave."
+    - who: tobias
+      text: "With one learning rate it returns 'nan'. With a smaller one it runs all afternoon and then tells me Brightwater grows at three tenths of a per cent a year. Its revenue is up by almost half in four years."
+    - who: player
+      text: "Gradient descent takes steps downhill, and the safe step is set by the steepest direction. If one direction is far steeper than another, no single step size suits both."
+    - who: tobias
+      text: "Then show me which direction, and why. And give me a routine that says when it has not converged, instead of handing me its last guess as if it were an answer."
+    - who: tobias
+      text: "Ingrid will want to use the same routine on daily data afterwards, so it had better cope with a lot of points. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: calc.learning_rate
+    prompt: "Gradient descent on $f(x) = 2x^2$. Above which learning rate does it diverge from any starting point other than the minimum?"
+    answer: 0.5
+    tolerance: 0.0001
+    explain: >-
+      f'(x) = 4x, so one step gives x(1 - 4 eta). The iterates shrink only while |1 - 4 eta| < 1, that is for
+      0 < eta < 2/4 = 0.5. At eta = 0.25 the step lands on the minimum at once; between 0.25 and 0.5 it overshoots
+      and oscillates inwards; above 0.5 each overshoot is larger than the last.
+  - id: q2
+    type: predict
+    concept: calc.gradient_descent
+    prompt: "Three steps of gradient descent on $f(x) = 2x^2$ with $\\eta = 0.1$. What does this print? Type the output exactly."
+    code: |
+      x = 1.0
+      for _ in range(3):
+          x = x - 0.1 * (4 * x)
+      print(round(x, 6))
+    answer: "0.216"
+    explain: >-
+      Each step multiplies x by 1 - 0.1 x 4 = 0.6, so after three steps x = 0.6 cubed = 0.216. On a quadratic, gradient
+      descent shrinks the distance to the minimum by the same factor every step, which is why its progress is a
+      straight line on a log scale, as the widget's loss chart shows.
+  - id: q3
+    type: mcq
+    concept: calc.learning_rate
+    prompt: >-
+      A loss has Hessian eigenvalues 200 and 2. You choose $\eta = 0.009$, just below $2/200$. Roughly how quickly does the
+      error in the flat direction shrink, and what follows?
+    options:
+      - "By 99% a step, because the step is nearly as large as allowed"
+      - "By only about 1.8% a step (a factor of 1 - 0.009 x 2 = 0.982): the steep direction caps the step size and the flat direction then needs hundreds of steps. The condition number, 100, sets the pace"
+      - "It does not shrink at all"
+      - "Equally fast in both directions"
+    answer: 1
+    explain: >-
+      The stable step is set by the largest curvature; the progress by the smallest. With kappa = 100, plain gradient
+      descent needs on the order of a hundred times more steps than on a round bowl. Rescaling the variables to
+      equalise the curvatures attacks the cause; a bigger step only diverges.
+  - id: q4
+    type: mcq
+    concept: calc.momentum_sgd
+    prompt: "In an elongated valley, plain gradient descent zigzags across it. What does momentum ($\\beta = 0.9$) do?"
+    options:
+      - "It makes every step ten times longer in every direction"
+      - "The velocity averages recent gradients: the across-valley components flip sign and largely cancel, while the along-valley components point the same way and build up, so progress along the valley speeds up"
+      - "It stops the iterates from ever overshooting"
+      - "It removes the need for a stopping rule"
+    answer: 1
+    explain: >-
+      v is a decaying sum of past gradients. Consistent directions accumulate, up to about 1/(1 - beta) = 10 times a
+      single gradient; oscillating ones cancel. Momentum can still overshoot, and on the widget it visibly climbs the
+      far side of the valley before settling.
+  - id: q5
+    type: mcq
+    concept: calc.momentum_sgd
+    prompt: "Mini-batch stochastic gradient descent with a constant learning rate ends near the least-squares line but not on it, and a different seed ends somewhere else nearby. Why?"
+    options:
+      - "Because the code has a bug"
+      - "Because each batch's gradient is a noisy estimate of the full gradient, which is right on average but not zero at the optimum for any one batch: the iterates keep being nudged, by more with a larger learning rate or a smaller batch"
+      - "Because least squares is only an approximation"
+      - "Because the data were shuffled"
+    answer: 1
+    explain: >-
+      At the optimum the full-data gradient is zero, but a batch's gradient almost never is, so a constant step keeps
+      moving. Shrinking the learning rate over time, using larger batches, or finishing with full-data steps reduces
+      the jitter. The randomness is controlled by rng, so a seed reproduces a run exactly.
+  - id: q6
+    type: mcq
+    concept: calc.gradient_descent
+    prompt: "Tobias's routine ran 100,000 steps and returned a slope of 0.003 without complaint. What should the routine have done differently?"
+    options:
+      - "Run more steps"
+      - "Check the stopping rule and report it: the gradient never fell below the tolerance, so the routine ran out of steps. It should say 'not converged' rather than return its last point as an answer"
+      - "Use a larger learning rate"
+      - "Round the slope to more decimal places"
+    answer: 1
+    explain: >-
+      The first-order condition is the evidence of convergence. An optimiser that hits its step limit has produced a
+      guess, and a routine that hides the difference turns a numerical failure into a believable wrong number.
+      A hundred trillion steps or so would also have worked, eventually; centring the years makes it take a few dozen.
+
+explore:
+  intro: |
+    **Steps downhill.** The widget rolls a ball down a loss surface one gradient step at a time. Try the elongated
+    bowl: raise the learning rate until it bounces, then diverges, and switch on momentum. The playground has the
+    same bowls and the same momentum rule, and Tobias's growth fit for Brightwater Software. Push the step size
+    past its limit, compare momentum with plain descent, then fit the trend on raw years and on centred ones.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  widget: gradient_descent
+  widget_params: {surface: elongated}
+  datasets: [v1/market/fundamentals.csv]
+  experiments:
+    - id: e1
+      prompt: "Past the edge: set `lr = 0.105` on the elongated bowl, with `momentum = 0.0`, and run."
+      insight: >-
+        Diverged. The steep direction has curvature 20, so a stable step needs lr below 2/20 = 0.1; at 0.1 exactly it
+        bounces for ever, above it each bounce is larger. The flat direction, curvature 2, would happily take a
+        step ten times larger. The steepest direction sets the limit for all of them.
+    - id: e2
+      prompt: "Slow and steady: set `lr = 0.005` and run with `momentum = 0.0`, then again with `momentum = 0.9`."
+      insight: >-
+        About 1,550 steps without momentum and about 300 with it. At a small learning rate, plain descent crawls
+        along the flat direction; the velocity builds up along it, about ten times a single step, while the
+        across-valley components cancel.
+    - id: e3
+      prompt: "Tobias's mistake: `raw = fit_line(years, log_revenue, 0.01, 500)` and print it."
+      insight: >-
+        Diverged within a few steps. With x near 2023, the slope direction has curvature of about 8 million, so any
+        learning rate above about 2.4e-7 explodes, and any below it leaves the intercept stuck near zero for
+        trillions of steps. The learning rate is not the problem; the variable is.
+    - id: e4
+      prompt: "Centre the years: `centred = fit_line(years - years.mean(), log_revenue, 0.25, 500)`, and compare its slope with `least_squares(years, log_revenue)`."
+      insight: >-
+        Converged in under forty steps, with the least-squares slope of 0.0934 to ten digits: growth of 9.8% a year.
+        Centring removes the trade-off between intercept and slope, so the Hessian becomes diagonal with eigenvalues
+        2 and 4. The slope is unchanged by centring; only the intercept moves, and it can be moved back.
+
+capability:
+  id: descent_optimiser
+  name: Descent optimiser
+  description: >-
+    Gradient descent with momentum and honest stopping rules, learning rates chosen from the curvature, inputs
+    rescaled so that fits converge, and mini-batch stochastic gradients that reproduce from a seed, all checked
+    against least squares where it is known.
+
+debrief:
+  - who: tobias
+    text: "Sixty companies refitted in under a second, every one converged, every one agreeing with least squares. Brightwater grows at nearly ten per cent a year again."
+  - who: tobias
+    text: "The routine now tells me when it has not converged. I had not realised how much I wanted an optimiser that admits failure."

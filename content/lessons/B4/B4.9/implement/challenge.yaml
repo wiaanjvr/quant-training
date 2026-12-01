@@ -1,0 +1,63 @@
+id: B4.9.implement
+title: Resampling, by hand
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.bootstrap, stat.block_bootstrap, stat.bootstrap_ci]
+revisits: [ds.numpy_random, ds.numpy_vectorisation, se.reproducibility, stat.sampling_distribution]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Tobias wants the firm's bootstrap written once, tested, and reproducible from a seed, before it is used on anything
+  that matters.
+
+  > A **statistic** here is a function that takes a 2-D array of shape (trials, n), one resample per row, and
+  > returns an array of one value per row, for example `lambda a: a.mean(axis=1)`.
+  >
+  > **`bootstrap(x, statistic, n_boot, rng)`**: `x` is a sequence of n values. Draw `n_boot` resamples of n values
+  > from `x` with replacement, as one (n_boot, n) array, drawing only from `rng` (a `numpy.random.Generator`), and
+  > return `statistic` applied to it: an array of `n_boot` values.
+  >
+  > **`block_bootstrap(x, statistic, block, n_boot, rng)`**: the circular block bootstrap. Each resample joins
+  > ceil(n / block) blocks of `block` consecutive values, each block starting at a position drawn uniformly from 0
+  > to n - 1 and wrapping round from the last value to the first, and is cut to its first n values. Same shapes and
+  > the same rules for `rng`.
+  >
+  > **`percentile_interval(values, level=0.95)`**: the tuple `(low, high)` of the (1 - level) / 2 and
+  > (1 + level) / 2 quantiles of `values`, by `np.quantile` with its default method.
+  >
+  > Loop over the blocks of a resample if you must, never over the resamples, and do not change `x`. T.H.
+
+  Then, for Halberd's daily simple returns (`fund_prices.csv`, `HAEF`), print the bootstrap standard error of the
+  mean daily return from 5,000 resamples with `np.random.default_rng(20261201)`, beside the formula
+  $\hat\sigma / \sqrt{n}$, and the 95% percentile interval for the mean, annualised (times 252).
+acceptance:
+  - "The same seed gives the same values and another seed different ones; nothing is drawn from global random state"
+  - "For the mean, the bootstrap standard error matches the formula with sigma on n degrees of freedom, within sampling error"
+  - "Block resamples keep runs of consecutive values; with `block` equal to n each resample is a rotation of `x`"
+  - "Halberd: a bootstrap standard error of about 0.00041 against a formula of 0.00040"
+hints:
+  - "Every resample is a set of positions in x. If you draw all the positions at once, as one array of shape (n_boot, n), how do you get every resample's values at once? And for blocks, which positions does a block starting at s cover?"
+  - "`rng.integers(0, n, size=(n_boot, n))` draws every position at once, and `x[positions]` (with x a NumPy array) gives every resample. A block starting at s covers `(s + np.arange(block)) % n`; with starts of shape (n_boot, k), broadcasting `starts[:, :, None] + np.arange(block)` gives every block of every resample."
+  - "`bootstrap`: `x = np.asarray(x, dtype=float)`; return `statistic(x[rng.integers(0, n, size=(n_boot, n))])`. `block_bootstrap`: `k = -(-n // block)`; `starts = rng.integers(0, n, size=(n_boot, k))`; `positions = ((starts[:, :, None] + np.arange(block)) % n).reshape(n_boot, k * block)[:, :n]`; return the statistic of `x[positions]`. `percentile_interval`: `np.quantile(values, [(1 - level) / 2, (1 + level) / 2])`."
+  - |
+    ```
+    block_bootstrap(x, statistic, block, n_boot, rng):
+        n = length of x;  k = ceil(n / block)
+        starts = k random starting positions for each of n_boot resamples, from 0 to n - 1
+        positions = for every start s: s, s + 1, ..., s + block - 1, each modulo n
+        join each resample's k blocks, keep the first n positions
+        give back statistic(x at those positions)
+    ```
+  - |
+    ```python
+    def bootstrap(x, statistic, n_boot, rng):
+        x = np.asarray(x, dtype=float)
+        positions = rng.integers(0, len(x), size=(n_boot, len(x)))
+        return statistic(x[positions])
+    ```
+debrief: >-
+  Three small functions, and every later lesson that resamples will call them. The check that matters most is the
+  dullest: for the mean, where a formula exists, the bootstrap reproduces it (0.00041 against 0.00040; the bootstrap
+  divides by n, the formula with ddof=1 by n - 1). That agreement is what earns the method trust where no formula
+  exists. Drawing every resample as one (trials, n) array keeps the work in NumPy, and taking `rng` as an argument
+  makes every interval reproducible from a seed written in the report.

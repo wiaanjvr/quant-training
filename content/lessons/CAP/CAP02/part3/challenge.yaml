@@ -1,0 +1,100 @@
+id: CAP02.part3
+title: "Part 3: Valuation"
+type: data
+brief_mode: specified
+npc: tobias
+datasets: [v1/market/securities.csv, v1/market/prices.csv, v1/finance/yield_curves.csv]
+concepts: [fin.driver_forecasting, val.wacc, val.fcff_dcf, val.ev_bridge, val.relative_valuation, val.sensitivity_tables, val.false_precision]
+revisits: [val.currency_consistency, val.cost_of_equity, val.cost_of_debt, val.terminal_growth, val.explicit_forecast, fin.one_offs, fin.net_debt, val.multiple_pitfalls]
+limits: {run_s: 30, check_s: 40, cpu_s: 240, wall_s: 300, memory_mb: 1024}
+brief: |
+  The analysis ends in a value, stated so that nobody mistakes it for a fact. The house rules for the
+  system, which are C3's with two changes made for one-off items:
+
+  - **Year 0** is the company's latest fiscal year; the forecast years follow it, with cash flows at year
+    ends and annual discounting. Market inputs are those of the valuation `date` (default: the latest date
+    in `prices.csv`).
+  - **Cost of capital.** Risk-free: the 10-year yield of the company's currency on the date, made annual
+    effective (coupons twice a year; once for EUR). Cost of equity: risk-free + beta x 5%. Cost of debt:
+    the 10-year yield plus the house spread, made annual effective, the spread set by **underlying**
+    interest cover in year 0 (underlying operating profit / interest expense): 1.35 points at 6.5 times or
+    more, 1.65 from 4, 3.40 from 2, 4.80 below 2, and 1.35 with no interest expense. Tax: the
+    **normalised** rate. Weights: equity at the close times year-end shares, debt at book (short-term plus
+    long-term borrowings).
+  - **Free cash flow to the firm** = (EBITDA - D&A) x (1 - tax) + D&A - capital spending - the increase
+    in NWC, where year 1's increase is measured from year 0's actual NWC.
+  - **Terminal value**: perpetuity growth on the final year's FCFF, at a rate below the risk-free rate.
+  - **Bridge**: equity value = enterprise value - net debt (net cash adds); per share on year-end shares.
+
+  Tobias's specification:
+
+  > **`cost_of_capital(company, folder=".", date=None)`** returns a dict with `"risk_free"`,
+  > `"cost_of_equity"`, `"cost_of_debt"` (before tax), `"tax_rate"`, `"equity_value"`, `"debt_value"`
+  > (millions) and `"wacc"`.
+  >
+  > **`forecast(company, drivers)`** returns a DataFrame indexed by `fiscal_year` (the years after year 0,
+  > one per growth rate) with the columns `revenue`, `ebitda`, `d_and_a`, `ebit`, `nopat`, `capex`, `nwc`,
+  > `change_nwc` and `fcff`, in order. `drivers` holds `growth` (a list of revenue growth rates, any length),
+  > `ebitda_margin`, `da_pct`, `capex_pct`, `nwc_pct` (shares of each year's revenue; capex as a positive
+  > amount) and `tax_rate`.
+  >
+  > **`value_company(company, folder=".", date=None, drivers=None, peers=None)`** values the company on
+  > `date`, from `drivers` (the same keys plus `terminal_growth`) or, when there are none, from research's
+  > **default drivers**: yours to design, from the company's own history on underlying figures, so that no
+  > one-off item is carried into the forecast: the default EBITDA margin lies within the range of the
+  > company's own underlying EBITDA margins, and the default tax rate within the range of its tax rates in
+  > the years with a pre-tax profit (0 if there are none). `peers`, when given, is a `peer_table` for the
+  > date. It
+  > returns a dict:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"meaningful"`, `"floored"`, `"reason"` | whether the firm values this company by DCF; whether a value per share (the range's low end or the base case) was raised to zero (below); and, when either applies, why, in a sentence |
+  > | `"date"`, `"price"` | the valuation date and the company's close on it |
+  > | `"capital"`, `"drivers"`, `"forecast"` | the cost of capital, the drivers used, the forecast |
+  > | `"enterprise_value"`, `"terminal_share"`, `"equity_value"`, `"base_case"` | the DCF of those drivers; `terminal_share` is the terminal value's share of enterprise value; `base_case` is equity value per share, never below zero (below) |
+  > | `"sensitivity"` | values per share in a DataFrame indexed by WACC and with terminal growth rates as columns, both ascending, reaching at least one point of WACC and half a point of growth either side of the base case, which sits in the table |
+  > | `"range"` | `(low, high)`: the table's lowest and highest values, rounded outwards to two significant figures |
+  > | `"verdict"` | `"below the range"`, `"within the range"` or `"above the range"`, for the price |
+  > | `"comps"` | `"peers"`, `"ev_ebitda_median"`, `"pe_median"`, `"ev_ebitda_price"`, `"pe_price"` |
+  >
+  > Comparables are the target's sector in the delivery, without the target, with positive underlying
+  > EBITDA and underlying net income on the date; their medians of `ev_ebitda` and `underlying_pe` (part
+  > 2) priced on the target's own underlying figures (through net debt for EV/EBITDA) and year-end shares.
+  >
+  > Financials, and companies without underlying EBITDA in year 0, are not valued by DCF: return
+  > `"meaningful": False`, the `"reason"`, and `"range": None`. A WACC not above terminal growth raises
+  > `ValueError`. Nothing you are given is changed.
+  >
+  > **A share is never worth less than nothing.** Shareholders' liability is limited, so a value per share
+  > below zero says that the model puts the operations' value below the debt, not that the shares are a
+  > liability. When every value in the sensitivity table is at or below zero, the valuation is declined:
+  > return every key, with `"meaningful": False`, `"range"` and `"verdict"` None, and a `"reason"` saying
+  > that on these assumptions the operations are worth less than the debt, so the equity's value rests on a
+  > recovery that a DCF of the company's history cannot settle. When only part of the table is below zero,
+  > the range's low end is 0, `"floored"` is `True` and the `"reason"` says so; otherwise `"floored"` is
+  > `False`. The base case follows the same rule: one below zero is shown as 0, with `"floored"` `True`, so
+  > that no value per share the system reports is below zero. `"equity_value"` and the table keep the
+  > model's own figures, the evidence for the floor.
+  >
+  > T.H.
+
+  The starter includes research's reference solutions to parts 1 and 2. Most checks recompute your
+  valuation from your own forecast, rate and growth: they test that the pieces agree, not that your
+  defaults match anyone else's.
+acceptance:
+  - "The cost of capital follows the house rules in every currency"
+  - "The forecast follows from its drivers; the valuation follows from the forecast, the WACC and terminal growth, through net debt"
+  - "Every valuation is a range from a sensitivity table, with the price placed against it"
+  - "No range or base case below zero: a table all at or below zero is declined; below zero, the range's low end and the base case are shown as zero"
+  - "Default drivers rest on underlying figures; banks and companies without operating profit are declined with a reason"
+hints:
+  - "Write the pieces so that each can be checked against the next: the rate from market data and year 0, the forecast from drivers and year 0, the value from the forecast and the rate. Where does a one-off item from year 0 risk entering each of them?"
+  - "Cost of capital is a handful of lookups: the 10-year row for the currency and date, the close, beta, year 0's figures. The forecast is a cumulative product of growth and shares of revenue, with `np.diff` and year 0's NWC for the change. For the table, write one function from (FCFF, WACC, growth) to value per share and call it on a grid; round with `floor` and `ceil` at 10 to the power of (the exponent of the value minus one)."
+  - "Defaults that pass: medians over the five years of underlying EBITDA margin, D&A, capital spending (capex plus capitalised development) and NWC as shares of revenue; the normalised tax rate; growth fading from the five-year revenue growth rate to terminal growth; terminal growth a fraction of the risk-free rate. The grid: WACC at -1, -0.5, 0, +0.5, +1 points and growth at -0.5, -0.25, 0, +0.25, +0.5 points. Comparables: filter part 2's peer table to the sector without the target, keep rows where `ev_ebitda` and `underlying_pe` are defined, take medians."
+debrief: >-
+  Look at the gap between the ranges and the prices. Several of the forty trade above the whole range, some well
+  above: either the market expects far more than the companies' own histories suggest, or the house's default
+  drivers are cautious. The system cannot say which, and should not pretend to; what it can say is how much has
+  to go right to justify the price. And look at the comparables for Wren: with only two usable peers, one of
+  them Sable on an underlying P/E above 190, the cross-check is a warning about the peer set, not a value.

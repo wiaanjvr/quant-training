@@ -1,0 +1,169 @@
+id: B3.1
+title: "Probability fundamentals: counting outcomes honestly"
+npc: dev
+location: quant_lab
+estimated_minutes: 75
+
+ticket:
+  subject: Somewhere between 5 and 50 per cent
+  summary: >-
+    The Vale Charitable Foundation funds its grants from dividends, and its trustees want to know how likely it
+    is that at least one of its five largest holdings cuts its dividend this year. Four advisers gave four
+    answers. Work out the one Camille can defend, and which of the four were even possible.
+  dialog:
+    - who: dev
+      text: "Camille has a question from the Vale Charitable Foundation, and four advisers have given her four different answers."
+    - who: dev
+      text: "The foundation pays its grants out of dividends. The trustees want the chance that at least one of its five biggest holdings cuts its dividend this year."
+    - who: player
+      text: "What did the advisers say?"
+    - who: dev
+      text: "Five per cent, twelve, thirty and fifty. Tobias has research's estimate for each company. Nobody has put the five together properly."
+    - who: dev
+      text: "Camille wants one number she can stand behind, and to know which of the four guesses could even be right. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: prob.complement_union
+    prompt: "Two sets of dates on which a holding fell by 2% or more. What does this print? Type the output exactly."
+    code: |
+      falls_cfa = {"03-11", "03-12", "04-02", "04-30"}
+      falls_flm = {"03-12", "04-30", "05-07"}
+      either = falls_cfa | falls_flm
+      both = falls_cfa & falls_flm
+      print(len(either), len(falls_cfa) + len(falls_flm) - len(both))
+    answer: "5 5"
+    explain: >-
+      The union holds five distinct dates. Adding the two counts gives seven, because the two dates in the
+      intersection are counted twice; subtracting them once gives five again. That is inclusion-exclusion:
+      P(A or B) = P(A) + P(B) - P(A and B), the rule that stops overlapping events being double-counted.
+  - id: q2
+    type: mcq
+    concept: prob.sample_space
+    prompt: >-
+      An analyst lists all 32 outcomes for the foundation's five holdings (each cuts or does not), counts 31 in
+      which at least one company cuts, and reports a probability of 31/32, about 97%. What is wrong?
+    options:
+      - "Nothing: 31 of the 32 outcomes contain a cut"
+      - "The 32 outcomes are not equally likely. A year with no cuts is far more probable than a year in which all five cut, so counting outcomes is not the same as weighing them"
+      - "There are really 25 outcomes, not 32"
+      - "Probabilities cannot be computed by listing outcomes at all"
+    answer: 1
+    explain: >-
+      Dividing a count by 32 assumes every outcome has probability 1/32. With cut probabilities between 0.04
+      and 0.11, the outcome "no company cuts" has probability about 0.69 on its own, and "all five cut" about
+      one in a million. Each outcome carries its own weight, and the probability of an event is the sum of the
+      weights of its outcomes.
+  - id: q3
+    type: numeric
+    concept: prob.complement_union
+    prompt: >-
+      Three holdings each have a 0.10 chance of cutting their dividend this year, and the cuts are unconnected.
+      What is the probability that at least one cuts? Give a decimal to three places.
+    answer: 0.271
+    tolerance: 0.0005
+    explain: >-
+      Count the complement. The chance that none cuts is 0.9 x 0.9 x 0.9 = 0.729, so the chance of at least
+      one is 1 - 0.729 = 0.271. Adding the three probabilities gives 0.30, which overstates the answer because
+      it counts the years with two or three cuts more than once.
+  - id: q4
+    type: mcq
+    concept: prob.complement_union
+    prompt: >-
+      Two holdings have cut probabilities of 0.10 and 0.15. Nobody knows how their cuts are connected. Which
+      statement about P(at least one cuts) must be true?
+    options:
+      - "It is exactly 0.235"
+      - "It is between 0.15 and 0.25: at least the larger probability, and at most their sum"
+      - "It is between 0.10 and 0.15: no more likely than the more likely cut on its own"
+      - "It is 0.25, because probabilities of separate events add"
+    answer: 1
+    explain: >-
+      The union contains each event, so it is at least as likely as the more likely one, 0.15. Inclusion-
+      exclusion with the overlap ignored gives at most 0.10 + 0.15 = 0.25. 0.235 is the answer only if the
+      cuts are unconnected; 0.15 is reached if one cut always accompanies the other, and 0.25 if they never
+      happen together.
+  - id: q5
+    type: predict
+    concept: prob.simulation
+    prompt: "A simulation in which one company can never cut and another always does. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      rng = np.random.default_rng(20261201)
+      cuts = rng.random((4, 3)) < np.array([0.0, 1.0, 0.5])
+      print(cuts[:, 0].sum(), cuts[:, 1].sum())
+    answer: "0 4"
+    explain: >-
+      `rng.random` draws from [0, 1): never below 0, and always below 1. So the first column is never True and
+      the second is always True, whatever the seed: 0 and 4 of the four simulated years. The comparison
+      `u < p` is True with probability exactly p, which is the whole trick of simulating an event.
+  - id: q6
+    type: mcq
+    concept: prob.simulation
+    prompt: >-
+      Across the research universe, 11 of 213 dividends were cut in the following year between FY2021 and
+      FY2025, a frequency of 5.2%. All 11 cuts came from four companies. What does the 5.2% tell you about the
+      chance that Greywell Chemicals cuts this year?
+    options:
+      - "It is 5.2%, because that is the measured rate"
+      - "Very little on its own. It is a frequency over a few years and very different companies; cuts were concentrated in four names and two years, so it is a starting point for research's judgement, not Greywell's probability"
+      - "It is zero, because Greywell has never cut"
+      - "It is 11/60, because there are sixty companies"
+    answer: 1
+    explain: >-
+      A frequency summarises a sample that has already happened. This one pools sixty companies, most of which
+      never cut, with four that cut repeatedly, over only four year-on-year changes, and most of the cuts fell
+      in 2023 and 2024. It does not measure any one company's chance this year. Never having cut is not a zero probability
+      either: an event that has not happened in a short history can still happen.
+
+explore:
+  intro: |
+    **The foundation's five dividends.** The playground holds research's five estimates, the exact answer if
+    the cuts are unconnected, the range the axioms allow, and a small simulation. Use it to see the range
+    from the inside: you will build the worlds in which the cuts are as connected, and as separate, as they
+    can be.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Run the playground with two or three different `seed` values and `n = 1_000`. Then set `n = 1_000_000` and run again."
+      insight: >-
+        With 1,000 simulated years the estimate moves by a percentage point or more from seed to seed. With a
+        million it settles within about a tenth of a point of the exact 0.3057. A simulated probability is an
+        estimate with its own error, which shrinks as the trials grow, but slowly: a thousand times the work
+        buys about thirty times the precision.
+    - id: e2
+      prompt: "Make the cuts nest. Draw one number per year, `u = rng.random((n, 1))`, set `nested = u < probs`, and print `nested.any(axis=1).mean()`."
+      insight: >-
+        About 0.11: the lower bound. A company cuts when the year's single number is below its probability, so
+        Greywell (0.11) cuts in every year in which anyone does, and the union is no bigger than its largest
+        event. Strongly connected risks give you fewer bad years, but the bad years are worse.
+    - id: e3
+      prompt: "Make the cuts never coincide. With the same `u`, give each company its own slice of [0, 1): `edges = np.cumsum(probs)` and `apart = (u >= edges - probs) & (u < edges)`. Print `apart.any(axis=1).mean()`."
+      insight: >-
+        About 0.35: the upper bound, the plain sum. Because the slices do not overlap, no year has two cuts and
+        nothing is double-counted. Real cuts sit between this world and the nested one; independence, at
+        0.306, is one point in between, not the only possibility.
+    - id: e4
+      prompt: "Count outcomes the naive way: build `outcomes = list(product([False, True], repeat=5))` and `naive = sum(any(o) for o in outcomes) / len(outcomes)`."
+      insight: >-
+        0.969: 31 of the 32 outcomes contain a cut. The count is right and the probability is wrong, because it
+        weighs a year in which all five companies cut the same as a year in which none does. Counting is only
+        probability when the outcomes are equally likely.
+
+capability:
+  id: dividend_cut_odds
+  name: Dividend-risk odds
+  description: >-
+    The chance that at least one of a client's holdings cuts its dividend, stated with the range the axioms
+    allow whatever the connection between the cuts, and checked by a reproducible simulation.
+
+debrief:
+  - who: dev
+    text: "Thirty-one per cent if the cuts are unconnected, and somewhere between eleven and thirty-five whatever happens. Camille has framed the range."
+  - who: dev
+    text: "She has also told two advisers, very kindly, that their numbers were not possible. I would have paid to watch."
+  - who: dev
+    text: "Tobias says the shortfall figure was the useful one. A shortfall needs two cuts at once, and nobody had thought about that."

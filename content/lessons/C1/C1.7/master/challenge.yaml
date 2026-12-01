@@ -1,0 +1,99 @@
+id: C1.7.master
+title: Camille's thirty-year memo
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [fin.fees, fin.tracking_difference, fin.etf_mechanics, fin.pooled_vehicles]
+revisits: [fin.compounding, fin.bid_ask_spread, py.default_args]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+brief: |
+  Camille's client will put USD 1,000,000 into one of the firm's three funds on the index, MWEI, MWEF or
+  HAEF, and hold it for thirty years. She wants a memo that uses what each fund has actually cost, not what
+  its fact sheet says, and counts what it costs to deal. The loaders from your Apply are in the starter.
+  `quotes` holds the exchange's bid and ask for each listed fund on 30 October 2026; a fund with no entry
+  in `quotes` deals at NAV.
+
+  **`memo(amount, gross, fund_ids, prices, index, quotes, start, end, years=30)`**: return a dict with one
+  entry per fund in `fund_ids` and an entry `"ranking"`. Each fund's entry is a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"drag"` | the fund's realised annual drag against the index over `start` to `end`: $1 - \left( \dfrac{1 + R_{\text{fund}}}{1 + R_{\text{index}}} \right)^{252/n}$, with $R$ the NAV and index returns over the window and $n$ the number of daily returns in it (the firm annualises with 252 business days) |
+  | `"entry"` | the cost of buying, as a premium over the NAV on `end`: the ask over that NAV, minus one; 0.0 for a fund that deals at NAV |
+  | `"exit"` | the cost of selling at the end of the horizon, assuming the fund then trades at its NAV with today's quoted spread: half the spread over the mid, `(ask - bid) / (ask + bid)`; 0.0 for a fund that deals at NAV |
+  | `"final"` | what `amount` becomes: bought at the entry price, grown each year by the index's assumed `gross` return and then reduced by the drag, and sold at the exit cost |
+  | `"cost"` | what holding the index for nothing would have produced, `amount` compounded at `gross` for `years`, minus `"final"` |
+
+  $$
+  \text{final} = \frac{\text{amount}}{1 + \text{entry}} \big( (1 + g)(1 - \text{drag}) \big)^{\text{years}} (1 - \text{exit})
+  $$
+
+  `"ranking"` lists the fund ids from the largest `"final"` to the smallest. The assumed `gross` return is
+  an illustration, not a forecast. Do not round, and do not change the inputs.
+acceptance:
+  - "Each drag comes from the fund's NAV and the index over exactly the window, annualised with 252"
+  - "A listed fund pays its ask on entry and half its spread on exit; an open-ended fund pays neither"
+  - "Final values and costs follow the stated formula; the default horizon is thirty years"
+  - "The ranking runs from the best final value to the worst"
+hints:
+  - "Three costs stand between the client and the index: what they pay on the way in, what the fund loses each year, and what they pay on the way out. Which of them compounds?"
+  - "The drag needs the NAV return and the index return over the same days, and n is one less than the number of days. For entry and exit, `quotes.get(fund_id)` tells you whether the fund is listed. `sorted(fund_ids, key=...)` with `reverse=True` ranks them."
+  - |
+    ```
+    for each fund_id:
+        days = sorted dates in prices[fund_id] from start to end; n = len(days) - 1
+        r_fund = NAV last / NAV first - 1; r_index = level last / level first - 1
+        drag = 1 - ((1 + r_fund) / (1 + r_index)) ** (252 / n)
+        if fund_id in quotes: bid, ask = quotes[fund_id]; entry = ask / NAV on end - 1; exit = (ask - bid) / (ask + bid)
+        final = amount / (1 + entry) * ((1 + gross) * (1 - drag)) ** years * (1 - exit)
+        cost = amount * (1 + gross) ** years - final
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.tracking_difference
+    prompt: "The memo uses HAEF's realised drag over three years, about 0.81% a year, below its 1.40% charge. Camille proposes to tell the client HAEF will cost about 0.8% a year. What is wrong with that?"
+    options:
+      - "Nothing: three years of daily data is plenty"
+      - "With a tracking error of about 4.2% a year, three years of an active fund's returns cannot pin its drag down: the next three could be several points better or worse. The 1.40% charge is the only part of its cost known in advance"
+      - "The drag should be the charge plus the tracking error, about 5.6% a year"
+      - "HAEF's drag is negative, so it has no cost"
+    answer: 1
+    explain: >-
+      A realised drag is one draw. For a tracker with a tracking error of 0.2% it is a decent estimate; for
+      an active fund whose returns wander 4% a year from the index it is mostly luck, good or bad. What the
+      client will certainly pay is the charge; whether the manager earns more than that back is exactly what
+      three years cannot show.
+  - id: u2
+    type: mcq
+    concept: fin.fees
+    prompt: "The client reads the memo and asks whether they will have about USD 5.45 million in thirty years with MWEI. What should Camille say?"
+    options:
+      - "Yes: the figure includes every cost"
+      - "Yes, provided they never sell"
+      - "No: the 6% gross return is an assumption chosen to compare the funds. The memo shows how far apart the funds end up under the same assumption, not what any of them will be worth"
+      - "No: it will be more, because the drag will fall as the fund grows"
+    answer: 2
+    explain: >-
+      Every final value scales with the assumed return, and nobody knows the next thirty years' return.
+      What survives any reasonable assumption is the ordering and the rough size of the gap: a fund that
+      loses 0.2% a year to the index ends up well ahead of one that loses 0.8%. A projection is a comparison,
+      never a promise.
+  - id: u3
+    type: mcq
+    concept: fin.etf_mechanics
+    prompt: "MWEI's ask on 30 October 2026 was below its NAV, so its entry cost is slightly negative. What should the memo make of that?"
+    options:
+      - "Treat it as a permanent advantage of the ETF"
+      - "Treat it as a small, one-off accident of the day's premium: creation and redemption keeps MWEI within about half a percent of NAV either way, and next week it could be a small cost instead"
+      - "Report an error: an ask below NAV is impossible"
+      - "Ignore the spread, since the premium is negative"
+    answer: 1
+    explain: >-
+      An ETF's premium moves around zero within the band arbitrage allows, so buying at a small discount
+      one day is luck, not a feature. Over thirty years the entry and exit costs of a liquid ETF are a few
+      hundredths of a percent, against a drag that compounds every year: the drag decides the memo.
+debrief: >-
+  On these numbers MWEI ends about USD 314,000 ahead of MWEF on a million over thirty years, and both well
+  ahead of HAEF on its realised history, which says less than it seems. Dealing costs barely register; what
+  compounds decides. The memo goes to the client with the assumption on its first line.

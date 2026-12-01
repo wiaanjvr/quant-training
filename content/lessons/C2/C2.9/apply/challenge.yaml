@@ -1,0 +1,89 @@
+id: C2.9.apply
+title: Three statements that cannot disagree
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.three_statement_model, fin.driver_forecasting]
+revisits: [fin.free_cash_flow, se.unit_tests, fin.working_capital]
+brief: |
+  Now the model Tobias's spreadsheet should have been: three statements linked so that the balance sheet
+  balances by construction, and tests that fail the moment a link breaks. His specification:
+
+  > **`three_statement(opening, drivers, growth)`**
+  >
+  > `opening` is a dict of last year's figures (millions): `revenue_m`, `cash_m`, `receivables_m`,
+  > `inventory_m`, `ppe_m`, `payables_m`, `debt_m` and `equity_m`, where cash + receivables + inventory +
+  > PP&E = payables + debt + equity. `drivers` is a dict: `gross_margin`, `opex_ratio`, `capex_ratio`
+  > (capex / revenue), `depreciation_rate` (D&A as a share of **opening** PP&E), `dso`, `dio`, `dpo`
+  > (days, on a 365-day year), `interest_rate` (on **opening** debt), `tax_rate`, `payout_ratio` and
+  > `debt_repayment_m` (repaid each year, but never more than the debt outstanding). `growth` lists the
+  > revenue growth rates, one per forecast year.
+  >
+  > Each year: revenue grows; cost of sales is revenue x (1 - gross margin); EBITDA is revenue less cost of
+  > sales less revenue x the opex ratio; operating profit is EBITDA less D&A; pre-tax income subtracts the
+  > interest; tax is the tax rate on positive pre-tax income, zero on a loss. Receivables are revenue x DSO /
+  > 365; inventory and payables are cost of sales x DIO / 365 and x DPO / 365. Operating cash flow is net
+  > income + D&A - the increase in (receivables + inventory - payables). Capex is revenue x the capex ratio.
+  > Dividends are the payout ratio times net income, paid in the same year, and nothing in a loss year. PP&E
+  > is opening PP&E + capex - D&A; debt falls by the repayment; equity grows by net income less dividends;
+  > cash is opening cash + operating cash flow - capex - dividends - debt repaid.
+  >
+  > Return a DataFrame indexed by `year` (1, 2, ...) with these columns, in order: `revenue_m`,
+  > `net_income_m`, `cash_from_operations_m`, `capital_expenditure_m`, `dividends_paid_m`,
+  > `debt_repaid_m` (the three outflows **negative**, as in the firm's cash flow statements), `cash_m`,
+  > `receivables_m`, `inventory_m`, `ppe_m`, `payables_m`, `debt_m`, `equity_m`, and `balance_check`:
+  > assets minus liabilities minus equity, which must be zero to rounding every year.
+  >
+  > **Tests.** Write at least three test functions (names starting `test_`) that call `three_statement` and
+  > would notice a broken link. I will run them against a correct model and against models with one link
+  > broken each: a dividend not taken off equity, D&A not taken off PP&E, and the change in working capital
+  > counted with the wrong sign.
+  >
+  > T.H.
+
+  Your model, as specified, is the first part of the assessment; your tests are the second.
+acceptance:
+  - "Every line follows the specification, with outflows negative in the cash flow columns"
+  - "`balance_check` is zero to rounding in every year, for any drivers"
+  - "No tax and no dividend in a loss year; repayments never exceed the debt"
+  - "Your tests pass on a correct model and catch each of the three broken links"
+hints:
+  - "Each year's statements start from the previous year's closing balance sheet. Which figures must you carry from one year to the next, and which can be computed from the year's revenue alone?"
+  - "A loop over the growth rates is natural here, because each year's opening balances are the previous year's closing ones. Keep the running balances in plain variables, append one dict per year to a list, and build the DataFrame at the end. Tests are plain functions using `assert`."
+  - "Inside the loop: grow revenue; compute cost of sales, EBITDA, D&A on opening PP&E, interest on opening debt, tax and net income; compute the three working-capital balances from days and the change against last year's; then CFO, capex, dividends and the repayment (capped at opening debt); then roll PP&E, debt, equity and cash forward and compute the balance check. Good tests assert the balance check is zero, that equity rises by net income plus the (negative) dividends, and that PP&E rises by capex less D&A."
+  - |
+    ```
+    balances = opening figures
+    for each g in growth:
+        revenue = previous revenue * (1 + g)
+        cost of sales, ebitda; da = depreciation_rate * opening ppe; interest = interest_rate * opening debt
+        tax = tax_rate * pre_tax if pre_tax > 0 else 0; net income = pre_tax - tax
+        receivables, inventory, payables from days; change = new (rec + inv - pay) - old (rec + inv - pay)
+        cfo = net income + da - change; capex = capex_ratio * revenue
+        dividends = payout * net income if net income > 0 else 0; repaid = min(debt_repayment, opening debt)
+        ppe, debt, equity, cash rolled forward; check = assets - payables - debt - equity
+    ```
+  - |
+    ```python
+    def test_balance_sheet_balances():
+        model = three_statement(OPENING, DRIVERS, [0.05, 0.05, 0.05])
+        assert (model["balance_check"].abs() < 1e-9).all()
+    ```
+understanding:
+  - id: u1
+    type: numeric
+    concept: fin.free_cash_flow
+    prompt: "In your model with `OPENING`, `DRIVERS` and three years of 5% growth, what is free cash flow (operating cash flow plus the negative capex) in year 1, in millions to two decimal places?"
+    answer: 29.61
+    tolerance: 0.006
+    explain: >-
+      Year 1 operating cash flow is about 54.81 million and capex 25.20 million, so free cash flow is about
+      29.61 million, below net income of 35.70 million: growth needs capital spending above depreciation and a
+      larger working-capital balance. Free cash flow, not profit, is what pays dividends and repays debt: here
+      29.61 million does not cover 14.28 million of dividends and 20.00 million of repayment, so cash falls from
+      35.00 million to about 30.33 million.
+debrief: >-
+  The balance check was never something you had to make come out right: it came out right because every
+  flow was written once and appeared on both statements it touches. Your tests turn that property into a
+  guard. The three faults they caught are the three classic ways a spreadsheet drifts, and one of them,
+  depreciation added back to cash but never taken off fixed assets, was hiding in Tobias's year three.

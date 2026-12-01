@@ -54,7 +54,9 @@ class _Reviewer(ast.NodeVisitor):
                 f"After this line, `{name}` no longer refers to the built-in in this scope, so a later call to "
                 f"`{name}(...)` fails in a confusing way. Choose a name that says what the value is.",
             )
-        elif len(name) == 1 and name not in LOOP_NAMES and name not in self._short_ok:
+        elif len(name) == 1 and name.islower() and name not in LOOP_NAMES and name not in self._short_ok:
+            # A single capital letter is mathematical notation (X for a data matrix, W for weights), which the
+            # mathematics lessons teach deliberately; only lower-case single letters are flagged.
             self.add(
                 "terse_name",
                 node,

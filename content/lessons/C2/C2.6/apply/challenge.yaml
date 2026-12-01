@@ -1,0 +1,94 @@
+id: C2.6.apply
+title: Is Tarn Steel cheap?
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [val.multiple_pitfalls, val.pe]
+revisits: [fin.eps, ds.missing_data, ds.pandas_sorting]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv, v1/market/prices.csv]
+brief: |
+  The Materials screen has two faults: it ranks a loss as a bargain, and it judges a steelmaker on one
+  year of a cycle. Tobias's specification for the replacement:
+
+  > **`normalised_multiples(income, balance, close, fiscal_year=2025, years=5)`** returns a new DataFrame
+  > with one row per ticker in `close` (index named `ticker`, sorted A to Z) and exactly these float
+  > columns, in this order:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `pe` | market cap / net income of `fiscal_year`; undefined unless that net income is positive |
+  > | `earnings_yield` | net income of `fiscal_year` / market cap |
+  > | `normalised_pe` | market cap / **normalised earnings**; undefined unless normalised earnings are positive |
+  > | `normalised_earnings_yield` | normalised earnings / market cap |
+  >
+  > Market cap is the close times `shares_year_end_m` of `fiscal_year`, in millions. Normalised earnings are
+  > the average net income over the `years` fiscal years ending with `fiscal_year` (with the defaults,
+  > FY2021 to FY2025). A company that lacks any of those years has no normalised figures: an average of
+  > the years we happen to have is not an average over a cycle.
+  >
+  > **`cheapest_first(table, column)`** returns the tickers of `table` as a list, cheapest first, on one
+  > of its four columns. For a yield, a higher value is cheaper; for a P/E, a lower one. Undefined values
+  > go last; equal values, and undefined ones, are in ticker order. Any other column raises `ValueError`.
+  >
+  > Undefined is `NaN`, never an infinity. Do not change what you are given.
+  >
+  > T.H.
+
+  Then use your functions on the six Materials companies, trailing and normalised, and see where Tarn
+  Steel lands. The questions after you pass ask what you found.
+acceptance:
+  - "One row per ticker in `close`, four float columns, NaN where a multiple is undefined"
+  - "Normalised earnings average exactly `years` fiscal years ending with `fiscal_year`; a missing year makes them undefined"
+  - "`cheapest_first` ranks yields high-to-low and P/Es low-to-high, undefined last, ties by ticker"
+  - "Tarn Steel has no trailing P/E, but a normalised P/E of about 10.7"
+hints:
+  - "Two separate questions: which earnings make a fair denominator for a cyclical business, and which direction counts as cheap for each kind of multiple?"
+  - "Filter `income` to the window of fiscal years with `between`, then `groupby(\"ticker\")` and aggregate the net income with both `mean` and `count`. For ordering, `sort_values` with `na_position=\"last\"` sorts on more than one column when you give it a list."
+  - "Average net income per ticker over the window, and count the years each ticker has; keep the average only where the count equals `years`. Reindex everything onto the sorted tickers of `close`. For `cheapest_first`, build a small frame of the column and the tickers, sort by value (descending for a yield, ascending for a P/E) and then by ticker, with undefined values last."
+  - |
+    ```
+    window = income rows with fiscal_year between (fiscal_year - years + 1) and fiscal_year
+    average = mean net income per ticker over window; count = years present per ticker
+    normalised = average where count == years
+    market cap = close * shares_year_end_m of fiscal_year (reindexed onto the tickers)
+    each ratio as (top / bottom) where the rule needs a positive bottom
+
+    cheapest_first: ascending = column is a P/E; refuse unknown columns
+        sort by [value, ticker] with undefined values last; return the tickers as a list
+    ```
+  - |
+    ```python
+    window = income[income["fiscal_year"].between(fiscal_year - years + 1, fiscal_year)]
+    by_ticker = window.groupby("ticker")["net_income_m"].agg(["mean", "count"])
+    normalised = by_ticker["mean"].where(by_ticker["count"] == years)
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.multiple_pitfalls
+    prompt: "On FY2025 earnings yield Tarn Steel ranks last of the six Materials companies; on normalised earnings yield it ranks third. Which ranking should the screen show Tobias?"
+    options:
+      - "Only the trailing one: it is the latest fact"
+      - "Only the normalised one: the trailing one is wrong"
+      - "Both, labelled: the trailing ranking says Tarn Steel is losing money now; the normalised one says that, judged on an average year, its price is ordinary for the sector"
+      - "Neither: multiples cannot be computed for loss-makers"
+    answer: 2
+    explain: >-
+      Both numbers are correct answers to different questions. A loss this year is a fact an investor must
+      know; a normalised multiple is a judgement that the cycle will turn and that five years represent it.
+      Showing both, each labelled with what it assumes, lets the analyst decide which question matters.
+  - id: u2
+    type: numeric
+    concept: val.multiple_pitfalls
+    prompt: "With `years=3` (FY2023 to FY2025), what is Tarn Steel's normalised earnings yield, as a decimal to four places?"
+    answer: -0.0083
+    tolerance: 0.00006
+    explain: >-
+      The three-year average net income is (73.96 - 40.88 - 69.37) / 3 = -12.10 million, over a market cap
+      of about 1,458.50 million: -0.0083. The window decides the answer. Three bad years are not a cycle, and
+      neither are three good ones: the choice of window is an assumption to state, not a detail.
+debrief: >-
+  The normalised P/E did not make Tarn Steel cheap; it made it ordinary, which is a more useful thing to
+  know. Notice also the rule that a company with a missing year gets no normalised figure. Averaging the
+  years you happen to have would quietly turn a five-year average into a two-year one for a recent listing,
+  and nobody reading the column would know.

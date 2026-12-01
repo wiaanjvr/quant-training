@@ -1,0 +1,152 @@
+id: B1.9
+title: Principal Component Analysis
+npc: eleanor
+location: quant_lab
+estimated_minutes: 95
+
+ticket:
+  subject: Forty names, how many bets?
+  summary: >-
+    Eleanor believes the model portfolios are diversified across the forty names of the equity sleeve. She
+    asks how many genuinely independent bets they contain. Find the principal components of the forty, say what
+    they are and what they are not, and show how they change from one market regime to another.
+  dialog:
+    - who: eleanor
+      text: "Forty companies, ten sectors, four currencies. When I built this firm, that was what diversified meant."
+    - who: eleanor
+      text: "Tobias tells me the forty are really a handful of bets wearing forty names. I would like a number, and I would like to know whether it is the same number in a bad year."
+    - who: player
+      text: "Principal components will give the directions the forty actually move in, and how much of the movement each one carries."
+    - who: eleanor
+      text: "Then give me those. But I have sat through enough presentations of factors with grand names. Tell me which of your components I may call by a name, and which I may not."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.explained_variance
+    prompt: "Three component variances, and the first one's share. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      variances = np.array([0.0003, 0.0001, 0.0001])
+      print(round(variances[0] / variances.sum(), 2))
+    answer: "0.6"
+    explain: >-
+      The explained variance ratio of a component is its variance, its eigenvalue, divided by the sum of all of
+      them, which is the total variance, the trace of the covariance matrix: $0.0003 / 0.0005 = 0.6$. The ratios
+      add up to one because the components split the total variance between uncorrelated directions.
+  - id: q2
+    type: mcq
+    concept: la.pca
+    prompt: "`U, s, Vt = np.linalg.svd(centred, full_matrices=False)` on 782 days of centred returns. Which gives the variances of the principal components (`ddof=1`)?"
+    options:
+      - "`s`"
+      - "`s ** 2 / (782 - 1)`"
+      - "`s / 782`"
+      - "`np.diag(U)`"
+    answer: 1
+    explain: >-
+      The covariance matrix is $\mathbf{X}_c^\top\mathbf{X}_c / (T - 1) = \mathbf{V}\boldsymbol{\Sigma}_s^2\mathbf{V}^\top / (T - 1)$, so its eigenvalues, the
+      components' variances, are the squared singular values over $T - 1$. The singular values themselves are
+      in the units of the returns times $\sqrt{T - 1}$, not variances. The components are the rows of `Vt`.
+  - id: q3
+    type: numeric
+    concept: la.explained_variance
+    prompt: >-
+      Five components explain 50%, 20%, 15%, 10% and 5% of the variance. How many are needed to explain at least
+      80% of it?
+    answer: 3
+    tolerance: 0
+    explain: >-
+      The cumulative shares are 50%, 70%, 85%, 95% and 100%; the first to reach 80% is the third. A threshold such
+      as 80% is a convention, not a law. For the forty names it takes eighteen components, which says more about
+      how much company-specific variation there is than about how many bets a portfolio holds.
+  - id: q4
+    type: mcq
+    concept: la.pca_interpretation
+    prompt: "The first component of the forty names has a positive loading on every name, and its scores correlate at 0.995 with the equally weighted sleeve. What is the most defensible name for it?"
+    options:
+      - "The technology factor"
+      - "The market: the tendency of all forty to rise and fall together"
+      - "The best investment among the forty"
+      - "It cannot be named, because components are purely statistical"
+    answer: 1
+    explain: >-
+      All-positive loadings and an almost perfect match with an equally weighted basket are the signature of the
+      common market move. Naming it is an interpretation, so give the evidence with the name. A label is
+      defensible for this component because the evidence is overwhelming. It is much less so for components 2 to
+      5, whose variances are close together and whose directions move from one sample to the next.
+  - id: q5
+    type: mcq
+    concept: la.pca_interpretation
+    prompt: "The second component is led by Halcyon Data, with smaller loadings on the other technology names. Tobias calls it 'the technology factor'. What is the most careful thing to say?"
+    options:
+      - "It is the technology factor: PCA has identified it"
+      - "It is a direction in which this sample of returns varied, dominated by one very volatile company, that partly lines up with the technology sector. PCA knows nothing of sectors, and with components 2 to 5 close in variance, a different sample can rotate it into its neighbours"
+      - "It is noise and should be ignored"
+      - "It is the opposite of the market component"
+    answer: 1
+    explain: >-
+      PCA maximises variance; it does not discover causes. A volatile company can dominate a component on its own,
+      because covariance PCA weights names by their variance. The label 'technology' may be useful shorthand, but
+      it is a hypothesis, and B1.9's Master shows how much the component moves between regimes.
+  - id: q6
+    type: mcq
+    concept: la.pca
+    prompt: "Why does the firm compute PCA from the SVD of the centred returns rather than from `np.linalg.eigh(np.cov(X, rowvar=False))`?"
+    options:
+      - "They give different components"
+      - "They give the same components and variances in exact arithmetic, but forming the covariance matrix squares the condition number (B1.7), so the SVD of the returns themselves loses fewer digits on the smallest components"
+      - "`eigh` cannot handle a 40 by 40 matrix"
+      - "`np.cov` uses `ddof=0`"
+    answer: 1
+    explain: >-
+      $\mathbf{X}_c^\top\mathbf{X}_c$ has the squared singular values of $\mathbf{X}_c$, and with them the squared condition number. For the
+      forty names both routes agree to many digits, because the conditioning is mild. On nearly dependent
+      returns, such as the two Meridian products of B1.8, the SVD keeps the small components accurate where the
+      covariance route can blur them. `np.cov` uses `ddof=1` by default.
+
+explore:
+  datasets: [v1/market/prices.csv, v1/market/regimes.csv]
+  intro: |
+    **The forty names, decomposed.** The playground builds the forty names' daily returns, takes the SVD of
+    the centred returns, signs each component so that its loadings add up to a positive number, and prints
+    the first five variances. Each experiment asks a question Eleanor would.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Turn variances into shares: `ratio = variances / variances.sum()`. Print `ratio[:5].round(3)` and how many components reach 80%: `needed = int(np.searchsorted(np.cumsum(ratio), 0.8) + 1)`."
+      insight: >-
+        About 0.30, then 0.06, 0.05, 0.04, 0.04, and eighteen components for 80%. One direction dominates, and then
+        a long tail of small ones, most of them a single company's own news.
+    - id: e2
+      prompt: "Draw the scree plot: `fig, ax = plt.subplots()`, `ax.bar(range(1, 16), ratio[:15])`, then give it a title and axis labels."
+      insight: >-
+        A cliff after the first bar and a gentle slope after it. The bars start from zero, as A3.9 insisted:
+        a scree plot with a truncated axis would make the second component look like a rival to the first.
+    - id: e3
+      prompt: "Check that the first component is the market: `market_corr = np.corrcoef(scores[:, 0], X.mean(axis=1))[0, 1]`. Print it, and `(components[:, 0] > 0).sum()`."
+      insight: >-
+        About 0.995, with all forty loadings positive. The first component's daily scores are, to within a rounding
+        of the weights, the return of an equally weighted basket of the forty: the market.
+    - id: e4
+      prompt: "Repeat the analysis on the high-volatility days only: `hv = X[regime == \"high_volatility\"]`, and compute the first component's share of the variance there as `share_hv`."
+      insight: >-
+        About 0.54, against 0.30 over the whole history and about 0.20 in calm spells. When markets are stressed,
+        the forty names behave far more like one: the diversification Eleanor counts on is weakest exactly when
+        she needs it.
+
+capability:
+  id: principal_components_engine
+  name: Principal components engine
+  description: >-
+    The principal components of any set of returns, from the SVD of the centred data: explained variance, scree
+    plots, interpretations with their evidence, and the stability of every component from one market regime to
+    the next.
+
+debrief:
+  - who: eleanor
+    text: "One large bet and a crowd of small ones. And in a bad spell, the large one is more than half of everything. That is not what I meant by diversified."
+  - who: eleanor
+    text: "I may call the first one the market. The others I may not name in front of a client. Good. Now tell me what that means for each model portfolio, before the allocation review."

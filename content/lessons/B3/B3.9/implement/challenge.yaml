@@ -1,0 +1,61 @@
+id: B3.9.implement
+title: The error around an average
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [prob.standard_error, prob.clt]
+revisits: [prob.standard_deviation, prob.lln]
+brief: |
+  Tobias wants Oriel's record measured the way the firm will measure every manager from now on.
+
+  `oriel_record.csv` has one row per month: `month` (YYYY-MM), `fund_return` and `benchmark_return`, simple
+  returns as decimals.
+
+  **`excess_returns(record)`**: a pandas Series of the fund's return less the benchmark's, indexed by `month`.
+
+  **`standard_error(x)`**: the standard error of the mean of `x` (a list, array or Series): the sample standard
+  deviation (`ddof=1`) over the square root of the number of observations.
+
+  **`prob_mean_at_least(threshold, mu, sigma, n)`**: by the Central Limit Theorem's normal approximation, the
+  probability that the average of `n` independent months with mean `mu` and standard deviation `sigma` is at least
+  `threshold`.
+
+  **`months_needed(mu, sigma, k)`**: the smallest whole number of independent months for which `mu` would be at
+  least `k` standard errors above zero. Raise `ValueError` unless `mu` is positive.
+
+  **`sample_means(draw, n, samples, rng)`**: `samples` averages of `n` draws each, from a single call
+  `draw((samples, n), rng)` that returns an array of that shape; return the NumPy array of the row means.
+
+  Then print Oriel's average, its standard error and the ratio of the two; the chance that a manager with no skill
+  (`mu = 0`) and Oriel's volatility would average at least as much; and the months needed for `k = 2`.
+acceptance:
+  - "Oriel's average excess return is 0.00408 a month with a standard error of 0.00293: 1.39 standard errors"
+  - "A manager with no skill would do as well about 8% of the time"
+  - "Two standard errors would take about 75 months of record"
+  - "`sample_means` of 36 exponential draws scatter with a standard deviation of about 1 / 6, as the theorem says"
+hints:
+  - "An average of n independent months is a random variable. What are its mean and its standard deviation, and what shape does the theorem say it takes?"
+  - "The standard error is sigma / sqrt(n). The average is approximately N(mu, sigma^2 / n), so P(average >= threshold) is the normal survival function at (threshold - mu) / (sigma / sqrt(n)): `stats.norm.sf`. Setting k sigma / sqrt(n) <= mu and solving gives n >= (k sigma / mu)^2."
+  - "`excess_returns`: subtract the columns and set the index to `month`. `standard_error`: `np.std(x, ddof=1) / np.sqrt(len(x))`. `prob_mean_at_least`: standardise the threshold with the standard error and take the upper tail. `months_needed`: round (k sigma / mu)^2 up, and make sure n meets the condition and n - 1 does not. `sample_means`: one draw, then `.mean(axis=1)`."
+  - |
+    ```
+    prob_mean_at_least(threshold, mu, sigma, n):
+        se = sigma / sqrt(n)
+        give back the probability that a standard normal exceeds (threshold - mu) / se
+
+    sample_means(draw, n, samples, rng):
+        x = draw((samples, n), rng)
+        give back the mean of each row
+    ```
+  - |
+    ```python
+    def standard_error(x):
+        x = np.asarray(x, dtype=float)
+        return float(x.std(ddof=1) / np.sqrt(len(x)))
+    ```
+debrief: >-
+  Thirty-six months put Oriel's average 1.39 standard errors above zero, and a manager with no skill and the same
+  volatility would do as well about one time in twelve. To get two standard errors from an edge of that size would
+  take about 75 months. The sample means of skewed exponential draws scattered just as the theorem says, with a
+  standard deviation of sigma over sqrt(36). The theorem is what lets one number, the standard error, describe the
+  whole uncertainty of an average, and the next two challenges are about when it does not.

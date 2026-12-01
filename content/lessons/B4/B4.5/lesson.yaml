@@ -1,0 +1,155 @@
+id: B4.5
+title: "Statistical power and multiple testing"
+npc: eleanor
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Two out of forty
+  summary: >-
+    Research tested forty screening rules last quarter and reported two as significant. Eleanor wants to know how
+    many would have come out significant by chance, whether the two survive a fair correction, and how long a
+    record would be needed to detect a real edge.
+  dialog:
+    - who: eleanor
+      text: "Research's quarterly note. Forty screening rules, two of them significant at five per cent. A momentum screen and a dividend-yield screen."
+    - who: player
+      text: "Two out of forty."
+    - who: eleanor
+      text: "That was my reaction. How many would have come out significant if none of the forty worked at all?"
+    - who: eleanor
+      text: "And the other question nobody asked: if one of them really did work, how many years would we need before a test could tell?"
+    - who: eleanor
+      text: "Tobias says his team wants to test two hundred variations next quarter. I would like the answers before they start. The backtests are on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.multiple_testing
+    prompt: >-
+      Forty independent two-sided tests are run at alpha = 0.05, and none of the forty rules has any edge. What is
+      the probability that at least one comes out significant? Give a decimal to two places.
+    answer: 0.87
+    tolerance: 0.005
+    explain: >-
+      Each test avoids a false positive with probability 0.95, so all forty do with probability 0.95^40 = 0.129, and
+      at least one fails with probability 0.871. Two significant results out of forty is the expected number, 40 x
+      0.05, from rules with no edge at all.
+  - id: q2
+    type: numeric
+    concept: stat.multiple_testing
+    prompt: >-
+      What p-value threshold does a Bonferroni correction set for forty two-sided tests with a family-wise error rate
+      of 0.05? Give a decimal to five places.
+    answer: 0.00125
+    tolerance: 0.000005
+    explain: >-
+      Bonferroni divides alpha by the number of tests: 0.05 / 40 = 0.00125. A rule must clear that on its own for the
+      chance of any false positive in the family to stay at 5% or below. Research's best p-value, 0.021, is
+      seventeen times too large.
+  - id: q3
+    type: mcq
+    concept: stat.power
+    prompt: "Which change raises the power of a test for a screening rule's edge, with alpha unchanged?"
+    options:
+      - "Testing more rules at the same time"
+      - "A longer record: the standard error falls with the square root of the number of observations, so the same edge stands further from zero"
+      - "Using a two-sided test instead of a one-sided one"
+      - "Reporting the p-value to more decimal places"
+    answer: 1
+    explain: >-
+      Power depends on the edge, the noise, the sample size and alpha. Only more data, a larger true edge or less
+      noise improve it without accepting more false positives. Testing more rules does nothing for any one rule's
+      power and adds false positives to the family.
+  - id: q4
+    type: predict
+    concept: stat.power
+    prompt: "The approximate power of a two-sided 5% test for a rule with an information ratio of 0.5, on 36 months of data. What does this print?"
+    code: |
+      from scipy import stats
+
+      z = stats.norm.ppf(0.975)
+      d = 0.5 / 12 ** 0.5 * 36 ** 0.5
+      print(round(stats.norm.cdf(d - z) + stats.norm.cdf(-d - z), 2))
+    answer: "0.14"
+    explain: >-
+      An information ratio of 0.5 is an edge of half a tracking error a year; per month it is 0.5 / sqrt(12) = 0.144
+      standard deviations, and 36 months make the expected t statistic 0.144 x 6 = 0.87. The chance that such a t
+      clears 1.96 in either direction is about 0.14. A genuinely good rule would be missed six times in seven.
+  - id: q5
+    type: mcq
+    concept: stat.economic_significance
+    prompt: >-
+      A rule tested on twenty years of daily data has p = 0.0001 and an edge of 0.3% a year before trading costs of
+      0.5% a year. What should research conclude?
+    options:
+      - "Adopt it: p = 0.0001 is overwhelming evidence"
+      - "The edge is statistically significant and economically worthless: after costs it loses 0.2% a year, and a very long record can make a tiny effect highly significant"
+      - "Reject the test, because p-values below 0.001 are suspicious"
+      - "Adopt it at a smaller weight"
+    answer: 1
+    explain: >-
+      Significance measures how surprising the estimate would be with no edge at all, and enough data makes any
+      non-zero edge surprising. Whether the edge matters depends on its size after costs, which here is negative.
+      Report the effect and its interval, before and after costs, beside the p-value.
+  - id: q6
+    type: mcq
+    concept: stat.multiple_testing
+    prompt: "What is the difference between controlling the family-wise error rate (Holm) and the false discovery rate (Benjamini-Hochberg)?"
+    options:
+      - "There is none; they are two names for the same correction"
+      - "Holm keeps the chance of even one false positive in the family at alpha; Benjamini-Hochberg keeps the expected share of false positives among the discoveries at alpha, which finds more real effects but lets some false ones through when real ones are present"
+      - "Benjamini-Hochberg is stricter than Bonferroni"
+      - "Holm is for one-sided tests and Benjamini-Hochberg for two-sided ones"
+    answer: 1
+    explain: >-
+      The two answer different questions. If one false discovery is costly (a screen that will run client money),
+      control the family-wise rate. If a list of candidates will be checked further anyway, a controlled share of
+      false ones may be acceptable in exchange for missing fewer real ones.
+
+explore:
+  intro: |
+    **Forty rules and the noise they share.** The playground loads research's 36 months of backtests for forty
+    screening rules, tests each one's mean active return against zero, and counts the significant ones. Then it
+    simulates rules that have no edge at all, and rules that have a real one, to see how often a test is fooled
+    and how often it notices.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `share_with_discovery`: the share of the 2,000 simulated families of forty no-edge rules in which at least one rule has p below 0.05."
+      insight: >-
+        About 0.87, as 1 - 0.95^40 predicts. In almost nine families out of ten, forty useless rules produce at least
+        one "discovery". Research's quarter was an ordinary one.
+    - id: e2
+      prompt: "Create `bonferroni_hits`: the number of research's forty rules with a p-value at or below 0.05 / 40."
+      insight: >-
+        None. The two "significant" rules have p-values of 0.021, seventeen times the Bonferroni threshold. Once the
+        forty tests are counted as forty, there is nothing left to report.
+    - id: e3
+      prompt: "Create `power_36`: the share of the 2,000 simulated 36-month records of a rule with a real edge (an information ratio of 0.5) whose p-value is below 0.05."
+      insight: >-
+        About 0.13. A rule with a genuinely good edge would be called significant in only one record in eight.
+        Thirty-six months cannot separate a good rule from a useless one.
+    - id: e4
+      prompt: "Set `months = 377` and create `power_long` the same way."
+      insight: >-
+        About 0.80. Detecting an information ratio of 0.5 four times in five needs more than thirty years of monthly
+        data, longer than most of the firm's data and most managers' careers. Power, not cleverness, is the binding
+        constraint on what backtests can prove.
+
+capability:
+  id: discovery_control
+  name: Discovery control
+  description: >-
+    Power calculations for any proposed test, and family-wise and false-discovery corrections for any batch of
+    them, so that research reports how many of its results chance alone would have produced, and what each edge is
+    worth after costs.
+
+debrief:
+  - who: eleanor
+    text: "Two out of forty, from rules that need not have any edge at all. And neither survives being counted as one of forty."
+  - who: eleanor
+    text: "Thirty-one years of data to see a good rule. Tobias has agreed that next quarter's two hundred variations will be decided in advance and corrected for, and the best one tested on data nobody has looked at."
+  - who: tobias
+    text: "I have also agreed to stop calling anything a discovery before it has survived a second sample. That one cost me something."

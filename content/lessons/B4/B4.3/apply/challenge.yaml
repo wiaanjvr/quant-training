@@ -1,0 +1,71 @@
+id: B4.3.apply
+title: Halberd, and how long a record
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [stat.confidence_intervals, stat.ci_interpretation]
+revisits: [stat.annualisation, prob.standard_error, ds.pandas_resample]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+brief: |
+  Several of Naledi's client portfolios hold the Halberd Active Equity Fund (HAEF), benchmarked on the firm's
+  universe index. She wants it held to the standard Eleanor set for Thursley, and she has two questions about the
+  standard itself. `fund_prices.csv` holds every fund's daily NAV (`date`, `fund_id`, `nav`); `index.csv` holds the
+  index's daily `level`.
+
+  > **`interval_from_values(fund_values, index_values, frequency, level=0.95)`**: both values are Series of daily
+  > values on the same dates, indexed by date. With `frequency="daily"`, work from daily simple returns and 252
+  > periods a year; with `"monthly"`, from returns between month-end values (the last value in each calendar
+  > month; the first month has no return) and 12 periods a year. The active return each period is the fund's
+  > return minus the index's. Return the two-sided t-interval `(low, high)` for the annualised mean active
+  > return.
+  >
+  > **`years_to_exclude_zero(annual_mean, tracking_error, level=0.95, periods_per_year=12)`**: suppose a
+  > manager's record came out exactly at these figures: a period mean of `annual_mean / periods_per_year` and a
+  > period standard deviation of `tracking_error` over the square root of `periods_per_year`. Return the
+  > smallest whole number of years whose record, `years * periods_per_year` observations, would give a
+  > two-sided t-interval at `level` lying entirely above zero. A mean of zero or below never does: return
+  > `math.inf`.
+  >
+  > Do not change the Series you are given. N.D.
+
+  Print HAEF's interval from daily and from monthly data, and the years Thursley's pitch (2% a year, 6% tracking
+  error) would need.
+acceptance:
+  - "HAEF's daily interval is about (-0.053, 0.041) and its monthly one about (-0.060, 0.047)"
+  - "Monthly data uses month-end values and drops the first month, as in lesson A3.5"
+  - "`years_to_exclude_zero(0.02, 0.06)` is 35; a mean of zero or below gives `math.inf`"
+  - "The Series passed in are not changed"
+hints:
+  - "Both questions are about the same formula: a mean plus and minus a t multiplier times a standard error. In the second, the mean and the standard deviation are fixed and only the number of observations moves. What happens to the standard error, and to the multiplier, as the record lengthens?"
+  - "`values.resample(\"ME\").last().pct_change().dropna()` gives monthly returns (A3.5); `pct_change().dropna()` alone gives daily ones. For the second function, the lower end with n observations is the period mean minus `stats.t.ppf(1 - (1 - level) / 2, n - 1)` times the period standard deviation over the square root of n. Count up from one year until it is positive."
+  - "Choose the returns and the number of periods from `frequency`, subtract the index's returns from the fund's, and build the t-interval for their mean, multiplying both ends by the periods a year. For the years, convert the annual figures to period figures once, then loop `years = 1, 2, ...` computing n and the lower end until it exceeds zero; return `math.inf` first if the mean is not positive."
+  - |
+    ```
+    years_to_exclude_zero(annual_mean, tracking_error, level, periods_per_year):
+        if annual_mean <= 0: give back infinity
+        mean = annual_mean / periods_per_year
+        sd = tracking_error / sqrt(periods_per_year)
+        years = 1
+        repeat:
+            n = years * periods_per_year
+            low = mean - t quantile(level, n - 1) * sd / sqrt(n)
+            if low > 0: give back years
+            years = years + 1
+    ```
+  - |
+    ```python
+    if frequency == "daily":
+        fund, index, periods = fund_values.pct_change(), index_values.pct_change(), 252
+    else:
+        fund = fund_values.resample("ME").last().pct_change()
+        index = index_values.resample("ME").last().pct_change()
+        periods = 12
+    active = (fund - index).dropna().to_numpy()
+    ```
+debrief: >-
+  HAEF's daily and monthly intervals run from about -5% to +4% and -6% to +5%: almost the same width, from 782
+  observations or 35, because the width depends on three years, not on how often you look. Thursley's pitched
+  figures would need 35 years before their interval cleared zero, and the arithmetic is unforgiving: the years
+  needed grow with the square of tracking error over edge. A manager with a 3% edge and 5% tracking error would
+  need 11; with 1% and 6%, about 140. Track records alone almost never settle whether a manager has skill, which is
+  why the firm's reviews look at process, costs and holdings as well as returns.

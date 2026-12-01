@@ -1,0 +1,135 @@
+id: C3.4
+title: "Free cash flow valuation: the DCF"
+npc: eleanor
+location: research
+estimated_minutes: 95
+
+ticket:
+  subject: Build it up from the cash
+  summary: >-
+    The investment committee is considering Blackwater Logistics. Eleanor wants its value built up from the cash
+    the business will generate, from its own statements, with every assumption visible and tested.
+  dialog:
+    - who: eleanor
+      text: "The committee has Blackwater Logistics on its list. A broker calls it cheap. Brokers call most things cheap."
+    - who: eleanor
+      text: "I want to see what the business is worth from the cash it generates. Not a multiple, not a target price. Cash, year by year, from its own accounts."
+    - who: player
+      text: "Free cash flow to the firm, a five-year forecast, discounted at its WACC."
+    - who: eleanor
+      text: "And every assumption on one page, where I can disagree with it. If I change the margin, I want to see what moves."
+    - who: eleanor
+      text: "Tobias tells me your rate for Blackwater is fourteen point four per cent. Use it. Then show me how you know the arithmetic is right."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: val.fcff_dcf
+    prompt: >-
+      A company has EBIT of 100, a tax rate of 25%, depreciation of 20, capital expenditure of 30, and its net
+      working capital rose by 5 during the year. What is its free cash flow to the firm?
+    answer: 60
+    tolerance: 0.006
+    explain: >-
+      NOPAT is 100 x (1 - 0.25) = 75. Add back the 20 of depreciation, which was deducted but not paid; subtract the
+      30 of capex and the 5 of cash absorbed by working capital: 75 + 20 - 30 - 5 = 60. Taxing EBIT, not pre-tax
+      profit, is deliberate: the tax saved by interest belongs in the WACC, not in the cash flow.
+  - id: q2
+    type: mcq
+    concept: fin.free_cash_flow
+    prompt: >-
+      In `cash_flow.csv`, BKL's FY2025 `capital_expenditure_m` is -89.74 and `change_in_working_capital_m` is
+      -15.89. Which line computes FCFF correctly from these columns?
+    options:
+      - "`nopat + da - cf.capital_expenditure_m - cf.change_in_working_capital_m`"
+      - "`nopat + da + cf.capital_expenditure_m + cf.change_in_working_capital_m`"
+      - "`nopat + da - abs(cf.capital_expenditure_m) + abs(cf.change_in_working_capital_m)`"
+      - "`nopat - da + cf.capital_expenditure_m - cf.change_in_working_capital_m`"
+    answer: 1
+    explain: >-
+      The cash flow statement already carries each line's sign: capex is an outflow, so it is negative, and a
+      change in working capital that absorbed cash is negative too. Adding them subtracts the outflows. Subtracting
+      them, as in the first option, would turn 105.63 of outflows into inflows. `abs()` throws away the sign of the
+      working-capital line, which can be positive in a year when working capital released cash.
+  - id: q3
+    type: mcq
+    concept: val.wacc_pitfalls
+    prompt: >-
+      A colleague discounts the dataset's `free_cash_flow_m` (operating cash flow plus capital expenditure) at BKL's
+      WACC. Why is that wrong?
+    options:
+      - "It is not wrong: free cash flow is free cash flow"
+      - "Operating cash flow is after interest, so the cash flow has already paid the lenders. The WACC, which includes the cost of debt, then charges for debt a second time"
+      - "It should be discounted at the risk-free rate"
+      - "It ignores depreciation"
+    answer: 1
+    explain: >-
+      Net income, and so operating cash flow, is after interest. FCFF adds back after-tax interest to get the cash
+      available to every investor. For BKL in FY2025 the difference is 71.02 against 54.63. Mixing a cash flow that
+      excludes the lenders with a rate that includes them undervalues the business.
+  - id: q4
+    type: numeric
+    concept: val.fcfe
+    prompt: >-
+      A company's FCFF is 60. It paid interest of 8, its tax rate is 25%, and it borrowed a net 4 during the year.
+      What is its free cash flow to equity?
+    answer: 58
+    tolerance: 0.006
+    explain: >-
+      FCFE = FCFF - interest x (1 - t) + net borrowing = 60 - 8 x 0.75 + 4 = 58. Interest costs shareholders only 6
+      after tax, because it reduced the company's tax bill, and new borrowing is cash that reaches shareholders.
+      Discount FCFE at the cost of equity, never at the WACC.
+  - id: q5
+    type: predict
+    concept: val.present_value
+    prompt: "Two years of free cash flow are discounted at 10%. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      fcff = np.array([100.0, 110.0])
+      years = np.arange(1, 3)
+      print(round(float((fcff / 1.1 ** years).sum()), 2))
+    answer: "181.82"
+    explain: >-
+      100 / 1.1 = 90.91, and 110 / 1.21 = 90.91: a cash flow growing at the discount rate has the same present value
+      every year. The total is 181.82. `np.arange(1, 3)` gives years 1 and 2; starting at 0 would leave the first
+      year undiscounted.
+
+explore:
+  intro: |
+    **The playground is Eleanor's base case for Blackwater Logistics, in twenty lines.** Every driver is a variable
+    at the top. Change one, run, and watch the enterprise value and the share of it that comes from after FY2030.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `ebitda_margin` to `0.165`, about BKL's five-year average instead of its latest year, and run."
+      insight: >-
+        One point of margin takes about ZAR 111 million, a tenth, off the enterprise value: from 1,082 to 971. The
+        margin reaches every year of the forecast and, through the last year's cash flow, the terminal value as
+        well. A driver that touches the terminal value is a driver that matters.
+    - id: e2
+      prompt: "Put the margin back to `0.175` and set `wacc` to `0.09`, the department's old habit, and run."
+      insight: >-
+        The value more than doubles, to about 2,569, above where the market prices BKL, and the terminal value
+        becomes 84% of it. Nothing about the business changed. This is the flattery Tobias suspected, measured on
+        one company: at 9%, a rand logistics company with a beta of 1.3 looks like a bargain.
+    - id: e3
+      prompt: "Put `wacc` back to `0.144` and change `timing` to `years - 0.5`, as if each year's cash arrived in the middle of the year on average. Run."
+      insight: >-
+        About 7% more value, 1,158, from timing alone: every cash flow, the terminal value included, is half a year
+        closer. Conventions are assumptions too. The house convention, year ends, is the conservative one; whichever
+        is used, it must be stated, and it must be the same in every model being compared.
+
+capability:
+  id: dcf_model
+  name: Discounted cash flow model
+  description: >-
+    Free cash flow to the firm and to equity from a company's statements, a driver-based explicit forecast, and an
+    enterprise value at the company's own WACC, with every assumption visible and the arithmetic tested.
+
+debrief:
+  - who: eleanor
+    text: "One page of assumptions, and the value moves when I move them. That is what I asked for."
+  - who: eleanor
+    text: "But two thirds of your number comes after 2030, from one formula. Before this goes to committee I want to know whether that is a valuation or a guess about the distant future."

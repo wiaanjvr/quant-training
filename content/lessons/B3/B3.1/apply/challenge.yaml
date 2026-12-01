@@ -1,0 +1,114 @@
+id: B3.1.apply
+title: Counting bad days
+type: data
+brief_mode: specified
+npc: camille
+concepts: [prob.sample_space, prob.complement_union]
+revisits: [py.sets, ds.numpy_indexing]
+datasets: [v1/market/prices.csv]
+brief: |
+  The foundation's trustees liked the range. Their next question is about the record rather than research's
+  estimates:
+
+  > On what share of trading days over the last three years did at least one of our five largest holdings
+  > fall by 2% or more? And is that more or less than you would expect if the five moved independently?
+  >
+  > C.L.
+
+  The daily closes are in `prices.csv`. The sample space is the trading days, each equally likely to be
+  picked: a day is in it if it has a return, which is every date in the table except the earliest. Use simple
+  daily returns (each close divided by the previous close, minus one), computed within each ticker in date
+  order. A **bad day** for a
+  ticker is a day on which its return is at or below `threshold` (`-0.02` is a fall of 2%).
+
+  `prices` is the table as `pd.read_csv("prices.csv", parse_dates=["date"])` gives it: one row per ticker per
+  date, columns `date`, `ticker`, `close` and `volume`, not necessarily sorted. None of your functions may
+  change it.
+
+  | Function | Returns |
+  |---|---|
+  | `day_space(prices)` | the set of dates in the sample space |
+  | `bad_days(prices, ticker, threshold)` | the set of dates on which `ticker` had a bad day |
+  | `share_at_least_one(prices, tickers, threshold)` | the share of the sample space on which at least one of `tickers` had a bad day |
+  | `union_report(prices, tickers, threshold)` | a dict, below |
+
+  `union_report` returns a dict with four numbers, each a share of the sample space:
+
+  - `"observed"`: the share of days on which at least one of the tickers had a bad day;
+  - `"lower"` and `"upper"`: the bounds on that share that hold whatever the connection, computed from each
+    ticker's own share of bad days;
+  - `"unconnected"`: what the shares would give if the tickers' bad days were unconnected.
+
+  Answer the trustees for FLM, CFA, QWL, GWC and LWO at `-0.02` in the scratch area at the bottom.
+acceptance:
+  - "The sample space has 782 days: the earliest date has no return"
+  - "Returns are computed within each ticker in date order, whatever the order of the rows, and a return exactly at the threshold counts"
+  - "At least one of the foundation's five had a bad day on 187 of the 782 days"
+  - "`union_report` gives the observed share, the two bounds and the unconnected figure, and the observed share lies between the bounds"
+  - "`prices` is not modified"
+hints:
+  - "The sample space is a set of dates, and so is each event. Which set operation turns five events into the event \"at least one\"? What do you divide by to turn a set of days into a share?"
+  - "`pivot` (A3.5) gives one column per ticker in date order, and `pct_change` gives returns; a boolean mask on a column picks out the bad days, and `set(...)` of the matching index makes the event. Sets combine with `|` and are counted with `len`."
+  - "Sort or pivot so that each ticker's closes are in date order, compute returns, and drop the first date. `day_space` is the set of the remaining dates. `bad_days` is the set of dates whose return is at or below the threshold. `share_at_least_one` takes the union of each ticker's bad days and divides its size by the size of the sample space. `union_report` turns each ticker's bad days into a share, then applies the bounds and the complement rule from the Implement task."
+  - |
+    ```
+    returns(prices):
+        closes = one column per ticker, one row per date, in date order
+        give back the simple returns, without the first date
+
+    share_at_least_one(prices, tickers, threshold):
+        days = day_space(prices)
+        union = empty set
+        for each ticker: union = union combined with bad_days(prices, ticker, threshold)
+        give back size of union / size of days
+    ```
+  - |
+    ```python
+    def returns(prices):
+        closes = prices.pivot(index="date", columns="ticker", values="close").sort_index()
+        return closes.pct_change().iloc[1:]
+    ```
+    With that helper, `bad_days` is `set(r.index[r[ticker] <= threshold])`. Note that `pivot` returns a new
+    table and leaves `prices` alone.
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.complement_union
+    prompt: >-
+      At -2%, the five holdings' own shares of bad days give bounds of 0.093 and 0.362 and an unconnected
+      figure of 0.314. The observed share is 0.239. What does the gap between 0.239 and 0.314 tell you?
+    options:
+      - "Nothing: the difference is rounding"
+      - "The bad days overlap more than independence would produce. When one holding has a bad day, others often have one too, so the five events share many days and their union is smaller"
+      - "The holdings are less risky than they look, so the foundation is safe"
+      - "The data must contain errors, because observed probabilities always equal the unconnected figure"
+    answer: 1
+    explain: >-
+      The unconnected formula assumes that one holding's bad day says nothing about another's. The union came
+      out smaller, which means more overlap: bad days cluster, because the five shares respond to the same
+      market. That is good news for "at least one" and bad news for "several at once", which is what hurts a
+      portfolio. Lesson B3.2 measures exactly this connection.
+  - id: u2
+    type: mcq
+    concept: prob.sample_space
+    prompt: >-
+      A colleague divides the 187 days by 783, the number of dates in the file, instead of 782. Why is 782
+      right?
+    options:
+      - "It makes no difference to the answer"
+      - "The sample space is the set of days that could have been a bad day, and the first date has no previous close, so it has no return and cannot be in any event"
+      - "Because one date is always missing from price files"
+      - "783 would be right if the file were sorted"
+    answer: 1
+    explain: >-
+      Every event must be a subset of the sample space, and the sample space must contain only outcomes that
+      could have happened. The earliest date has no return at all, so including it adds an outcome that can
+      never be a bad day and quietly biases every share downwards. Here the effect is small; with a short
+      history, or a monthly series, it is not.
+debrief: >-
+  187 bad days out of 782 is a frequency from three years of one synthetic market, and it is a different kind
+  of number from the 0.3057 you built from research's estimates: that was a probability for one future year,
+  this is a description of the past. The two methods agree on the structure, though. The observed union sat
+  inside the bounds, as the axioms require of any data at all, and below the unconnected figure, which says the
+  holdings' bad days come together. A portfolio is more than a list of independent bets, and the next lesson
+  measures by how much.

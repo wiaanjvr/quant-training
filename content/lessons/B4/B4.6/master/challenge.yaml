@@ -1,0 +1,92 @@
+id: B4.6.master
+title: "Assessment: what the broker's 0.87 is worth"
+type: research
+brief_mode: open
+npc: camille
+concepts: [stat.pearson_spearman, stat.correlation_inference, stat.spurious_correlation]
+revisits: [prob.covariance, stat.confidence_intervals, ds.outlier_rules]
+datasets: [v1/market/prices.csv, v1/finance/commodities.csv, v1/market/index.csv]
+brief: |
+  Camille Laurent's client wants a straight answer about the broker's note before her review next week: does the oil
+  price tell her anything about Stanmore Construction? Camille's note:
+
+  > Brokers send us "correlations" every week, so I want a tool, not just an answer for this one. How you build it
+  > is up to you; this is what it must do.
+  >
+  > **`market_free_correlation(a_prices, b_prices, market_levels)`**: three Series of daily prices or index levels
+  > on the same dates, oldest first. Return the correlation between the two assets' daily simple returns that is
+  > left once the market's daily returns are held fixed: what one asset's moves say about the other's that the
+  > market's moves do not already say. It must not depend on the units of any series or on the order of the two
+  > assets, and must not change what it is given. I will try it on pairs whose true relationship I know.
+  >
+  > Then `FINDINGS` for Stanmore (`STC`), Brent and the firm's index: `"level_correlation"` (the broker's
+  > figure), `"return_correlation"` (of the daily returns), `"return_ci_low"` and `"return_ci_high"` (its 95%
+  > interval), `"market_free"` (your function's answer), `"oil_adds_information"` (whether Brent tells the client
+  > anything about Stanmore beyond what the market does) and `"caveat"` (a sentence or two on what correlation
+  > cannot tell her).
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On simulated pairs, the function finds no link where there is none, whatever the trends and the market exposure, and finds a planted link at its true strength"
+  - "For STC and Brent it gives about -0.006; rescaling a series or swapping the two assets changes nothing"
+  - "`FINDINGS` reports about 0.87 on levels, 0.20 on returns with an interval of about (0.13, 0.27), and draws the conclusion the numbers support"
+hints:
+  - "Three different things can make two prices look related: shared trends, a shared driver, and a genuine link. Which of them does each step of your calculation remove?"
+  - "Returns remove the trends. The partial correlation given the market removes the shared driver: it combines the three pairwise correlations of the returns. Removing the market by subtracting its return assumes both assets move one for one with it, which neither does."
+  - "Compute the three daily return series with `pct_change().dropna()`, their pairwise correlations `r_ab`, `r_am` and `r_bm`, and return `(r_ab - r_am * r_bm) / sqrt((1 - r_am ** 2) * (1 - r_bm ** 2))`. For the interval, Fisher's transformation with n the number of return days."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.spurious_correlation
+    prompt: "What should Camille tell the client about the broker's 0.87?"
+    options:
+      - "That oil is a reliable guide to Stanmore's share price"
+      - "That 0.87 measures two prices drifting down over the same three years; day to day they move together only weakly (0.20), and that weak link comes entirely from both following the market, so watching oil tells her nothing the market does not"
+      - "That the correlation is negative once measured properly"
+      - "That correlations cannot be computed for shares and commodities"
+    answer: 1
+    explain: >-
+      Each step removed one source of apparent connection: returns removed the shared trend, and the partial
+      correlation removed the shared driver. Nothing was left. The broker's number was a correct calculation of the
+      wrong quantity, which is the most persuasive kind of mistake.
+  - id: u2
+    type: mcq
+    concept: stat.correlation_inference
+    prompt: >-
+      The return correlation, 0.20, is highly significant at 5% (two-sided p about 2e-8). Why is that not a reason to act on it?
+    options:
+      - "Because significance tests are unreliable with daily data"
+      - "Because significance says only that the correlation is unlikely to be exactly zero; it is small (about 4% of variance shared), it is explained by the market, and a correlation over these three years is not a forecast of the next three"
+      - "Because p-values below 0.001 indicate a data error"
+      - "Because 782 days is too few for a test"
+    answer: 1
+    explain: >-
+      With hundreds of observations, even a small association is detected with great confidence. Whether it matters
+      depends on its size and its cause. Here it is small and the cause is the market, which the client is already
+      exposed to through every share she owns.
+  - id: u3
+    type: mcq
+    concept: stat.pearson_spearman
+    prompt: >-
+      A colleague reruns the analysis and gets a return correlation of 0.03, because one of STC's daily returns in his
+      copy of the data was mistyped as 990%. Which check would have caught it?
+    options:
+      - "Nothing: correlations cannot be checked"
+      - "Comparing Pearson's correlation with Spearman's: a single extreme value collapses Pearson's (0.20 to 0.03) but barely moves Spearman's (0.19), and a large gap between them is the signal to look at the data"
+      - "Using more decimal places"
+      - "Computing the correlation of levels instead"
+    answer: 1
+    explain: >-
+      Pearson's correlation is built from products of deviations, so one absurd value can dominate the whole sum.
+      Ranks cap its influence. When the two measures disagree, the data, not the formula, need attention: find the
+      extreme day and ask whether it is an error or an event (lesson A3.7).
+debrief: >-
+  The broker's 0.87 has now been taken apart: the trend explains the level correlation, the market explains the
+  return correlation, and nothing is left for oil. Your function did more than this one case: on simulated pairs it
+  found no link where there was none, even with strong trends and different market exposures, and found planted
+  links at their true strength. Subtracting the market's return from each asset would have failed that test,
+  because neither asset moves one for one with the market. The caveat is the one every correlation carries:
+  association measured over a past window, not a mechanism, and not a forecast.

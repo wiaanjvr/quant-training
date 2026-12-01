@@ -1,0 +1,104 @@
+id: B2.1.master
+title: "Assessment: sixty-four bonds on one scale"
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [calc.functions, calc.limits, calc.exp_log]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  Naledi Dube is choosing bonds for two clients, one in euros and one in sterling, and wants every bond on the
+  firm's list on one scale. The list, `bonds.csv`, quotes clean prices per 100 of face on 30 October 2026.
+  Yields compound at each bond's coupon frequency (`coupons_per_year`: once a year for EUR bonds, twice for
+  the rest), so a euro yield and a sterling yield are not yet comparable.
+
+  `bond_schedule.py` in your workspace gives each bond's remaining payments:
+  `schedule(coupon_rate, coupons_per_year, maturity_date, price_date)` returns `(times, flows, accrued)`, with
+  `times` in years and `flows` per 100 of face as NumPy arrays, and the accrued interest per 100. A buyer pays
+  the clean price plus the accrued interest.
+
+  > **`dirty_price(y, times, flows, m)`**: the price of the payments at yield `y` compounded `m` times a year,
+  > the sum of each flow times $(1 + y/m)^{-m t}$. Raise `ValueError` for a yield outside the domain.
+  >
+  > **`yield_from_price(price, times, flows, m)`**: the yield at which `dirty_price` equals `price`, to within a
+  > hundredth of a basis point (`5e-7`), for **any** positive price. Raise `ValueError` if the price is not
+  > positive.
+  >
+  > **`continuous_yield(y, m)`**: the continuously compounded equivalent of a yield compounded `m` times a year.
+  >
+  > **`bond_yields(bonds)`**: for the table as `pd.read_csv("bonds.csv")` gives it, a DataFrame indexed by
+  > `bond_id` in the table's order, with columns `currency`, `yield` (at the bond's own frequency) and
+  > `continuous_yield`.
+  >
+  > Then show me the highest continuous yield among the government bonds of each currency.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`dirty_price` is the sum of discounted flows and refuses yields outside its domain"
+  - "`yield_from_price` inverts `dirty_price` for any positive price a bond could trade at, including prices that need a negative yield or one in the hundreds of per cent"
+  - "`bond_yields` gives all 64 bonds, priced as a buyer pays for them, on their own frequency and on the continuous scale"
+  - "Hidden cases include a bond priced above the sum of its payments, a deeply discounted bond and a zero-coupon bond"
+hints:
+  - "Before you search for a yield, ask what the price does at the edges of its domain: at a yield of zero, as the yield grows without bound, and as it falls towards -m. What do continuity and those limits promise about a price you are given?"
+  - "`dirty_price` is one vectorised line with a domain check. `scipy.optimize.brentq` with a `lambda` of the yield finds where the price minus the target is zero, given an interval on which it changes sign. Converting a yield to the continuous scale is a logarithm, and a buyer's price is the clean price plus `accrued`."
+  - "The price is continuous and strictly decreasing, tending to infinity near y = -m and to zero as y grows, so a bracket from just above -m (say -0.99m) to a very large yield contains the yield of every price you will meet, including negative ones. The continuous yield is m times log1p(y / m). In `bond_yields`, loop over the rows, call `schedule`, solve with clean price plus accrued, and convert with each bond's own m."
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.exp_log
+    prompt: >-
+      On the continuous scale, VHB060 (Mersey Grid, rand, rated BB) yields about 12.5% and VHB022 (the 2057
+      gilt) about 3.7%. The Sinclair Trust, which reports in sterling, asks whether the rand bond will therefore
+      earn it more than three times as much. What should Naledi tell them?
+    options:
+      - "Yes: both yields are now on the same continuous scale, so they compare directly"
+      - "No. The continuous scale removes the compounding convention, not the differences that matter: the rand yield is earned in rand and pays for a weaker credit and a currency that may fall against sterling. A yield is what the bond returns in its own currency if every payment arrives and it is held to maturity"
+      - "Yes, provided the trust holds the bond to maturity"
+      - "No, because continuously compounded yields are always lower than quoted ones"
+    answer: 1
+    explain: >-
+      Converting compounding conventions makes the arithmetic comparable: 3.7% and 12.5% now mean the same kind
+      of growth rate. It does not make the risks comparable. The extra yield on a BB-rated rand bond is
+      compensation for default risk and for the rand's expected depreciation against sterling; a sterling
+      investor who ignores the currency is comparing a promise in one unit with a promise in another.
+  - id: u2
+    type: mcq
+    concept: calc.limits
+    prompt: "Why does every bond with a positive price have exactly one yield?"
+    options:
+      - "Because brentq always converges"
+      - "Because the price is continuous and strictly decreasing in the yield, tends to infinity as the yield falls towards -m and to zero as it grows, so it passes through every positive price exactly once"
+      - "Because the coupon rate is positive"
+      - "Because yields are always between 0% and 100%"
+    answer: 1
+    explain: >-
+      The limits at the two ends of the domain say the price takes values above and below any positive price;
+      continuity and the intermediate value theorem then guarantee a yield in between, and a strictly decreasing
+      function can take each value only once. brentq converging is a consequence of this, not the reason. Yields
+      can be negative, as a price above the sum of the payments shows, and they can exceed 100% for a bond in
+      distress.
+  - id: u3
+    type: mcq
+    concept: calc.functions
+    prompt: >-
+      Your code reports VHB035's yield as 0.0390314... to ten decimal places. Its clean price is published to the
+      nearest 0.001 per 100, and near its yield the price moves by about 0.064 per basis point. How much of that
+      yield can be trusted?
+    options:
+      - "All ten decimal places: brentq solved to 1e-12"
+      - "About a hundredth of a basis point: the price could be anywhere within 0.0005 of the published figure, which moves the yield by up to 0.0005 / 0.064, roughly 0.008 basis points"
+      - "Nothing below a full percentage point"
+      - "It depends only on the tolerance passed to brentq"
+    answer: 1
+    explain: >-
+      The solver's tolerance measures how well the equation was solved, not how well the inputs are known. A
+      rounded price carries an uncertainty of half its last digit, and the yield inherits it scaled by how
+      steeply the price moves with the yield. Lesson B2.2 turns "moves by about 0.064 per basis point" into a
+      derivative. Reporting a yield to ten decimals is precision the data does not have.
+debrief: >-
+  Sixty-four yields on one scale, and the most useful part of the work was the bracket. Because the price is
+  continuous and runs from infinity near -m down to zero, a single interval held every yield the list could
+  ever need, including the negative yield of a bond priced above its payments and the triple-digit yield of
+  one in distress. The accrued interest is the other trap worth remembering: price a bond off its clean price
+  and some yields move by more than a percentage point, every one of them looking perfectly reasonable.

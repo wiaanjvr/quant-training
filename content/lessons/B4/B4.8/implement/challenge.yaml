@@ -1,0 +1,62 @@
+id: B4.8.implement
+title: Three checks on every regression
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.multicollinearity, stat.heteroscedasticity, stat.autocorrelated_errors]
+revisits: [stat.ols, stat.coefficient_inference]
+datasets: [v1/market/prices.csv, v1/market/index.csv]
+brief: |
+  Before anyone diagnoses research's model, Tobias wants the three checks the firm will run on every regression
+  built by hand, and checked against independent calculations.
+
+  > **`vif(F)`**: `F` is an array of shape (n, m) of regressors, without a column of ones. Return a NumPy array of
+  > the m variance inflation factors: for regressor j, $1 / (1 - R_j^2)$, where $R_j^2$ is the R-squared of
+  > regressor j regressed on the other m - 1 with an intercept.
+  >
+  > **`white_se(X, y)`**: `X` an (n, k) design matrix (with its column of ones where wanted), `y` length n. Fit by
+  > OLS and return a NumPy array of the k heteroscedasticity-robust standard errors, HC0: the square roots of the
+  > diagonal of $(\mathbf{X}^\top\mathbf{X})^{-1} \left(\sum_t \hat e_t^2 \mathbf{x}_t \mathbf{x}_t^\top\right)
+  > (\mathbf{X}^\top\mathbf{X})^{-1}$, with no small-sample factor.
+  >
+  > **`newey_west_se(X, y, lags)`**: the same, with the middle term $\hat{\mathbf{S}}$ of the lesson: White's sum
+  > plus, for $l = 1, \ldots, L$, the weight $1 - l / (L + 1)$ times
+  > $\sum_{t=l+1}^{n} \hat e_t \hat e_{t-l} (\mathbf{x}_t \mathbf{x}_{t-l}^\top + \mathbf{x}_{t-l} \mathbf{x}_t^\top)$.
+  > No small-sample factor; with `lags=0` it equals `white_se`.
+  >
+  > Inputs may be lists or arrays and must not be changed. T.H.
+
+  Then print, for Stanmore Construction's (`STC`) daily simple returns regressed on the index's (intercept
+  first), beta's classical, White and Newey-West (5 lags) standard errors.
+acceptance:
+  - "`vif` agrees with the diagonal of the inverse correlation matrix, and gives 1 for unrelated regressors"
+  - "`white_se` and `newey_west_se` agree with a direct sum over observations; `newey_west_se(X, y, 0)` equals `white_se(X, y)`"
+  - "For STC, beta's White standard error is about 17% larger than the classical one, and Newey-West's about 22% larger"
+hints:
+  - "All three are built from regressions you can already run. For the VIF, which regression gives R_j squared? For the sandwich, what is the 'bread' and what goes in the 'filling'?"
+  - "`vif`: for each column, regress it on a column of ones and the other columns (`np.delete(F, j, axis=1)`), take R-squared, and invert one minus it. Sandwich: the bread is `np.linalg.inv(X.T @ X)`; scaling each row of X by its residual, `Xe = X * resid[:, None]`, makes White's filling `Xe.T @ Xe`. Lag l's term is `Xe[l:].T @ Xe[:-l]` plus its transpose."
+  - "White: `bread @ (Xe.T @ Xe) @ bread`, then the square root of the diagonal. Newey-West: start `S = Xe.T @ Xe`, then for l from 1 to lags add `(1 - l / (lags + 1)) * (G + G.T)` with `G = Xe[l:].T @ Xe[:-l]`; the variance is `bread @ S @ bread`."
+  - |
+    ```
+    vif(F):
+        for each column j:
+            fit column j on (ones, every other column);  r2_j = its R-squared
+            vif_j = 1 / (1 - r2_j)
+
+    newey_west_se(X, y, lags):
+        resid = OLS residuals;  Xe = each row of X times its residual
+        S = Xe' Xe
+        for l = 1 .. lags:  G = Xe[l:]' Xe[:-l];  S += (1 - l / (lags + 1)) (G + G')
+        V = inv(X'X) S inv(X'X);  give back sqrt(diagonal of V)
+    ```
+  - |
+    ```python
+    def white_se(X, y):
+        return newey_west_se(X, y, 0)
+    ```
+debrief: >-
+  Three checks, each verified against a calculation that shares none of its code. Stanmore's beta shows why they
+  matter: its White standard error is 17% larger than the classical one, because the share's own news is noisiest in
+  the same high-volatility weeks as the market's largest moves, and the beta intervals of the last lesson were
+  correspondingly too narrow. Newey-West adds a little more for the clustering of those weeks. Next, the same tools
+  on research's six indices, and a verdict on what went wrong.

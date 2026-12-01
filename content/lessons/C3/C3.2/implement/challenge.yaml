@@ -1,0 +1,57 @@
+id: C3.2.implement
+title: A risk-free rate and a cost of equity from the curve
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [val.cost_of_equity, val.currency_consistency]
+revisits: [fin.bond_basics, fin.compounding]
+datasets: [v1/finance/yield_curves.csv, v1/market/securities.csv]
+brief: |
+  Tobias wants the inputs to every cost of equity in Research to come from one place, so that no analyst ever
+  again types a risk-free rate from memory. `yield_curves.csv` and `securities.csv` are in your workspace.
+
+  **`annual_effective(quoted_yield, periods_per_year)`**
+  The annual effective rate equivalent to a yield quoted with `periods_per_year` compounding periods a year.
+
+  **`risk_free_rate(curves, currency, date, tenor="10Y")`**
+  `curves` is the yield-curve table as `pd.read_csv` returns it, `currency` one of USD, GBP, EUR or ZAR, `date` an
+  ISO date string. Return the government yield for that currency, date and tenor, converted to annual effective:
+  par yields compound twice a year in USD, GBP and ZAR and once a year in EUR. Raise `ValueError` for the
+  money-market tenors `"3M"` and `"6M"`, which are quoted as simple interest and do not convert this way, and
+  for a currency, date or tenor that has no row. Do not change `curves`.
+
+  **`cost_of_equity(risk_free, beta, equity_risk_premium=0.05)`**
+  The CAPM cost of equity. The default is the firm's house premium; it is an assumption, so it stays visible as an
+  argument.
+
+  In the scratch area, compute Yarrow Provisions' (YRP) cost of equity in rand on 30 October 2026, with its beta
+  from `securities.csv`, and print it.
+acceptance:
+  - "`annual_effective(0.09186, 2)` is about 0.09397; a rate compounded once a year is unchanged"
+  - "`risk_free_rate(curves, \"ZAR\", \"2026-10-30\")` is the rand 10-year yield as an annual effective rate"
+  - "EUR yields are treated as annual; money-market tenors and missing rows raise `ValueError`"
+  - "`cost_of_equity` adds beta times the premium to the risk-free rate; Yarrow's is about 0.1220 in rand"
+hints:
+  - "A quoted semi-annual yield of y pays y / 2 twice a year, and the second half-year earns interest on the first. How does a year of that compound?"
+  - "Filter `curves` with a boolean mask on three columns. A mask that matches nothing gives an empty frame, which is your signal to raise. The number of coupons a year depends only on the currency."
+  - "`annual_effective` is `(1 + y / f) ** f - 1`. In `risk_free_rate`, refuse the two money-market tenors first, then select the row where date, currency and tenor all match; if there is none, raise; otherwise take its `yield`, choose `f = 1` for EUR and `2` for the others, and convert. `cost_of_equity` is the risk-free rate plus beta times the premium."
+  - |
+    ```
+    risk_free_rate:
+        if tenor is "3M" or "6M": raise ValueError
+        rows = curves where date == date and currency == currency and tenor == tenor
+        if rows is empty: raise ValueError naming what was not found
+        f = 1 for EUR, otherwise 2
+        give back annual_effective(the row's yield, f)
+    ```
+  - |
+    ```python
+    mask = (curves["date"] == date) & (curves["currency"] == currency) & (curves["tenor"] == tenor)
+    rows = curves.loc[mask, "yield"]
+    ```
+    Then the guard for an empty selection, and the conversion with `float(rows.iloc[0])`.
+debrief: >-
+  The 21-basis-point difference between the quoted and the effective rand yield looks like pedantry. It is the
+  same class of error as mixing ACT/360 with ACT/365, or decimals with percentages: invisible on one number,
+  systematic across a whole valuation. Conventions are cheap to get right in one function and expensive to
+  discover in a hundred spreadsheets.

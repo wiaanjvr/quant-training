@@ -236,6 +236,7 @@ def curriculum_payload(store: ContentStore) -> dict:
             "npc": lesson.npc,
             "location": lesson.location,
             "module_id": lesson.module_id,
+            "environment": store.environment_of(lesson.id),
             "estimated_minutes": lesson.estimated_minutes,
             "ticket": {"subject": lesson.ticket.subject, "summary": lesson.ticket.summary},
             "dialog": [line.model_dump() for line in lesson.ticket.dialog],

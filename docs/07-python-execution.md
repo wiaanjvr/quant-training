@@ -159,3 +159,23 @@ Checks are ordinary Python in each challenge's `checks.py`, written against `qch
 
 `backend/tests/test_content.py` runs every reference solution and every starter through exactly this path,
 so the assessment the player meets is the one that was tested.
+
+### Numbers, randomness and findings (Milestone 3)
+
+Mathematics and finance lessons need assessment that is exact where the mathematics is exact and fair where
+it is not:
+
+- **Named tolerances.** `expect.close(..., kind=...)` applies the house policy in `qcheck.TOLERANCES`:
+  `closed_form` (relative 1e-9), `numerical` (relative 1e-6, for root-finding, numerical derivatives and
+  optimisers), `money` (0.005) and `rate` (5e-7, a hundredth of a basis point). A check never compares how a
+  number is printed.
+- **Sampled estimates.** `expect.estimate(value, truth, se, z=4)` accepts a Monte Carlo or bootstrap estimate
+  within four standard errors of the true value. A correct simulation fails it about once in 16,000 runs,
+  so assessment of random work is not flaky, and a biased method is still caught.
+- **Reproducible randomness.** Functions that draw random numbers take a `numpy.random.Generator` (`rng`).
+  `s.expect_reproducible` proves that one seed reproduces a result and another changes it, and
+  `s.uses_global_random` detects draws from hidden global state.
+- **Structured findings.** Research-style challenges end with a `FINDINGS` dictionary the player's code
+  builds. `s.findings(...)` checks its shape (numbers, booleans, choices from a list, sentences of a minimum
+  length). Further checks require reported figures to reproduce from the player's own computation and from an
+  independent one. Free text is checked for presence only and is never claimed to be assessed.

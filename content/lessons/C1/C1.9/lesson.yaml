@@ -1,0 +1,139 @@
+id: C1.9
+title: Alternative investments
+npc: eleanor
+location: markets
+estimated_minutes: 65
+
+ticket:
+  subject: A private equity fund that never has a bad quarter
+  summary: >-
+    The Montague Settlement's private equity commitment reports 14% a year and no losing quarter, through a
+    year in which listed shares fell 17% in three months. Measure what the fund has really returned, and find
+    out whether its calm is real.
+  dialog:
+    - who: eleanor
+      text: "The Montague trustees want to double their commitment to Kingsbridge. Fourteen per cent a year, they say, and it never has a bad quarter."
+    - who: eleanor
+      text: "In the first quarter of 2024 our index fell seventeen per cent. Kingsbridge owns companies of the same kind. Its report for that quarter says it rose a tenth of a per cent."
+    - who: player
+      text: "So either the manager is remarkable, or the companies were not really valued that quarter."
+    - who: eleanor
+      text: "I have met the manager. I am going with the second. But I want it measured, not asserted. What the trustees have put in, what they have had back, the rate of return on the actual cash, and how much of the calm is in the arithmetic."
+    - who: eleanor
+      text: "And while you are in there: the hedge fund the family also holds charges 2 and 20. Make sure we know what that means in pounds."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fin.private_market_returns
+    prompt: "A family has paid GBP 8 million into a private equity fund, received GBP 6 million of distributions, and its stake is valued at GBP 7 million. What is the TVPI?"
+    answer: 1.625
+    tolerance: 0.0005
+    explain: >-
+      TVPI is everything returned or still held over everything paid in: (6 + 7) / 8 = 1.625. The DPI,
+      cash back only, is 6 / 8 = 0.75: three quarters of the money has come back as cash, and the rest of
+      the multiple is the manager's estimate of the unsold companies.
+  - id: q2
+    type: mcq
+    concept: fin.private_market_returns
+    prompt: "Why is a private equity fund's IRR usually negative in its first year or two, even when it goes on to do well?"
+    options:
+      - "Because the companies it buys always lose value at first"
+      - "Because fees are charged on the commitment and capital is called while companies are still held at cost, so early value is below the cash paid in"
+      - "Because IRR cannot be computed until the fund has sold everything"
+      - "Because managers are required to report losses in the first year"
+    answer: 1
+    explain: >-
+      Early on the investor has paid calls and fees and holds companies valued at about what was paid for
+      them, less the fees: the TVPI is below one and the interim IRR negative. Gains show up only as the
+      companies are revalued and sold. That dip and recovery is the J-curve, and it is why a young fund's
+      IRR says almost nothing.
+  - id: q3
+    type: predict
+    concept: fin.fees
+    prompt: "A hedge fund charges 2 and 20 with a high-water mark, by the convention in the Understand tab. What does this print? Type the output exactly."
+    code: |
+      nav, hwm = 1_000_000.0, 1_000_000.0
+      fees = []
+      for gross in (0.12, -0.10, 0.15):
+          value = nav * (1 + gross) - 0.02 * nav
+          fee = 0.20 * max(value - hwm, 0.0)
+          nav = value - fee
+          hwm = max(hwm, nav)
+          fees.append(fee)
+      print([round(f) for f in fees])
+    answer: "[20000, 0, 0]"
+    explain: >-
+      Year one: 1,120,000 less a 20,000 management fee is 1,100,000, so the performance fee is 20% of the
+      100,000 above the mark, and the mark rises to 1,080,000. Year two loses, so no performance fee. Year
+      three's +15% takes the fund to 1,073,952, still below the mark: no performance fee again. Without the
+      mark the manager would have been paid twice for recovering the same ground.
+  - id: q4
+    type: mcq
+    concept: fin.illiquidity
+    prompt: "Kingsbridge's reported quarterly returns have an annualised volatility of 3.8%; listed shares over the same quarters, 16.1%. What is the most defensible reading?"
+    options:
+      - "Private equity is about four times safer than listed shares"
+      - "The manager hedges the market"
+      - "Appraisal-based NAVs carry much of each quarter's news into later quarters, so reported volatility understates the risk of companies that are much like listed ones"
+      - "Volatility cannot be measured for private assets"
+    answer: 2
+    explain: >-
+      A NAV that leans on last quarter's valuation moves slowly whatever the companies are worth. Unsmoothed
+      with a plausible alpha, the same reports show a volatility close to the listed market's. Smooth
+      reporting lowers the measured risk, not the risk, and it makes private assets look like better
+      diversifiers than they are.
+  - id: q5
+    type: numeric
+    concept: fin.illiquidity
+    prompt: "With alpha = 0.4, a fund reports +2.0% one quarter and +3.0% the next. What true return does unsmoothing give for the second quarter? Answer as a decimal."
+    answer: 0.045
+    tolerance: 0.00001
+    explain: >-
+      r = (r*_t - (1 - alpha) r*_(t-1)) / alpha = (0.030 - 0.6 x 0.020) / 0.4 = 0.045. The reported 3.0%
+      contained only 40% of the quarter's news; the rest arrives in later reports. The same arithmetic turns
+      a quiet reported quarter into a sharp fall when the market fell.
+
+explore:
+  intro: |
+    **Cash, estimates and smoothing.** The playground holds the Montague Settlement's net cash flows from
+    Kingsbridge for 2018 to 2025 (the 2025 figure includes the NAV, as if sold), the calls, distributions
+    and NAV behind them, and a short series of true quarterly returns with an alpha for smoothing.
+
+    Four experiments are waiting. Each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Find `irr`, the rate at which `npv(rate, flows)` is zero, by bisection between -0.99 and 10, to within 1e-8."
+      insight: >-
+        13.2% a year. About thirty halvings of a bracket of width 11 get there: the same search C1.5 used for a
+        bond's yield, applied to a fund's cash flows.
+    - id: e2
+      prompt: "Compute `paid_in`, `distributed`, `dpi` and `tvpi` from `called`, `distributions` and `nav_2025`."
+      insight: >-
+        Paid in 9.5 million, distributed 10.5: a DPI of 1.11 and a TVPI of 1.66. The fund has already
+        returned more cash than it took, and the 5.23 million NAV is the part still on trust.
+    - id: e3
+      prompt: "Build `cumulative`, the running total of `net_cash` year by year, and `trough`, its lowest value."
+      insight: >-
+        The family was GBP 6.6 million out of pocket at the bottom, in 2021, and only in 2025 had more back
+        than it had paid. A J-curve in cash, and the reason a commitment must be sized for the years before
+        any money comes back.
+    - id: e4
+      prompt: "Smooth `true` into `reported` with r*_t = alpha * r_t + (1 - alpha) * r*_(t-1), starting from `previous`. Then compute `vol_true` and `vol_reported`: sample standard deviations times 2."
+      insight: >-
+        15.5% against 2.6%: the same quarters, the same companies, six times less volatile on paper. Nothing
+        about the risk changed; only how slowly the reports admit it.
+
+capability:
+  id: private_markets_review
+  name: Private markets review
+  description: >-
+    Private equity commitments measured on their actual cash (IRR, DPI and TVPI, and the J-curve), hedge
+    fund fees reconciled to the high-water mark, and smoothed NAVs unsmoothed so their risk can be compared
+    with listed markets.
+
+debrief:
+  - who: eleanor
+    text: "The trustees have their numbers. Thirteen per cent on the actual cash, which is good. A volatility of about fifteen per cent once the reports are unsmoothed, which is what owning companies looks like."
+  - who: eleanor
+    text: "They will still add to Kingsbridge, but less, and not because it is calm. That is the right decision for the right reason, and I will take it."

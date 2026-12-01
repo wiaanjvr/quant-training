@@ -1,0 +1,60 @@
+id: B4.11.implement
+title: Updating a belief, exactly
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [stat.prior_posterior, stat.conjugate_updating, stat.credible_intervals]
+revisits: [prob.bayes, prob.odds_updating, ds.scipy_stats]
+brief: |
+  Eleanor wants the two conjugate updates the firm will use written once and checked, before her prior meets
+  Kittiwake's record.
+
+  > **`normal_posterior(prior_mean, prior_sd, estimate, standard_error)`**: a normal prior for a quantity and a
+  > normal estimate of it with a known standard error. Return `(posterior_mean, posterior_sd)`.
+  >
+  > **`beta_posterior(prior_successes, prior_failures, successes, trials)`**: a Beta(`prior_successes`,
+  > `prior_failures`) prior for a probability, and `successes` out of `trials`. Return the posterior's two
+  > parameters as a tuple.
+  >
+  > **`normal_credible(mean, sd, level=0.95)`** and **`beta_credible(c, d, level=0.95)`**: the equal-tailed
+  > credible interval `(low, high)`, from the (1 - level) / 2 and (1 + level) / 2 quantiles of a normal
+  > distribution with that mean and standard deviation, or of a Beta(c, d) distribution.
+  >
+  > E.V.
+
+  Then, from `kittiwake_record.csv` (`month`, `fund_return`, `benchmark_return`; the fund's returns are gross,
+  before its 1.5% fee), print Kittiwake's posterior for its
+  annual alpha (the mean monthly active return times 12, with a standard error of the tracking error, the monthly
+  standard deviation with `ddof=1` times the square root of 12, over the square root of the years) under a N(0, 0.02^2)
+  prior, its 95% credible interval, and the Beta(10, 10) prior's posterior for the share of months it beats the
+  benchmark.
+acceptance:
+  - "`normal_posterior(0, 0.02, 0.06, 0.04)` is a mean of 0.012 and a standard deviation of about 0.0179"
+  - "A vague prior returns the data's own estimate; a very precise prior barely moves"
+  - "`beta_posterior(10, 10, 11, 12)` is (21, 11), and the credible intervals agree with the distributions' quantiles"
+  - "Kittiwake: a posterior mean of about 0.0142, a standard deviation of about 0.0192, and a 95% interval of about -0.023 to 0.052"
+hints:
+  - "With normal beliefs, the precision, one over the variance, is the natural currency: how do the prior's and the data's precisions combine, and how is each mean weighted?"
+  - "Posterior precision is the sum of the two precisions; the posterior mean is the precision-weighted average of the prior mean and the estimate. For the beta, successes add to the first parameter and failures to the second. `stats.norm.ppf(q, loc, scale)` and `stats.beta.ppf(q, c, d)` give quantiles."
+  - "`precision = 1 / prior_sd**2 + 1 / standard_error**2`; `mean = (prior_mean / prior_sd**2 + estimate / standard_error**2) / precision`; return `(mean, precision ** -0.5)`. Beta: `(prior_successes + successes, prior_failures + trials - successes)`. Credible: `ppf` at `(1 - level) / 2` and `(1 + level) / 2`."
+  - |
+    ```
+    normal_posterior(m0, tau, x, s):
+        precision = 1 / tau^2 + 1 / s^2
+        mean = (m0 / tau^2 + x / s^2) / precision
+        give back mean, 1 / sqrt(precision)
+
+    beta_posterior(c, d, k, n):  give back c + k, d + n - k
+    ```
+  - |
+    ```python
+    def normal_credible(mean, sd, level=0.95):
+        tail = (1 - level) / 2
+        return stats.norm.ppf(tail, mean, sd), stats.norm.ppf(1 - tail, mean, sd)
+    ```
+debrief: >-
+  Two updates and two intervals, each agreeing with an independent route to the same answer. Kittiwake's 17.1% a year
+  becomes a posterior mean of 1.4% under Eleanor's prior, with a 95% credible interval of about -2.3% to +5.2%; its
+  eleven months of twelve become a posterior hit rate of 0.66. The algebra is short because the priors are conjugate:
+  normal with normal, beta with binomial. Other priors need a grid or simulation, but the logic, prior times
+  likelihood, normalised, never changes.

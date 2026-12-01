@@ -1,0 +1,30 @@
+id: R.b4_4_feed_breaks
+title: Did the new price feed help?
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.t_tests, stat.p_values]
+brief: |
+  Dev switched the reconciliation to a new price feed three weeks ago and wants to tell Ingrid whether it has cut
+  the number of daily breaks, the positions whose values disagree with the custodian's.
+
+  > Old feed, 20 days: 7, 5, 9, 6, 8, 4, 7, 10, 6, 5, 8, 7, 9, 6, 5, 7, 8, 6, 9, 7.
+  > New feed, 15 days: 6, 6, 4, 8, 5, 7, 6, 5, 4, 7, 5, 8, 6, 5, 7.
+  >
+  > **`feed_test(old, new)`**: Welch's two-sided test of the null hypothesis that the two feeds have the same mean
+  > number of breaks a day. Return a tuple `(difference, p_value, significant)`: the new feed's mean minus the old
+  > feed's, the p-value, and whether it is below 0.05.
+  >
+  > D.R.
+acceptance:
+  - "The new feed averages about 1.02 fewer breaks a day, with p of about 0.045: significant at 5%"
+  - "The p-value is two-sided and does not assume equal variances"
+hints:
+  - "Two groups of days, one question about their means, no reason to assume the spreads match, and no direction fixed in advance. Which test?"
+  - "`stats.ttest_ind(new, old, equal_var=False)` gives Welch's statistic and a two-sided p-value; or build it from each group's squared standard error."
+  - "`result = stats.ttest_ind(new, old, equal_var=False)`; return `(np.mean(new) - np.mean(old), result.pvalue, result.pvalue < 0.05)`."
+debrief: >-
+  About one break a day fewer, p = 0.045: just inside 5%. Two things belong in Dev's note to Ingrid beside it. A
+  p-value that close to the line would have gone the other way with a slightly different three weeks, so it is
+  worth watching for another month before celebrating. And breaks on consecutive days are not independent (one stale
+  price can break the same positions for a week), which makes the test more confident than the data deserve.

@@ -1,0 +1,69 @@
+id: C3.8.implement
+title: The grid, in one evaluation
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [val.sensitivity_tables]
+revisits: [val.terminal_growth, val.wacc, ds.numpy_broadcasting, ds.heatmaps, py.functions]
+brief: |
+  Tobias's sensitivity tables are spreadsheets with a formula copied into every cell, and one of them has a
+  cell nobody updated. He wants Aldermoor's grid computed by code that cannot have a stale cell: one function
+  that values a whole grid of assumptions in one evaluation.
+
+  The model is the simple DCF in the widget. Last year's free cash flow to the firm, `cash_flow`, grows at
+  `growth` a year for `years` years; after the last forecast year it grows at `terminal_growth` for ever.
+  Cash flows arrive at year ends and are discounted annually at `wacc`. All rates are decimals.
+
+  **`dcf_value(cash_flow, growth, wacc, terminal_growth, years)`** returns the enterprise value. `wacc` and
+  `terminal_growth` may be floats or NumPy arrays whose shapes broadcast together; the result then has the
+  broadcast shape. Wherever `wacc` is not above `terminal_growth`, the result is `NaN`.
+
+  **`value_grid(cash_flow, growth, waccs, terminal_growths, years, net_debt, shares)`** returns the value
+  per share as a DataFrame with one row per discount rate (index `waccs`, named `"wacc"`) and one column per
+  terminal growth rate (columns `terminal_growths`, named `"terminal_growth"`): enterprise value less net
+  debt, over shares. Build it with a single call to `dcf_value` on broadcast arrays: no Python loop in
+  `value_grid`.
+
+  Then value Aldermoor: FCFF of USD 260m in FY2025, 6% growth for five years, net debt of 180.70m and
+  66.1207m shares, on discount rates from 7.5% to 9.5% and terminal growth from 2% to 4%, both in steps of
+  half a point. Draw the grid as a heatmap with the price of 66.43 at the centre of a diverging colour map.
+acceptance:
+  - "`dcf_value(260.0, 0.06, 0.085, 0.03, 5)` is about USD 5,546m"
+  - "Arrays of shapes (3, 1) and (1, 2) give a (3, 2) result; cells where the WACC is not above terminal growth are `NaN`"
+  - "`value_grid` is indexed by `wacc` with `terminal_growth` columns, and contains no Python loop"
+  - "A heatmap of Aldermoor's grid is drawn"
+hints:
+  - "What has to change in a formula written for one discount rate so that it accepts a column of rates and a row of growth rates? Which part of the DCF has an extra dimension of its own?"
+  - "Convert the inputs with `np.asarray`. The forecast years are an array `t`; give the rates a trailing axis (`r[..., None]`) so that the explicit flows broadcast against `t`, and sum over `axis=-1`. `np.where(condition, value, np.nan)` blanks the cells that diverge. In `value_grid`, `waccs[:, None]` and `terminal_growths[None, :]` make the grid."
+  - "Flows: `cash_flow * (1 + growth) ** t` for t = 1 to `years`. Explicit value: each flow over `(1 + wacc) ** t`, summed over the years. Terminal value at the last year: last flow times `(1 + terminal_growth) / (wacc - terminal_growth)`, discounted by `(1 + wacc) ** years`. Add, then replace the cells where `wacc <= terminal_growth` with NaN. For the heatmap, `seaborn.heatmap(grid, center=66.43, cmap=\"RdBu\")` or `plt.imshow` both work."
+  - |
+    ```
+    dcf_value(cash_flow, growth, wacc, terminal_growth, years):
+        r, g = wacc and terminal_growth as arrays
+        t = 1, 2, ..., years
+        flows = cash_flow * (1 + growth) ** t
+        explicit = sum over the last axis of flows / (1 + r with a new last axis) ** t
+        terminal = last flow * (1 + g) / (r - g) / (1 + r) ** years
+        give back explicit + terminal where r > g, NaN elsewhere
+
+    value_grid(...):
+        ev = dcf_value(cash_flow, growth, waccs as a column, terminal_growths as a row, years)
+        give back DataFrame((ev - net_debt) / shares) with the named index and columns
+    ```
+  - |
+    ```python
+    def value_grid(cash_flow, growth, waccs, terminal_growths, years, net_debt, shares):
+        waccs, terminal_growths = np.asarray(waccs, dtype=float), np.asarray(terminal_growths, dtype=float)
+        ev = dcf_value(cash_flow, growth, waccs[:, None], terminal_growths[None, :], years)
+        grid = pd.DataFrame((ev - net_debt) / shares, index=waccs, columns=terminal_growths)
+        grid.index.name, grid.columns.name = "wacc", "terminal_growth"
+        return grid
+    ```
+    `dcf_value` is where the broadcasting has to be right.
+debrief: >-
+  Twenty-five valuations, one evaluation, and no cell can be stale because no cell is typed. The same
+  function values one company at one rate, a row of rates, or a cube of rates by growth by margin, because
+  NumPy carries the shape through the arithmetic. Look at the heatmap: the cells below the price sit in the
+  lower-left corner, where a higher discount rate meets lower terminal growth, and the colour change is not
+  a diagonal but a curve, steeper towards the top right. That asymmetry is the convexity of the terminal
+  value, and it is why the value at the average assumption is not the average value.

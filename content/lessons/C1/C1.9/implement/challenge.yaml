@@ -1,0 +1,61 @@
+id: C1.9.implement
+title: Four tools for private markets
+type: mathematical
+brief_mode: guided
+npc: eleanor
+concepts: [fin.private_market_returns, fin.alternatives]
+revisits: [fin.time_value, fin.fees, py.accumulators, py.default_args]
+brief: |
+  Eleanor wants the firm able to measure any private fund and any hedge fund the same way. Write four
+  functions. Money is in the fund's currency, rates are decimals, and nothing is rounded.
+
+  **`npv(rate, flows)`**: `flows[t]` is the net cash flow at the end of year `t` (negative for money paid
+  in, positive for money received). Return $\sum_t CF_t / (1 + r)^t$.
+
+  **`irr(flows, low=-0.99, high=10.0, tolerance=1e-10)`**: the rate at which `npv` is zero, by bisection:
+  if the NPVs at `low` and `high` have the same sign, raise `ValueError` (there is no root in the bracket).
+  Otherwise halve the bracket, keeping the half in which the NPV changes sign, until it is narrower than
+  `tolerance`, and return its midpoint. Assume the flows change sign once, so NPV is positive below the root and negative above it.
+
+  **`multiples(called, distributed, nav)`**: `called` and `distributed` are lists of amounts (positive
+  numbers) and `nav` the current value. Return a dict with `"paid_in"`, `"distributed"`, `"dpi"`,
+  `"rvpi"` and `"tvpi"`.
+
+  **`hedge_fund_year(nav_start, gross_return, high_water_mark, management=0.02, performance=0.20)`**: one
+  year of a fund charging a management fee on the starting NAV and a performance fee above the high-water
+  mark, by the firm's convention: the management fee is `management * nav_start`, taken at the year end;
+  the value before the performance fee is `nav_start * (1 + gross_return)` less the management fee; the
+  performance fee is `performance` times the amount by which that value exceeds the mark, or zero. Return a
+  tuple `(nav_end, fees, new_mark)`: the NAV after both fees, the two fees together, and the larger of the
+  old mark and `nav_end`.
+acceptance:
+  - "`npv` discounts each flow by its year; `irr` agrees with an independent root-finder to the tolerance"
+  - "`irr` raises `ValueError` when the bracket holds no root"
+  - "`multiples` gives DPI, RVPI and TVPI, which add up"
+  - "`hedge_fund_year` charges a performance fee only above the high-water mark and moves the mark up, never down"
+hints:
+  - "Every one of these is a sum or a comparison. For the IRR, ask: if the NPV at the midpoint is positive, is the rate you want above or below it?"
+  - "`enumerate(flows)` gives each flow with its year. Bisection keeps `low` where NPV is positive and `high` where it is negative. `max(value - mark, 0.0)` is the part above the mark."
+  - "`irr`: compute NPV at both ends and raise if they have the same sign (their product is positive). Then loop while `high - low > tolerance`: take the midpoint; if its NPV has the same sign as the NPV at `low`, it becomes `low`, otherwise `high`. `hedge_fund_year`: management fee, then the value, then the performance fee, then the NAV and the new mark."
+  - |
+    ```
+    irr(flows, low, high, tolerance):
+        if npv(low) and npv(high) have the same sign: raise ValueError
+        while high - low > tolerance:
+            mid = (low + high) / 2
+            if npv(mid) has the same sign as npv(low): low = mid
+            else: high = mid
+        give back (low + high) / 2
+    ```
+  - |
+    ```python
+    def multiples(called, distributed, nav):
+        paid_in, paid_out = sum(called), sum(distributed)
+        return {"paid_in": paid_in, "distributed": paid_out, "dpi": paid_out / paid_in,
+                "rvpi": nav / paid_in, "tvpi": (paid_out + nav) / paid_in}
+    ```
+debrief: >-
+  The IRR is the same bisection that found a bond's yield: a rate that makes a list of dated cash flows
+  worth nothing net. What changes in private markets is that the last flow is not a price but the manager's
+  estimate. And the high-water mark is a promise that a manager is paid once for each pound of gains, not
+  every time the fund climbs back to where it was.

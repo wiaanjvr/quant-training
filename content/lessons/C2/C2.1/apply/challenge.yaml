@@ -1,0 +1,81 @@
+id: C2.1.apply
+title: Page one of the research pack
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.income_statement, fin.margins, fin.growth_rates]
+revisits: [ds.pandas_reshape, ds.pandas_pct_change]
+datasets: [v1/finance/income_statement.csv]
+limits: {check_s: 4}
+brief: |
+  Tobias wants his answer about Tamar Homeware in the form the research pack will use for every company.
+
+  > Page one of every company in the pack is the same table: lines down the side, years across, so a reader
+  > sees each year beside the one before. And nobody computes a margin from a statement until it has been
+  > shown to add up. The vendor's files are usually right. Usually is not a control.
+  >
+  > **`statement_view(income, ticker)`**: `income` as `pd.read_csv` gives it, rows in any order. For that one
+  > company, a DataFrame whose **columns** are its fiscal years as integers, oldest first, and whose **rows**
+  > are, in this order: `revenue_m`, `revenue_growth`, `gross_margin`, `ebitda_margin`, `operating_margin`,
+  > `net_margin`, defined as the research team now defines them. Growth is NaN in the first year.
+  >
+  > Before building it, check the company's statement for every one of its years: each of the five
+  > subtotals (`gross_profit_m`, `ebitda_m`, `operating_profit_m`, `pre_tax_income_m`, `net_income_m`) must
+  > equal what the lines above it give, within 0.005 (half a hundredth of a million). Check them in that order,
+  > stopping at the first that fails: raise `ValueError` with a message that names the subtotal's column and
+  > the year. Other companies' rows are not
+  > your concern here. A ticker with no rows is also a `ValueError`.
+  >
+  > **`profitability_verdict(view)`**: for a table shaped like the one above, `"more profitable"` if the
+  > operating margin in the last year is higher than in the first by more than 0.005 (half a percentage
+  > point), `"less profitable"` if it is lower by more than 0.005, and `"about the same"` otherwise.
+  >
+  > Then print Tamar Homeware's page and the verdict. That is my answer.
+  >
+  > T.H.
+
+  `income` must not be changed.
+acceptance:
+  - "`statement_view(income, \"TMH\")` has six rows in the stated order and the columns 2021 to 2025"
+  - "A subtotal that does not follow from its lines raises `ValueError` naming the column and the year; another company's error does not"
+  - "An unknown ticker raises `ValueError`"
+  - "`profitability_verdict` compares the operating margin in the first and last years of whatever view it is given"
+hints:
+  - "Three jobs in order: prove the statement adds up, compute the measures, turn the table on its side. Which identity defines each subtotal, and which of them involve a line that is usually zero?"
+  - "Filter to the ticker and sort by year. Compare each subtotal with its formula using `(actual - expected).abs() > 0.005`; `.any()` tells you whether to raise, and the boolean mask picks out the year. Build the measures as columns with `fiscal_year` as the index, then `.T` (or `.transpose()`) puts the years across."
+  - "The identities: gross profit = revenue - cost of sales; EBITDA = gross profit - operating expenses + other operating income; operating profit = EBITDA - depreciation and amortisation - impairment; pre-tax income = operating profit - interest; net income = pre-tax income - tax. Loop over the five pairs, raise on the first that breaks, naming the column and the first year it breaks in. For the verdict, take the `operating_margin` row and subtract its first value from its last."
+  - |
+    ```
+    statement_view(income, ticker):
+        company = rows of income for ticker, sorted by fiscal_year
+        if company is empty: raise ValueError
+        for each subtotal column and the values its lines give:
+            broken = years where |subtotal - lines| > 0.005
+            if any: raise ValueError naming the column and the first broken year
+        measures = table indexed by fiscal_year with the six rows as columns
+        give back measures turned on its side, rows in the stated order
+
+    profitability_verdict(view):
+        change = last operating margin - first operating margin
+        more than 0.005 up: "more profitable"; more than 0.005 down: "less profitable"; else "about the same"
+    ```
+  - |
+    ```python
+    identities = {
+        "gross_profit_m": company["revenue_m"] - company["cost_of_sales_m"],
+        "ebitda_m": company["gross_profit_m"] - company["operating_expenses_m"] + company["other_operating_income_m"],
+        # ... three more
+    }
+    for column, expected in identities.items():
+        broken = (company[column] - expected).abs() > 0.005
+    ```
+    Index `company` by `fiscal_year` first, and `broken[broken].index[0]` is the year to report.
+debrief: >-
+  Tamar Homeware is about as profitable as it was four years ago: an operating margin of 0.0807 then and
+  0.0805 now, a growth rate that jumped to 0.142 last year, and a net margin that slipped because interest
+  rose faster than revenue. "About the same" is an answer, and the interest line is the lead for the next
+  lesson. Notice what the rule does to Halcyon Data: its operating margin went from about -0.60 to -0.22, so
+  it is "more profitable", and it still loses 22 cents on every euro of sales. A verdict word is only as good
+  as the rule behind it, which is why the page shows the numbers as well. And the identity check is a habit
+  worth keeping. It costs five comparisons, and it is the difference between a table that adds up and one
+  that only looks as if it does.

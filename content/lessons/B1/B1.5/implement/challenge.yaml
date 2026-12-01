@@ -1,0 +1,67 @@
+id: B1.5.implement
+title: Eigenvectors the slow way
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [la.eigen, la.symmetric_eigen, la.power_iteration]
+revisits: [la.determinant, la.quadratic_forms, la.covariance_matrix]
+datasets: [v1/market/prices.csv]
+brief: |
+  Tobias wants every eigenvalue the firm quotes to be one somebody could have computed by hand. Write three
+  functions without `np.linalg.eig`, `eigh`, `eigvals`, `eigvalsh` or `svd` (the checks use those to judge
+  yours). `np.linalg.norm` and `@` are fine. Vectors are 1-D arrays; eigenvectors are returned as unit
+  vectors, and either sign is accepted.
+
+  **`eigen_2x2(A)`** takes a symmetric 2 by 2 matrix and returns `(values, vectors)`: `values` a 1-D array of
+  its two eigenvalues, **largest first**, from the characteristic equation
+  $\lambda^2 - \operatorname{tr}(\mathbf{A})\lambda + \det(\mathbf{A}) = 0$, and `vectors` a 2 by 2 array whose **columns**
+  are matching unit eigenvectors, at right angles to each other. Mind the cases where the off-diagonal entry
+  is zero.
+
+  **`power_iteration(A, iterations, rng)`** takes a symmetric matrix whose eigenvalues are not negative, such as
+  a covariance matrix, draws a starting vector as `rng.normal(size=n)` from `rng` (a `np.random.Generator`,
+  as A3.2 taught: draw only from it), scales it to unit length, and repeats
+  $\mathbf{v} \leftarrow \mathbf{A}\mathbf{v} / \|\mathbf{A}\mathbf{v}\|$ exactly `iterations` times. It returns `(value, vector)`: the
+  Rayleigh quotient of the final vector and the final unit vector.
+
+  **`rayleigh(A, v)`** returns $\mathbf{v}^\top\mathbf{A}\mathbf{v} / \mathbf{v}^\top\mathbf{v}$ for any non-zero `v`.
+acceptance:
+  - "`eigen_2x2` agrees with `np.linalg.eigh` up to the order and the signs, and its eigenvalues add up to the trace and multiply to the determinant"
+  - "`eigen_2x2` handles a diagonal matrix and a multiple of the identity"
+  - "`power_iteration` finds the top eigenpair of the forty-name covariance matrix, draws only from `rng`, and the same seed gives the same result"
+  - "`rayleigh` gives the same value for a vector and any multiple of it"
+hints:
+  - "For a 2 by 2 matrix, two numbers fix the eigenvalues: the trace and the determinant. For power iteration, think about what repeated multiplication does to the parts of a vector that point along each eigenvector."
+  - "The quadratic formula solves the characteristic equation. For an eigenvalue `lam` of `[[a, b], [b, d]]` with `b` not zero, `(b, lam - a)` is an eigenvector; with `b` zero, the axes `(1, 0)` and `(0, 1)` are. `np.linalg.norm(v)` is the length to divide by, and `rng.normal(size=n)` draws a start."
+  - "`eigen_2x2`: compute `tr = a + d` and `det = a * d - b * b`, then `disc = sqrt(tr**2 - 4 * det)`, so the eigenvalues are `(tr + disc) / 2` and `(tr - disc) / 2`. If `b` is zero, return the axes in the order of the diagonal entries; otherwise build `(b, lam - a)` for each eigenvalue and normalise it. `power_iteration`: start from a normalised random vector, loop `iterations` times multiplying by `A` and normalising, then return `rayleigh(A, v)` and `v`."
+  - |
+    ```
+    eigen_2x2(A):
+        a, b, d = A[0, 0], A[0, 1], A[1, 1]
+        tr = a + d; det = a * d - b * b
+        disc = square root of (tr squared - 4 det), never below zero
+        values = [(tr + disc) / 2, (tr - disc) / 2]
+        if |b| is tiny:
+            vectors = the axis of the larger diagonal entry first, then the other axis
+        else:
+            for each value lam: column = (b, lam - a), divided by its length
+        give back values, vectors (columns are eigenvectors)
+    ```
+  - |
+    ```python
+    def power_iteration(A, iterations, rng):
+        v = rng.normal(size=A.shape[0])
+        v = v / np.linalg.norm(v)
+        for _ in range(iterations):
+            v = A @ v
+            v = v / np.linalg.norm(v)
+        return rayleigh(A, v), v
+    ```
+    `eigen_2x2` is the hard one: test it on a diagonal matrix as well as a full one.
+debrief: >-
+  Power iteration found the top eigenpair of a 40 by 40 matrix with nothing more than repeated
+  multiplication, and the checks accepted it whichever sign your start happened to produce: a test of an
+  eigenvector compares directions, $|\mathbf{v}^\top\mathbf{u}| = 1$, never entries. Notice also the special cases in
+  `eigen_2x2`. The formula $(b, \lambda - a)$ collapses to the zero vector when $b = 0$, and a multiple of the
+  identity has every direction as an eigenvector. Libraries handle these for you; knowing they exist is how
+  you read their output correctly.

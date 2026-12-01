@@ -1,0 +1,53 @@
+id: C3.5.implement
+title: Two terminal values, and what each implies
+type: mathematical
+brief_mode: scaffolded
+npc: eleanor
+concepts: [val.terminal_growth, val.exit_multiple, val.terminal_sanity]
+revisits: [val.gordon_growth, val.ev_ebitda, val.fcff_dcf]
+brief: |
+  Eleanor wants the committee's draft and your base case on the same page, each translated into the other's
+  language. Four small functions; every value is at the end of the forecast, in the same money as the inputs.
+
+  **`terminal_value_growth(final_fcff, wacc, terminal_growth)`**
+  The perpetuity-growth terminal value: the final year's FCFF grown once, over WACC minus growth. Raise `ValueError`
+  if growth is not below the WACC.
+
+  **`terminal_value_multiple(final_ebitda, multiple)`**
+  The exit-multiple terminal value.
+
+  **`implied_growth(terminal_value, final_fcff, wacc)`**
+  The perpetual growth rate at which the perpetuity formula on `final_fcff` would give `terminal_value`.
+
+  **`implied_multiple(terminal_value, final_ebitda)`**
+  The EV/EBITDA multiple a terminal value represents.
+
+  In the scratch area, use BKL's FY2030 forecast (FCFF 125.96, EBITDA 304.95, ZAR millions) at a WACC of 14.4%:
+  print both terminal values, the growth rate the 10.4 times exit multiple implies, and the multiple 5% growth
+  implies.
+acceptance:
+  - "BKL: 5% growth gives a terminal value of about 1,407, and 10.4 times EBITDA about 3,171"
+  - "The exit multiple implies perpetual growth of about 10.0%; 5% growth implies about 4.6 times EBITDA"
+  - "Translating a perpetuity value back into growth returns the growth rate it came from"
+  - "Growth at or above the WACC raises `ValueError`"
+hints:
+  - "Each pair of functions is one formula read in two directions. Which quantity is unknown in each?"
+  - "Start from TV = FCFF (1 + g) / (WACC - g), multiply both sides by (WACC - g), and collect the terms in g. The multiple is the simpler direction: TV divided by EBITDA."
+  - "`terminal_value_growth`: guard, then `final_fcff * (1 + g) / (wacc - g)`. `terminal_value_multiple`: `final_ebitda * multiple`. `implied_growth`: `(wacc * TV - final_fcff) / (TV + final_fcff)`. `implied_multiple`: `TV / final_ebitda`."
+  - |
+    ```
+    TV (wacc - g) = FCFF (1 + g)
+    TV wacc - TV g = FCFF + FCFF g
+    TV wacc - FCFF = g (TV + FCFF)
+    g = (TV wacc - FCFF) / (TV + FCFF)
+    ```
+  - |
+    ```python
+    def implied_growth(terminal_value, final_fcff, wacc):
+        return (wacc * terminal_value - final_fcff) / (terminal_value + final_fcff)
+    ```
+    The other three are one line each, plus the guard.
+debrief: >-
+  Ten per cent growth for ever, in rand, from a company whose revenue growth the forecast fades to five. That single
+  translation is the most useful thing a terminal value check produces: it turns a multiple, which sounds like an
+  observation, back into the assumption it really is.

@@ -1,0 +1,56 @@
+id: C1.7.implement
+title: Four measures for any fund
+type: mathematical
+brief_mode: guided
+npc: tobias
+concepts: [fin.pooled_vehicles, fin.etf_mechanics, fin.fees, fin.tracking_difference]
+revisits: [fin.compounding, fin.indices, py.default_args]
+brief: |
+  Tobias wants four small functions that every fund review will call. Money is in the fund's currency,
+  returns and charges are decimals, and nothing is rounded.
+
+  **`nav_per_unit(assets, liabilities, units)`**: the net asset value per unit.
+
+  **`premium(market_price, nav)`**: the premium of the market price over the NAV, as a decimal (negative
+  for a discount). An open-ended fund has no market price: when `market_price` is `None`, return `None`.
+
+  **`value_after_charges(amount, gross_return, charge, years=30)`**: what `amount` grows to when the
+  portfolio earns `gross_return` a year and the ongoing charge `charge` is then taken each year, the firm's
+  convention:
+
+  $$
+  V_n = V_0 \big( (1 + g)(1 - c) \big)^n
+  $$
+
+  **`tracking(fund, index)`**: `fund` and `index` are lists of levels (the fund's NAV and the index) on the
+  same dates, in date order. Return a **tuple** `(difference, error)`: the tracking difference, the fund's
+  return minus the index's from the first level to the last; and the tracking error, the **sample**
+  standard deviation of the daily differences $r_{\text{fund}, t} - r_{\text{index}, t}$ times
+  $\sqrt{252}$.
+acceptance:
+  - "`nav_per_unit` takes the liabilities off before dividing by the units"
+  - "`premium` is negative for a discount and `None` for a fund with no market price"
+  - "`value_after_charges` follows the stated convention, with 30 years by default"
+  - "`tracking` returns `(difference, error)`, with the error from the sample standard deviation of daily differences, annualised with the square root of 252"
+hints:
+  - "Each function answers one question a client might ask: what is a unit worth, what am I paying over that, what will the charge cost me, how faithfully does it follow the index?"
+  - "`None` is a value you can test for with `is None`. A default argument is written in the signature, `years=30`. `statistics.stdev` divides by n - 1; `statistics.pstdev` divides by n."
+  - "`premium`: return `None` first if there is no market price, otherwise price over NAV minus one. `value_after_charges`: one growth factor, `(1 + gross_return) * (1 - charge)`, raised to `years`. `tracking`: the difference is two total returns subtracted; for the error, build the list of daily return differences with a comprehension over consecutive positions, then take `statistics.stdev` and multiply by `math.sqrt(252)`."
+  - |
+    ```
+    tracking(fund, index):
+        difference = (fund last / fund first - 1) - (index last / index first - 1)
+        daily = for each t from 1 to the end:
+            (fund[t] / fund[t - 1] - 1) - (index[t] / index[t - 1] - 1)
+        error = sample standard deviation of daily * square root of 252
+        give back (difference, error)
+    ```
+  - |
+    ```python
+    def value_after_charges(amount, gross_return, charge, years=30):
+        return amount * ((1 + gross_return) * (1 - charge)) ** years
+    ```
+debrief: >-
+  The four functions separate four things a fact sheet blurs: what a unit is worth, what the market charges
+  for it, what the manager charges for it, and how well the manager does the job. A tracker can be cheap and
+  loose, or dear and tight; only the last two measures tell you which.

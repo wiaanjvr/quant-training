@@ -1,0 +1,135 @@
+id: C3.3
+title: Weighted Average Cost of Capital
+npc: tobias
+location: research
+estimated_minutes: 85
+
+ticket:
+  subject: About nine per cent
+  summary: >-
+    Research discounts every company at "about 9 per cent". Tobias suspects the habit flatters some ideas and kills
+    others, and wants each company's discount rate built from its own costs of equity and debt, weighted by how it
+    is financed.
+  dialog:
+    - who: tobias
+      text: "Ask anyone in this department what discount rate they used and they will say about nine per cent. For a utility in euros, for a logistics company in rand, for everything."
+    - who: player
+      text: "Nine is roughly a dollar company with a beta of one."
+    - who: tobias
+      text: "Exactly. Which means it is right for almost nobody we cover. I suspect it is flattering some ideas and quietly killing others, and I want to know which."
+    - who: tobias
+      text: "Build each company's own rate: equity and debt costs from the market, weighted by how the company is financed today. Then show me the damage the habit has been doing."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: val.wacc
+    prompt: >-
+      A company has equity worth 600 and debt worth 400. Its cost of equity is 12%, its pre-tax cost of debt 7%, and
+      its tax rate 25%. What is its WACC, as a decimal?
+    answer: 0.093
+    tolerance: 0.00006
+    explain: >-
+      0.6 x 0.12 + 0.4 x 0.07 x (1 - 0.25) = 0.072 + 0.021 = 0.093. The weights are each source's share of the
+      total, 600 / 1,000 and 400 / 1,000, and only the debt term carries (1 - t), because only interest is
+      deductible. Forgetting the tax gives 0.100.
+  - id: q2
+    type: mcq
+    concept: val.capital_structure_weights
+    prompt: "Blackwater Logistics' equity is worth ZAR 1,939 million in the market and ZAR 689 million on its balance sheet. Which belongs in its WACC weights, and why?"
+    options:
+      - "The book value, because it is audited"
+      - "The market value, because the weights must describe what investors would have to pay to provide the company's capital today, and each source's required return is a market return"
+      - "The average of the two, to be conservative"
+      - "Either: the weights do not change the WACC much"
+    answer: 1
+    explain: >-
+      The cost of equity is the return an investor buying the shares at today's price requires, so it applies to
+      today's market value. Book equity is what shareholders contributed in the past plus retained profits; for BKL
+      it is about a third of the market value. Book weights would more than double the weight of BKL's cheaper debt
+      and lower its WACC by more than a point.
+  - id: q3
+    type: mcq
+    concept: val.wacc_pitfalls
+    prompt: "Why does the house WACC table leave out banks and insurers?"
+    options:
+      - "Because their betas are too low"
+      - "Because for a bank, deposits and borrowings are the raw material of the business rather than a way of financing it, so treating them as capital gives a meaningless weight and rate; banks are valued on equity cash flows at the cost of equity"
+      - "Because their share prices are not in the data"
+      - "Because banks pay no tax"
+    answer: 1
+    explain: >-
+      A bank borrows in order to lend: its debt is closer to an industrial company's inventory than to its funding.
+      A WACC would be dominated by deposits at a low rate and would describe nothing about the risk of the bank's
+      equity. The standard approach values financial companies directly from the cash flows available to
+      shareholders, discounted at the cost of equity.
+  - id: q4
+    type: mcq
+    concept: val.wacc_pitfalls
+    prompt: >-
+      An analyst forecasts a company's cash flow after interest payments and after new borrowing, the cash available
+      to shareholders, and discounts it at the WACC. What has gone wrong?
+    options:
+      - "Nothing, as long as the WACC is computed with market weights"
+      - "The rate does not match the cash flow: cash flow to equity belongs to the riskier equity claim and must be discounted at the cost of equity. At the lower WACC the shares are overvalued"
+      - "The cash flow should be before tax"
+      - "The WACC should have used net debt"
+    answer: 1
+    explain: >-
+      The WACC is the required return on the whole firm, debt and equity together, so it matches cash flows that
+      belong to both: free cash flow to the firm, before interest. Cash flow to equity has already paid the lenders
+      and is a riskier, leveraged claim. Discounting it at a blend that includes the cheap cost of debt charges too
+      little for that risk.
+  - id: q5
+    type: numeric
+    concept: val.wacc
+    prompt: >-
+      A cash flow of 1 next year grows at 5% a year for ever. How many times larger is its value at a 9% discount
+      rate than at Blackwater's 14.4%? Give the ratio to two decimal places.
+    answer: 2.35
+    tolerance: 0.006
+    explain: >-
+      At 9%: 1 / 0.04 = 25.0. At 14.4%: 1 / 0.094 = 10.64. The ratio is 2.35. Because a long-lived cash flow's value
+      depends on the gap between the rate and the growth, 5.4 points of discount rate on a 4-point gap more than
+      doubles it. That is the size of the error the habit makes on a rand company.
+
+explore:
+  intro: |
+    **The playground builds Blackwater Logistics' WACC and then values a private company whose weights depend on its
+    own value.** Change the inputs and watch the rate, and what the rate does to value.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Replace `equity_value` with BKL's book equity, `688.54`, and run. Compare the weights and the WACC."
+      insight: >-
+        The debt weight jumps from 0.19 to 0.39 and the WACC falls by more than a point, to about 0.128, because
+        cheap after-tax debt now carries twice the weight. Nothing about BKL changed; only an accounting number was
+        put where a market price belongs. Book weights almost always flatter a company whose shares trade above book.
+    - id: e2
+      prompt: "Put `equity_value` back to `price * shares`, then set `tax_rate` to `0` and run."
+      insight: >-
+        The WACC rises by about half a point. That is the whole value of the tax shield to BKL, at its current
+        leverage: the rate falls because the government pays part of the interest. A company with more debt gets a
+        larger shield, which is one reason a WACC is only valid for the capital structure it was computed with.
+    - id: e3
+      prompt: "The private-company loop runs one step. Set `iterations` to `30` and run. Watch the WACC and the value settle."
+      insight: >-
+        Each step uses the last value to set the weights, and the weights to set the next value. The steps overshoot
+        and correct, and within about a dozen they stop moving: a WACC of about 0.1294 and a value of about 806, whose
+        own weights produce the rate that produces it. Stopping after one step, or using book weights, gives a number
+        that is not consistent with itself.
+
+capability:
+  id: wacc_builder
+  name: WACC builder
+  description: >-
+    A discount rate for each company, built from its own cost of equity and market-implied cost of debt, weighted by
+    how it is financed today, with financial companies excluded and private companies valued without circular
+    shortcuts. Research no longer discounts everything at the same rate.
+
+debrief:
+  - who: tobias
+    text: "Twenty-one companies flattered by our nine per cent, every rand name among them, and thirty-three penalised. I have circulated the table without comment. The comments are arriving anyway."
+  - who: tobias
+    text: "Blackwater is at the top of the list at fourteen point four. Eleanor has asked for it to be valued properly, from its cash flows. That will be yours."

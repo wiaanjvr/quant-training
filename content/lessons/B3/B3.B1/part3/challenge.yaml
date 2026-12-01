@@ -1,0 +1,108 @@
+id: B3.B1.part3
+title: "Part 3: The answer"
+type: boss
+brief_mode: specified
+npc: camille
+xp: 50
+limits: {run_s: 30, check_s: 10, cpu_s: 90, wall_s: 120}
+concepts: [prob.when_averages_fail, prob.monte_carlo_error, prob.simulation]
+revisits: [prob.fat_tails, prob.common_distributions, prob.conditional, prob.expectation, prob.standard_deviation, se.reproducibility, fin.compounding]
+brief: |
+  Turn the simulator into the answer Camille takes to the Pryces. The starter holds the reference code for Parts 1
+  and 2.
+
+  **`run_case(model, wealth, spending, years, inflation, paths, rng)`**: run one case of a plan and return a dict with
+  `"success"` and `"standard_error"` (as `success_rate` gives them), `"median_ending"` and `"mean_ending"` (the
+  wealth left, in today's money, as `ending_wealth` gives them) and `"poor_start"` (the success rate after a poor
+  first five years). Draw only from `rng`.
+
+  Then build `FINDINGS`, a dict with exactly these keys. Every figure comes from `run_case` with 100,000 paths and
+  its own `np.random.default_rng(20261201)`, for the Pryces' wealth, spending, 30 years and 2.5% inflation, under
+  research's model unless the key says otherwise.
+
+  | Key | Value |
+  |---|---|
+  | `"success_probability"`, `"standard_error"` | the odds and their Monte Carlo standard error |
+  | `"median_ending_wealth"`, `"mean_ending_wealth"` | what is left, in today's money |
+  | `"poor_start_success"` | the odds after a poor first five years |
+  | `"lower_returns_success"` | the odds with `mu_e` 0.06 and `mu_b` 0.025, a point lower each |
+  | `"fat_tails_success"` | the odds with `"df": 5`, the same standard deviations with fatter tails |
+  | `"higher_spending_success"` | the odds with spending of GBP 110,000 |
+  | `"headline"` | the figure that should lead the answer to the Pryces: `"probability the money lasts"`, `"average wealth left"` or `"median wealth left"` |
+  | `"largest_sensitivity"` | which change moved the odds furthest: `"lower returns"`, `"fat tails"` or `"higher spending"` |
+  | `"cannot_know"` | a few sentences in your own words: what the simulation cannot know |
+
+  `"cannot_know"` is checked for presence and length only (at least 12 words); it is your statement, and Camille
+  will read it.
+acceptance:
+  - "`run_case` reproduces from its `rng` and gives about 85% for research's case, about 59% after a poor start"
+  - "Lower returns take the odds to about 73% and higher spending to about 77%; fat tails at the same standard deviation barely move them"
+  - "Every figure in `FINDINGS` is exactly what `run_case` gives for its case and seed"
+  - "The headline and the largest sensitivity follow from the figures"
+hints:
+  - "Everything you need already exists: `run_case` only chains Part 1's draws and paths to Part 2's summaries. The findings are four runs of it and two judgements."
+  - "Build each variant model with `{**MODEL, ...}` so that research's dict is untouched, and give every run its own `np.random.default_rng(20261201)`. The largest sensitivity is the change whose odds differ most from research's case."
+  - |
+    ```
+    run_case(model, wealth, spending, years, inflation, paths, rng):
+        returns = draw_returns(model, years, paths, rng)
+        path, success = simulate_paths(wealth, spending, years, inflation, returns)
+        combine success_rate(success), ending_wealth(path, inflation) and
+                start_and_success(success, returns, 5)["poor_start"] into one dict
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.when_averages_fail
+    prompt: >-
+      A draft slide says: "On average, the Pryces will leave GBP 2.5 million in today's money." Every number on it is
+      correct. Why does Camille refuse to use it?
+    options:
+      - "Because the mean ending wealth is not computed in today's money"
+      - "Because the Pryces live one path, not the average of 100,000. The mean is pulled up by paths where markets were kind, the median path leaves GBP 1.7 million, and in about one path in seven the money runs out before 30 years. A family hears 'on average GBP 2.5 million left' as 'we cannot run out'; the odds of running out are what answers their question"
+      - "Because averages cannot be computed for skewed distributions"
+      - "Because 2.5 million is less than they started with"
+    answer: 1
+    explain: >-
+      An average over many paths describes a crowd of imaginary families, and the Pryces will experience exactly one
+      of those paths, once. When outcomes are skewed and failure is possible, the probability of failure and the
+      typical outcome describe that one life far better than the mean, which is why the briefing ruled it off the
+      first page.
+  - id: u2
+    type: mcq
+    concept: prob.monte_carlo_error
+    prompt: >-
+      The odds are 84.8% with a standard error of 0.11 points; a return assumption one point lower takes them to
+      about 73%. Owen asks how accurate the 85% is. What is the honest answer?
+    options:
+      - "Accurate to a tenth of a point, as the standard error shows"
+      - "The simulation is accurate to about a tenth of a point as a statement about research's model. The real uncertainty is in the assumptions: a one-point change in returns moves the odds by twelve points, and nobody knows the next 30 years' returns to within a point. The 85% is a model output under stated assumptions, not a forecast and not a promise"
+      - "Not accurate at all, so it should not be quoted"
+      - "Exactly 85%, because 100,000 paths is a large number"
+    answer: 1
+    explain: >-
+      More paths shrink only the Monte Carlo error, and at 100,000 paths it is already negligible. What remains is
+      model error, which no number of paths reduces. An honest answer quotes the odds as conditional on the
+      assumptions and shows how far they move when the assumptions do.
+  - id: u3
+    type: mcq
+    concept: prob.fat_tails
+    prompt: >-
+      Fat-tailed annual returns, at the same standard deviation, left the odds almost unchanged. Does that show that
+      fat tails do not matter for a retirement plan?
+    options:
+      - "Yes: the simulation tested it"
+      - "No. In this model every year is drawn independently, so 30 fat-tailed years add up to nearly normal totals, the Central Limit Theorem at work. Real crashes cluster and bad regimes persist for months, as the firm's own data shows, and that dependence, which the model leaves out, is what makes a bad sequence worse. The result is about the model's tails, not the market's"
+      - "No, because the t distribution was given the wrong standard deviation"
+      - "Yes, because the standard deviation is all that matters for any portfolio"
+    answer: 1
+    explain: >-
+      A sensitivity test can only vary what the model contains. Making each year's draw fat-tailed while keeping years
+      independent changes little over thirty years; making bad years more likely to follow bad years would change a
+      great deal, and that is not in this model. What a simulation cannot test belongs in what it cannot know.
+debrief: >-
+  Eighty-five per cent under research's assumptions, with simulation noise of a tenth of a point and assumption risk
+  of ten points or more: lower returns take the odds to 73%, higher spending to 77%, and a poor first five years to
+  59%. The mean of GBP 2.5 million left over is true and is the wrong headline, because the Pryces live one path, and
+  in about one path in seven the money runs out. The findings say what the simulation cannot know, in your words.
+  That paragraph, more than any number, is what makes the odds honest.

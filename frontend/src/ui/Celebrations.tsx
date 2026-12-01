@@ -38,6 +38,16 @@ export function Celebrations() {
       title: notice.rank ?? '',
       body: 'Earned through mastery, not points. The briefs you receive from here assume more of you.',
     },
+    stage_complete: {
+      label: `Stage ${notice.stage} complete`,
+      title: notice.name ?? '',
+      body: 'Every module and capstone in this stage is mastered. Eleanor Vale would like a word in the Boardroom.',
+    },
+    stage_signed_off: {
+      label: `Stage ${notice.stage} signed off`,
+      title: notice.name ?? '',
+      body: `Signed by Eleanor Vale, Managing Partner.${notice.xp ? ` +${notice.xp} XP.` : ''} The firm's next stage is open to you.`,
+    },
     stage: { label: '', title: '', body: '' },
   }[notice.kind]
 

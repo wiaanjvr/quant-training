@@ -1,0 +1,66 @@
+id: B4.8.apply
+title: "Code, data or model?"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [stat.multicollinearity, stat.assumption_checks]
+revisits: [se.debugging, stat.ols, stat.coefficient_inference, stat.spurious_correlation]
+datasets: [v1/market/index.csv]
+brief: |
+  Research's six-index model of the Ashby Global Equity Fund changed four signs when September was added.
+  `six_indices.csv` holds what research used: `month`, the fund's monthly return `ashby_fund`, and the monthly
+  returns of six indices in USD (`universe`, `equal_weight`, `us_listed`, `international`, `large_cap`,
+  `cyclical`), December 2023 to September 2026. Tobias wants the diagnosis done systematically: first reproduce the
+  flip with your own code, then check the data against an independent source, then examine the design.
+
+  > **`vif_table(indices)`**: a DataFrame of regressors, one column each. Return a Series of their variance
+  > inflation factors indexed by column name, in the columns' order.
+  >
+  > **`stability(fund, indices)`**: `fund` a Series of monthly returns, `indices` a DataFrame of the same months.
+  > Regress the fund on all the indices with an intercept twice: on every month but the last ("before") and on
+  > every month ("after"). Return a DataFrame indexed by the indices' column names with the columns `before`,
+  > `after` (the coefficients), `se_after` (classical standard errors of the "after" fit) and `vif` (over every
+  > month).
+  >
+  > Then `FINDINGS`: `"flipped"` (how many of the six coefficients have a different sign after September),
+  > `"largest_vif"`, `"r2_before"` and `"r2_after"`, `"sum_before"` and `"sum_after"` (the sums of the six
+  > coefficients), `"universe_beta_after"` (the slope of the fund on the universe index alone, every month),
+  > `"september_verified"` (whether September 2026's `universe` return agrees, to four decimal places, with the
+  > month-end return of `index.csv`, measured from the last level of August) and `"fault"`, one of `"code"`,
+  > `"data"` or `"model"`.
+  >
+  > Do not change what you are given. T.H.
+acceptance:
+  - "The flip reproduces: the universe coefficient is about -0.60 before September and +2.95 after, and four of the six signs change"
+  - "September's universe return, -0.0234, agrees with the index file"
+  - "The universe index's VIF is about 5,600; R-squared and the sum of the coefficients barely move; the universe index alone gives a beta of about 1.02"
+  - "The verdict follows from those three checks"
+hints:
+  - "A bug, a bad number and a badly posed question each leave different fingerprints. If your own code gives research's numbers, which suspect is cleared? If the data agree with an independent source, which next? And what would a badly posed question do to the coefficients but not to the fit?"
+  - "Reproduce with your `ols` from B4.7 (or `np.linalg.lstsq`). Check the data by taking `index.csv`'s last level of each month (`resample(\"ME\").last()`) and comparing September's return with the file's. For the design, `vif` from the Implement challenge gives the VIFs; compare the coefficients with their standard errors, and R-squared and the coefficients' sum before and after."
+  - "`stability`: build `X = [ones, indices]`, fit with `iloc[:-1]` for before and on everything for after, and put the coefficients after the intercept in a DataFrame indexed by `indices.columns`. `flipped` counts `np.sign(before) != np.sign(after)`. The universe-only slope is a regression on one column."
+  - |
+    ```
+    stability(fund, indices):
+        before = OLS coefficients of fund on (ones, indices), all rows but the last
+        after = the same on all rows;  se_after = its classical standard errors
+        table indexed by index name: before, after, se_after, vif_table(indices)
+
+    september check:
+        month_ends = index level at each month end;  returns = month_ends.pct_change()
+        verified = round(returns for 2026-09, 4) == the file's universe value for 2026-09
+    ```
+  - |
+    ```python
+    def vif_table(indices):
+        return pd.Series(vif(indices.to_numpy()), index=indices.columns)
+    ```
+debrief: >-
+  Three suspects, three tests. Your own code reproduced research's flip exactly, so the code is cleared. September's
+  universe return, -2.34%, matches the index file, so the month that moved the coefficients is not a data error. The design is the culprit: the universe
+  index's VIF is about 5,600, because it is almost exactly a weighted average of the US-listed and international
+  indices, and in September it sat further from its usual mix of those two halves than in any other month. The fit
+  barely noticed (R-squared 0.983 then
+  0.980, the coefficients summing to 1.02 then 1.01) while the split between three near-identical regressors swung by
+  amounts well within their standard errors. The universe index alone gives a beta of 1.02 in both months. When
+  coefficients swing and the fit does not, ask what the model is trying to separate.

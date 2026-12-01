@@ -1,0 +1,34 @@
+id: R.b1_9_curve_moves
+title: How many ways the dollar curve moves
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [la.pca, la.explained_variance]
+datasets: [v1/finance/yield_curves.csv]
+brief: |
+  > Camille's bond clients ask what moved the dollar curve each day. Seven tenors, but I suspect they mostly
+  > move together. Could you tell me how much of the daily movement one direction explains, and what that
+  > direction looks like across the tenors?
+  >
+  > Dev
+
+  `yield_curves.csv` holds `date`, `currency`, `tenor` and `yield` (a decimal). The daily changes in the seven
+  dollar yields, `3M` to `30Y`, form a `(T, 7)` array `changes`, one row per day after the first.
+
+  Write **`curve_pca(changes)`**. Centre each column, take the SVD of the centred array, and return
+  `(ratios, first)`: `ratios`, shape `(7,)`, the share of the total variance in each principal component,
+  largest first; and `first`, shape `(7,)`, the first component's unit-length loadings, signed so that they add
+  up to a positive number.
+acceptance:
+  - "The first component explains about 98% of the dollar curve's daily movement"
+  - "Its loadings are all positive, smallest at the short end"
+  - "The ratios add up to one, and the function works for any currency"
+hints:
+  - "The components are the directions of largest variance, in order. Which part of the SVD of the centred changes gives the directions, and which gives the variances?"
+  - "`np.linalg.svd(centred, full_matrices=False)` returns `U, s, Vt`. The variances are proportional to `s ** 2`, so the ratios are `s ** 2 / (s ** 2).sum()`, and the first component is `Vt[0]`."
+  - "Centre with `changes - changes.mean(axis=0)`, decompose, compute the ratios, and flip `Vt[0]` if its entries add up to a negative number."
+debrief: >-
+  About 98% of the dollar curve's daily moves are one direction: every tenor moving the same way, the long end
+  by about nine times as much as three-month bills. The remaining six components share about 2% between them,
+  each close to the others, and in this history they look like noise rather than the slope and curvature that
+  bond desks talk about. That is a finding about these three years of data, not a law of yield curves.

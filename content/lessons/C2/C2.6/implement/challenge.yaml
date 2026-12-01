@@ -1,0 +1,68 @@
+id: C2.6.implement
+title: Multiples that mean what they say
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [val.pe, val.pb, val.ev_ebitda]
+revisits: [fin.net_debt, fin.eps, fin.equity, ds.missing_data]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv, v1/market/prices.csv]
+brief: |
+  The Materials screen trusted one column, P/E, and one rule, lowest first. Tobias wants the multiples
+  table it should have been reading: every multiple computed from the statements, paired with the right
+  measure of price, and left undefined wherever it would mislead.
+
+  **`multiples(income, balance, securities, close, fiscal_year=2025)`**
+
+  - `income` and `balance` are the DataFrames read from `income_statement.csv` and `balance_sheet.csv`;
+    `securities` is read from `securities.csv`; `close` is a Series of each company's latest close, indexed
+    by ticker (the starter builds it from `prices.csv`).
+  - Return a **new** DataFrame with one row per ticker in `securities`, indexed by `ticker` (index name
+    `ticker`, sorted A to Z), and exactly these float columns, in this order:
+
+  | Column | Definition (statement figures of `fiscal_year`, millions of the listing currency) |
+  |---|---|
+  | `market_cap_m` | `close` x `shares_year_end_m` |
+  | `pe` | `market_cap_m` / `net_income_m`, defined only when net income is positive |
+  | `earnings_yield` | `net_income_m` / `market_cap_m`, negative for a loss |
+  | `pb` | `market_cap_m` / `total_equity_m`, defined only when equity is positive |
+  | `roe` | `net_income_m` / `total_equity_m`, defined only when equity is positive |
+  | `net_debt_m` | `short_term_debt_m` + `long_term_debt_m` - `cash_m` |
+  | `ev_m` | `market_cap_m` + `net_debt_m` |
+  | `ev_ebitda` | `ev_m` / `ebitda_m`, defined only when EBITDA is positive, and never for the Financials sector |
+
+  Undefined means `NaN`. Anything computed from a missing figure (no statements for that year, no close)
+  is `NaN`, and no cell may be infinite. Do not change the DataFrames or the Series you are given.
+acceptance:
+  - "One row per security, indexed by sorted `ticker`, with the eight columns in order"
+  - "Loss-makers have no P/E but a negative earnings yield; net cash makes EV smaller than market cap"
+  - "EV/EBITDA is undefined for Financials and for negative EBITDA; P/B and ROE need positive equity"
+  - "Wherever P/E, P/B and ROE are all defined, P/B equals P/E x ROE"
+  - "Missing figures give NaN, never an error or an infinity; inputs are unchanged"
+hints:
+  - "Every multiple here is one figure divided by another, both for the same company and the same year. Before any arithmetic, how do you get one row per ticker, holding that year's figures, in the order of the securities?"
+  - "Filter each statement table to `fiscal_year`, `set_index(\"ticker\")`, and `reindex` onto the sorted tickers of `securities`: missing companies become rows of `NaN`. `Series.where(condition)` keeps a value where the condition is true and puts `NaN` elsewhere."
+  - "Build an index of sorted tickers from `securities`. Reindex the year's income rows, balance rows and `close` onto it. Compute market cap and net debt first, then each ratio as `(top / bottom).where(bottom > 0)` where the rule needs a positive denominator. Blank `ev_ebitda` where the sector is Financials with another `where`."
+  - |
+    ```
+    tickers = sorted tickers of securities
+    inc = income rows for fiscal_year, indexed by ticker, reindexed onto tickers
+    bal = balance rows for fiscal_year, likewise; price = close reindexed onto tickers
+    market cap = price * bal shares_year_end_m
+    pe = (market cap / net income) where net income > 0
+    ... earnings yield, pb, roe, net debt, ev
+    ev_ebitda = (ev / ebitda) where ebitda > 0 and sector is not Financials
+    assemble the columns in order into a new DataFrame
+    ```
+  - |
+    ```python
+    def ratio(top, bottom):
+        """top / bottom where bottom is positive, NaN elsewhere (including missing)."""
+        return (top / bottom).where(bottom > 0)
+    ```
+    With `inc` and `bal` reindexed onto the tickers, `pe = ratio(market_cap, inc["net_income_m"])`.
+debrief: >-
+  Look at which rules needed a condition and which did not. Earnings yield needs none: it is defined for a
+  loss, and it is the column a screen should sort. P/E needs one, because it changes meaning when its
+  denominator crosses zero. And the identity P/B = P/E x ROE, which one check tested on every company, is a
+  cheap way to catch a mismatched year or share count in anyone's spreadsheet: if the three numbers do not
+  tie out, one of them is wrong.

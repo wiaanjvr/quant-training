@@ -1,0 +1,71 @@
+id: C1.5.apply
+title: Yields for the bond list
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.bond_basics, fin.price_yield]
+revisits: [fin.time_value, py.loops, py.comprehensions]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  The firm's bond list, `bonds.csv`, has 64 government and corporate bonds with **clean** prices per 100 for
+  settlement on 30 October 2026, but no yields. Tobias wants a yield for every one, from code that prices a
+  bond between coupon dates the way the market does. The columns:
+
+  `bond_id,issuer,ticker,currency,kind,rating,coupon_rate,coupons_per_year,issue_date,maturity_date,price_date,clean_price`
+
+  Coupons are paid `coupons_per_year` times a year (2 for USD, GBP and ZAR, 1 for EUR) on the maturity date's
+  day of the month, so the coupon dates step back from maturity by `12 // coupons_per_year` months. The
+  starter gives you `months_before(day, months)` for that step. Write:
+
+  **`load_bonds(path)`**: a list of dicts, one per row in file order, every column as text except
+  `coupon_rate` and `clean_price` (floats) and `coupons_per_year` (an int).
+
+  **`coupon_dates(maturity, settle, coupons_per_year)`**: the ISO dates of the coupons still to be paid:
+  every coupon date strictly after `settle`, up to and including `maturity`, in date order.
+
+  **`accrued_interest(bond, settle)`**: per 100 of face value, $\frac{100c}{f}(1 - w)$, where $w$ is the
+  days from `settle` to the next coupon date over the days from the previous coupon date (one step before
+  the next) to the next.
+
+  **`dirty_price(bond, ytm, settle)`**: per 100, $\sum_{k=0}^{n-1} C_k / (1 + y/f)^{w + k}$, where $C_k$ is
+  the coupon $100c/f$ on each remaining coupon date, plus 100 on the last.
+
+  **`clean_price(bond, ytm, settle)`**: the dirty price less the accrued interest.
+
+  **`yield_to_maturity(bond, settle, tolerance=1e-10)`**: the yield at which `clean_price` equals the
+  bond's `clean_price`, by bisection between `0.0` and `1.0`, exactly as in your Implement; raise
+  `ValueError` if the price lies outside that bracket.
+acceptance:
+  - "The file loads with floats for the coupon and the price and an int for the frequency"
+  - "Coupon dates step back from maturity at the bond's frequency and exclude the settlement date"
+  - "Accrued interest and dirty prices follow the formulas; dirty less accrued is clean"
+  - "Every bond's yield reprices it to its clean price in the file"
+hints:
+  - "Between coupon dates, a buyer pays for part of a coupon they will receive in full. Which dates tell you how much, and how far away each cash flow is in coupon periods?"
+  - "Build the coupon dates backwards from maturity with `months_before`, stopping when the next step back would land on or before `settle`, then reverse the list. Day counts are `(date.fromisoformat(b) - date.fromisoformat(a)).days`. The yield search is your Implement's bisection, pricing with `clean_price`."
+  - "`w` is the same number in the accrued interest and in the discounting: (next coupon - settle) / (next coupon - previous coupon), in days. The first remaining cash flow is discounted by `w` periods, the next by `w + 1`, and so on; the last one adds the 100."
+  - |
+    ```
+    coupon_dates(maturity, settle, f):
+        step = 12 // f; dates = [maturity]
+        while months_before(last date, step) > settle: append months_before(last date, step)
+        give back the dates reversed
+
+    dirty_price(bond, y, settle):
+        dates = coupon_dates(...); previous = months_before(dates[0], step)
+        w = days(settle, dates[0]) / days(previous, dates[0])
+        sum over k of (coupon, plus 100 on the last) / (1 + y/f) ** (w + k)
+    ```
+  - |
+    ```python
+    def coupon_dates(maturity, settle, coupons_per_year):
+        step = 12 // coupons_per_year
+        dates = [maturity]
+        while months_before(dates[-1], step) > settle:
+            dates.append(months_before(dates[-1], step))
+        return dates[::-1]
+    ```
+debrief: >-
+  Sixty-four yields, each of which reprices its bond to the file's clean price to the thousandth. The gilts
+  run from 3.26% for 2028 to 3.73% for 2057; the B-rated dollar bonds yield over 8%. Those numbers are the raw
+  material for the question Eleanor actually asked: what each yield is paying for.

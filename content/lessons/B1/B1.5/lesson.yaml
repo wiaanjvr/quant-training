@@ -1,0 +1,165 @@
+id: B1.5
+title: Eigenvalues and eigenvectors
+npc: tobias
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Forty names, one direction
+  summary: >-
+    The forty holdings of the firm's equity sleeve seem to rise and fall together. Ingrid wants to know which
+    single combination of them carries the most risk, and how much of the sleeve's risk it explains.
+  dialog:
+    - who: tobias
+      text: "Ingrid has a chart of the forty names in the equity sleeve. On the bad days, nearly every line goes down at once."
+    - who: tobias
+      text: "Her question is precise, which I appreciate: of all the ways to combine those forty, which single combination carries the most risk? And how much of the whole does it account for?"
+    - who: player
+      text: "That is the top eigenvector of the covariance matrix. The direction the matrix stretches most."
+    - who: tobias
+      text: "Then find it, first by the slow method you can explain and then by the fast one you can trust. And tell her what it means, because 'eigenvector' will not survive the risk committee."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.eigen
+    prompt: "A symmetric 2 by 2 matrix applied to the vector (1, 1). What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      A = np.array([[2.0, 1.0], [1.0, 2.0]])
+      v = np.array([1.0, 1.0])
+      print(A @ v)
+    answer: "[3. 3.]"
+    explain: >-
+      $\mathbf{A}\mathbf{v} = (3, 3) = 3\mathbf{v}$: the matrix sends $\mathbf{v}$ to a multiple of itself, so $\mathbf{v}$ is an
+      eigenvector with eigenvalue 3. Most vectors are turned as well as stretched; an eigenvector stays on its
+      own line. For this matrix the other eigenvector is $(1, -1)$, with eigenvalue 1.
+  - id: q2
+    type: numeric
+    concept: la.eigen
+    prompt: >-
+      The covariance matrix of two funds is [[0.04, 0.012], [0.012, 0.09]]. Using $\lambda^2 - \operatorname{tr}(\boldsymbol{\Sigma})\lambda + \det(\boldsymbol{\Sigma}) = 0$,
+      what is its larger eigenvalue, to four decimal places?
+    answer: 0.0927
+    tolerance: 0.00006
+    explain: >-
+      The trace is 0.13 and the determinant $0.04 \times 0.09 - 0.012^2 = 0.003456$, so
+      $\lambda = (0.13 \pm \sqrt{0.13^2 - 4 \times 0.003456}) / 2 = (0.13 \pm 0.05546) / 2$, giving 0.0927 and 0.0373.
+      Their sum is the trace, the total variance of the two funds, and their product is the determinant: the
+      eigenvalues split the total variance between two uncorrelated directions.
+  - id: q3
+    type: mcq
+    concept: la.symmetric_eigen
+    prompt: "Which statement holds for every covariance matrix $\\boldsymbol{\\Sigma}$?"
+    options:
+      - "Its eigenvalues can be complex numbers"
+      - "Its eigenvalues are real and never negative, they add up to the total variance (the trace), and eigenvectors for different eigenvalues are at right angles to each other"
+      - "Its eigenvectors are the columns of $\\boldsymbol{\\Sigma}$"
+      - "Its largest eigenvalue is its largest variance"
+    answer: 1
+    explain: >-
+      A covariance matrix is symmetric, so its eigenvalues are real and its eigenvectors can be chosen
+      orthogonal: $\boldsymbol{\Sigma} = \mathbf{V}\boldsymbol{\Lambda}\mathbf{V}^\top$. Each eigenvalue is the variance of the combination
+      $\mathbf{v}_k^\top\mathbf{r}$, so none is negative, and together they add up to the trace, the sum of the variances.
+      The largest eigenvalue is at least as large as any single variance, usually larger, because a
+      combination of assets that move together varies more than any one of them.
+  - id: q4
+    type: predict
+    concept: la.symmetric_eigen
+    prompt: "`np.linalg.eigh` on the matrix of the first question. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      values, vectors = np.linalg.eigh(np.array([[2.0, 1.0], [1.0, 2.0]]))
+      print(values.round(6))
+    answer: "[1. 3.]"
+    explain: >-
+      `eigh`, for symmetric matrices, returns the eigenvalues in **ascending** order, with the eigenvectors as the
+      **columns** of `vectors` in the same order. The largest is therefore `values[-1]` with `vectors[:, -1]`,
+      not `values[0]`. Reverse both, `values[::-1]` and `vectors[:, ::-1]`, to put the largest first.
+  - id: q5
+    type: mcq
+    concept: la.power_iteration
+    prompt: "Power iteration repeats $\\mathbf{v} \\leftarrow \\boldsymbol{\\Sigma}\\mathbf{v} / \\|\\boldsymbol{\\Sigma}\\mathbf{v}\\|$ from a random start. When does it converge slowly?"
+    options:
+      - "When the matrix is large"
+      - "When the second largest eigenvalue is close to the largest: each step shrinks the error by about the factor $\\lambda_2 / \\lambda_1$"
+      - "When the eigenvalues are all positive"
+      - "When the starting vector is random"
+    answer: 1
+    explain: >-
+      Write the start as a combination of eigenvectors. Each multiplication by $\boldsymbol{\Sigma}$ scales the part along
+      $\mathbf{v}_k$ by $\lambda_k$, so after $m$ steps the second part has shrunk relative to the first by
+      $(\lambda_2/\lambda_1)^m$. For the forty-name sleeve that ratio is about 0.2, so thirty steps leave an error
+      far below rounding. A random start almost surely has some part along $\mathbf{v}_1$; a start with none at all
+      would never find it.
+  - id: q6
+    type: mcq
+    concept: la.eigen
+    prompt: >-
+      Your power iteration returns a top eigenvector whose forty entries are all positive. `np.linalg.eigh`
+      returns the same vector with every entry negative. Which is right?
+    options:
+      - "Yours: risk cannot be negative"
+      - "NumPy's: it is the library"
+      - "Both: if $\\mathbf{v}$ is an eigenvector, so is $-\\mathbf{v}$, with the same eigenvalue. Choose the sign by a convention, such as making the entries add up to a positive number"
+      - "Neither: an eigenvector must have entries of both signs"
+    answer: 2
+    explain: >-
+      $\boldsymbol{\Sigma}(-\mathbf{v}) = -\boldsymbol{\Sigma}\mathbf{v} = \lambda(-\mathbf{v})$. An eigenvector fixes a direction, a line through
+      the origin, not an orientation along it. The variance of $-\mathbf{v}^\top\mathbf{r}$ equals that of $\mathbf{v}^\top\mathbf{r}$.
+      A sign convention makes results comparable; a test must accept either sign.
+
+explore:
+  datasets: [v1/market/prices.csv]
+  intro: |
+    **A covariance matrix turns a circle into an ellipse.** In the widget, the covariance mode builds the
+    matrix of two assets from their volatilities and correlation. The long axis of the ellipse is the top
+    eigenvector, the combination of the two that varies most, and its length is the top eigenvalue. Raise the
+    correlation and watch the long axis grow and swing towards the diagonal.
+
+    The playground does the same for the forty names of the equity sleeve (local-currency daily returns), and
+    finds the top eigenvector by power iteration. Nothing here is graded.
+  widget: matrix_transform
+  widget_params:
+    covariance: true
+    presets: [covariance, scaling, shear, rotation, singular]
+  experiments:
+    - id: e1
+      prompt: "Power iteration stops after `iterations = 3` steps. Set it to `30` and run again."
+      insight: >-
+        After three steps the estimate is close; after thirty it agrees with `eigh` to all but the last digit or
+        two, which are rounding. Each
+        step multiplies by $\boldsymbol{\Sigma}$, which stretches the top direction about five times as much as the
+        next, so everything else fades away quickly.
+    - id: e2
+      prompt: "Compute the top direction's share of the total variance: `share = values[-1] / values.sum()`. Print it."
+      insight: >-
+        About 0.30: one combination of forty names carries almost a third of all their variance, the
+        remaining 39 directions share the rest, and the next largest carries about 6%. That one direction is
+        the market: every name in it has a positive loading.
+    - id: e3
+      prompt: "Check the eigen equation for the top pair: `gap = np.abs(Sigma @ vectors[:, -1] - values[-1] * vectors[:, -1]).max()`. Print it."
+      insight: >-
+        Something like 1e-18: $\boldsymbol{\Sigma}\mathbf{v} = \lambda\mathbf{v}$ to rounding. This is the cheapest test of any
+        eigenvector, however it was computed, and it is indifferent to the sign.
+    - id: e4
+      prompt: "Turn the top direction into a portfolio: `top = vectors[:, -1]`, `weights = top / top.sum()`. Print the five largest weights, and the annualised volatility `np.sqrt(weights @ Sigma @ weights * 252)`."
+      insight: >-
+        Every weight is positive and none is large: the market direction is a broad, fairly even basket. Its
+        volatility as a fully invested portfolio is about 16% a year. The unit-length vector itself has a
+        volatility of about 95% a year, because unit length is not the same as fully invested: its entries add
+        up to about 6.
+capability:
+  id: risk_direction_finder
+  name: Risk direction finder
+  description: >-
+    The eigen-structure of any covariance matrix: the combination of holdings that carries the most risk, how
+    much of the total it explains, and how any portfolio's variance splits across independent directions.
+
+debrief:
+  - who: tobias
+    text: "Ingrid presented the market direction to the risk committee as 'the one bet all forty names are making'. Nobody asked what an eigenvector was."
+  - who: tobias
+    text: "Eleanor did ask how many of the other thirty-nine directions matter. I told her that is a question about principal components, and that you would get to it."

@@ -1,0 +1,48 @@
+id: B1.B1.part1
+title: "Part 1: The estimates"
+type: boss
+brief_mode: specified
+npc: ingrid
+xp: 50
+datasets: [v1/market/regimes.csv]
+concepts: [la.nearest_psd, la.covariance_matrix, la.correlation_matrix]
+revisits: [la.cholesky, la.conditioning, la.positive_definite, se.unit_tests]
+limits: {check_s: 6}
+brief: |
+  Ingrid Solberg's specification for the estimates everything else will use. The house rules are in the
+  briefing.
+
+  > **`covariance_estimate(history, floor=1e-6)`** returns `(Sigma, repaired)`. `history` is a DataFrame like
+  > `sleeve_history.csv` read with `index_col="date"`, one column per name, empty where the feed failed, or any
+  > selection of its rows. `Sigma` is the daily covariance matrix by the house rules, as a NumPy array in the
+  > order of the columns. `repaired` says whether the correlation matrix needed repair at `floor`. Do not change
+  > `history`.
+  >
+  > **`stress_history(history, regimes)`** returns the rows of `history` on high-volatility days, in date order.
+  > `regimes` is `regimes.csv` as `pd.read_csv` gives it.
+  >
+  > And **tests**: at least two `test_` functions, each calling `covariance_estimate` on a history you build or
+  > select yourself and asserting something every correct estimate must satisfy. I will run them against two
+  > broken versions, one that never repairs and one that returns the correlation matrix instead of the
+  > covariance matrix. They must pass on a correct version and fail on both broken ones.
+  >
+  > I.S.
+
+  Then print, for the normal estimate (every day) and the stress estimate (the high-volatility days), whether it
+  was repaired, the smallest eigenvalue of the pairwise correlation matrix before any repair, and the condition
+  number of the correlation matrix actually used.
+acceptance:
+  - "The normal estimate needs no repair; the stress estimate does, and `np.linalg.cholesky` accepts both"
+  - "Each diagonal entry is that name's own sample variance over its available days"
+  - "`stress_history` selects the 57 high-volatility days by date"
+  - "Your tests pass on a correct `covariance_estimate` and catch both broken ones"
+hints:
+  - "The estimate is B1.6's repair applied to B1.4's covariance matrix. Which pandas calls already skip missing values pair by pair, and which matrix do you repair: the correlation or the covariance?"
+  - "`history.corr()` and `history.std()` skip missing values the way the house rules ask. `np.linalg.eigh` decides whether to repair, `np.outer(vol, vol)` turns a correlation matrix into a covariance matrix, and `history.index.isin(...)` selects rows by date."
+  - "`covariance_estimate`: `C = history.corr().to_numpy()`, `vol = history.std().to_numpy()`; if the smallest eigenvalue of `C` is below `floor`, clip, rebuild and rescale `C`; return `C * np.outer(vol, vol)` and the flag. `stress_history`: the dates whose regime is `high_volatility`, then `history[history.index.isin(dates)]`. Tests: on the stress days, assert that Cholesky accepts `Sigma`; on any history, assert that `np.diag(Sigma)` equals `history.var()`."
+debrief: >-
+  Both estimates are valid now, and the stress one says so honestly: its pairwise correlation matrix had a
+  smallest eigenvalue of about -0.07 and needed repair. Look at the condition number you printed for the repaired
+  stress matrix, about $2 \times 10^7$ against about 70 for the normal one. Three eigenvalues were raised to the
+  floor, so the matrix now contains three directions along which the forty names appear almost riskless. They are
+  artefacts of 57 days, a few gaps and a repair, not hedges. Valid is not the same as well estimated.

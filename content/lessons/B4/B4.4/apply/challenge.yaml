@@ -1,0 +1,61 @@
+id: B4.4.apply
+title: The dividend raisers, tested
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [stat.null_alternative, stat.t_tests, stat.type_errors]
+revisits: [stat.confidence_intervals, ds.scipy_stats, ds.pandas_filtering]
+datasets: [v1/market/fundamentals.csv, v1/market/prices.csv]
+brief: |
+  Now Tobias's claim itself. `fundamentals.csv` holds each company's `dividend_per_share` for FY2021 to FY2025, and
+  `prices.csv` the daily closes (`date`, `ticker`, `close`). The hypotheses are fixed before you look:
+  H0, raisers and the others have the same mean one-year return; H1, they differ (two-sided); alpha = 0.05.
+
+  > **`dividend_cohort(fundamentals, prices, fiscal_year)`**: both tables as read from the files, with `date`
+  > parsed as dates. The cohort is every company whose dividend per share for the year before `fiscal_year` was
+  > above zero. A company **raised** if its dividend for `fiscal_year` is above that previous one; held and cut
+  > dividends are the others. Accounts for a fiscal year are known on 1 March of the next year, so each
+  > company's **next-year return** runs from its close on the first trading day on or after 1 March of
+  > `fiscal_year + 1` to its close on the last trading day before 1 March of `fiscal_year + 2`: a price return in
+  > the listing currency. Return a DataFrame indexed by ticker, in alphabetical order, with the columns `raised`
+  > (bool) and `next_year_return`.
+  >
+  > **`raiser_test(cohort)`**: Welch's two-sided test on such a cohort. Return a dict with `"n_raisers"`,
+  > `"n_others"`, `"difference"` (the raisers' mean return minus the others'), `"t"`, `"df"` and `"p_value"`.
+  >
+  > Do not change the tables you are given. T.H.
+
+  Run both for FY2023 and FY2024 (the FY2025 cohort's year is not over) and print the results.
+acceptance:
+  - "FY2023: 54 companies, 31 raisers, a difference of about +0.086 and p of about 0.42"
+  - "FY2024: holding starts on 3 March 2025 (1 March is a Saturday); a difference of about -0.099 and p of about 0.26"
+  - "Companies that paid nothing the year before are not in the cohort"
+  - "Neither input table is changed"
+hints:
+  - "Each cohort needs four facts per company: two dividends, two prices. Where in each table do they sit, and which dates do the prices come from?"
+  - "`fundamentals.pivot(index=\"ticker\", columns=\"fiscal_year\", values=\"dividend_per_share\")` puts each company's dividends in one row, and `prices.pivot(index=\"date\", columns=\"ticker\", values=\"close\")` each day's closes in one row. Boolean masks on the dates find the first trading day on or after a date and the last one before another."
+  - "Pivot both tables. The cohort's tickers are those whose previous-year dividend is above zero. `raised` compares the two dividend columns for them. The start date is the first index value at or after `f\"{fiscal_year + 1}-03-01\"`, the end date the last one before `f\"{fiscal_year + 2}-03-01\"`; the return is the end row over the start row, less one. Sort by ticker. For the test, split `next_year_return` by `raised` and use Welch's formulas or `stats.ttest_ind(..., equal_var=False)`."
+  - |
+    ```
+    dividend_cohort(fundamentals, prices, fiscal_year):
+        dps = dividends by ticker and year;  closes = closes by date and ticker
+        payers = tickers with dps[fiscal_year - 1] > 0
+        raised = dps[fiscal_year] > dps[fiscal_year - 1], for payers
+        start = first date >= 1 March of fiscal_year + 1
+        end = last date < 1 March of fiscal_year + 2
+        next_year_return = closes at end / closes at start - 1, for payers
+        give back both, as columns, sorted by ticker
+    ```
+  - |
+    ```python
+    closes = prices.pivot(index="date", columns="ticker", values="close")
+    start = closes.index[closes.index >= f"{fiscal_year + 1}-03-01"][0]
+    end = closes.index[closes.index < f"{fiscal_year + 2}-03-01"][-1]
+    ```
+debrief: >-
+  FY2023 gives Tobias his 8.6 points and a p-value of 0.42; FY2024 gives minus 9.9 points and 0.26. Neither rejects
+  the null, and the two together point in opposite directions. Two lessons sit in the construction rather than the
+  test. The holding period starts when the accounts become known, not on 31 December, because a backtest that
+  trades on dividends nobody had yet announced would find whatever it was looking for. And the cohort excludes
+  companies that paid nothing, a choice made before seeing the result; had it been made afterwards, because it
+  improved the gap, the p-value would no longer mean what it says.

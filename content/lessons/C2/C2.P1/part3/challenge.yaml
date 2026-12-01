@@ -1,0 +1,107 @@
+id: C2.P1.part3
+title: "Part 3: The pack"
+type: data
+brief_mode: specified
+npc: tobias
+xp: 50
+limits: {run_s: 10, check_s: 8, cpu_s: 40, wall_s: 60}
+datasets: [v1/market/securities.csv, v1/market/prices.csv, v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+concepts: [fin.accrual_ratio, ds.subplots, se.unit_tests]
+revisits: [fin.common_size, val.multiple_pitfalls, se.assertions]
+brief: |
+  The last part assembles the pack. Tobias's specification:
+
+  > **`quality_flags(company, table)`** takes a dict from `load_company` and its `ratios` table and returns a
+  > dict of seven flags for the **latest** fiscal year L of the income statement, in this order. "Change"
+  > means the value in L minus the mean of the earlier years.
+  >
+  > | Flag | `True` when |
+  > |---|---|
+  > | `loss_maker` | net income in L is negative |
+  > | `one_off_items` | impairment or other operating income in L is not zero |
+  > | `receivables_build` | the change in DSO (receivables x 365 / revenue) is more than 15 days |
+  > | `inventory_build` | the change in DIO (inventory x 365 / cost of sales) is more than 15 days |
+  > | `payables_stretch` | the change in DPO (payables x 365 / cost of sales) is more than 15 days |
+  > | `rising_accruals` | the change in `accrual_ratio` is more than 0.01 |
+  > | `capitalising_more` | the change in the capitalisation rate, capitalised development / (operating expenses + capitalised development), with capitalised development as a positive amount, is more than 0.02 |
+  >
+  > Flags are `True` or `False`; an undefined comparison is `False`. For **Financials** the four flags
+  > that rest on working capital and accruals are `None`: not applicable, which is not the same as "no".
+  >
+  > **`chart_pack(company, table)`** returns a matplotlib Figure with a two-by-two grid of axes: revenue and
+  > net income by year (top left); EBITDA margin and net margin (top right); ROE and ROIC (bottom left);
+  > net income and operating cash flow (bottom right). Every panel has a title and a legend; a series that
+  > is undefined in every year is left out rather than drawn empty; money is labelled with the currency.
+  >
+  > **`analysis_pack(ticker, folder=".")`** returns a dict with the keys `"profile"`, `"articulation"`,
+  > `"ratios"`, `"peers"`, `"flags"` and `"figure"`, built with the functions of all three parts. It
+  > refuses statements that do not articulate (the `AssertionError` from `assert_articulates`) and an
+  > unknown ticker (`ValueError`).
+  >
+  > **Tests.** Write at least two test functions (names starting `test_`) that call `analysis_pack` on
+  > companies of your choice. I will run them against a correct pack and against packs with one fault each:
+  > a bank whose peer table reports an EV/EBITDA, and a loss-maker whose peer table reports a P/E.
+  >
+  > T.H.
+
+  The starter includes the reference solutions to parts 1 and 2. Close figures you do not need
+  (`plt.close(fig)`): the pack draws one page per call.
+acceptance:
+  - "Seven flags for the latest year, `None` for the four that do not apply to Financials"
+  - "A four-panel figure with titles and legends, built from the company's own figures"
+  - "`analysis_pack` assembles every part and refuses figures that do not articulate"
+  - "Your tests pass on a correct pack and catch both faulty ones"
+hints:
+  - "Every flag compares the latest year with the company's own past. What is the one helper that computes 'latest minus the mean of the earlier years' for any Series, and which flags must not be computed at all for a bank?"
+  - "Working-capital days are Series indexed by year: compute them with the guarded division pattern, then apply the helper; `bool(...)` turns a NumPy comparison into a plain bool, and a comparison with NaN is False. For the chart, `plt.subplots(2, 2)` returns the figure and a grid of axes; `table[column].notna().any()` tells you whether to draw a series."
+  - "Write `change(series) = series.iloc[-1] - series.iloc[:-1].mean()`. Compute the three always-applicable flags, then either the four working-capital and accrual flags or four `None`s depending on the sector, and return them in the specified order. `analysis_pack` calls `load_company`, `assert_articulates`, `ratios`, `peer_table`, `quality_flags` and `chart_pack` in turn. Good tests assert `math.isnan(pack['peers'].loc['ev_ebitda', 'company'])` for a bank and the same for `pe` for a loss-maker."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.multiple_pitfalls
+    prompt: "A client's adviser asks why the pack for Garrowby Bank shows a P/B and a P/E but leaves EV/EBITDA, ROIC and the working-capital flags blank. What is the right answer?"
+    options:
+      - "The data for the bank is missing and will be added later"
+      - "Those measures can be calculated from the bank's statements but would mislead: a bank's debt and deposits are its raw material, its EBITDA is a modelling quantity, and it has no inventory or trade receivables, so research shows only measures that mean something for a bank"
+      - "Banks are always cheap on EV/EBITDA, so it is hidden"
+      - "The pack has a bug for Financials"
+    answer: 1
+    explain: >-
+      Every blank is a decision, not a gap. The figures exist and the arithmetic works, which is exactly why a
+      tool must refuse them: an EV/EBITDA for a bank ranks it by the size of its balance sheet, and a DSO of zero
+      would claim it collects instantly. P/B, P/E and ROE are the measures banks are analysed on.
+  - id: u2
+    type: mcq
+    concept: fin.accrual_ratio
+    prompt: "A company's statements pass all eleven identities and its pack raises no flags. What can research conclude?"
+    options:
+      - "That its accounts are correct and its earnings are high quality"
+      - "That it is a good investment"
+      - "That its statements are internally consistent and show none of the specific patterns the flags look for; not that the figures are true, nor that the business is sound or cheap"
+      - "Nothing at all: the checks are worthless"
+    answer: 2
+    explain: >-
+      A clean number is not a correct number. Articulation proves the statements agree with each other, which a
+      careful fraud also achieves; the flags test seven patterns against fixed thresholds and are silent about
+      everything else. Both are worth having because they catch real errors cheaply. Neither is a verdict on the
+      company.
+  - id: u3
+    type: mcq
+    concept: val.multiple_pitfalls
+    prompt: "Tamar Homeware's pack raises inventory_build and payables_stretch, and its EV/EBITDA is about 1.96 below its sector median. How should the research note put it?"
+    options:
+      - "Tamar is cheap against its peers: a buy"
+      - "Tamar trades at a discount to its sector on EV/EBITDA while its inventory has grown far faster than its sales, financed by paying suppliers later; the discount may be the market pricing that risk, and the note should say what would resolve it"
+      - "The flags mean the valuation is wrong and should not be shown"
+      - "Tamar is expensive, because flags mean overvaluation"
+    answer: 1
+    explain: >-
+      The pack's sections are meant to be read together. A discount alongside a working-capital build is a
+      coherent story: unsold stock may need writing down, and suppliers who extended credit will want it back.
+      The note should present the discount, the flags and the questions that would show whether the discount is
+      deserved, rather than reading any one page on its own.
+debrief: >-
+  One command now produces the same pack for every company in the universe, refuses statements that
+  contradict themselves, and leaves blank whatever the template makes meaningless. The tests you wrote mean
+  that the next person to change it will find out at once if a bank suddenly acquires an EV/EBITDA. That is
+  the difference between a script and a tool the firm can rely on.

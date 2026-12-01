@@ -1,0 +1,113 @@
+id: B3.7.master
+title: "Assessment: ten holdings and one more"
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [prob.sum_variance, prob.covariance, prob.joint, prob.conditional_distributions]
+revisits: [prob.variance, prob.independence, fin.portfolio_weights]
+datasets: [v1/market/prices.csv]
+brief: |
+  Eleanor wants the rule applied to a real family's book, with the arithmetic of diversification behind it.
+
+  > The Okafor Family Trust's USD account holds ten shares (`okafor_usd_book.csv`: `ticker`, `name`,
+  > `market_value_usd` on 30 October 2026). Their weights are their shares of the account's value. Research has
+  > suggested four possible additions: Abbey Estates (ABE), Eastmere Water (EMW), Beaumont Hotels (BMH), and more
+  > of the trust's largest holding, Elmstead Biosciences (ELB). I want to know which of them would calm the book,
+  > what each would have done on the book's worst days, and how much risk any equally weighted portfolio of our
+  > universe can shed by holding more names.
+  >
+  > Use daily simple returns of the closes in `prices.csv` (each share in its own currency, as research measures
+  > them), and sample variances and covariances with `ddof=1` throughout. The book's daily return is
+  > P = sum of w_i R_i with fixed weights.
+  >
+  > **`portfolio_variance(weights, returns)`**: the daily variance of P, from the variances and covariances of
+  > the holdings: the sum over every pair i, j of w_i w_j Cov(R_i, R_j). `weights` maps tickers to weights;
+  > `returns` is a DataFrame with a column for each ticker (and possibly others).
+  >
+  > **`equal_weight_vol(returns, n)`**: the annualised volatility (square root of 252) of an equally weighted
+  > portfolio of `n` of the shares in `returns`, using the average variance of all its columns and the average
+  > covariance over all pairs of different columns.
+  >
+  > **`candidate_effect(weights, returns, candidate)`**: a dict for the share `candidate` (a column of
+  > `returns`):
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"covariance"` | Cov(P, Y), daily, between the book and the candidate |
+  > | `"lowers_risk"` | `True` if a small amount of the candidate, bought with a slice of the book, would lower the book's variance |
+  > | `"best_share"` | the share `w` that minimises the variance of `(1 - w) P + w Y` |
+  > | `"bad_day_mean"` | the candidate's mean return on the days when P is at or below its 5% quantile (`np.quantile`) |
+  >
+  > E.V.
+
+  Build `weights`, a dict from each of the book's tickers to its weight, from the file. Neither function may change
+  the data it is given. Print the book's volatility, the equal-weight volatility for 1, 10 and 60 names, and each
+  candidate's effect. This is an independent assessment. Hints stop at level 3 and
+  there is no solution to reveal.
+acceptance:
+  - "The book's volatility from its parts is 15.1%, exactly the volatility of its daily returns"
+  - "Equal weighting takes the universe from 28.8% for one name to 16.0% for ten and 14.2% for all sixty"
+  - "Abbey Estates, more volatile than the book, would lower its risk; more Elmstead would raise it"
+  - "On the book's worst 5% of days the candidates' mean returns range from about -2.6% (ELB) to -0.3% (ABE)"
+hints:
+  - "Everything follows from one identity: the variance of a weighted sum is a double sum of weighted covariances. The covariance of the book with a candidate is a single sum of the same kind."
+  - "Cov(P, Y) = sum over i of w_i Cov(R_i, Y). A small slice of Y lowers Var(P) exactly when Cov(P, Y) < Var(P). The equally weighted variance is v/n + (1 - 1/n) c, with v the average variance and c the average covariance between different names. The minimising share is (Var P - Cov) / (Var P + Var Y - 2 Cov)."
+  - "Read the closes, pivot to one column per ticker, take `pct_change` and drop the first row. Weights are market values over their total. `portfolio_variance`: a double loop over the weighted tickers with `returns[i].cov(returns[j])`. `equal_weight_vol`: the mean of the variances, and of the covariances over pairs i < j, then the formula. `candidate_effect`: build P as the weighted sum of columns, then four numbers from its variance, the covariance and a mask of P's worst days."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.sum_variance
+    prompt: >-
+      Equal weighting takes the universe's volatility from 28.8% for one name to 16.0% for ten and 14.2% for sixty. A
+      trustee concludes that with enough names the risk would disappear. What is the right reply?
+    options:
+      - "Yes: with a few hundred names the volatility would approach zero"
+      - "No. The variance is v/n + (1 - 1/n) c: the first term fades, the average covariance does not. These shares move together, and the floor here is about 13.8% a year. Diversification removes what is specific to each company, not what they share, and in a crisis correlations rise and the floor with them"
+      - "No, because volatility rises again beyond thirty names"
+      - "Yes, if the names are chosen from different sectors"
+    answer: 1
+    explain: >-
+      Each extra name adds less, and the limit is set by the average covariance, about 0.0000758 a day, which is
+      sqrt(252 x 0.0000758) = 13.8% a year. That is the market risk the shares have in common. And it is measured on
+      three years in which the average correlation was 0.25; a crisis that pushes correlations up lifts the floor
+      exactly when it matters.
+  - id: u2
+    type: mcq
+    concept: prob.covariance
+    prompt: >-
+      Abbey Estates has a volatility of 22.6%, half as much again as the book's 15.1%, and the report says a small
+      amount would lower the book's risk. A colleague insists that a cautious book should never add a share more
+      volatile than itself. Who is right, and why?
+    options:
+      - "The colleague: adding volatility always adds risk"
+      - "The report. What matters is the candidate's covariance with the book: a slice of Y lowers the variance when its correlation with the book times its volatility is below the book's volatility, 0.11 x 22.6% = 2.5% against 15.1% here. Elmstead fails the same test because of its correlation of 0.62, not because of its volatility"
+      - "Both, because the answer depends on the currency"
+      - "Neither: only the expected return matters"
+    answer: 1
+    explain: >-
+      A holding's own volatility enters the book's variance with its weight squared, which is tiny for a small
+      slice; its covariance with everything else enters with the weight itself. For small additions the
+      covariance term dominates, and that is the whole case for diversifying into volatile but unrelated assets.
+  - id: u3
+    type: mcq
+    concept: prob.conditional_distributions
+    prompt: >-
+      On the book's 40 worst days, Abbey Estates fell 0.3% on average while the book fell 2.1%. How much should
+      Eleanor read into that?
+    options:
+      - "It proves that Abbey Estates will protect the book in the next crisis"
+      - "It is a conditional mean over 40 days of one three-year sample: a fair description of how the two moved together on bad days in that period, and an encouraging one, but not a promise. A different kind of crisis, such as one in property, could hit Abbey Estates and the book together"
+      - "Nothing at all: conditional means are meaningless"
+      - "That Abbey Estates has a negative expected return"
+    answer: 1
+    explain: >-
+      A conditional expectation estimated from a small number of days carries a lot of sampling error, and it
+      describes the joint behaviour of a particular period. The honest summary keeps the evidence and its limits
+      together: it moved little on the book's bad days in these three years, which is a reason to consider it,
+      not a guarantee.
+debrief: >-
+  The book's variance from its parts reproduced the variance of its daily returns exactly, which is the identity at
+  the heart of every risk system. Abbey Estates, more volatile than the whole book, would have calmed it because
+  its correlation with the book is 0.11; more Elmstead would have added risk because its correlation is 0.62. And
+  equal weighting the universe shows the limit of the idea: from 28.8% for one name to 14.2% for sixty, with a floor
+  of about 13.8% set by what the shares have in common. Diversification is free, and it is finite.

@@ -1,0 +1,99 @@
+id: C3.9.master
+title: "Assessment: a fair value Eleanor will sign"
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [val.monte_carlo_valuation, val.margin_of_safety, val.false_precision]
+revisits: [val.scenarios, ds.numpy_random, se.reproducibility, val.value_drivers]
+brief: |
+  From now on every research note states a fair value the same way, and Eleanor signs the format before
+  anyone uses it. Tobias has added one belief to his view of Juniper: revenue growth and the EBITDA margin
+  move together, because Juniper's costs are partly fixed.
+
+  > **`simulate_correlated(n, rng, rho)`** returns a DataFrame of `n` rows with the columns `growth`,
+  > `ebitda_margin`, `capex_pct`, `wacc`, `terminal_growth` and `value`, in that order. The inputs follow
+  > Tobias's view from the last two tasks (growth normal with mean 0.07 and standard deviation 0.02; margin
+  > normal with mean 0.175 and standard deviation 0.012; the other three uniform between 0.035 and 0.05,
+  > 0.06 and 0.08, and 0.02 and 0.035), except that growth and margin have correlation `rho`. Everything
+  > else is independent. `value` is `value_per_share` for the row. Draw only from `rng`. A `rho` outside -1
+  > to 1 is not a correlation: raise `ValueError`.
+  >
+  > **`fair_value_statement(values, price, step)`** returns a dict:
+  >
+  > - `"low"`: the 10th percentile of `values`, rounded *down* to a multiple of `step`;
+  > - `"high"`: the 90th percentile, rounded *up* to a multiple of `step`;
+  > - `"central"`: the median, rounded to the *nearest* multiple of `step`;
+  > - `"prob_below_price"`: the share of values strictly below `price`, rounded to two decimal places;
+  > - `"verdict"`: `"below the range"` if `price` is below `low`, `"above the range"` if it is above `high`,
+  >   and `"within the range"` otherwise.
+  >
+  > Percentiles as `np.percentile` computes them. A percentile that is already a multiple of `step` stays
+  > where it is.
+  >
+  > E.V.
+
+  Research's model is in `juniper_model.py`. This is an independent assessment: hints stop at level 3 and
+  there is no solution to reveal.
+acceptance:
+  - "`simulate_correlated` reproduces with a seed, draws only from `rng`, and refuses an impossible `rho`"
+  - "Growth and margin keep their own means and standard deviations, with correlation `rho` between them"
+  - "The spread of values widens as `rho` rises, as Tobias's view implies"
+  - "`fair_value_statement` rounds the range outwards and the centre to the nearest step, and places the price"
+hints:
+  - "A correlated pair of normals can be built from two independent standard normals. What combination of them has a standard deviation of one and the correlation you want with the first?"
+  - "With `z_growth` and `z_other` from `rng.standard_normal`, `rho * z_growth + np.sqrt(1 - rho ** 2) * z_other` is a standard normal correlated `rho` with `z_growth`; then scale and shift each. For rounding, `np.floor(x / step) * step`, `np.ceil(...)` and `np.round(...)`."
+  - "Check `rho` first. Draw the two standard normals, build the correlated one, turn both into growth and margin with their means and standard deviations, draw the three uniforms, value the rows with the model and put the six columns in a DataFrame. For the statement, take the three percentiles, round low down, high up and the median to the nearest step, compute the strict share below the price and round it to two places, and compare the price with the rounded range for the verdict."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.false_precision
+    prompt: >-
+      The statement for Juniper reads "fair value 75 to 145, central 105; price 132.57, within the range". A
+      family asks whether that means an 80% chance that the shares will trade between 75 and 145 next year.
+      What is the answer?
+    options:
+      - "Yes: the 10th and 90th percentiles bound 80% of outcomes"
+      - "No: the range describes the values research's model gives over inputs Tobias thinks plausible. It is a statement about the business's worth on stated beliefs, not a forecast of the price, which can stay away from any estimate of value for years"
+      - "No: the chance is higher, because the range was rounded outwards"
+      - "Yes, provided enough draws were used"
+    answer: 1
+    explain: >-
+      A valuation range is conditional on a model and a set of judgements, and the share price is driven by
+      everyone else's judgements too. Eighty per cent of the simulated values lie in the range; nothing about the
+      market's price next year follows from that. Presenting the range as a forecast would turn an honest
+      statement of uncertainty into a dishonest prediction.
+  - id: u2
+    type: numeric
+    concept: val.false_precision
+    prompt: >-
+      A simulation's 10th, 50th and 90th percentiles are 77.9, 104.8 and 144.2. With a step of 5, what is the
+      width of the stated range, high minus low?
+    answer: 70
+    tolerance: 0.01
+    explain: >-
+      77.9 rounds down to 75 and 144.2 rounds up to 145: a width of 70. Rounding outwards can only widen the
+      range, which is the honest direction: a reader who sees 75 to 145 is never told the range is narrower than
+      the analysis found. The central 104.8 rounds to 105.
+  - id: u3
+    type: mcq
+    concept: val.margin_of_safety
+    prompt: >-
+      The verdict for Juniper is "within the range", with 83% of values below the price. What should research
+      say to the families who hold it?
+    options:
+      - "Sell: most values are below the price, so the shares are overvalued"
+      - "Buy more: the price is within the range, so it is fair"
+      - "That the price is supportable only on the more optimistic end of Tobias's view, so there is no margin of safety; whether to hold depends on each family's needs and on whether they share the optimism the price requires, which the reverse DCF spells out"
+      - "Nothing, because a range cannot support any conclusion"
+    answer: 2
+    explain: >-
+      "Within the range" is not "fairly valued": the price sits near the top, and four in five plausible values
+      are below it. That rules out a margin of safety, the usual condition for buying for families who cannot
+      afford to be wrong. It does not by itself make a sale urgent, because the range is wide and its upper part
+      is plausible. The honest output is what the price assumes and how that compares with the record.
+debrief: >-
+  Look at what the correlation did. The median value barely moved, the 10th percentile fell and the 90th rose:
+  a view in which good growth and good margins arrive together is a riskier view, and a simulation of
+  independent inputs would have hidden that from the committee. The statement format does the rest: a range
+  rounded outwards, a centre that admits its step, a probability to two places and a verdict in words. Every
+  number on it is something the analysis can support, which is the whole of Eleanor's standard.

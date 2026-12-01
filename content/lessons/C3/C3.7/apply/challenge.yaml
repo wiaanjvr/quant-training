@@ -1,0 +1,86 @@
+id: C3.7.apply
+title: A peer set Tobias can defend
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [val.peer_selection, val.relative_valuation, val.multiple_drivers]
+revisits: [fin.peer_comparison, ds.robust_summaries, val.ev_ebitda, val.pe, val.pb]
+datasets:
+  - v1/market/fundamentals.csv
+  - v1/market/securities.csv
+  - v1/market/prices.csv
+  - v1/finance/balance_sheet.csv
+brief: |
+  Tobias has written down the rules he is prepared to read out to the investment committee.
+
+  > **`defensible_peers(fundamentals, securities, target, fiscal_year, growth_band=0.05, margin_band=0.05)`**
+  > returns the tickers, in alphabetical order, of every company that passes all five rules:
+  >
+  > 1. It is in the target's sector, and it is not the target.
+  > 2. Its EBITDA in `fiscal_year` is positive.
+  > 3. Its net income in `fiscal_year` is positive.
+  > 4. Its revenue growth, the compound annual rate over the four years to `fiscal_year`, is within
+  >    `growth_band` of the target's (0.05 is five percentage points either side).
+  > 5. Its EBITDA margin in `fiscal_year` is within `margin_band` of the target's.
+  >
+  > If nothing passes, the answer is an empty list, not a looser rule.
+  >
+  > **`implied_prices(table, fundamentals, balance_sheet, target, peers, fiscal_year)`** returns a dict
+  > with the keys `"ev_ebitda"`, `"pe"` and `"pb"`: the price per share each peer median implies for the
+  > target, in the target's currency. `table` is a multiples table as `multiples_table` builds it. Peers
+  > without a meaningful value are left out of that median. An EV/EBITDA multiple implies an enterprise
+  > value, so take off the target's net debt (`total_debt_m` less `cash_m`, as the table defines EV).
+  > Use the target's figures and year-end `shares_m` for `fiscal_year`.
+  >
+  > Neither function may change its inputs.
+  >
+  > T.H.
+
+  Research's `multiples_table` from the last task is at the top of your file. Print Blackwater's peers for
+  FY2025 and the three prices they imply, beside its close of ZAR 82.56 on 30 October 2026.
+acceptance:
+  - "Blackwater's defensible peers for FY2025 are Ashcombe, Fairlight and Stanmore"
+  - "The target is never its own peer; loss-makers never pass; an empty list is a valid answer"
+  - "Implied prices for Blackwater from those peers: about 61.14 (EV/EBITDA), 53.01 (P/E) and 45.51 (P/B)"
+  - "The EV/EBITDA price takes the net debt off the implied enterprise value"
+hints:
+  - "Rules 4 and 5 compare every candidate with the target on the same two numbers. Compute those two numbers for every company first; then the rules are boolean conditions on columns."
+  - "Index the fiscal year's fundamentals and the year four years earlier by ticker; growth is `(revenue / earlier revenue) ** (1 / 4) - 1`, margin is `ebitda_m / revenue_m`. Combine the five rules with `&` and take the index where they hold. For prices, `table.loc[peers, column].median()` skips NaN."
+  - "In `defensible_peers`: merge the sector onto the year's fundamentals, compute growth and margin, read the target's values, build one mask from the five rules (with `abs(...) <= band` for the last two) and return `sorted(...)` of the passing tickers. In `implied_prices`: take each column's peer median; the EV/EBITDA price is (median times the target's EBITDA, less its debt, plus its cash) over its shares; the P/E price is the median times net income over shares; the P/B price is the median times equity over shares."
+  - |
+    ```
+    defensible_peers(fundamentals, securities, target, year, growth_band, margin_band):
+        now = the year's rows by ticker; then = the rows four years earlier by ticker
+        growth = (now revenue / then revenue) ** (1/4) - 1
+        margin = now EBITDA / now revenue
+        sector = securities' sector by ticker
+        mask = same sector as target AND not the target AND EBITDA > 0 AND net income > 0
+               AND |growth - target growth| <= growth_band AND |margin - target margin| <= margin_band
+        give back the sorted tickers where mask holds
+
+    implied_prices(table, fundamentals, balance_sheet, target, peers, year):
+        medians of the three columns over the peers (NaN skipped)
+        target's EBITDA, net income, equity, debt and shares for the year; its cash from balance_sheet
+        give back the three prices per share
+    ```
+  - |
+    ```python
+    passes = (
+        (facts["sector"] == me["sector"])
+        & (facts.index != target)
+        & (facts["ebitda_m"] > 0)
+        & (facts["net_income_m"] > 0)
+        & ((facts["growth"] - me["growth"]).abs() <= growth_band)
+        & ((facts["margin"] - me["margin"]).abs() <= margin_band)
+    )
+    return sorted(facts.index[passes])
+    ```
+    Here `facts` holds sector, EBITDA, net income, growth and margin for every company, indexed by ticker,
+    and `me = facts.loc[target]`. `implied_prices` is three lines of arithmetic on the target's figures.
+debrief: >-
+  The rules threw out Crestfall and Dovedale for growing too slowly, and Dovedale is the only rand company
+  and the only railway in the sector: the closest business by model and currency. That is the cost of
+  rules, and it is worth paying, because the alternative is a peer set chosen to reach an answer. With the
+  three that remain, Blackwater trades at a 28% premium on EV/EBITDA, and the three multiples imply between
+  ZAR 46 and 61 a share against a price of 82.56. Blackwater grows twice as fast as those peers, which
+  justifies part of the premium. Whether it justifies all of it is not a question a multiple can answer.

@@ -1,0 +1,74 @@
+id: B1.1.implement
+title: The one line, built by hand
+type: mathematical
+brief_mode: scaffolded
+npc: dev
+concepts: [la.vectors, la.matrices, la.linear_combinations]
+revisits: [ds.numpy_arrays]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv]
+brief: |
+  Before Naledi trusts one line of NumPy with seventy-two accounts, Dev wants the operations underneath it
+  written out where both of you can read them. Write the four building blocks **by hand**: with loops, or
+  with element-wise `*` and `.sum()`, but without NumPy's ready-made products (`@`, `np.dot`, `np.inner`,
+  `np.vdot`, `np.matmul`, `np.einsum`, `np.tensordot`, `np.outer`) or `np.linalg`. The checks compare your
+  results with NumPy's.
+
+  Vectors arrive as 1-D arrays of shape `(n,)` (or plain lists, which `np.asarray` converts); matrices as
+  2-D arrays.
+
+  **`dot(a, b)`** returns the dot product $\mathbf{a}^\top\mathbf{b}$ as a number. Vectors of different lengths
+  have no dot product: raise `ValueError`.
+
+  **`norm(v)`** returns the Euclidean length $\|\mathbf{v}\|_2$.
+
+  **`matvec(M, v)`** returns $\mathbf{M}\mathbf{v}$ for a matrix of shape `(m, n)` and a vector of length `n`: a
+  1-D array of shape `(m,)`. Raise `ValueError` when the number of columns of `M` is not the length of `v`.
+
+  **`combine(vectors, coefficients)`** returns the linear combination $\sum_k c_k \mathbf{v}_k$, where
+  `vectors` is a 2-D array with one vector per row and `coefficients` holds one $c_k$ per row: a 1-D array
+  of the vectors' length. Raise `ValueError` when the counts differ.
+
+  The scratch area values one of the Okafor Family Trust's accounts both ways: your dot product of
+  quantities and prices, and the custodian's market values. They should agree to the cent.
+acceptance:
+  - "`dot([0.5, 0.3, 0.2], [0.02, -0.01, 0.03])` is `0.013`, and vectors of different lengths raise `ValueError`"
+  - "`norm` is the square root of a vector's dot product with itself"
+  - "`matvec` gives one dot product per row, shape `(m,)`, and agrees with `W @ r` on the whole holdings book"
+  - "`combine` scales each row by its coefficient and adds the rows"
+  - "None of the four uses `@`, `np.dot`, `np.matmul`, `np.inner`, `np.vdot`, `np.einsum`, `np.tensordot`, `np.outer` or `np.linalg`"
+hints:
+  - "Every one of the four is a sum of products. For each, ask which entries are multiplied together, and what is added up."
+  - "A `for` loop with an accumulator (A1.4) does it; so does element-wise `*` followed by `.sum()`. `len(a)` and `M.shape` give the sizes to compare before you start, `np.zeros(m)` gives an array to fill, and `x ** 0.5` is a square root."
+  - "`dot`: compare the lengths and raise `ValueError` if they differ, then add up `a[j] * b[j]`. `norm`: the square root of `dot(v, v)`. `matvec`: one dot product per row of `M` with `v`, collected into an array of length `M.shape[0]`. `combine`: start from zeros of the vectors' length and add each row times its coefficient."
+  - |
+    ```
+    matvec(M, v):
+        if the number of columns of M differs from the length of v: raise ValueError
+        result = zeros, one per row of M
+        for each row i:
+            result[i] = dot(row i of M, v)
+        give back result
+
+    combine(vectors, coefficients):
+        check one coefficient per row
+        total = zeros, as long as one vector
+        for each row k: total = total + coefficients[k] * row k
+        give back total
+    ```
+  - |
+    ```python
+    def dot(a, b):
+        a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+        if len(a) != len(b):
+            raise ValueError(f"vectors of lengths {len(a)} and {len(b)} have no dot product")
+        total = 0.0
+        for j in range(len(a)):
+            total += a[j] * b[j]
+        return total
+    ```
+    `matvec` can call `dot` once per row.
+debrief: >-
+  You now know exactly what `W @ r` does: one dot product per account, each a sum of weight times return.
+  The checks also used your `matvec` on the whole holdings book, 72 accounts by 60 tickers, and it agreed
+  with NumPy's to the last few digits. From here on, use `@`: it does the same arithmetic in compiled code,
+  and you can say what it means.

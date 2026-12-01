@@ -1,0 +1,75 @@
+id: B3.5.apply
+title: From five scenarios to a continuum
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [prob.lotus, prob.expectation]
+revisits: [prob.pmf_pdf_cdf, ds.numpy_vectorisation]
+brief: |
+  Five scenarios are a sketch, and Camille wants the note judged on research's continuous view as well.
+
+  > Research's view of Verity Cloud over the year: the logarithm of the price relative, ln R, is normal with mean
+  > `m` = 0.06 and standard deviation `s` = 0.30, so R is lognormal. The note is the same: per 100 of notional it
+  > pays `coupon` (11) whatever happens, plus 100 if R is at or above `barrier` (0.70) or `100 * R` if it is below.
+  >
+  > I need the expected payoff, which you will have to simulate, and two figures you can compute exactly: the
+  > probability that Verity Cloud ends below the barrier, and the payoff the family receives or worse in one year
+  > out of twenty.
+  >
+  > C.L.
+
+  | Function | Returns |
+  |---|---|
+  | `simulate_relatives(m, s, n, rng)` | a NumPy array of `n` price relatives with ln R normal, mean `m`, standard deviation `s`; draw only from `rng`, a `numpy.random.Generator` |
+  | `mc_expected_payoff(m, s, n, rng, coupon, barrier)` | the note's expected payoff per 100, estimated from `n` simulated relatives |
+  | `prob_below_barrier(m, s, barrier)` | the exact probability that R is below `barrier` |
+  | `payoff_quantile(m, s, q, coupon, barrier)` | the exact `q` quantile of the note's payoff |
+
+  Print the four for Camille's figures, with 200,000 draws from `np.random.default_rng(20261201)` and `q` of
+  0.05, beside the scenario table's 106.6.
+acceptance:
+  - "The simulated relatives have ln R with mean `m` and standard deviation `s`, reproducibly from `rng`"
+  - "The simulated expected payoff is close to the exact 107.82"
+  - "`prob_below_barrier(0.06, 0.30, 0.70)` is about 0.0824"
+  - "`payoff_quantile(0.06, 0.30, 0.05, 11, 0.70)` is about 75.83, and 111 for any `q` above the probability of ending below the barrier"
+hints:
+  - "A lognormal R is the exponential of a normal. Once you can draw R, the expected payoff is LOTUS by simulation. For the exact figures, translate each question about R into one about ln R."
+  - "`np.exp(rng.normal(m, s, n))` draws lognormal relatives. R < barrier exactly when ln R < ln(barrier), and ln R is normal. The payoff never falls as R rises, so the payoff's q quantile is the payoff at R's q quantile, `exp(m + s * Phi^-1(q))` with `stats.norm.ppf(q)`."
+  - "`simulate_relatives`: exponentiate normal draws. `mc_expected_payoff`: simulate, apply the payoff rule with `np.where`, take the mean. `prob_below_barrier`: `stats.norm.cdf((np.log(barrier) - m) / s)`. `payoff_quantile`: compute R's quantile and apply the payoff rule to it."
+  - |
+    ```
+    payoff_quantile(m, s, q, coupon, barrier):
+        r_q = exp(m + s * standard normal quantile at q)
+        if r_q is at or above the barrier: give back coupon + 100
+        otherwise: give back coupon + 100 * r_q
+    ```
+  - |
+    ```python
+    def mc_expected_payoff(m, s, n, rng, coupon, barrier):
+        r = simulate_relatives(m, s, n, rng)
+        return float((coupon + np.where(r >= barrier, 100.0, 100 * r)).mean())
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.expectation
+    prompt: >-
+      The five scenarios gave an expected payoff of 106.6, the continuous view 107.8, and the simulation agrees with
+      the exact continuous figure to within a few hundredths. Which number is right?
+    options:
+      - "107.8, because it uses 200,000 scenarios instead of five"
+      - "Both are correct expectations under different assumptions. The gap of 1.2 between the two views is far larger than the simulation's error, so the choice of model matters much more than the number of draws"
+      - "106.6, because research's scenarios are more realistic"
+      - "Neither, because expected values cannot be computed for structured products"
+    answer: 1
+    explain: >-
+      An expected value is always relative to a distribution. More draws make the simulation agree more closely with
+      its own model; they cannot tell you which model describes Verity Cloud. Reporting both, and saying that the
+      answer moves by more than a point between reasonable views, is more honest than reporting either to two
+      decimal places.
+debrief: >-
+  The simulation never needed the distribution of the payoff: draw the share price, apply the rule, average.
+  That is LOTUS, and it works for any payoff you can write as a function. The two exact figures are the ones to put
+  next to the average: an 8% chance of ending below the barrier, and a one-in-twenty outcome of about 76 per 100.
+  And the gap between the scenario table and the continuous view, more than a point, is a measure of how much the
+  answer depends on research's assumptions, which no number of draws can reduce.

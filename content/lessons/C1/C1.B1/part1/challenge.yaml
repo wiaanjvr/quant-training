@@ -1,0 +1,57 @@
+id: C1.B1.part1
+title: "Part 1: Value the book"
+type: boss
+brief_mode: specified
+npc: eleanor
+xp: 50
+limits: {run_s: 20, check_s: 10, cpu_s: 60, wall_s: 90}
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/funds.csv, v1/finance/fund_prices.csv, v1/finance/bonds.csv]
+concepts: [fin.pooled_vehicles, fin.fx_return, fin.private_market_returns]
+revisits: [fin.price_yield, fin.illiquidity, py.dicts, py.functions, py.exceptions, py.comprehensions]
+brief: |
+  Value every holding the Rademeyers own on Friday 30 October 2026, in its own currency and in pounds, by the
+  rules in the briefing. The `vh` package's readers return the firm's data for one date: `market.closes`,
+  `market.fx` (with `"USD": 1.0` included), `market.funds` (`market_price` is `None` for an open-ended
+  fund) and `market.bonds`; `vh.bonds.accrued_interest(bond, settle)` gives accrued interest per 100.
+
+  **`load_holdings(path)`**: the custodian's file as a list of dicts in file order, with `"id"`, `"kind"`,
+  `"currency"` and `"quantity"` (a float).
+
+  **`load_private(path)`**: the private fund's statements as a list of dicts **in date order**, with
+  `"date"` as text and `"nav"`, `"commitment"`, `"called"` and `"management_fee"` as floats.
+
+  **`value_book(holdings, private, on="2026-10-30", base="GBP")`**: read the firm's files from the
+  workspace (`prices.csv`, `fx_rates.csv`, `funds.csv`, `fund_prices.csv`, `bonds.csv`) and return a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"lines"` | one dict per holding, in the holdings' order: `"id"`, `"kind"`, `"currency"`, `"local"` (value in its own currency) and `"base"` (value in `base`) |
+  | `"by_kind"`, `"by_currency"` | totals in `base` for each kind and each currency present |
+  | `"total"` | the whole book in `base` |
+  | `"stale"` | the ids of holdings valued from a statement dated before `on`, in the holdings' order |
+
+  `private` holds the statements for the book's private stake, in any order. A share, bond or fund the firm's data has
+  no price for, a currency with no rate, or an unknown kind raises `ValueError` naming the holding. The firm's
+  bond prices are for 30 October 2026, the only date the book is valued on.
+acceptance:
+  - "Shares at the close, bonds at clean plus accrued, exchange-traded funds at market price, open-ended funds at NAV"
+  - "The private stake at the latest NAV on or before the date, and listed as stale"
+  - "Every line converted to `base` through the dollar, with totals by kind, by currency and overall"
+  - "Anything that cannot be priced raises `ValueError` naming it"
+hints:
+  - "Five kinds of holding, five rules, one conversion. Which rule needs a date, and which can make the whole book stale?"
+  - "`market.fx` already includes the dollar, so the price of one unit of a currency in `base` is the ratio of two of its values. For the private stake, keep the statements dated on or before `on` and take the last."
+  - |
+    ```
+    for each holding:
+        share   -> quantity x close             bond -> quantity / 100 x (clean + accrued)
+        fund    -> quantity x (market price if there is one, else NAV)
+        cash    -> quantity                     private -> latest NAV on or before on (stale if dated earlier)
+        anything missing -> raise ValueError naming the holding
+        base = local x rates[currency] / rates[base]; add it to its kind's and currency's totals
+    ```
+debrief: >-
+  GBP 7.92 million, a tenth of it valued four months ago by the private fund's own manager. The Northgate
+  bond carries almost a whole coupon of accrued interest that a clean price on a screen leaves out, and
+  CPIT's market price is 8% below the assets it owns: the book holds what the family could get, not what
+  the trust holds.

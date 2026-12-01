@@ -1,0 +1,63 @@
+id: B1.2.implement
+title: Three loops and a swap
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [la.matrix_multiplication, la.transpose, la.matmul_shapes]
+revisits: [la.vectors]
+brief: |
+  Tobias will not sign off a look-through built on an operation nobody in the room can do by hand. Write
+  the operations underneath it **by hand**: loops, or element-wise `*` with `.sum()`, but no `@`,
+  `np.dot`, `np.inner`, `np.outer`, `np.matmul`, `np.einsum`, `.T`, `np.transpose` or `np.linalg`. The checks compare your results
+  with NumPy's. Every argument is a 2-D array.
+
+  **`matmul(A, B)`** returns the product $\mathbf{A}\mathbf{B}$ of an `(m, p)` and a `(p, n)` matrix: an `(m, n)`
+  array whose entry `[i, k]` is row `i` of `A` dotted with column `k` of `B`. When the inner sizes differ,
+  raise `ValueError`.
+
+  **`transpose(A)`** returns $\mathbf{A}^\top$: an `(n, m)` array with `result[j, i] == A[i, j]`.
+
+  **`is_symmetric(A)`** returns `True` when `A` is square and equal to its own transpose, comparing entries
+  within an absolute tolerance of `1e-12`, and `False` otherwise (including for a matrix that is not square).
+
+  **`gram(W)`** returns $\mathbf{W}\mathbf{W}^\top$, the dot product of every pair of rows: for a weights matrix
+  with one row per account, entry `[i, k]` measures how much accounts `i` and `k` overlap. Build it from
+  your own `matmul` and `transpose`.
+acceptance:
+  - "`matmul` agrees with `A @ B` for any compatible shapes and raises `ValueError` when the inner sizes differ"
+  - "`matmul(S, K)` and `matmul(K, S)` differ for a shear and a scaling: the order matters"
+  - "`transpose` swaps rows and columns, and `transpose(matmul(A, B))` equals `matmul(transpose(B), transpose(A))`"
+  - "`is_symmetric` is `True` for a covariance-like matrix, `False` for a non-symmetric or non-square one"
+  - "`gram(W)` is square, symmetric, and has each row's squared length on its diagonal"
+hints:
+  - "Before any loop, write down the shapes: which size must match, which sizes the result takes, and which index is summed away."
+  - "`A.shape` gives `(rows, columns)`. Make the result with `np.zeros((rows, columns))` and fill it. The result of a product has as many rows as `A` and as many columns as `B`; the shared size is the one you loop over to add products."
+  - "`matmul`: three nested loops, over rows `i` of `A`, columns `k` of `B`, and the shared index `j`, adding `A[i, j] * B[j, k]` into `result[i, k]` (or replace the innermost loop with `(A[i, :] * B[:, k]).sum()`). `transpose`: two loops, copying `A[i, j]` into `result[j, i]`. `is_symmetric`: check the shape is square, then compare every `A[i, j]` with `A[j, i]`. `gram`: `matmul(W, transpose(W))`."
+  - |
+    ```
+    matmul(A, B):
+        (m, p) = shape of A; (p2, n) = shape of B
+        if p differs from p2: raise ValueError
+        result = zeros of shape (m, n)
+        for i in rows of A:
+            for k in columns of B:
+                result[i, k] = sum over j of A[i, j] * B[j, k]
+        give back result
+    ```
+  - |
+    ```python
+    def transpose(A):
+        rows, columns = A.shape
+        result = np.zeros((columns, rows))
+        for i in range(rows):
+            for j in range(columns):
+                result[j, i] = A[i, j]
+        return result
+    ```
+    `matmul` has the same frame with one more loop, and `is_symmetric` can call `transpose`.
+debrief: >-
+  A product is a table of dot products, and the shapes tell you which index disappears. The check that
+  compared `transpose(matmul(A, B))` with `matmul(transpose(B), transpose(A))` is worth remembering as a
+  habit: an identity that must hold is a test that needs no expected value. And `gram` is the shape of
+  things to come. Subtract each column's mean from a returns matrix and form `X.T @ X` instead of `W @ W.T`,
+  and you have the covariance matrix of B1.4.

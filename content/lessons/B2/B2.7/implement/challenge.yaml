@@ -1,0 +1,57 @@
+id: B2.7.implement
+title: A descent routine that admits failure
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [calc.gradient_descent, calc.learning_rate, calc.momentum_sgd]
+revisits: [calc.gradient, calc.stationary_points, py.loops]
+brief: |
+  Tobias wants the routine rewritten so that its steps are exactly what the textbook says, and so that it reports
+  whether it converged. Then the pieces for fitting a line.
+
+  **`gradient_descent(grad, x0, learning_rate, tol, max_steps, momentum=0.0)`** returns a tuple
+  `(x, steps, converged)`. Start from a float copy of `x0` with a velocity of zeros. Then repeat:
+  1. compute `g = grad(x)`; if `np.linalg.norm(g) <= tol`, stop with `converged` True;
+  2. if `max_steps` steps have been taken, stop with `converged` False;
+  3. otherwise set `v = momentum * v + g` and `x = x - learning_rate * v`, and count one step;
+  4. if any entry of `x` is no longer finite, stop at once with `converged` False.
+
+  `x` is returned as a NumPy array and `steps` counts the updates made. With `momentum=0.0` this is plain gradient
+  descent. The caller's `x0` must not change.
+
+  **`line_loss(params, x, y)`** is the mean squared error of the line `params = [a, b]` through the points:
+  the mean of $(a + b x_i - y_i)^2$. **`line_gradient(params, x, y)`** is its exact gradient, an array of shape
+  `(2,)`. **`least_squares_line(x, y)`** returns the least-squares `(a, b)` from the closed form.
+acceptance:
+  - "On $f(x) = 2x^2$ from 1 with learning rate 0.1, the routine follows $0.6^k$ and stops after exactly the step where the gradient first falls below `tol`"
+  - "A learning rate above the stability limit is reported as not converged, and an overflow stops the loop at once"
+  - "With momentum, every iterate matches the update rule exactly"
+  - "Descent on `line_gradient` with centred x agrees with `least_squares_line` and with `np.polyfit`"
+hints:
+  - "The loop has three exits: the gradient is small enough, the step budget is spent, or the numbers have blown up. In what order should they be tested so that a converged starting point takes zero steps?"
+  - "Use a `for` loop over `range(max_steps + 1)` or a `while True` with a counter. The velocity starts as `np.zeros_like(x)`. `np.all(np.isfinite(x))` tests for overflow. For the line, the residuals are `a + b * x - y`; the gradient is twice their mean and twice the mean of residuals times x."
+  - "Test the gradient's norm first, then the budget, then update and count, then test for overflow. `least_squares_line`: the slope is the sum of (x - mean x)(y - mean y) over the sum of (x - mean x) squared; the intercept is mean y minus the slope times mean x."
+  - |
+    ```
+    gradient_descent(grad, x0, learning_rate, tol, max_steps, momentum):
+        x = float copy of x0; v = zeros; steps = 0
+        loop:
+            g = grad(x)
+            if norm(g) <= tol: give back (x, steps, True)
+            if steps == max_steps: give back (x, steps, False)
+            v = momentum * v + g; x = x - learning_rate * v; steps = steps + 1
+            if x is not finite: give back (x, steps, False)
+    ```
+  - |
+    ```python
+    def line_gradient(params, x, y):
+        a, b = params
+        residuals = a + b * x - y
+        return np.array([2 * residuals.mean(), 2 * (residuals * x).mean()])
+    ```
+debrief: >-
+  On a quadratic the routine shrinks the error by the same factor every step, and the stability limit of 2/a is
+  exactly where it stops converging. Momentum follows its rule to the last digit. And the routine now reports
+  whether it converged, which is the difference between an optimiser and a random number generator that happens to
+  print plausible slopes. The line fit agrees with least squares because both solve the same first-order condition,
+  one in closed form and one a step at a time.

@@ -1,0 +1,61 @@
+id: CAP02.part1
+title: "Part 1: Checked figures"
+type: data
+brief_mode: specified
+npc: tobias
+datasets: [v1/market/securities.csv]
+concepts: [ds.data_cleaning, se.assertions, fin.point_in_time_fundamentals]
+revisits: [fin.income_statement, fin.balance_sheet, fin.cash_flow_statement, fin.free_cash_flow, ds.pandas_merge, ds.pandas_reshape]
+limits: {run_s: 20, check_s: 30, cpu_s: 120, wall_s: 150, memory_mb: 1024}
+brief: |
+  Nothing in the system may rest on a figure nobody has checked. Tobias's specification for the loader:
+
+  > **`load_company(ticker, folder=".", as_of=None)`** reads `filings/<ticker>.csv`,
+  > `chart_of_accounts.csv` and `securities.csv` from `folder`, and returns a dict:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"profile"` | a dict with the company's `"ticker"`, `"name"`, `"sector"` and `"currency"` |
+  > | `"income"`, `"balance"`, `"cash_flow"` | DataFrames indexed by `fiscal_year` (ints, ascending) with exactly the columns of `research_rules.TEMPLATE`, in order, as floats, in the template's signs. `free_cash_flow_m` is derived (the briefing's FCF). |
+  > | `"sources"` | a dict keyed by `(statement, field, fiscal_year)`, for every figure in the three tables: the list of the filing lines it was taken from, each written `"filings/<ticker>.csv:<line>"` with the header as line 1. A nil figure has no lines; free cash flow has the lines of its three inputs. |
+  > | `"issues"` | a DataFrame with the columns `kind`, `statement`, `fiscal_year`, `item`, `as_filed`, `as_used`, `sources`: one row per problem found (below) |
+  > | `"articulation"` | a DataFrame with the columns `identity`, `fiscal_year`, `difference` and `holds`: every identity in `research_rules.IDENTITIES` for every year of the income statement, on the figures you return |
+  >
+  > The rules:
+  >
+  > 1. **Versions.** Use only the reports published by `as_of` (an ISO date; `None` means every report). Each
+  >    figure is the version printed by the latest of them. Where it differs from the version first
+  >    published, report a `"restatement"`: `as_filed` the first version, `as_used` the latest.
+  > 2. **Labels.** Map labels with the chart. A label the chart does not map is an `"unmapped"` issue (`item`
+  >    the label, `as_filed` the amount, the line in `sources`): never guess it and never drop it silently.
+  >    Once you have read what a new label means, you may map it yourself in your code.
+  > 3. **Signs.** A figure printed with the wrong sign is corrected only when flipping that one figure's sign
+  >    makes every identity it appears in hold, and is reported as a `"sign_error"` (`as_filed` the figure
+  >    as printed, in the template's orientation; `as_used` the corrected one). A company that prints its
+  >    costs as negatives has not made an error.
+  > 4. **Breaks.** Every identity and year that still fails is an `"identity"` issue: `item` the identity's
+  >    name, `as_filed` its difference, `sources` the lines of the figures it reads. Its figures stay as filed.
+  >
+  > `statement` is the figure's statement (`None` for an identity), `item` its template field, and
+  > `sources` a list of lines. An unknown ticker raises `ValueError`.
+  >
+  > T.H.
+
+  The checks load all forty companies, and deliveries of their own laid out the same way. `manifest.json`
+  lists what research planted in this delivery: use it to test your loader, not inside it.
+acceptance:
+  - "All forty companies load to the figures their filings support, in the template's signs"
+  - "The five sign errors are corrected and reported; the four restatements are reported, figure by figure"
+  - "Every figure names the filing lines of the version it uses"
+  - "On a past date the loader sees only the reports published by then"
+  - "Unknown labels and unexplained breaks are reported, never guessed or forced"
+hints:
+  - "Separate the questions: which line means which template figure, which version of each figure is the latest by the date, and only then whether the figures agree. Which of those steps can tell you that a figure's sign is wrong, and which cannot?"
+  - "A long table of every version (report, statement, field, year, amount, lines) does most of the work: group lines that map to the same figure and sum them, then take the latest report per figure and compare it with the first. A report presents the years it prints, so a figure missing from one of those years is a nil version. For signs, each identity is a sum of coefficient x figure; flipping a figure changes that sum by twice its size."
+  - "Order: read and map lines (unmapped ones become issues); flip costs if the company prints most of them negative; build versions with the nil rule; pivot the latest into the template and derive FCF; evaluate every identity; for the failing ones, try flipping each figure they read and keep a flip only if it is the one candidate after which every identity reading that figure holds; repeat until nothing changes; report what still fails."
+debrief: >-
+  Notice how much of the loader is about provenance. Every figure knows its line, every changed figure knows its
+  first version, and every correction is in the issues table. That is what lets an analyst challenge a number:
+  the answer to "where does this come from?" is a line of a filing, not a cell in somebody's spreadsheet. And
+  notice what the identities could not catch: Quillon's original FY2024 accounts articulated perfectly. Only the
+  restatement a year later shows that its revenue had been booked early.

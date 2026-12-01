@@ -1,0 +1,62 @@
+id: B1.4.apply
+title: Ingrid's question, answered properly
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [la.covariance_matrix, la.correlation_matrix, la.quadratic_forms]
+revisits: [ds.pandas_pct_change, ds.heatmaps, fin.portfolio_weights]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Ingrid Solberg wants the flagship balanced portfolio's risk measured as a whole, and the weighted sum of
+  volatilities shown beside it so that the risk committee can see why the two differ.
+
+  The portfolio holds four funds: **40% MWEI** (Meridian World Equity Index ETF), **15% HAEF** (Halberd Active
+  Equity), **35% SGBE** (Stonebridge US Government Bond ETF) and **10% KGLD** (Kestrel Physical Gold), all
+  dealt in US dollars. `fund_prices.csv` holds each fund's daily net asset value (`date`, `fund_id`, `nav`,
+  `market_price`); use `nav`. Returns are simple daily returns; volatilities are sample volatilities
+  (`ddof=1`) annualised with $\sqrt{252}$.
+
+  - **`daily_returns(fund_prices, funds)`** returns a DataFrame of daily returns: one row per date from the
+    second date on, one column per fund in the order of `funds`.
+  - **`portfolio_volatility(weights, returns)`** returns the portfolio's annualised volatility,
+    $\sqrt{252\,\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}}$, where `weights` follow the columns of `returns`.
+  - **`naive_volatility(weights, returns)`** returns the weighted sum of the funds' annualised volatilities,
+    the figure Dev reported.
+  - **`correlation_heatmap(returns)`** draws the correlation matrix as a heatmap for the committee pack and
+    returns the matplotlib `Figure`. As in A3.10, the colour scale must run from -1 to 1 with its neutral
+    colour at 0, and the funds must label the rows and columns.
+
+  Neither volatility function may modify `returns`.
+acceptance:
+  - "`daily_returns` gives 782 rows of simple returns with the columns in the order asked for"
+  - "`portfolio_volatility` equals the sample volatility of the portfolio's own daily returns, annualised: about 0.086 for the flagship"
+  - "`naive_volatility` is about 0.124 for the flagship, and equals `portfolio_volatility` for a portfolio of one fund"
+  - "The heatmap shows the correlation matrix on a scale fixed from -1 to 1, centred on 0, labelled by fund"
+hints:
+  - "Two numbers answer two different questions: what the portfolio's returns actually did, and what they would have done if every fund always moved in step with every other. Which one needs the covariances?"
+  - "Pivot the long table to dates by funds, select the columns in order, and `pct_change(fill_method=None)` (A3.5). The covariance matrix is `returns.cov()` (sample covariance, ddof=1) or `np.cov(X, rowvar=False)`. `sns.heatmap(corr, vmin=-1, vmax=1, center=0, cmap=\"vlag\", annot=True, ax=ax)` draws the matrix."
+  - "`daily_returns`: pivot `nav` to dates by `fund_id`, take `funds` as the columns, `pct_change(fill_method=None)` and drop the first row. `portfolio_volatility`: `np.sqrt(w @ Sigma @ w * 252)` with `Sigma` the sample covariance. `naive_volatility`: each column's `std(ddof=1)`, times its weight, added up, times `np.sqrt(252)`. `correlation_heatmap`: create the figure with `plt.subplots()`, draw on its axes, give it a title, return the figure."
+  - |
+    ```
+    daily_returns:        pivot nav to dates x funds; columns = funds; pct_change; drop the first row
+    portfolio_volatility: Sigma = sample covariance of the returns (n x n)
+                          give back the square root of (w' Sigma w times 252)
+    naive_volatility:     give back (weights times each fund's sample volatility), added up, times sqrt(252)
+    correlation_heatmap:  fig, ax = new figure; heatmap of returns.corr() with vmin -1, vmax 1, centre 0
+                          title; give back fig
+    ```
+  - |
+    ```python
+    def portfolio_volatility(weights, returns):
+        w = np.asarray(weights, dtype=float)
+        Sigma = returns.cov().to_numpy()        # (n, n), ddof=1
+        return float(np.sqrt(w @ Sigma @ w * 252))
+    ```
+    `naive_volatility` uses only the diagonal of the same matrix.
+debrief: >-
+  8.6% against 12.4%. The gap is diversification, and the covariance matrix shows where it comes from: the
+  bond fund's negative correlation with both equity funds, and gold's near-indifference to everything. Notice
+  that one check compared your volatility with the standard deviation of the portfolio's own daily returns.
+  They agree exactly, because $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$ is the variance of the portfolio, not an
+  estimate of it. And for a single fund the two figures coincide, as they must: diversification needs
+  something to diversify against.

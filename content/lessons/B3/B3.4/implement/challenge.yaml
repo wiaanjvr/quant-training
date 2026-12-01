@@ -1,0 +1,62 @@
+id: B3.4.implement
+title: Three models of a bad day
+type: mathematical
+brief_mode: scaffolded
+npc: ingrid
+concepts: [prob.random_variables, prob.pmf_pdf_cdf, prob.common_distributions, prob.fat_tails]
+revisits: [ds.scipy_stats, ds.seaborn_distributions]
+datasets: [v1/market/index.csv]
+brief: |
+  Ingrid wants the 12 March 2024 loss judged by three models side by side: the normal her report uses, a
+  fat-tailed Student t, and the plain record. Each model answers the same question: what is the probability
+  that a day's return is at or below a threshold?
+
+  Write four functions. `returns` is a sequence of simple daily returns as decimals (a list, a NumPy array or
+  a pandas Series); `threshold` is a return, such as `-0.0455`.
+
+  **`normal_tail(returns, threshold)`**: P(X <= `threshold`) for a normal distribution with the mean and the
+  sample standard deviation (`ddof=1`) of `returns`.
+
+  **`t_tail(returns, threshold)`**: the same for a Student t fitted with `scipy.stats.t.fit(returns)`.
+
+  **`empirical_tail(returns, threshold)`**: the share of `returns` at or below `threshold`.
+
+  **`return_period_years(p)`**: once in how many years a day with daily probability `p` should occur, using the
+  firm's 252 trading days a year. A probability of 0 never happens: return `math.inf`.
+
+  Then compute the index's daily returns from `index.csv`, take the return on 12 March 2024 as the threshold,
+  and print each model's probability and return period. Finally, show Ingrid the evidence: a Seaborn histogram
+  of the returns with `stat="density"`, and the fitted normal's pdf drawn on the same axes.
+acceptance:
+  - "`normal_tail` gives about 6.0e-6 for the 12 March 2024 loss, and exactly 0.5 at the mean"
+  - "`t_tail` gives about 0.0021, `empirical_tail` gives 3/782"
+  - "`return_period_years` turns the normal's probability into about 664 years, and 0 into infinity"
+  - "All three tail functions accept a list, an array or a Series"
+  - "The returns' histogram and the fitted normal's pdf share one chart"
+hints:
+  - "Each model is a distribution, and the question is the same for each: how much probability lies at or below the threshold? Which function of a distribution gives that?"
+  - "The cdf. `stats.norm(loc, scale).cdf(x)` with `scale` the standard deviation; `stats.t.fit(returns)` returns `(df, loc, scale)` for `stats.t.cdf(x, df, loc, scale)`. For the record, the mean of a boolean array is the share of True values. A day with probability p happens 252 p times a year on average."
+  - "Convert `returns` with `np.asarray(returns, dtype=float)`. `normal_tail`: `stats.norm(r.mean(), r.std(ddof=1)).cdf(threshold)`. `t_tail`: fit, then the t's cdf at the threshold. `empirical_tail`: the mean of `r <= threshold`. `return_period_years`: one over 252 times p, with p = 0 handled first. For the chart, `sns.histplot(returns, stat=\"density\", ax=ax)`, then `ax.plot(x, stats.norm(mean, sd).pdf(x))` over a grid `x` from `np.linspace`."
+  - |
+    ```
+    normal_tail(returns, threshold):
+        r = returns as a float array
+        give back the normal cdf at threshold, with mean r.mean() and standard deviation r.std(ddof=1)
+
+    return_period_years(p):
+        if p is 0: give back infinity
+        give back 1 / (252 * p)
+    ```
+  - |
+    ```python
+    def t_tail(returns, threshold):
+        df, loc, scale = stats.t.fit(np.asarray(returns, dtype=float))
+        return float(stats.t.cdf(threshold, df, loc, scale))
+    ```
+    `normal_tail` has the same shape with `stats.norm`.
+debrief: >-
+  The three models agree on the question and disagree on the answer by a factor of six hundred. The normal's
+  0.000006 makes 12 March a once-in-660-years event; the t's 0.002, once in under two years; the record, once a
+  year. The t is not proven right by being closer: it was fitted to the same three years, and it still treats
+  each day as independent of the last. But the normal is shown to be wrong, by its own arithmetic: it gave the
+  data almost no chance of happening.

@@ -1,0 +1,66 @@
+id: C2.P1.part1
+title: "Part 1: Checked figures"
+type: data
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/market/securities.csv, v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+concepts: [se.assertions, ds.pandas_merge]
+revisits: [fin.free_cash_flow]
+brief: |
+  Nothing in the pack may be computed from figures that do not add up. Tobias's specification for the
+  first part:
+
+  > **`load_company(ticker, folder=".")`** reads `securities.csv`, `income_statement.csv`,
+  > `balance_sheet.csv` and `cash_flow.csv` from `folder` and returns a dict:
+  >
+  > - `"profile"`: a dict with the company's `"ticker"`, `"name"`, `"sector"` and `"currency"`;
+  > - `"income"`, `"balance"`, `"cash_flow"`: the company's rows of each statement as DataFrames indexed by
+  >   `fiscal_year` (sorted), without the `ticker` and `currency` columns.
+  >
+  > A ticker that is not in `securities.csv` raises `ValueError`.
+  >
+  > **`articulation(company)`** takes such a dict and returns a DataFrame with the columns `identity`,
+  > `fiscal_year`, `difference` and `holds`: one row for each of the eleven identities below and each
+  > fiscal year of the income statement, ordered by identity (in the table's order) and then by year.
+  > `difference` is the left side minus the right side, as a float; `holds` is `True` when its absolute
+  > value is at most 0.005 (half the smallest unit in the statements). A figure that is missing makes the
+  > difference `NaN`, and a `NaN` difference does not hold.
+  >
+  > | `identity` | Left side | Right side |
+  > |---|---|---|
+  > | `gross_profit` | gross profit | revenue - cost of sales |
+  > | `ebitda` | EBITDA | gross profit - operating expenses + other operating income |
+  > | `operating_profit` | operating profit | EBITDA - D&A - impairment |
+  > | `net_income` | net income | operating profit - interest expense - tax expense |
+  > | `balance_sheet` | total assets | total liabilities + total equity |
+  > | `equity` | total equity | share capital + retained earnings |
+  > | `operating_cash_flow` | CFO | the cash flow statement's net income + D&A + impairment + other non-cash items + change in working capital |
+  > | `net_income_tie` | the cash flow statement's net income | the income statement's net income |
+  > | `cash_roll` | cash at the end | cash at the start + CFO + investing + financing cash flows |
+  > | `cash_tie` | cash at the end | the balance sheet's cash of the same year |
+  > | `opening_cash` | cash at the start | the balance sheet's cash of the year before |
+  >
+  > **`assert_articulates(company)`** raises `AssertionError` if any identity fails to hold, with a message
+  > that names the ticker, the first failing identity (in the order above) and its fiscal year written as
+  > `FY2024`; otherwise it returns `None`.
+  >
+  > T.H.
+
+  Your functions must work on any folder: the checks call them on deliveries of their own as well as on
+  the real files (`load_company("TMH")`).
+acceptance:
+  - "`load_company` returns the profile and three statements indexed by fiscal year; an unknown ticker raises `ValueError`"
+  - "`articulation` gives 55 rows for a company with five years: eleven identities, each year, in order"
+  - "Every company in the universe, banks included, articulates"
+  - "A delivery with one figure broken fails exactly the identities that figure touches, and `assert_articulates` names the first"
+hints:
+  - "Each identity compares two sides that should be equal. Before writing any of them, how will you line up the three statements so that every identity reads the same year from each, and the year before where it needs it?"
+  - "`reindex` the balance sheet and the cash flow statement onto the income statement's years, so that a missing year becomes NaN rather than an error. For the year before, `reindex(years - 1)` on the balance sheet's cash gives last year's figure on this year's row. NaN compares as False with `<=`."
+  - "Compute each identity's difference as a Series indexed by year, keep them in a dict keyed by identity name in the specified order, then build one row per identity and year. `holds` is `difference.abs() <= 0.005`. `assert_articulates` filters the rows that do not hold and raises with the first one's identity and year."
+debrief: >-
+  Eleven subtractions, and the pack now cannot start on statements that contradict themselves. Notice that the
+  identities are the links of a three-statement model run backwards: in C2.9 you built statements that had to
+  balance; here you test statements somebody else built. The banks passed too. Their figures articulate
+  perfectly, which is a reminder that articulation proves arithmetic, not meaning: a bank's EBITDA adds up and
+  still tells you nothing.

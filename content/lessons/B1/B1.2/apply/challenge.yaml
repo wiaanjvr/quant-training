@@ -1,0 +1,75 @@
+id: B1.2.apply
+title: Eleanor's look-through
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [la.matrix_multiplication, la.matmul_shapes]
+revisits: [ds.numpy_vectorisation, se.unit_tests]
+datasets: [v1/market/prices.csv]
+limits: {check_s: 4}
+brief: |
+  Eleanor Vale wants every family's exposure to every company, through the funds they hold. Two files are in
+  your workspace:
+
+  - `fund_positions.csv`: `client_id`, `fund_id`, `value_usd`. Each family's holding in each fund, in US
+    dollars at the 30 October 2026 close.
+  - `fund_holdings.csv`: `fund_id`, `ticker`, `weight`. Each fund's latest published holdings, as decimals
+    of the fund's net asset value. The two Meridian index funds (MWEI and MWEF) hold all sixty companies at
+    index weight; Halberd (HAEF) keeps 3% in cash; the Corran Property Investment Trust (CPIT) borrows 20%
+    of its value and holds 120% in property shares; the bond and gold products (SGBE, KGLD) hold no
+    companies at all, so they have no rows.
+
+  Weights are used exactly as published: never rescale a fund's weights to add up to one.
+
+  Write three functions. `clients`, `funds` and `tickers` are lists, and every matrix's rows and columns
+  follow their order.
+
+  - **`holdings_matrix(fund_holdings, funds, tickers)`** returns `H`, a NumPy array of shape
+    `(len(funds), len(tickers))`, with zeros where a fund does not hold a company (a whole row of zeros for a
+    fund with no company holdings).
+  - **`position_matrix(fund_positions, clients, funds)`** returns `F`, a NumPy array of shape
+    `(len(clients), len(funds))`, in US dollars, zero where a family does not hold a fund.
+  - **`look_through(F, H)`** returns each family's dollars in each company, shape `(len(clients), len(tickers))`.
+    Naledi will run it on all 300 portfolios in the firm's planning model, so it must be at least **20
+    times faster** than a Python triple loop on 300 families, six funds and sixty companies.
+
+  Tobias also wants **tests**: write at least two functions whose names start with `test_`, each calling
+  `look_through` on small matrices you build by hand and asserting the answer (plain `assert`, or
+  `np.testing.assert_allclose` as in A3.8). He will run them against two broken versions of
+  `look_through`: one that returns the product the wrong way round, as tickers by clients, and one that
+  scales any fund whose weights add up to more than one back down to one, losing CPIT's borrowing. Your
+  tests must pass on a correct `look_through` and fail on both broken ones.
+acceptance:
+  - "`H` and `F` follow the orders of `funds`, `tickers` and `clients`, with zeros where nothing is held"
+  - "`look_through(F, H)` gives every family's dollars in every company; the Marchetti family's look-through to Pennant Financial is USD 732,128"
+  - "`look_through` is at least 20 times faster than a triple loop on 300 families"
+  - "Your `test_` functions pass on a correct look-through and catch both broken ones"
+hints:
+  - "Write the shapes in words before anything else: families by funds, times funds by companies. Which index disappears, and what does a single entry of the result mean?"
+  - "A pivot builds each table, `reindex(index=..., columns=...)` puts its rows and columns in the order you were given, and `fillna(0.0)` fills the gaps. The product itself is NumPy's `@`, which runs the loops of your Implement stage in compiled code."
+  - "`holdings_matrix` and `position_matrix` are pivot, reindex, fill, `to_numpy()`. `look_through` is one product. For the tests, build a tiny case you can work out with a pencil: one family, two funds, two companies, with one fund's weights adding up to more than one. Assert the whole expected matrix, so that a result with the wrong shape or the wrong numbers both fail."
+  - |
+    ```
+    holdings_matrix:  pivot fund_holdings to funds x tickers; reindex to (funds, tickers); fill 0
+    position_matrix:  pivot fund_positions to clients x funds; reindex to (clients, funds); fill 0
+    look_through:     F times H (matrix product)
+
+    test_geared_fund:
+        F = one family with 100 in a fund whose weights are 0.6 and 0.6
+        assert look_through(F, H) is [[60, 60]]
+    ```
+  - |
+    ```python
+    def test_look_through_adds_across_funds():
+        F = np.array([[1_000_000.0, 2_000_000.0]])         # one family, two funds
+        H = np.array([[0.05, 0.95], [0.02, 0.98]])        # two funds, two companies
+        np.testing.assert_allclose(look_through(F, H), [[90_000.0, 2_910_000.0]])
+    ```
+    A second test needs a fund whose weights add up to more than one, and a result that is not symmetric.
+debrief: >-
+  One product turned eight statements of funds into eight rows of companies. The Okafors' largest company
+  exposure turns out to be Castlegate Property, held through an index fund and a property trust at once,
+  and Pennant Financial sits at the top of most families' lists because the index weights it heavily. Look
+  at your row totals too: they are not the families' fund totals, because cash, borrowing, bonds and gold
+  all sit between a family's money and its companies. Your tests earned their place by failing on the two
+  mistakes that a shape check alone would not catch.

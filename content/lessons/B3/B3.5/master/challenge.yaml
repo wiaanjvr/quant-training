@@ -1,0 +1,103 @@
+id: B3.5.master
+title: "Assessment: two offers, one family"
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [prob.expectation, prob.lotus]
+revisits: [prob.pmf_pdf_cdf, prob.random_variables, ds.numpy_vectorisation, fin.compounding]
+brief: |
+  A second bank has heard about the Verity Cloud note and made its own offer to the Okafor Family Trust. Camille
+  wants both judged the same way, on the same page.
+
+  > **Offer A** is the Verity Cloud note: one year; per 100 of notional it pays `coupon` (11) whatever happens,
+  > plus 100 if the price relative R is at or above `barrier` (0.70), or `100 * R` if it is below. Research's view:
+  > ln R is normal with mean 0.06 and standard deviation 0.30.
+  >
+  > **Offer B** is a two-year capital-protected note on the Meridian World Equity Index ETF (MWEI). At maturity it
+  > pays 100, plus `participation` (60%) of the ETF's rise over the two years, with the rise counted up to `cap`
+  > (30%) at most: 100 + 100 x 0.6 x the rise, where the rise is R - 1 if that is between 0 and 0.30, 0 if R is
+  > below 1, and 0.30 above that. Research's view: ln R over the two years is normal with mean 0.10 and standard
+  > deviation 0.24.
+  >
+  > For both, ignore fees and the risk that the bank fails to pay. I will say so in the paper.
+  >
+  > **`convertible_payoff(relative, coupon, barrier)`** and **`protected_payoff(relative, participation, cap)`**:
+  > each offer's payoff per 100, for a single relative or a NumPy array of them.
+  >
+  > **`summarise(payoff, m, s, years, n, rng)`**: simulate `n` relatives with ln R normal (mean `m`, standard
+  > deviation `s`), drawing only from `rng`, apply `payoff` (a function that takes an array of relatives and
+  > returns an array of payoffs), and return a dict with:
+  >
+  > - `"expected"`: the mean payoff per 100;
+  > - `"annualised"`: that expected payoff as an annual rate, compounded over `years`;
+  > - `"p_loss"`: the share of outcomes in which the payoff is below 100;
+  > - `"p05"`: the 5% quantile of the payoffs, as `np.quantile` computes it.
+  >
+  > Run both offers with 200,000 draws each from one `np.random.default_rng(20261201)`.
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Both payoffs are right for numbers and arrays, at and around the barrier, the floor and the cap"
+  - "`summarise` is reproducible from `rng`, and its expected payoffs agree with the exact 107.82 (A) and 107.95 (B)"
+  - "A annualises to about 7.8% a year and B to about 3.9%; B never pays back less than 100"
+  - "A's 5% quantile is about 75.8; B's is 100"
+hints:
+  - "Each offer is a function of one random variable. LOTUS by simulation: draw the relative, apply the payoff, and summarise the payoffs. Annualising undoes compounding over the term."
+  - "`np.where` and `np.clip` (or `np.minimum` with `np.maximum`) build vectorised payoffs. `np.exp(rng.normal(m, s, n))` draws the relatives. A total growth factor over `years` corresponds to an annual rate of factor to the power 1 / years, minus 1."
+  - "`protected_payoff`: 100 plus 100 times participation times the rise clipped between 0 and cap. `summarise`: draw, apply `payoff`, then the mean, `(mean / 100) ** (1 / years) - 1`, the mean of `payoffs < 100`, and `np.quantile(payoffs, 0.05)`. Pass `lambda r: protected_payoff(r, 0.6, 0.30)` as the payoff for offer B."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.expectation
+    prompt: >-
+      Offer A annualises to about 7.8% and offer B to about 3.9%. A junior adviser proposes recommending A because its
+      expected return is twice B's. What is missing from that argument?
+    options:
+      - "Nothing: a higher expected return is always better"
+      - "That both expectations are averages under research's assumed views, not prices or forecasts; that A has about an 8% chance of losing between 19% and 89% while B, in this model, never returns less than 100; and that the choice depends on what the family can afford to lose"
+      - "Only the fees, which would reverse the ranking"
+      - "That A's figure is for one year and B's for two, so A should be halved"
+    answer: 1
+    explain: >-
+      The expected value is one summary of a distribution, and for these two products it hides the part that
+      differs most: the left tail. A family for whom a 30% loss on this money would be a disaster should weigh the
+      8% chance of it far more heavily than the extra expected return. And every figure here rests on research's
+      view of two assets, which is a judgement, not a market price.
+  - id: u2
+    type: mcq
+    concept: prob.random_variables
+    prompt: "In your model, offer B never pays back less than 100. What does that leave out?"
+    options:
+      - "Nothing: capital protection means the capital is safe"
+      - "The protection is a promise by the issuing bank, so it is only as good as the bank, and the model ignores that risk; and in about a third of outcomes the trust gets exactly 100 back after two years, which loses to inflation and to a deposit"
+      - "Only the ETF's dividends"
+      - "That the cap might be raised later"
+    answer: 1
+    explain: >-
+      "Capital protected" is a statement about the payoff formula, not about the world: if the issuer cannot pay,
+      the formula is worth nothing. And getting your nominal money back after two years is a real loss of
+      purchasing power, which a probability of loss defined as "below 100" does not count.
+  - id: u3
+    type: mcq
+    concept: prob.lotus
+    prompt: >-
+      Offer B's expected payoff is 107.95 after two years. Why report it as 3.9% a year rather than 7.95%, or 7.95% /
+      2 = 3.97%?
+    options:
+      - "Because 3.9% sounds more conservative"
+      - "Because products with different terms can only be compared at a common rate, and a two-year growth factor of 1.0795 corresponds to (1.0795)^(1/2) - 1 = 3.9% a year compounded; dividing by two ignores compounding"
+      - "Because expected values cannot be added"
+      - "Because B's payoff is capped"
+    answer: 1
+    explain: >-
+      Seven point nine five per cent over two years against seven point eight per cent over one is not a fair
+      comparison: the money is tied up twice as long. Annualising with compounding (lesson A1.1) puts both on a
+      per-year footing. It is still an annualised expectation, with all the caveats of the expectation itself.
+debrief: >-
+  On one page: A, 107.8 after a year, with an 8% chance of losing 19% or more and a 5% quantile near 76; B, 107.9
+  after two years, never below 100 in the model, about 3.9% a year. The expectations alone would have favoured A by
+  a wide margin, and the rest of the page is why Camille will not lead with them. One function, `summarise`, valued
+  both: LOTUS does not care what the payoff looks like, only that you can compute it for each draw. What it cannot
+  do is make research's two views right, or the issuers safe.

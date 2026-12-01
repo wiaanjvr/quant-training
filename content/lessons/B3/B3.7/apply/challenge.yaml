@@ -1,0 +1,61 @@
+id: B3.7.apply
+title: Gold in the balanced portfolio
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [prob.sum_variance, prob.covariance, prob.conditional_distributions]
+revisits: [prob.variance, fin.portfolio_weights]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  The scenarios made the argument. Eleanor wants it on the firm's own three years of data before research's
+  proposal goes to the investment committee.
+
+  > The balanced model portfolio is 60% MWEI and 40% SGBE, rebalanced every day. Research proposes moving part of it
+  > into the gold ETC, KGLD. I want the volatility of the mix for any share of gold, the share that would have made
+  > it calmest, and what gold did on the portfolio's worst days.
+  >
+  > | Function | Returns |
+  > |---|---|
+  > | `sample_covariance(x, y)` | the sample covariance of two equal-length series, with `ddof=1` |
+  > | `mix_volatility(p, y, shares)` | for each share `w` in `shares`, the annualised volatility (square root of 252) of the daily returns `(1 - w) * p + w * y`, as a list in the same order |
+  > | `best_share(p, y)` | the share `w` of `y` that minimises the variance of `(1 - w) * p + w * y` |
+  > | `bad_day_mean(y, p, q)` | the mean of `y` on the days when `p` is at or below its `q` quantile, as `np.quantile` computes it |
+  >
+  > E.V.
+
+  `p` and `y` are daily NAV returns on the same dates, as pandas Series or NumPy arrays. Compute
+  `mix_volatility` and `best_share` from the variances and the covariance of `p` and `y` (all with `ddof=1`), not
+  by building and measuring every mix. Then print, for the balanced portfolio and gold: the volatilities at shares
+  of 0, 10% and 30%, the best share, and gold's mean return on the portfolio's worst 5% of days beside its mean on
+  all days.
+acceptance:
+  - "The balanced portfolio's volatility is 9.29%, and 8.26% with 10% in gold"
+  - "The best share of gold is about 0.31, at a volatility of about 7.3%"
+  - "On the portfolio's worst 5% of days, gold's mean return was about +0.11%"
+  - "Volatilities from the formula agree exactly with the volatility of each mix computed day by day"
+hints:
+  - "The mix is a weighted sum of two random variables. Everything you need about its spread is in three numbers: the two variances and the covariance."
+  - "Var((1 - w)P + wY) = (1 - w)^2 Var P + w^2 Var Y + 2w(1 - w) Cov(P, Y). Setting the derivative in w to zero gives w* = (Var P - Cov) / (Var P + Var Y - 2 Cov). The bad days are `p <= np.quantile(p, q)`."
+  - "`sample_covariance`: the sum of the products of deviations from each mean, over n - 1. `mix_volatility`: the three numbers once, then the formula for each share, its square root times sqrt(252). `best_share`: the formula above. `bad_day_mean`: a boolean mask from the quantile, then the mean of `y` where it is true."
+  - |
+    ```
+    mix_volatility(p, y, shares):
+        vp = sample variance of p; vy = sample variance of y; cov = sample_covariance(p, y)
+        for each w in shares:
+            var = (1 - w)^2 vp + w^2 vy + 2 w (1 - w) cov
+            collect sqrt(252 x var)
+    ```
+  - |
+    ```python
+    def best_share(p, y):
+        vp, vy = np.var(p, ddof=1), np.var(y, ddof=1)
+        cov = sample_covariance(p, y)
+        return float((vp - cov) / (vp + vy - 2 * cov))
+    ```
+debrief: >-
+  Gold's volatility was 14.8%, and the balanced portfolio's 9.3%; ten per cent in gold would have brought the
+  portfolio down to 8.3%, and the calmest mix, about 31% in gold, to 7.3%. The whole effect is in one covariance,
+  slightly negative over these three years, and on the portfolio's worst forty days gold rose a little on average.
+  That is the case for gold as a diversifier on this data. It is not a case for 31%: the minimum-variance share
+  ignores gold's expected return, which was negative here, and three years of correlations are a thin basis for a
+  model portfolio.

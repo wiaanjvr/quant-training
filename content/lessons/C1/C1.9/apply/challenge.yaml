@@ -1,0 +1,73 @@
+id: C1.9.apply
+title: The Montague capital account
+type: data
+brief_mode: scaffolded
+npc: eleanor
+concepts: [fin.private_market_returns, fin.illiquidity]
+revisits: [fin.liquidity, fin.time_value, py.accumulators, fin.pooled_vehicles]
+brief: |
+  Eleanor wants the Montague trustees to see Kingsbridge year by year, on their own cash, before they
+  decide on a second commitment. The fund's annual capital account statement is in your workspace:
+
+  - `kingsbridge_annual.csv`: `year,called,distributed,nav`, one row per year from 2018 to 2025, in GBP:
+    the capital called from the trust in the year, the distributions paid to it, and the manager's NAV of
+    its stake at the year end.
+
+  The commitment was GBP 10,000,000. The firm treats each year's calls and distributions as made at the
+  year end, so a stake's net flows are `distributed - called` for each year, in order. Paste in your
+  Implement functions.
+
+  **`load_statement(path)`**: a list of dicts in file order, with `"year"` an int and `"called"`,
+  `"distributed"` and `"nav"` floats.
+
+  **`j_curve(statement)`**: a list with one dict per year:
+
+  | Key | Meaning |
+  |---|---|
+  | `"year"` | the year |
+  | `"cumulative"` | the running total of net flows to the end of that year (negative while the trust is out of pocket) |
+  | `"dpi"`, `"tvpi"` | the multiples to date, with that year's NAV |
+  | `"irr"` | the IRR to date: the net flows from the first year to this one, with this year's NAV added to its flow; `None` for the first year, which has only one date |
+
+  **`summary(statement, commitment)`**: a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"paid_in"`, `"distributed"`, `"nav"` | totals to date and the latest NAV |
+  | `"unfunded"` | the commitment not yet called: money the trust must keep ready |
+  | `"dpi"`, `"tvpi"`, `"irr"` | to the latest year end |
+  | `"trough_year"`, `"trough"` | the year the cumulative net flow was lowest, and that value |
+  | `"breakeven_year"` | the first year the cumulative net flow was zero or more, or `None` |
+
+  Do not round.
+acceptance:
+  - "The statement loads with ints and floats, in order"
+  - "The running net flow, the multiples and the interim IRRs are computed for every year, the first IRR being `None`"
+  - "The interim IRR uses that year's NAV as its last flow, never a later year's"
+  - "The summary's unfunded commitment, trough and break-even year follow from the cash"
+hints:
+  - "Each row of the J-curve is the same question asked at a different date: if the trust had sold its stake at the NAV that year, what would its cash flows have returned?"
+  - "A running total is an accumulator: add each year's net flow to it and record it. The interim IRR's flows are the net flows so far, with the NAV added to the last. `min` with a `key` finds the trough."
+  - "Loop over the years with an index. Keep running sums of called and distributed; for the IRR, build `flows = net[:k + 1]` and add the year's NAV to `flows[-1]` (on a copy), then call your `irr`. In `summary`, reuse the last J-curve row, and scan the rows for the first non-negative cumulative."
+  - |
+    ```
+    net = [distributed - called for each year]
+    running = 0, paid = 0, out = 0
+    for k, row in enumerate(statement):
+        running += net[k]; paid += called; out += distributed
+        dpi = out / paid; tvpi = (out + nav) / paid
+        irr = None if k == 0 else irr(net[:k] + [net[k] + nav])
+    ```
+  - |
+    ```python
+    def load_statement(path):
+        with open(path, newline="", encoding="utf-8") as handle:
+            return [{"year": int(r["year"]), "called": float(r["called"]),
+                     "distributed": float(r["distributed"]), "nav": float(r["nav"])}
+                    for r in csv.DictReader(handle)]
+    ```
+debrief: >-
+  The table tells the trustees what the brochure did not: the stake was below its cost for two years, the
+  trust was GBP 6.6 million out of pocket at the bottom, it took until 2025 to see more cash back than it
+  paid, and the return on the actual cash is 13.2% a year, a third of which is still an estimate. A second
+  commitment starts its own J-curve from the beginning.

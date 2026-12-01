@@ -1,0 +1,101 @@
+id: B4.4.master
+title: "Assessment: a test the firm can trust"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.null_alternative, stat.p_values, stat.type_errors, stat.t_tests]
+revisits: [stat.confidence_intervals, stat.t_distribution, prob.conditional, prob.base_rates, ds.scipy_stats]
+datasets: [v1/market/fundamentals.csv, v1/market/prices.csv]
+limits: {check_s: 8}
+brief: |
+  Tobias's dividend idea will not be the last "group A beats group B" claim to reach Eleanor's desk, and she wants
+  one test the firm uses for all of them. Her note:
+
+  > I want a test whose error rates I can state to a client. How you build it is yours. I will judge it by how it
+  > behaves on thousands of comparisons where I know the truth.
+  >
+  > **`difference_p_value(group_a, group_b)`**: two samples of returns (lists or arrays) of any sizes from two
+  > upwards. Return the two-sided p-value for the null hypothesis that the two populations have the same mean
+  > return. Groups of different sizes and different spreads must not fool it: when the means are equal it may
+  > reject at 5% no more often than 5% of the time. When the means differ by a lot, in either direction, it must
+  > usually say so. It must not change what it is given.
+  >
+  > Then use it on Tobias's two cohorts, built exactly as before (dividend payers of the year before; raised or
+  > not; the price return from the first trading day on or after 1 March of the next year to the last trading
+  > day before 1 March of the year after), and give me `FINDINGS`: `"difference_2023"` (the raisers' mean return
+  > minus the others' for FY2023), `"p_value_2023"` and `"p_value_2024"` (your function's p-values, raisers as
+  > `group_a`), `"significant"` (whether either cohort is significant at 5%), `"verdict"` (one of `"raisers
+  > outperform"`, `"no evidence either way"`, `"raisers underperform"`) and `"caveat"` (a sentence or two on what
+  > the test cannot show).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "When two groups have equal means, whatever their sizes and spreads, the function rejects at 5% no more than about 5% of the time"
+  - "When the means differ by a lot, in either direction, it rejects most of the time; swapping the groups leaves the p-value unchanged"
+  - "FY2023's difference is about +0.086, and both cohorts' p-values are well above 0.05"
+  - "The verdict follows from the evidence"
+hints:
+  - "Two different mistakes are being tested: rejecting a true null too often, and missing a real difference. Which assumption, if it is wrong, makes a two-sample test reject too often when the smaller group is the more volatile one? And what makes a test blind to a difference in one direction?"
+  - "Welch's two-sample t-test, two-sided, does not assume equal variances. You built it in the Implement challenge; `scipy.stats.ttest_ind(a, b, equal_var=False)` gives the same p-value. You can check your function's false-positive rate yourself: simulate many pairs of groups with equal means and unequal sizes and spreads, and count how often p is below 0.05."
+  - "`difference_p_value` returns Welch's two-sided p-value. Build each cohort with two pivots (dividends by ticker and year; closes by date and ticker), keep the previous year's payers, and split their returns by whether the dividend rose. A verdict of outperformance or underperformance needs a significant result pointing that way."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.p_values
+    prompt: >-
+      Suppose FY2023 had come out at p = 0.03 instead of 0.42. Would the firm then be justified in tilting client
+      portfolios towards dividend raisers?
+    options:
+      - "Yes: p below 0.05 means the effect is real"
+      - "No: one significant cohort is one market year and 54 companies whose returns move together, one company could drive it, the next cohort may disagree, and a significant gap is not yet an important one: its size after costs, and whether it persists out of sample, still decide whether it is worth acting on"
+      - "Yes, provided the effect is at least 5 percentage points"
+      - "No, because p-values below 0.05 are usually errors"
+    answer: 1
+    explain: >-
+      Significance answers one narrow question: is this gap unusual if nothing is going on? It does not say the gap
+      will recur, that it is large enough to matter after trading costs, or that one stock did not make it. A
+      backtest on one year is not a forecast, and with many ideas tested, some will clear 0.05 by chance, which the
+      next lesson counts.
+  - id: u2
+    type: mcq
+    concept: stat.type_errors
+    prompt: >-
+      A colleague writes in the minutes: "The test showed that raising a dividend has no effect on returns." What is
+      wrong with that sentence?
+    options:
+      - "Nothing: p = 0.42 shows there is no effect"
+      - "Failing to reject the null is not evidence that it is true: the 95% interval for the gap, about -13% to +30%, contains large effects in both directions, and with this little data a real effect of several points would usually be missed"
+      - "The test should have been one-sided"
+      - "The sentence is right for FY2023 but wrong for FY2024"
+    answer: 1
+    explain: >-
+      The test was not able to tell. A large p-value from a small, noisy sample is a statement about the data's
+      weakness, not about the world: the interval shows how much is still possible. The accurate minute is "no
+      evidence either way at this sample size", with the interval beside it.
+  - id: u3
+    type: mcq
+    concept: stat.t_tests
+    prompt: >-
+      Your test treats the 54 companies' returns as independent draws. Which feature of this data set most
+      undermines that?
+    options:
+      - "The returns are measured in different currencies"
+      - "All 54 companies lived through the same market year, and companies in the same sector move together, so their returns share common shocks; the effective number of independent observations is smaller than 54, and the p-value overstates the evidence"
+      - "Some companies raised their dividend by more than others"
+      - "The cohort excludes companies that paid no dividend"
+    answer: 1
+    explain: >-
+      The t-test's standard error assumes each observation adds independent information. Returns over one shared year
+      do not: if Energy had a good year and most energy companies raised their dividends, the "raiser effect" is a
+      sector effect. Correlated observations make any standard error too small. Lesson B4.10 builds a test that
+      assumes far less, and sector-matched comparisons are the usual practical fix.
+debrief: >-
+  Your function passed the test that matters: on comparisons with equal means, unequal groups and unequal spreads,
+  it rejected no more often than it promised, and it found large differences whichever way they ran. A pooled
+  t-test fails the first part on groups of 40 and 14, rejecting a true null about one time in ten; a one-sided test
+  fails the second. On Tobias's cohorts it says what the last challenge did: an 8.6-point gap one year and a
+  9.9-point gap the other way the next, neither distinguishable from noise. The verdict is "no evidence either way",
+  and the honest minute adds that this data could not have shown a modest real effect if there were one.

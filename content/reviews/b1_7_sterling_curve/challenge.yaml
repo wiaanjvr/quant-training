@@ -1,0 +1,35 @@
+id: R.b1_7_sterling_curve
+title: A smooth curve through seven yields
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [la.least_squares, la.orthogonality]
+datasets: [v1/finance/yield_curves.csv]
+brief: |
+  > Camille's sterling clients get a chart of the gilt curve each month, and she wants a smooth line through
+  > the seven points instead of my zigzag. A curve with three numbers, the closest one to the data, and the
+  > misses at each tenor so that she can see where it is off.
+  >
+  > Dev
+
+  `yield_curves.csv` holds government yields as decimals (`date`, `currency`, `tenor`, `yield`); the tenors
+  `3M`, `6M`, `1Y`, `2Y`, `5Y`, `10Y` and `30Y` are 0.25, 0.5, 1, 2, 5, 10 and 30 years.
+
+  Write **`fit_curve(years, yields)`** for 1-D arrays of the same length. It fits
+  $y = a + bT + cT^2$ by least squares, using the QR factorisation of the matrix with columns $1$, $T$ and
+  $T^2$ (`np.linalg.qr`; then solve the triangular system). It returns `(coefficients, residuals)`:
+  `coefficients` is the array `[a, b, c]` and `residuals` the actual yields minus the fitted ones.
+acceptance:
+  - "The coefficients match the least-squares fit for the GBP curve on 30 October 2026, and for any other curve"
+  - "The residuals are orthogonal to the three columns: they add up to zero, and so do their products with `T` and `T**2`"
+  - "The fit goes through QR"
+hints:
+  - "Seven equations, three unknowns: no curve of this shape goes through every point. Which condition do the residuals of the closest one satisfy?"
+  - "`np.column_stack([np.ones(n), T, T**2])` builds the matrix. `Q, R = np.linalg.qr(X)` factorises it, and `scipy.linalg.solve_triangular(R, Q.T @ yields)` solves for the coefficients."
+  - "Build `X`, factorise, solve `R c = Q' y`, and return the coefficients with `yields - X @ coefficients`."
+debrief: >-
+  The fitted curve misses the GBP points by at most about three basis points: a short end that dips, a long end
+  that flattens. Notice what the residuals had to do: they add up to zero and are orthogonal to $T$ and $T^2$,
+  because the fit is a projection onto those three columns. A quadratic is a description of seven numbers on
+  one day. It is not a model of how the curve behaves, and it should never be used to read off a yield beyond
+  thirty years.

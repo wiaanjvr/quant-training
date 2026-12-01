@@ -1,0 +1,96 @@
+id: B2.8.master
+title: "Assessment: where the extra half per cent came from"
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [calc.jensen, calc.convex_sets_functions, calc.convexity_tests]
+revisits: [fin.compounding, calc.taylor, fin.portfolio_weights]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  The flagship balanced portfolio holds 40% MWEI, 15% HAEF, 35% SGBE and 10% KGLD, and is rebalanced to those
+  weights every day. Over the last three years it grew faster than the weighted average of its four funds' growth
+  rates. A trustee has asked Eleanor Vale whether that is skill.
+
+  > Use the funds' daily net asset values in `fund_prices.csv` (column `nav`), and simple daily returns from the
+  > second date on: an array with one row per day and one column per fund, in the order of `FUNDS`. Growth is
+  > continuously compounded and annualised with 252 days.
+  >
+  > **`log_growth(returns)`**: 252 times the mean of $\ln(1 + r)$ over the days: a float for a 1-D array of returns,
+  > an array with one value per column for a 2-D one.
+  >
+  > **`portfolio_returns(weights, returns)`**: the daily returns of a portfolio rebalanced to `weights` every day.
+  >
+  > **`volatility_drag(returns)`**: 252 times the mean daily return, less the log growth, per column.
+  >
+  > **`diversification_return(weights, returns)`**: the portfolio's log growth less the weighted average of the funds'
+  > log growths, $g_p - \sum_i w_i g_i$, exactly.
+  >
+  > **`diversification_estimate(weights, returns)`**: the second-order estimate of it,
+  > $\tfrac{1}{2} \times 252 \times \big(\sum_i w_i s_i^2 - s_p^2\big)$, with $s_i^2$ and $s_p^2$ the sample variances
+  > (`ddof=1`) of the funds' and the portfolio's daily returns.
+  >
+  > Then set `FLAGSHIP_DIVERSIFICATION` and `FLAGSHIP_ESTIMATE` for the flagship, and `DRAG`, a dict of each fund's
+  > volatility drag.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The flagship's diversification return is about 0.57% a year, and the second-order estimate agrees to within a few thousandths of it"
+  - "`DRAG` is close to half each fund's annualised variance"
+  - "For any long-only weights adding up to one the diversification return is at least zero; with a short position it need not be"
+hints:
+  - "Each day, the portfolio's growth factor is a weighted average of the funds' growth factors. What does Jensen's inequality say about the log of a weighted average, compared with the weighted average of the logs?"
+  - "`np.log1p` computes ln(1 + r) accurately; `.mean(axis=0)` averages each column. A portfolio rebalanced daily has return `returns @ weights` each day. Taylor: ln(1 + r) is about r - r^2/2, so a growth rate is about the mean return less half the variance, which turns the exact gap into the variance estimate."
+  - "`diversification_return`: `log_growth(portfolio_returns(w, R)) - w @ log_growth(R)`. `diversification_estimate`: `0.5 * 252 * (w @ R.var(axis=0, ddof=1) - portfolio_returns(w, R).var(ddof=1))`. Build R by pivoting `fund_prices.csv` to dates by funds on `nav`, ordering the columns as `FUNDS`, and taking `pct_change` from the second row."
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.jensen
+    prompt: "The trustee asks: \"The portfolio beat its own funds by over half a per cent a year. Is that skill, and can we count on it?\" What is the honest answer?"
+    options:
+      - "Yes: the portfolio outperformed, so the manager added value that will continue"
+      - "It is neither skill nor a promise. Rebalancing every day to fixed weights among volatile, imperfectly correlated funds lifts compound growth by Jensen's inequality, mechanically. Its size depends on the funds' future volatilities and correlations, it is measured on three past years, and it is before the costs of rebalancing"
+      - "It is an error, because a portfolio cannot grow faster than its funds"
+      - "It is luck, and will reverse"
+    answer: 1
+    explain: >-
+      ln is concave, so each day the log of the portfolio's growth factor is at least the weighted average of the funds'
+      logs. That is arithmetic, not judgement, and it would have happened for any long-only weights. A backward-looking
+      measurement of a mechanical effect is not evidence of skill and not a forecast; with calmer markets or more highly
+      correlated funds it shrinks.
+  - id: u2
+    type: mcq
+    concept: fin.compounding
+    prompt: "MWEI's average daily return, times 252, is about 5.4% a year, but its log growth is about 4.0%. Which describes what an investor in MWEI experienced, and why do they differ?"
+    options:
+      - "The 5.4%, because it is the average"
+      - "The 4.0%: it is the rate at which the money actually compounded. Averages of returns overstate growth because ln(1 + r) is concave; the gap, about 1.4% a year, is close to half MWEI's annual variance (its volatility of about 16.6%, squared and halved)"
+      - "Both equally"
+      - "Neither: only total return matters"
+    answer: 1
+    explain: >-
+      Compounding multiplies growth factors, so the rate that turns the starting value into the ending one is the
+      average log return. Jensen puts it below the average return, and Taylor sizes the gap at about half the variance:
+      0.166 squared over 2 is about 0.0138. Quoting the arithmetic average to a client overstates what their money did.
+  - id: u3
+    type: mcq
+    concept: calc.convex_sets_functions
+    prompt: "Why is the estimate $\\tfrac{1}{2}(\\sum_i w_i s_i^2 - s_p^2)$ never negative for long-only weights adding up to one, and what changes with a short position?"
+    options:
+      - "Because variances are always positive, whatever the weights"
+      - "Portfolio variance is a convex function of the weights. The portfolio is the mixture of the single-fund portfolios with weights w_i, so by Jensen its variance is at most the same mixture of the funds' variances. That needs w_i >= 0 adding up to one; with a short position the weights are no longer a mixture and the gap can be negative"
+      - "Because the funds are uncorrelated"
+      - "It can be negative whenever correlations are high"
+    answer: 1
+    explain: >-
+      Jensen's inequality is a statement about mixtures. Long-only weights that add up to one mix the funds; a short
+      position extrapolates beyond them, where convexity gives no such bound. That is why a hidden check gives your
+      function a short position and expects a negative result rather than a clipped zero.
+debrief: >-
+  About 0.57% a year, the difference between the flagship's growth and the weighted average of its funds' growth,
+  with nothing in it that a manager decided beyond rebalancing. The logarithm is concave, so each day the rebalanced
+  portfolio's log return is at least the weighted average of the funds'. Variance is convex, so the second-order
+  estimate of the gap is never negative for long-only weights. The same inequality, applied to one fund, is the
+  volatility drag that separates an average return from a compound one. Neither number is skill, and neither is a
+  forecast.

@@ -2,7 +2,7 @@
 
 **Read with:** [Database schema](05-database-schema.md) · [Python execution](07-python-execution.md) · [Content authoring](content-authoring.md)
 
-This document describes the system as built at Milestone 1 and the seams left for what follows.
+This document describes the system as built (Milestones 1 to 3) and the seams left for what follows.
 
 ## 1. Principles
 
@@ -122,7 +122,7 @@ sequenceDiagram
 | **Code review** | AST analysis producing notes with a reason: shadowed built-ins, mutable defaults, bare or silent `except`, `== None`, terse names, unused imports, missing docstrings (when the challenge asks for them). Advisory unless a challenge sets `quality: {required: true}`. |
 | **Error tutor** | Maps a Python error to *what happened*, *the idea behind it* and *a question to ask yourself*. It never supplies a fix. |
 | **Hint engine** | Five levels per challenge, revealed in order; capped at three for independent assessments; solution reveal only after three failed submissions and never before a pass on an independent assessment. |
-| **Progression** | Lesson status (`planned`, `locked`, `available`, `active`, `mastered`), stage unlocking, concept states, weak flags, XP, capability unlocks, rank gates. |
+| **Progression** | Lesson status (`planned`, `locked`, `available`, `active`, `mastered`), stage unlocking, concept states, weak flags, XP, capability unlocks, capstone gates (a capstone opens when its required modules are mastered), firm-stage completion and sign-off, rank gates. |
 | **Spaced repetition** | Mastered concepts receive a due date; due concepts surface drills (weak and overdue first, daily cap); a clean pass lengthens the interval, anything else resets it. |
 
 Rules that can change with tuning (XP per stage, hint penalties, intervals, thresholds) live in
@@ -151,6 +151,7 @@ All routes are under `/api`. Profiles are save slots.
 | Saves | `GET/POST /profiles`, `DELETE /profiles/{id}`, `GET /profiles/{id}/state`, `GET /profiles/{id}/export`, `POST /profiles/import` |
 | World | `POST /profiles/{id}/world`, `/flags`, `/heartbeat`, `/debug/advance` (debug only) |
 | Lessons | `GET /profiles/{id}/lessons/{lesson}`, `POST .../accept`, `.../answer`, `.../understand/complete`, `.../explore/run`, `.../explore/skip`, `.../fast-track` |
+| Stages | `POST /profiles/{id}/stages/{stage}/sign-off` (409 until every module and capstone of the stage is mastered) |
 | Challenges | `GET /profiles/{id}/challenges/{challenge}`, `POST .../run`, `.../submit`, `.../hint`, `.../reveal`, `.../answer`, `PUT .../draft`, `GET .../attempts` |
 | Scratchpad | `POST /profiles/{id}/run` |
 
@@ -191,4 +192,10 @@ All routes are under `/api`. Profiles are save slots.
   and the starter does not; hidden checks carry feedback; hints are progressive; every lesson has all five
   stages and its playground runs.
 
-`cd frontend && npm run build` type-checks and builds the client.
+`test_progression.py` imports a save exported at the end of Milestone 2 and plays on (the roadmap's standing
+check), and covers stage completion, sign-off and capstone gates. `test_datasets.py` pins every shared
+dataset by hash and re-checks the statement identities on the files as a player reads them.
+
+`cd frontend && npm run build` type-checks and builds the client. `tools/check_maths.py` typesets every piece
+of authored Markdown as the client does and reports KaTeX errors and dollar signs that started maths by
+accident.

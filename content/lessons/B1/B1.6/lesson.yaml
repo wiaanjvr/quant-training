@@ -1,0 +1,169 @@
+id: B1.6
+title: Positive-definite matrices
+npc: dev
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: The square root of a negative number
+  summary: >-
+    Ingrid's stress test reports a negative variance for the Whitlock Family Trust's tracking error, from a
+    correlation matrix stitched together out of pairs with different histories. Find out which matrices can
+    be correlation matrices, test for it, repair the one that is not, and simulate from the one that is.
+  dialog:
+    - who: dev
+      text: "Ingrid's stress spreadsheet has started returning an error for the Whitlock trust. Not a big number. An error."
+    - who: dev
+      text: "The trust's tracking error against the flagship. The variance came out negative, and the spreadsheet will not take the square root of it."
+    - who: player
+      text: "A real set of returns cannot have a negative variance. So her matrix is not the correlation matrix of any real set of returns."
+    - who: dev
+      text: "Every entry is between minus one and one, the diagonal is all ones, and it is symmetric. I checked all three myself."
+    - who: dev
+      text: "Ingrid wants to know what else she should have checked, and she wants her stress test running by Friday. I said you would know. Please know."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.cholesky
+    prompt: "The Cholesky factor of a small covariance matrix. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      A = np.array([[4.0, 2.0], [2.0, 5.0]])
+      L = np.linalg.cholesky(A)
+      print(L[1, 1])
+    answer: "2.0"
+    explain: >-
+      $L_{00} = \sqrt{4} = 2$, then $L_{10} = A_{10} / L_{00} = 2 / 2 = 1$, and $L_{11} = \sqrt{A_{11} - L_{10}^2} = \sqrt{5 - 1} = 2$.
+      Check: $\mathbf{L}\mathbf{L}^\top = \begin{bmatrix} 4 & 2 \\ 2 & 5 \end{bmatrix}$. NumPy returns the **lower**
+      triangular factor; `scipy.linalg.cholesky` returns the upper one unless asked for `lower=True`.
+  - id: q2
+    type: mcq
+    concept: la.positive_definite
+    prompt: "Why is every covariance matrix estimated from one complete history of returns positive semi-definite?"
+    options:
+      - "Because every correlation lies between -1 and 1"
+      - "Because $\\mathbf{w}^\\top\\hat{\\boldsymbol{\\Sigma}}\\mathbf{w}$ is the sample variance of the combined returns $\\mathbf{X}\\mathbf{w}$, a sum of squared deviations divided by $T - 1$, which cannot be negative for any $\\mathbf{w}$"
+      - "Because its diagonal entries, the variances, are positive"
+      - "Because it is symmetric"
+    answer: 1
+    explain: >-
+      B1.4 showed that $\mathbf{w}^\top\hat{\boldsymbol{\Sigma}}\mathbf{w}$ equals the sample variance of the portfolio's own
+      return series. A variance is an average of squares, so it is never negative, whatever the weights. The
+      other three properties are all true of a covariance matrix, but a matrix can have all three and still be
+      indefinite: they are necessary, not sufficient.
+  - id: q3
+    type: numeric
+    concept: la.positive_definite
+    prompt: >-
+      Four assets all have the same correlation $\rho$ with one another. What is the most negative value
+      $\rho$ can take for the correlation matrix to be possible? Give a decimal to four places.
+    answer: -0.3333
+    tolerance: 0.0005
+    explain: >-
+      With one common correlation the eigenvalues are $1 + (n - 1)\rho$, once, and $1 - \rho$, $n - 1$ times.
+      The first is negative when $\rho < -1/(n - 1)$, here $-1/3$. Intuitively, four assets cannot all move
+      strongly against each other: if the first moves against the second and the third, those two tend to move
+      together. With equal weights the portfolio's variance would be negative, which is impossible.
+  - id: q4
+    type: mcq
+    concept: la.positive_definite
+    prompt: >-
+      Ingrid's history sheet has no returns for MWEF before 17 June 2026. Why can `history.corr()` be
+      indefinite, while `history.dropna().corr()` cannot?
+    options:
+      - "pandas makes a rounding error when values are missing"
+      - "`corr()` measures each pair on the days both funds have a return, so different entries come from different samples and nothing makes them consistent; after `dropna()` every entry comes from the same days, so the matrix is the correlation matrix of one dataset"
+      - "`dropna()` removes the outliers that cause the problem"
+      - "`dropna()` makes every correlation smaller, and small correlations are always valid"
+    answer: 1
+    explain: >-
+      pandas excludes missing values pair by pair. Each entry is a perfectly good correlation of its own pair
+      over its own days, but the matrix as a whole is a patchwork of different samples. A single dataset's
+      correlation matrix is the covariance matrix of its standardised returns, so it is positive semi-definite.
+      The patchwork has no such guarantee. Dropping incomplete days restores it, at the cost of using only 96
+      days.
+  - id: q5
+    type: mcq
+    concept: la.cholesky
+    prompt: >-
+      `L = np.linalg.cholesky(Sigma)` and `Z = rng.standard_normal((T, n))`, one row per simulated day. Which
+      line gives simulated returns whose covariance is $\boldsymbol{\Sigma}$?
+    options:
+      - "`X = Z @ L`"
+      - "`X = Z @ L.T`"
+      - "`X = Z @ Sigma`"
+      - "`X = L @ Z`"
+    answer: 1
+    explain: >-
+      Each row of `Z` is a vector $\mathbf{z}$ with covariance $\mathbf{I}$, and its row of `X` is
+      $\mathbf{x}^\top = \mathbf{z}^\top\mathbf{L}^\top$, that is $\mathbf{x} = \mathbf{L}\mathbf{z}$, with covariance
+      $\mathbf{L}\mathbf{I}\mathbf{L}^\top = \boldsymbol{\Sigma}$. `Z @ L` gives covariance $\mathbf{L}^\top\mathbf{L}$, a different matrix.
+      `Z @ Sigma` gives $\boldsymbol{\Sigma}^2$. `L @ Z` does not even have compatible shapes unless $T = n$.
+  - id: q6
+    type: mcq
+    concept: la.nearest_psd
+    prompt: >-
+      Ingrid repairs her matrix by clipping its negative eigenvalue to zero, rebuilding the matrix and restoring
+      the unit diagonal. `np.linalg.cholesky` still fails on the result. Why?
+    options:
+      - "Restoring the diagonal makes the eigenvalue negative again"
+      - "Clipping at zero leaves an eigenvalue of zero, give or take rounding: the result is positive semi-definite but singular, and only a positive definite matrix has a Cholesky factor. A small positive floor fixes it"
+      - "Cholesky cannot be used on a repaired matrix"
+      - "The repair should clip the largest eigenvalue, not the smallest"
+    answer: 1
+    explain: >-
+      The repaired matrix is a valid correlation matrix, but it has a direction of zero variance, so its
+      Cholesky factor would need a zero on the diagonal. In floating point the computed eigenvalue is about
+      $\pm 10^{-16}$, and the factorisation fails or succeeds by luck. Clipping at a floor such as $10^{-6}$
+      makes the matrix positive definite, and the rescaling of the diagonal keeps it so.
+
+explore:
+  intro: |
+    **Ingrid's history sheet, and the matrix it produces.** The playground reads `stress_history.csv`: daily
+    returns of the five funds in her stress test, as her sheet holds them, with MWEF only from 17 June 2026 and
+    a few days missing where her price feed failed. It builds the correlation matrix the way her spreadsheet
+    does, prints its eigenvalues, and computes the Whitlock trust's tracking variance under her stress
+    volatilities.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Ask NumPy for the Cholesky factor of Ingrid's matrix: add `L = np.linalg.cholesky(C)` and run."
+      insight: >-
+        `LinAlgError: Matrix is not positive definite`. The factorisation reached a diagonal entry that would
+        need the square root of a negative number. That is the quickest test there is, and it is the reason her
+        stress test cannot simulate from this matrix at all.
+    - id: e2
+      prompt: "Measure every pair on the same days: `C_common = history.dropna().corr().to_numpy()`. Print `len(history.dropna())` and `np.linalg.eigvalsh(C_common)`."
+      insight: >-
+        96 days, and every eigenvalue positive, the smallest about 0.0003. One set of days gives one dataset, and
+        a dataset's correlation matrix cannot be indefinite. The price is that three years of history for the
+        other four funds were thrown away.
+    - id: e3
+      prompt: "Simulate from the common-window matrix: `L = np.linalg.cholesky(C_common)`, `Z = rng.standard_normal((20_000, 5))`, `sim = Z @ L.T`. Print `np.corrcoef(sim, rowvar=False).round(2)` beside `C_common.round(2)`."
+      insight: >-
+        The two matrices agree to about two decimal places: twenty thousand simulated days whose correlations
+        are the ones you asked for, up to sampling error. Independent shocks, multiplied by the Cholesky factor,
+        become correlated returns.
+    - id: e4
+      prompt: "Repair Ingrid's matrix: `values, V = np.linalg.eigh(C)`, `B = V @ np.diag(np.maximum(values, 1e-6)) @ V.T`, `d = np.sqrt(np.diag(B))`, `repaired = B / np.outer(d, d)`. Recompute `te_variance` with `repaired` in place of `C`."
+      insight: >-
+        The tracking variance is positive again: a tracking error of about 1.2% a year. Now look at what the
+        repair changed: `np.abs(repaired - C).max()` is about 0.017, and the largest change is to the MWEI and
+        MWEF correlation, from 0.9997 to 0.983. A repair makes the matrix possible; it does not make it right.
+
+capability:
+  id: matrix_health_check
+  name: Matrix health check
+  description: >-
+    Every correlation and covariance matrix the firm uses is tested for being a matrix real returns could have,
+    repaired to a nearby valid one when it is not, and turned into simulated scenarios by Cholesky
+    factorisation.
+
+debrief:
+  - who: dev
+    text: "Ingrid's stress test runs again. The Whitlock trust has a tracking error of about one per cent, which is a number, which is an improvement."
+  - who: dev
+    text: "She has added a fourth check to her sheet, the eigenvalues, and she is asking the data team for MWEF's history back to 2009 so that she does not have to repair anything at all."

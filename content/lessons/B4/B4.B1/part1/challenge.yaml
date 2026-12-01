@@ -1,0 +1,57 @@
+id: B4.B1.part1
+title: "Part 1: One manager"
+type: boss
+brief_mode: specified
+npc: eleanor
+xp: 50
+limits: {check_s: 8}
+concepts: [stat.ols, stat.autocorrelated_errors, stat.block_bootstrap, stat.power]
+revisits: [stat.heteroscedasticity, stat.confidence_intervals, stat.economic_significance, stat.annualisation, se.unit_tests, se.reproducibility]
+brief: |
+  Start with the manager the firm already holds, Halberd, and build the evidence for one record exactly as the
+  briefing fixes it. Pin the years-needed calculation down with tests before anyone relies on it.
+
+  **`manager_regression(fund, benchmark, lags)`**: two equal-length sequences of monthly returns. Return a dict:
+  `"alpha"` (the intercept times 12), `"alpha_se"` (its Newey-West standard error with `lags` lags, times 12), `"t"`,
+  `"p"` (two-sided, t distribution on n - 2 degrees of freedom), `"beta"`, `"residual_vol"` (the square root of RSS
+  over n - 2, times the square root of 12) and `"months"`.
+
+  **`alpha_interval(fund, benchmark, block, n_boot, level, rng)`**: a circular block bootstrap of the months, each
+  resampled month keeping its fund and benchmark returns together, `n_boot` resamples drawn only from `rng`. Compute
+  every resample's alpha (intercept times 12) at once, and return the percentile interval `(low, high)` at `level`.
+
+  **`years_needed(edge, tracking_error, power=0.8, level=0.05)`**: the briefing's formula, with
+  $z_{1 - \text{level}/2}$ and $z_{\text{power}}$ in place of $z_{0.975}$ and $z_{0.80}$.
+
+  **Tests**: at least two `test_` functions that pin `years_needed` down on cases you can work out. They will be run
+  against your function and against faulty versions: one that uses a one-sided level, and one that forgets the square.
+
+  Then, from `buy_list.csv`, print Halberd Active Equity's regression with 3 lags, its 90% interval for alpha (blocks
+  of 6, 5,000 resamples, `np.random.default_rng(20261201)`), and the years needed to detect an edge equal to its fee
+  (`managers.csv`). The returns are NAV returns, already net of the fee, so the fee enters only here, as the size of
+  the edge that separates a manager that earns its fee from one that adds nothing before it.
+acceptance:
+  - "Halberd: alpha about -0.0106 with a standard error of about 0.028, t about -0.37, beta about 1.08"
+  - "Halberd's 90% bootstrap interval for alpha is about -0.053 to 0.034"
+  - "About 74 years to detect an edge equal to Halberd's 1.4% fee"
+  - "Your tests pass on a correct `years_needed` and catch the two faulty versions"
+hints:
+  - "Each function is something you built earlier in the module, now pointed at one record: B4.8's sandwich, B4.9's paired blocks, B4.5's power calculation. Which of them must keep two series together, and why?"
+  - "Regression: `lstsq`, then the Newey-West sandwich on the intercept. Bootstrap: one set of block positions for both series; with resamples as rows, each row's slope is the sum of products of deviations over the sum of squared deviations of the benchmark, and its intercept the fund's mean less slope times the benchmark's mean. Years: `stats.norm.ppf(1 - level / 2)` plus `stats.norm.ppf(power)`, times the tracking error over the edge, squared."
+  - |
+    ```
+    alpha_interval(fund, benchmark, block, n_boot, level, rng):
+        positions = circular block positions, shape (n_boot, n)
+        F, B = fund[positions], benchmark[positions]
+        slope = sum((B - row mean of B)(F - row mean of F)) / sum((B - row mean of B)^2), per row
+        alpha = 12 * (row mean of F - slope * row mean of B)
+        give back the (1 - level)/2 and (1 + level)/2 quantiles of alpha
+
+    tests: years_needed(0.01, 0.0357, 0.5, 0.05) is (1.96 x 3.57)^2, about 49; doubling the edge quarters the years
+    ```
+debrief: >-
+  Halberd, by the firm's method: an alpha of about -1.1% a year with a standard error of 2.8%, a bootstrap interval
+  from about -5.3% to +3.4%, and 74 years of data needed before a test could reliably tell a manager that earns its
+  fee from one that adds nothing before it. The record is not evidence of anything, in either direction, and it could not have been. Your tests now guard
+  the calculation that makes that point: a one-sided level understates the years by about a fifth, and a missing
+  square turns 74 years into 9.

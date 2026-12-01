@@ -1,6 +1,6 @@
 // What happens when the player presses E. The scene finds the target; this module decides the outcome.
 
-import { api, type Curriculum, type GameState } from '../api'
+import { api, type Curriculum, type DialogLine, type GameState } from '../api'
 import { castName, useGame } from '../store'
 import type { Interactable } from './layout'
 
@@ -21,11 +21,38 @@ export function npcBusiness(curriculum: Curriculum, state: GameState, npcId: str
   return null
 }
 
+/** A firm stage whose work is complete and which the Managing Partner has not yet signed off. */
+export function stageAwaitingSignOff(state: GameState) {
+  return (state.stages ?? []).find((s) => s.complete && !s.signed_off) ?? null
+}
+
+function signOffLines(curriculum: Curriculum, stageId: number): DialogLine[] {
+  const stage = curriculum.stages.find((s) => s.id === stageId)
+  if (stage?.sign_off?.length) return stage.sign_off
+  return [
+    { who: 'eleanor', text: `${stage?.name ?? 'This stage'} is complete. I have read the work, and it stands up.` },
+    { who: 'eleanor', text: 'Consider it signed off. The next stage is yours.' },
+  ]
+}
+
 async function talkTo(npcId: string) {
   const game = useGame.getState()
   const { curriculum, state } = game
   if (!curriculum || !state) return
   const pid = state.profile.id
+
+  const awaiting = npcId === 'eleanor' ? stageAwaitingSignOff(state) : null
+  if (awaiting) {
+    game.say(signOffLines(curriculum, awaiting.id), async () => {
+      try {
+        useGame.getState().applyState(await api.signOffStage(pid, awaiting.id))
+      } catch (error) {
+        useGame.getState().fail(error)
+      }
+    })
+    return
+  }
+
   const business = npcBusiness(curriculum, state, npcId)
 
   if (business?.kind === 'debrief') {
@@ -133,6 +160,10 @@ export function objective(curriculum: Curriculum, state: GameState): { text: str
   )
   if (debrief) {
     return { text: `Report back to ${castName(curriculum, debrief.npc)}`, detail: `${debrief.title} is finished` }
+  }
+  const awaiting = stageAwaitingSignOff(state)
+  if (awaiting) {
+    return { text: `See ${castName(curriculum, 'eleanor')} in the Boardroom`, detail: `Stage ${awaiting.id} sign-off: ${awaiting.name}` }
   }
   const available = lessons.find((l) => statusOf(l.id) === 'available')
   if (available) {

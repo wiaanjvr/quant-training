@@ -1,0 +1,51 @@
+id: B1.B1.part2
+title: "Part 2: The models' risk"
+type: boss
+brief_mode: specified
+npc: naledi
+xp: 50
+datasets: [v1/market/regimes.csv]
+concepts: [la.matrix_multiplication, la.quadratic_forms, la.cholesky]
+revisits: [la.covariance_matrix, ds.numpy_vectorisation, ds.heatmaps, se.reproducibility]
+limits: {check_s: 6}
+brief: |
+  The starter holds the reference solution to part 1. Naledi Dube's specification for the models:
+
+  > **`model_weights(models, sleeve, profiles)`** returns `W`, shape `(len(profiles), len(sleeve))`: row `i` holds
+  > profile `profiles[i]`'s weights in the sleeve's names, in the order of `sleeve`'s rows, built by the house
+  > rule. `models` is `model_portfolios.csv` and `sleeve` is `equity_sleeve.csv`, as `pd.read_csv` gives them.
+  > A target for a sector with no name in the sleeve raises `ValueError`.
+  >
+  > **`model_volatility(W, Sigma)`** returns every model's annualised volatility, shape `(m,)`, without a Python
+  > loop over the models.
+  >
+  > **`sector_shares(W, Sigma, sleeve, profiles)`** returns a DataFrame with one row per profile and one column per
+  > sector (alphabetical): each sector's share of that model's variance. Each row adds up to one.
+  >
+  > **`risk_heatmap(shares)`** draws such a DataFrame as an annotated heatmap, profiles down the side and sectors
+  > along the top, with a title and a colour scale that starts at zero, and returns the matplotlib `Figure`.
+  >
+  > **`simulate_models(W, Sigma, n_days, rng)`** returns `n_days` simulated daily returns for every model, shape
+  > `(n_days, m)`: the forty names' returns simulated with covariance `Sigma` by Cholesky factorisation, mean
+  > zero, drawing only from `rng`, combined with each model's weights.
+  >
+  > N.D.
+
+  Then print each model's volatility under the normal and the stress estimates, draw the heatmap for the normal
+  estimate, and simulate 10,000 stress days with `np.random.default_rng(20261201)` to print each model's 1% worst
+  simulated day.
+acceptance:
+  - "The three models' weights add up to one, with nothing in a sector their profile leaves out"
+  - "Annualised volatility is about 12.3%, 14.6% and 17.5% on the normal estimate, and about 29%, 34% and 40% on the stress estimate"
+  - "Sector shares add up to one for every model; technology carries about 37% of the growth model's variance"
+  - "The simulation reproduces from its seed, draws only from `rng`, and its covariance matches each model's"
+hints:
+  - "The weights are a product of two small matrices: profiles by sectors, and sectors by names. Risk for every model at once is a diagonal you can compute without forming the whole matrix."
+  - "`models.pivot(...)` gives the profiles by sectors targets, and a sector map `S` (names by sectors, ones and zeros) divided by each sector's count spreads a target equally; `T @ (S / counts).T` is `W`. `np.einsum(\"ij,jk,ik->i\", W, Sigma, W)` or `((W @ Sigma) * W).sum(axis=1)` gives every variance. `sns.heatmap(..., vmin=0, annot=True)` draws the shares."
+  - "`model_weights`: pivot the targets, check every targeted sector appears in the sleeve, build `S`, return `T @ (S / S.sum(axis=0)).T`. `model_volatility`: `np.sqrt(((W @ Sigma) * W).sum(axis=1) * 252)`. `sector_shares`: `W * (W @ Sigma)` divided by each row's variance, then `@ S`. `simulate_models`: `rng.standard_normal((n_days, n)) @ np.linalg.cholesky(Sigma).T @ W.T`."
+debrief: >-
+  Each model's stress volatility is a little over twice its normal one: 12% becomes 29% for the conservative
+  model, and 17.5% becomes 40% for growth. The sector shares barely move between the two estimates, because
+  stress raises volatilities and correlations across the board rather than in one sector. The heatmap answers
+  Naledi's question about concentration by sector, and growth is over a third technology by risk. It cannot
+  answer Ingrid's question, whether the sectors are separate bets at all. That is part 3.

@@ -1,0 +1,73 @@
+id: C2.1.implement
+title: A margins table for every company
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.income_statement, fin.margins, fin.growth_rates]
+revisits: [ds.pandas_dataframe, ds.pandas_pct_change, fin.compounding]
+datasets: [v1/finance/income_statement.csv]
+limits: {check_s: 4}
+brief: |
+  Before he hears your answer about Tamar Homeware, Tobias wants the arithmetic done once, for every company
+  the firm follows, so that nobody in research computes a margin their own way again.
+
+  `income_statement.csv` is in your workspace: one row per company (`ticker`) and fiscal year
+  (`fiscal_year`), money in millions of the listing currency.
+
+  **`add_margins(income)`**
+  `income` is the table as `pd.read_csv` gives it. Return a **new** DataFrame holding every row and column of
+  `income`, in the same order, plus five columns:
+
+  | Column | Definition |
+  |---|---|
+  | `gross_margin` | `gross_profit_m / revenue_m` |
+  | `ebitda_margin` | `ebitda_m / revenue_m` |
+  | `operating_margin` | `operating_profit_m / revenue_m` |
+  | `net_margin` | `net_income_m / revenue_m` |
+  | `revenue_growth` | revenue over the **same company's** previous fiscal year's revenue, minus one; `NaN` in each company's first year |
+
+  All are decimals. The rows may arrive in any order, and `income` itself must not change. Compute the
+  margins for every company, including the six Financials, but know that theirs do not compare: a bank's
+  revenue is its total operating income and it has no cost of sales, so its gross margin is exactly 1.0 and
+  its EBITDA is a model quantity.
+
+  **`cagr(first_value, last_value, years)`**
+  The compound annual growth rate, as a decimal, that turns `first_value` into `last_value` over `years`
+  years. When either value is zero or negative there is no such rate: return `float("nan")`.
+acceptance:
+  - "Every original row and column is kept, in order, with the five new columns added"
+  - "TMH's FY2025 operating margin is about 0.0805 and its FY2025 revenue growth about 0.1420"
+  - "Revenue growth compares each company only with its own previous year, whatever the row order"
+  - "`cagr(100.0, 146.41, 4)` is 0.10; a zero or negative value gives NaN"
+hints:
+  - "Four of the new columns are one division each. The fifth needs each company's rows in year order, compared only with each other. What goes wrong if two companies sit next to each other in the column?"
+  - "Columns divide element by element. For growth: `sort_values([\"ticker\", \"fiscal_year\"])`, then `groupby(\"ticker\")[\"revenue_m\"].pct_change()`. Sorting changes the row order, and `sort_index()` puts it back. For the CAGR, the formula is in the Understand tab."
+  - "Copy `income`. Add the four margins by dividing each profit column by `revenue_m`. Sort the copy by ticker and year, compute growth within each ticker, then sort back to the original index before returning. For `cagr`, test the two values first and return NaN if either is not above zero; otherwise raise the growth multiple to the power one over `years` and subtract one."
+  - |
+    ```
+    add_margins(income):
+        table = a copy of income
+        for each profit column and its margin name:
+            table[margin name] = table[profit column] / table["revenue_m"]
+        ordered = table sorted by ticker, then fiscal_year
+        table["revenue_growth"] = within each ticker of ordered, revenue's change on the previous row
+        give back table, rows in their original order
+
+    cagr(first, last, years):
+        if first <= 0 or last <= 0: give back nan
+        give back (last / first) to the power (1 / years), minus 1
+    ```
+  - |
+    ```python
+    ordered = table.sort_values(["ticker", "fiscal_year"])
+    table["revenue_growth"] = ordered.groupby("ticker")["revenue_m"].pct_change()
+    ```
+    Assigning a Series to a column aligns it on the index, so the growth lands on the right rows even though
+    `ordered` is sorted differently from `table`.
+debrief: >-
+  The `groupby` is the line that matters. Without it, the first year of every company is compared with the
+  last year of the company sorted above it, and 59 of the 300 growth rates are nonsense that looks like data.
+  The NaN from `cagr` is the other habit: a growth rate from a loss is not a small number or a large one, it
+  is not a number at all, and a table that says so cannot be misread. Notice too that the Financials now have
+  a gross margin of exactly 1.0. It is correct arithmetic on a template that has no cost of sales for a bank,
+  and it means nothing.

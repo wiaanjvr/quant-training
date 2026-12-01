@@ -1,0 +1,159 @@
+id: B1.4
+title: Covariance and correlation matrices
+npc: tobias
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Twelve per cent, says the spreadsheet
+  summary: >-
+    Ingrid asks how risky the flagship balanced portfolio is as a whole. Adding up each fund's volatility
+    gives an answer everyone agrees is too high. Build the covariance matrix and compute the portfolio's
+    risk properly.
+  dialog:
+    - who: tobias
+      text: "Ingrid asked a fair question at the risk meeting: how volatile is the flagship balanced portfolio, as a whole?"
+    - who: tobias
+      text: "Dev added up each fund's volatility times its weight and said twelve per cent. Ingrid said that could not be right, because a third of it is in government bonds. She was correct, and nobody could say why."
+    - who: player
+      text: "Adding volatilities assumes the funds all move together, perfectly. Bonds and equities do not."
+    - who: tobias
+      text: "Then show her. Every pair of funds, how they move together, in one matrix, and the portfolio's risk from it. Ingrid will want to see the matrix, so draw it as well."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.covariance_matrix
+    prompt: "A returns matrix of 782 days by 4 funds, given to `np.cov` two ways. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      X = np.zeros((782, 4))
+      print(np.cov(X).shape, np.cov(X, rowvar=False).shape)
+    answer: "(782, 782) (4, 4)"
+    explain: >-
+      `np.cov` assumes each **row** is a variable unless told otherwise (`rowvar=True`), so on a days-by-funds
+      matrix it computes the covariance between days: a 782 by 782 matrix of nonsense, with no error. With
+      `rowvar=False` the columns are the variables and the result is the 4 by 4 covariance matrix of the
+      funds. pandas' `returns.cov()` always treats columns as variables. Both use `ddof=1`.
+  - id: q2
+    type: predict
+    concept: la.covariance_matrix
+    prompt: "Three daily returns, and their variance computed twice. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      x = np.array([0.01, -0.02, 0.03])
+      print(round(np.var(x), 6), round(np.var(x, ddof=1), 6))
+    answer: "0.000422 0.000633"
+    explain: >-
+      The squared deviations from the mean (0.00667) add up to 0.00127. NumPy's `np.var` and `np.std` divide
+      by the number of observations by default, `ddof=0`, giving 0.000422; the sample variance divides by
+      $T - 1$, `ddof=1`, giving 0.000633. The firm uses the sample convention (pandas' default and
+      `np.cov`'s), so with `np.var` and `np.std` you must ask for `ddof=1` explicitly.
+  - id: q3
+    type: numeric
+    concept: la.correlation_matrix
+    prompt: >-
+      Two funds have daily variances 0.0004 and 0.000025 and a covariance of -0.00003. What is their
+      correlation?
+    answer: -0.3
+    tolerance: 0.0005
+    explain: >-
+      $\rho = \operatorname{Cov}(X, Y) / (\sigma_X \sigma_Y) = -0.00003 / (0.02 \times 0.005) = -0.3$. Dividing each
+      covariance by the two volatilities is exactly what $\mathbf{D}^{-1}\boldsymbol{\Sigma}\mathbf{D}^{-1}$ does to every
+      entry of the matrix at once, with $\mathbf{D}$ the diagonal matrix of volatilities.
+  - id: q4
+    type: numeric
+    concept: la.quadratic_forms
+    prompt: >-
+      A portfolio holds 60% in an equity fund (annual volatility 0.20) and 40% in a bond fund (0.05), with a
+      correlation of -0.3. What is the portfolio's annual volatility, as a decimal to four places?
+    answer: 0.1156
+    tolerance: 0.00006
+    explain: >-
+      $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w} = 0.6^2(0.20)^2 + 0.4^2(0.05)^2 + 2(0.6)(0.4)(-0.3)(0.20)(0.05)
+      = 0.0144 + 0.0004 - 0.00144 = 0.01336$, and its square root is 0.1156. Adding up weight times
+      volatility gives $0.6 \times 0.20 + 0.4 \times 0.05 = 0.14$, the answer only if the correlation were +1.
+  - id: q5
+    type: mcq
+    concept: la.quadratic_forms
+    prompt: "For a portfolio with no short positions, when does adding up each holding's weight times its volatility give the portfolio's volatility?"
+    options:
+      - "Always: volatility adds up like returns do"
+      - "Only when every pair of holdings has a correlation of exactly +1; otherwise it overstates the risk"
+      - "Only when the holdings are uncorrelated"
+      - "Only for portfolios of two holdings"
+    answer: 1
+    explain: >-
+      With every correlation at +1, $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w} = (\sum_i w_i \sigma_i)^2$, so the
+      square root is the weighted sum of volatilities. Any correlation below one makes some cross terms
+      smaller and the portfolio's volatility lower. The weighted sum is therefore an upper bound for a
+      long-only portfolio: the risk if diversification never worked.
+  - id: q6
+    type: mcq
+    concept: la.transpose
+    prompt: >-
+      $\mathbf{X}$ is the $T \times n$ returns matrix (782 days, 4 funds) and $\bar{\mathbf{X}}$ repeats the column
+      means on every row. What is the shape of $(\mathbf{X} - \bar{\mathbf{X}})^\top(\mathbf{X} - \bar{\mathbf{X}})$, and
+      why is it symmetric?
+    options:
+      - "$782 \\times 782$; because the days are in order"
+      - "$4 \\times 4$; because it is a matrix times its own transpose, so entry $(j, k)$ and entry $(k, j)$ are the same dot product of two demeaned columns"
+      - "$4 \\times 4$; it is symmetric only if the returns are normally distributed"
+      - "$4 \\times 782$; it is not symmetric"
+    answer: 1
+    explain: >-
+      $(n \times T)(T \times n)$ is $n \times n$: the days are summed away. Entry $(j, k)$ adds up, over the days,
+      the product of fund $j$'s and fund $k$'s deviations from their means, which is the same sum in either
+      order. Divided by $T - 1$, it is the covariance of funds $j$ and $k$. Symmetry comes from the
+      construction, $\mathbf{A}^\top\mathbf{A}$, not from any property of the data.
+
+explore:
+  datasets: [v1/finance/fund_prices.csv]
+  intro: |
+    **The flagship balanced portfolio, and the matrix that measures it.** The playground loads the daily net
+    asset values of four funds, Meridian World Equity Index ETF (MWEI), Halberd Active Equity (HAEF),
+    Stonebridge US Government Bond ETF (SGBE) and Kestrel Physical Gold (KGLD), turns them into daily returns,
+    and compares two answers to Ingrid's question.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Compute the portfolio's daily returns, `daily = X @ w`, and their sample volatility, `direct = daily.std(ddof=1) * np.sqrt(252)`. Print it beside `portfolio`."
+      insight: >-
+        The same number, to the last digit or two. The variance of a weighted sum of returns is exactly
+        $\mathbf{w}^\top\boldsymbol{\Sigma}\mathbf{w}$ when $\boldsymbol{\Sigma}$ uses the same `ddof`. The quadratic form is not an
+        approximation: it is the variance of the portfolio, computed from the pairs instead of from the
+        history of the whole.
+    - id: e2
+      prompt: "Move the bond allocation into equities: set `w = np.array([0.75, 0.15, 0.0, 0.10])` and run again."
+      insight: >-
+        The portfolio's volatility jumps by much more than the bond fund's own small volatility would suggest.
+        Government bonds did not merely add little risk; their negative correlation with equities was
+        cancelling some of the equity risk. Removing them removes the cancelling.
+    - id: e3
+      prompt: "Give `np.cov` the returns matrix without telling it which way round it is: `wrong = np.cov(X)`. Print `wrong.shape`."
+      insight: >-
+        `(782, 782)`: the covariance between every pair of **days**, computed without a word of complaint.
+        `np.cov` treats rows as variables unless you pass `rowvar=False`. A wrong axis produces a plausible
+        matrix of the wrong thing, which is why the shape is the first thing to check.
+    - id: e4
+      prompt: "Draw the correlation matrix: `sns.heatmap(corr, vmin=-1, vmax=1, center=0, cmap=\"vlag\", annot=True, fmt=\".2f\")` with `corr = returns.corr()`."
+      insight: >-
+        A block of near-ones for the two equity funds, blue for the bond fund against them, pale for
+        gold. With the colour scale fixed from -1 to 1 and centred on 0, white means no linear relation and the
+        colours mean the same thing on every chart Ingrid will ever see (A3.10).
+
+capability:
+  id: portfolio_risk_engine
+  name: Portfolio risk engine
+  description: >-
+    Covariance and correlation matrices from any set of daily returns, and portfolio volatility computed as
+    a quadratic form rather than a sum, with each holding's share of the risk.
+
+debrief:
+  - who: tobias
+    text: "Eight and a half per cent, not twelve. Ingrid's instinct about the bonds was right, and now she has a matrix to point at."
+  - who: tobias
+    text: "She has also noticed that the bond fund's share of the risk is negative, and has asked me, quite seriously, whether we can have more of it. I have referred her to you."

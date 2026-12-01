@@ -1,0 +1,141 @@
+id: C3.2
+title: Cost of equity and cost of debt
+npc: tobias
+location: research
+estimated_minutes: 85
+
+ticket:
+  subject: Same company, same rate, two currencies
+  summary: >-
+    Two analysts have valued Yarrow Provisions, a rand-listed retailer: one in rand, one in dollars, both at 12.2
+    per cent. Tobias wants to know which of them is wrong, and he wants the discount rates built from the market
+    rather than borrowed from habit.
+  dialog:
+    - who: tobias
+      text: "Two models of Yarrow Provisions arrived this morning. One is in rand, one is in dollars, and both discount at twelve point two per cent."
+    - who: player
+      text: "Do they agree?"
+    - who: tobias
+      text: "They do not, and I can tell you without opening either file that they cannot both be right. A discount rate belongs to a currency."
+    - who: tobias
+      text: "So build me the parts properly. The risk-free rate from the curve, the cost of equity from it, and the cost of debt from what Yarrow's bonds actually trade at."
+    - who: tobias
+      text: "Then tell me which analyst to send back to their desk, and what to say to them."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: val.cost_of_equity
+    prompt: >-
+      The rand 10-year government yield on 30 October 2026 is 0.09186, a par yield with semi-annual coupons. What
+      is it as an annual effective rate? Give a decimal to four places.
+    answer: 0.0940
+    tolerance: 0.00006
+    explain: >-
+      (1 + 0.09186 / 2) ^ 2 - 1 = 0.09397, or 0.0940 to four places. Two half-year coupons compound: the second
+      half-year earns interest on the first. Using 0.09186 in an annual discounting model understates the rand
+      risk-free rate by about 21 basis points, a gap that grows with the level of the yield.
+  - id: q2
+    type: numeric
+    concept: val.cost_of_equity
+    prompt: >-
+      A sterling share has a beta of 0.9. The sterling risk-free rate is 0.0365 annual effective and the house
+      equity risk premium is 5 points. What is its cost of equity, as a decimal?
+    answer: 0.0815
+    tolerance: 0.00006
+    explain: >-
+      0.0365 + 0.9 x 0.05 = 0.0815. The beta scales the premium, not the whole rate: a share with a beta of zero
+      would still be expected to earn the risk-free rate. Scaling the risk-free rate by beta as well,
+      (0.0365 + 0.05) x 0.9 = 0.0779, is the common slip.
+  - id: q3
+    type: mcq
+    concept: val.cost_of_debt
+    prompt: >-
+      Yarrow's interest expense divided by its average debt is 0.062. Its bonds pay a coupon of 0.105 and trade at a
+      yield of 0.102. The rand government's 10-year yield is 0.094. Which number is Yarrow's pre-tax cost of debt for
+      a valuation, and why?
+    options:
+      - "0.062, because it is what Yarrow actually pays"
+      - "0.105, because it is the contractual rate on its bonds"
+      - "0.102, because a valuation needs what lenders demand today, and the bonds' market yield is the direct measure of it"
+      - "0.094, because a company can always borrow at the government's rate"
+    answer: 2
+    explain: >-
+      The book rate averages loans agreed in the past and sits below the government's own rate, which no rand
+      company could borrow at today. The coupon was set when the bond was issued. The yield is what a lender buying
+      Yarrow's debt now requires, which is the opportunity cost the discount rate must reflect.
+  - id: q4
+    type: predict
+    concept: val.cost_of_debt
+    prompt: "A two-year bond pays a coupon of 5 at the end of year 1 and 105 at the end of year 2, and costs 100. What does this print? Type the output exactly."
+    code: |
+      from scipy.optimize import brentq
+
+      price = lambda y: 5 / (1 + y) + 105 / (1 + y) ** 2
+      y = brentq(lambda y: price(y) - 100, 0.0, 1.0)
+      print(round(y, 4))
+    answer: "0.05"
+    explain: >-
+      A bond priced at par yields its coupon rate: at 5%, the coupon and the principal discount back to exactly
+      100. `brentq` needs the pricing error to change sign across the bracket: it is positive at 0 (the payments
+      add up to 110) and negative at 1.0, so a root lies between. `round(0.05, 4)` prints `0.05`.
+  - id: q5
+    type: mcq
+    concept: val.currency_consistency
+    prompt: >-
+      An analyst forecasts a company's cash flows in rand and discounts them at 6.8%, a cost of equity computed from
+      the dollar risk-free rate. What is the effect on the valuation?
+    options:
+      - "None, as long as the beta is right"
+      - "It overvalues the company: rand cash flows carry rand inflation and South African risk, which a dollar rate does not charge for"
+      - "It undervalues the company, because dollar rates are always higher"
+      - "It only matters if the analyst converts the result into dollars"
+    answer: 1
+    explain: >-
+      A discount rate and the cash flows it discounts must be in the same currency. Rand cash flows grow partly
+      because of rand inflation; the rand risk-free rate, 5.3 points above the dollar one, charges for that and for
+      South Africa's credit risk. Discounting them at a dollar rate counts the inflation in the cash flows and
+      leaves it out of the rate.
+
+explore:
+  intro: |
+    **The playground solves a bond's yield and builds a cost of equity.** The bond is simplified on purpose: it is
+    priced on a coupon date, so there is no accrued interest and every payment is a whole number of half-years
+    away. The Apply challenge adds the dates back.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Change `high` to `0.05` and run. Read the error, then the two pricing errors printed above it."
+      insight: >-
+        Both ends of the bracket now price the bond above 101.294, so the pricing error has the same sign at both,
+        and `brentq` refuses: it can only search where a continuous function crosses zero. A bracket must be
+        wide enough to contain the answer, which for a bond means a yield low enough to price it above the market
+        and one high enough to price it below.
+    - id: e2
+      prompt: "Put `high` back to `1.0`, change `price` to `100`, and run."
+      insight: >-
+        The yield equals the coupon rate exactly: a bond priced at par yields its coupon. This is the cheapest
+        cross-check there is for any yield solver, and it catches a wrong discount exponent immediately. Notice
+        that the annual effective rate is still above the coupon, because two half-yearly coupons compound.
+    - id: e3
+      prompt: "Create `r_usd`: Yarrow's rand cost of equity `r_e` converted into dollars, using `rf_zar` and `rf_usd` and the conversion in the Understand tab."
+      insight: >-
+        About 0.0676 against 0.1220 in rand: the same risk, priced in a currency with lower inflation and a
+        stronger government. The two rates differ by roughly the gap between the two risk-free rates. An
+        analyst who uses 0.122 on dollar cash flows, or 0.068 on rand ones, is wrong by more than five points of
+        discount rate.
+
+capability:
+  id: cost_of_capital_inputs
+  name: Cost of capital inputs
+  description: >-
+    Risk-free rates read from the government curves and converted to the house convention, costs of equity from
+    beta and a stated premium, and costs of debt solved from the market prices of a company's own bonds, each in the
+    currency of the cash flows it will discount.
+
+debrief:
+  - who: tobias
+    text: "The dollar analyst has been sent back with your conversion formula and a polite note. The rand analyst may keep their job."
+  - who: tobias
+    text: "Remember the book rate on Yarrow's debt. Six per cent, in a country whose government pays nine. An accounting number answered a market question, and nobody blinked."

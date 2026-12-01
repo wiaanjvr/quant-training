@@ -1,0 +1,150 @@
+id: C2.3
+title: The cash flow statement and free cash flow
+npc: tobias
+location: research
+estimated_minutes: 85
+
+ticket:
+  subject: Record profits, empty bank account
+  summary: >-
+    Linnet Software has reported record profits for five years and is almost out of cash. Tobias wants the
+    reconciliation between the two laid out line by line, and free cash flow measured the way valuation will
+    need it.
+  dialog:
+    - who: tobias
+      text: "Linnet Software. Record profit for the fifth year running, and Dev tells me it drew on its credit line in December to pay salaries."
+    - who: player
+      text: "Both can't be true."
+    - who: tobias
+      text: "Both are true. That is the lesson. Profit is an accountant's opinion of the year. Cash is a fact about the bank account."
+    - who: tobias
+      text: "I want the reconciliation from one to the other, line by line, and I want it to tie: opening cash, every flow, closing cash, the same as the balance sheet."
+    - who: player
+      text: "And free cash flow?"
+    - who: tobias
+      text: "Free cash flow, to the firm and to the shareholders. Valuation lives on those numbers, so get the signs right."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fin.free_cash_flow
+    prompt: "Two lines of Linnet's FY2025 cash flow statement, signs as filed. What does this print? Type the output exactly."
+    code: |
+      cash_from_operations = 22.96
+      capital_expenditure = -50.20     # an outflow, so negative in the file
+
+      print(round(cash_from_operations + capital_expenditure, 2), round(cash_from_operations - capital_expenditure, 2))
+    answer: "-27.24 73.16"
+    explain: >-
+      Capital expenditure is already negative in the file, so free cash flow is the sum: 22.96 + (-50.20) =
+      -27.24. Subtracting it, the way the formula "CFO minus capex" reads in a textbook, adds the spending back
+      and reports 73.16: a cash-hungry company turned into a cash machine by one sign. Know the convention of
+      the file in front of you before you write the formula.
+  - id: q2
+    type: numeric
+    concept: fin.cash_flow_statement
+    prompt: >-
+      Linnet's FY2025 net income was 28.98m and its depreciation 16.40m. Its receivables rose from 47.90m to
+      71.27m and its payables from 6.12m to 7.07m; it holds no inventory and had no other non-cash items. What
+      was its cash from operations, in millions of US dollars?
+    answer: 22.96
+    tolerance: 0.006
+    explain: >-
+      28.98 + 16.40 = 45.38 before working capital. Receivables rose by 23.37m, cash the company earned and did
+      not collect, so subtract it. Payables rose by 0.95m, cash it owed and did not yet pay, so add it. 45.38 -
+      23.37 + 0.95 = 22.96. Getting the receivables sign backwards gives 69.70; getting the payables sign backwards gives 21.06.
+  - id: q3
+    type: mcq
+    concept: fin.accruals
+    prompt: >-
+      Linnet's FY2025 net income exceeded its cash from operations by 6.02m, having been 4.00m below it in
+      FY2021. What does that change tell an analyst?
+    options:
+      - "Linnet is committing fraud"
+      - "A growing share of reported profit is not arriving as cash, here mostly because customers are paying more slowly. It is a reason to look harder at receivables, not yet a conclusion"
+      - "Linnet's profit is overstated by exactly 6.02m"
+      - "Nothing: accruals are always positive for a growing company"
+    answer: 1
+    explain: >-
+      Accruals are the gap between profit and operating cash. Some gap is normal and its sign can go either
+      way; what matters is the trend and the cause. Linnet's receivable days went from 47 to 121, so revenue is
+      being recognised long before it is collected. That can be innocent (bigger customers on longer terms)
+      or not (sales booked that will never be paid). Lesson C2.8 builds the tools to tell the difference.
+  - id: q4
+    type: numeric
+    concept: fin.free_cash_flow
+    prompt: >-
+      In FY2025 Linnet's free cash flow was -27.24m, its interest expense 1.72m and its tax rate 0.25. What was
+      its free cash flow to the firm, in millions of US dollars?
+    answer: -25.95
+    tolerance: 0.006
+    explain: >-
+      FCFF = FCF + interest x (1 - t) = -27.24 + 1.72 x 0.75 = -27.24 + 1.29 = -25.95. Cash from operations
+      was measured after paying interest, so the cash available to lenders and shareholders together is higher
+      by the interest, less the tax the interest saved. Adding the full 1.72m forgets that the company would
+      have paid 0.43m more tax without its debt.
+  - id: q5
+    type: mcq
+    concept: fin.free_cash_flow
+    prompt: >-
+      Linnet's FY2025 free cash flow to equity was -14.24m, much less negative than its free cash flow of
+      -27.24m. Why, and what does it mean for shareholders?
+    options:
+      - "Linnet became more profitable for shareholders"
+      - "It borrowed 13.00m, which counts as cash for shareholders this year. The loan must be repaid with interest, so FCFE flattered by borrowing is not a sign of strength"
+      - "Interest is tax-deductible, so shareholders keep more"
+      - "FCFE is always larger than FCF"
+    answer: 1
+    explain: >-
+      FCFE = FCF + net borrowing = -27.24 + 13.00 = -14.24. New debt is real cash that could be paid to
+      shareholders, which is why FCFE counts it, but it is a claim that comes ahead of theirs. A company can make
+      its FCFE positive every year by borrowing more every year, until it cannot.
+
+explore:
+  intro: |
+    **Linnet Software's three statements are in your workspace** (`linnet_income_statement.csv`,
+    `linnet_balance_sheet.csv`, `linnet_cash_flow.csv`), in the same layout as the firm's files for the sixty
+    companies, and the universe's `cash_flow.csv` is there too. The playground rebuilds Linnet's operating
+    cash flow from the income statement and the balance sheets, and compares it with what Linnet reported.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/cash_flow.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `fcf_wrong = cash_flow[\"cash_from_operations_m\"] - cash_flow[\"capital_expenditure_m\"]` and print it beside `cash_flow[\"free_cash_flow_m\"]`."
+      insight: >-
+        73.16 instead of -27.24 in FY2025. The capex column is already negative, so subtracting it adds the
+        spending back. The most common error in a cash flow model is a sign, and it never raises an exception.
+    - id: e2
+      prompt: "What did slower-paying customers cost? Create `cash_tied_up`: Linnet's FY2025 receivables minus what they would have been at FY2021's 47 days, `revenue * 47 / 365` with FY2025 revenue."
+      insight: >-
+        About 43.6m: if customers still paid in 47 days, Linnet would hold roughly 48.6m of cash instead of
+        5.05m. Nothing about the product or the margins changed; only when the money arrives. Working capital
+        is where profitable companies run out of cash.
+    - id: e3
+      prompt: "Create `sbt`, Sable Therapeutics' FY2025 row of `cash_flow.csv` (`ticker == \"SBT\"`), and print its net income beside its cash from operations."
+      insight: >-
+        A net loss of 1,209.73m and operating cash flow of +1,429.91m. The 2,177.51m impairment reduced profit
+        and cost no cash this year, so the indirect method adds it back. Profit and cash can disagree in
+        either direction; this time the cash is the better news.
+    - id: e4
+      prompt: "Create `accruals`, Linnet's net income minus its reported cash from operations, one value per year, and print it."
+      insight: >-
+        From -4.00m to +6.02m. In FY2021 Linnet collected more cash than it reported as profit; by FY2025 it
+        reported 6.02m more profit than it collected. The level matters less than the direction: accruals that
+        grow year after year are profit that is increasingly a promise.
+
+capability:
+  id: cash_flow_reconciliation
+  name: Cash flow reconciliation
+  description: >-
+    Every company's profit reconciled to its operating cash and its change in cash, the three statements
+    checked to tie, and free cash flow measured to the firm and to equity.
+
+debrief:
+  - who: tobias
+    text: "Record profit, and cash from operations has barely moved in four years. Customers take four months to pay, the data centre ate fifty million, and they borrowed to pay the dividend."
+  - who: tobias
+    text: "None of that was hidden. It was all in the cash flow statement, which nobody on the committee reads."
+  - who: tobias
+    text: "Keep the reconciliation. Every company we hold gets one from now on, and I will be asking for it."

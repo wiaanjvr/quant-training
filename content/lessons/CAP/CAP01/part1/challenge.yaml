@@ -1,0 +1,76 @@
+id: CAP01.part1
+title: "Part 1: What the firm knew, and when"
+type: data
+brief_mode: specified
+npc: tobias
+datasets: [v1/screening/screening.db]
+concepts: [sql.point_in_time, fin.point_in_time_fundamentals, sql.lag_lead, ds.missing_data, sql.indexes]
+revisits: [sql.ctes, sql.null_semantics, ds.pandas_merge, ds.pandas_groupby]
+limits: {run_s: 10, check_s: 20, cpu_s: 120, wall_s: 150, memory_mb: 1024}
+brief: |
+  Every question the engine answers starts with another: what did the firm know on that day? Tobias's
+  specification for the layer every later part reads:
+
+  > **`add_pit_layer(conn)`** adds the point-in-time layer to the research database behind `conn`, an open
+  > `sqlite3` connection: a view (or a table you keep up to date) named **`filing_versions`**, with every
+  > column of `filings` plus two more. `known_from` is the version's `published_on`. `known_to` is the
+  > `published_on` of the next version of the same company's same quarter, or NULL for the latest version.
+  > A version is the firm's knowledge on day $d$ when `known_from` $\le d$ and `known_to` is NULL or
+  > after $d$. The layer must stay right as new filings are loaded, without `add_pit_layer` being run
+  > again, and running it twice must do no harm. Add any indexes you judge it needs.
+  >
+  > **`known_filings(conn, as_of)`**, where `as_of` is a `datetime.date`, returns a DataFrame with one row
+  > for every company and quarter of which the firm held a filing on `as_of`, holding the version it held
+  > that day: columns `company_id`, `fiscal_year`, `fiscal_quarter` (int64), `period_end`, `published_on`
+  > (datetime64), then the nine figures `revenue_m`, `ebitda_m`, `net_income_m`, `free_cash_flow_m`,
+  > `dividends_m`, `total_equity_m`, `total_debt_m`, `cash_m`, `shares_m` (float64, NaN where NULL), in
+  > that order; sorted by `company_id`, `fiscal_year`, `fiscal_quarter`; the default index. A filing
+  > published on `as_of` is known on `as_of`. The filings of companies since delisted stay in the firm's
+  > records. It reads its answer from `filing_versions`: the layer is what the screener reads, not a
+  > decoration beside it.
+  >
+  > **`point_in_time(conn, as_of)`** returns one row for every company **listed** on `as_of`
+  > (`listed_on` on or before it, and `delisted_on` NULL or after it), indexed by `ticker` (index name
+  > `ticker`, sorted A to Z), with these columns in this order:
+  >
+  > | Column | dtype | Value |
+  > |---|---|---|
+  > | `company_id` | int64 | from `companies` |
+  > | `name`, `sector`, `listing_currency`, `reporting_currency` | text | from `companies` |
+  > | `price_date` | datetime64 | the date of the last close on or before `as_of` |
+  > | `close` | float64 | that close, in the listing currency |
+  > | `period_end` | datetime64 | the end of the **latest known quarter** |
+  > | `revenue_m`, `ebitda_m`, `net_income_m`, `free_cash_flow_m`, `dividends_m` | float64 | the **trailing twelve months**: the sum over the latest known quarter and the three quarters immediately before it |
+  > | `revenue_prior_m` | float64 | the same sum of `revenue_m` for the four quarters before those |
+  > | `total_equity_m`, `total_debt_m`, `cash_m`, `shares_m` | float64 | from the latest known quarter |
+  >
+  > The latest known quarter is the most recent fiscal quarter of which the firm held a filing on
+  > `as_of`, as `known_filings` returns it. A trailing sum needs every one of its four quarters known on
+  > `as_of` with the figure reported; otherwise it is NaN, never a sum of fewer quarters. A balance not
+  > reported in the latest known quarter is NaN: it is not borrowed from an earlier quarter. Money stays
+  > in millions of the reporting currency (part 2 converts it). A company with no filing or no close yet
+  > keeps its row, with NaN and NaT where nothing is known.
+  >
+  > T.H.
+
+  `screening.db` is in your workspace (`conn = sqlite3.connect("screening.db")`), and so is
+  `research_fixture.py`, which builds small databases of the same shape for your own experiments. The
+  checks run your functions on copies of `screening.db` and on small invented databases. This is an
+  independent assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`filing_versions` dates every version of every quarter, lives in the database, stays right after new filings are loaded, and survives a second run of `add_pit_layer`"
+  - "`known_filings` reads `filing_versions` and holds, for each company and quarter, the version the firm held that day, and nothing published later"
+  - "`point_in_time` has every company listed on the day, delisted-since companies included, with its last close, trailing-twelve-month flows and latest balances"
+  - "A trailing sum with a quarter unknown or unreported is NaN; a missing balance is not borrowed from an earlier quarter"
+  - "`point_in_time` runs on the full database in under 1.5 seconds"
+hints:
+  - "Separate three questions, each with one rule in the brief: which version of each quarter the firm held on the day, which quarters make up a company's trailing year, and which companies were listed. A restatement, a late filing and a prospectus are all just versions with a publication date: answer the first question correctly and they take care of themselves."
+  - "`LEAD(published_on) OVER (PARTITION BY company_id, fiscal_year, fiscal_quarter ORDER BY published_on)` gives each version the date of the next one (A5.5), and a view is computed each time it is read. Number quarters as `fiscal_year * 4 + fiscal_quarter - 1`, so that the quarter before any quarter is one less. In pandas, `reindex` on a MultiIndex of (company, quarter number) returns NaN for a quarter that is not there, and `sum(axis=1, skipna=False)` keeps a single NaN as NaN."
+  - "View: every column of `filings`, `published_on AS known_from` and the `LEAD` above as `known_to`, created with `IF NOT EXISTS`. Known filings: the view's rows with `known_from <= :day AND (known_to IS NULL OR known_to > :day)`, ordered by company and quarter. Point in time: the listed companies from `companies`; the last close by joining `prices` to its `MAX(date)` per company over dates on or before the day; the latest quarter number L per company from the known filings; then for k = 0 to 3 the figure at quarter L - k (4 to 7 for `revenue_prior_m`), added without skipping NaN, and the balances at L. Reindex everything onto the companies' ids so that nobody is dropped."
+debrief: >-
+  Notice how little of the work is about restatements as such. Once a version is dated from its own
+  publication to the next version's, "the figures as we knew them" is one condition on two columns, and a
+  restatement, a filing that arrived late and a prospectus published on the listing day are all handled
+  by the same line. The trailing year is the other place where a quiet shortcut does damage: summing "the
+  four latest quarters on file" works on most companies and silently spans fifteen months on the few that
+  filed late, which are exactly the companies an analyst should look at twice.

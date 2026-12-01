@@ -1,0 +1,33 @@
+id: R.b4_10_booking_errors
+title: Fewer booking errors?
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.permutation_tests, stat.exchangeability]
+brief: |
+  Operations changed the trade-booking checklist last month. Dev counted booking errors on twelve desks in the week
+  before and the week after, and wants to know whether the fall is more than chance. The desks differ a great deal,
+  so each desk is compared with itself.
+
+  > **`paired_change_test(before, after, n_perm, rng)`**: two lists of counts for the same desks, in the same order.
+  > Return `(mean_change, p)`: the mean of after minus before, and the two-sided sign-flip p-value for a mean change
+  > of zero, flipping each desk's change independently with probability one half `n_perm` times, drawing only from
+  > `rng`. p = (1 + the number of flips with |mean| >= |observed| - 1e-12) / (n_perm + 1).
+  >
+  > Before: 7, 4, 9, 5, 6, 8, 3, 10, 6, 5, 7, 4.
+  > After:  5, 4, 6, 5, 3, 7, 4, 6, 5, 2, 6, 4.
+  >
+  > Use 20,000 flips and `np.random.default_rng(20261201)`. D.R.
+acceptance:
+  - "A mean change of about -1.42 errors a desk"
+  - "A p-value of about 0.02, the exact share of the 4,096 sign patterns"
+hints:
+  - "The desks are pairs: each desk's two weeks share its traders and its volume. Under 'the checklist changed nothing', what could you do to each desk's change without changing its distribution?"
+  - "Take the twelve differences; under the null each is as likely to be positive as negative, so flip each sign at random with `rng.choice([-1.0, 1.0], size=(n_perm, 12))` and compare the flipped means with the observed one."
+  - "`d = np.asarray(after, float) - np.asarray(before, float)`; `t = (rng.choice([-1.0, 1.0], size=(n_perm, len(d))) * d).mean(axis=1)`; `p = (1 + np.sum(np.abs(t) >= abs(d.mean()) - 1e-12)) / (n_perm + 1)`."
+debrief: >-
+  About 1.4 fewer errors a desk, with a sign-flip p-value of about 0.02: unusual if the checklist changed nothing.
+  The pairing did the work, since the desks' own error rates differ far more than the change. Two cautions for Dev's
+  note. A week is short, and the week after a change is the week everyone is paying attention; whether the fall
+  lasts is a question for next month's counts. And the test assumes desks are independent of each other, which a
+  shared system outage would break.

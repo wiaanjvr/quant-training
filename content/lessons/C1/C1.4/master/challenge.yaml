@@ -1,0 +1,102 @@
+id: C1.4.master
+title: Naledi's six-month ladder
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [fin.time_value, fin.day_count, fin.money_market_instruments]
+revisits: [fin.compounding, py.numeric_types, py.default_args]
+datasets: [v1/finance/yield_curves.csv]
+brief: |
+  Four families each have a payment due on Friday 30 April 2027, in their own currency. Naledi is setting
+  the money aside using the firm's latest government curve, from Friday 30 October 2026, and she wants two
+  numbers for each family: how much to put aside today, and what the decision between one six-month bill and
+  two three-month bills in a row is really a bet on.
+
+  `yield_curves.csv` has `date,currency,tenor,yield`. Its 3M and 6M yields are simple money-market yields on
+  each currency's day count (ACT/360 for USD and EUR, ACT/365 for GBP and ZAR), already yields, not discount
+  rates. Use the 3M yield for 30 October 2026 to 29 January 2027 and the 6M yield for 30 October 2026 to
+  30 April 2027; the second three months run from 29 January to 30 April. Paste in what you need from your
+  Implement, and write:
+
+  **`curve_yields(path, on_date)`**: `{currency: {"3M": yield, "6M": yield}}` for every currency in the file
+  on `on_date`, yields as floats. If the file has no rows for `on_date`, raise `ValueError` naming the date.
+
+  **`set_aside(amount, currency, yields, start, end)`**: the money that, invested on `start` at the
+  currency's 6M yield, grows to `amount` on `end`.
+
+  **`break_even(currency, yields, start, mid, end)`**: the simple rate, on the currency's day count, for the
+  period `mid` to `end` at which investing at the 3M yield from `start` to `mid` and then reinvesting the
+  proceeds until `end` pays exactly what the 6M yield pays from `start` to `end`.
+
+  **`ladder(liabilities, yields, start, mid, end)`**: one dict per liability, in the order given, with
+  `"client"`, `"currency"`, `"amount"`, `"set_aside"`, `"interest"` (amount less set-aside),
+  `"three_month"` (today's 3M yield) and `"break_even"`.
+
+  Do not round, and do not change the inputs.
+acceptance:
+  - "The curve loads for any date, and a date with no curve raises `ValueError`"
+  - "Each set-aside grows to the payment at its currency's 6M yield and day count"
+  - "Rolling at the break-even rate pays exactly what the 6M bill pays"
+  - "The ladder covers every family in order, in its own currency"
+hints:
+  - "Two routes from 30 October to 30 April must end with the same money. Write down what one unit becomes on each route."
+  - "One unit at the 6M yield becomes `1 + y6 * tau(start, end)`. Rolled, it becomes `(1 + y3 * tau(start, mid)) * (1 + f * tau(mid, end))`. Set them equal and solve for `f`. Each year fraction uses the currency's basis."
+  - |
+    ```
+    curve_yields: for each row with date == on_date and tenor 3M or 6M:
+        yields[currency][tenor] = float(yield); raise ValueError if nothing matched
+    set_aside = amount / (1 + y6 * tau(start, end))
+    break_even = ((1 + y6 * tau(start, end)) / (1 + y3 * tau(start, mid)) - 1) / tau(mid, end)
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.time_value
+    prompt: "The GBP break-even rate is about 3.20%, below today's 3M yield of 3.25%. A colleague writes: 'The market forecasts that sterling rates will fall to 3.20% by January.' What is the careful reading?"
+    options:
+      - "Correct: the break-even rate is the market's forecast of the future 3M rate"
+      - "The break-even is the rate at which the two plans pay the same. It is consistent with expected cuts, but it also carries whatever extra investors demand for lending longer, so it is not a forecast; choosing either plan is a bet against it"
+      - "It means the six-month bill is mispriced and should be avoided"
+      - "It means sterling will weaken against the dollar"
+    answer: 1
+    explain: >-
+      Rolling beats the six-month bill only if the January 3M rate turns out above 3.20%. Expectations of
+      Bank Rate cuts pull the break-even down, and a term premium pushes it up, and nothing in the curve
+      separates the two. The useful statement for a client is the bet, not a prediction: each plan wins in
+      some future, and the break-even marks the border between them.
+  - id: u2
+    type: mcq
+    concept: fin.day_count
+    prompt: "On the curve, the USD 6M yield is 3.343% and the GBP 6M yield 3.241%. By how much does the USD bill out-yield the GBP bill on a common ACT/365 basis?"
+    options:
+      - "About 10 bps, the difference in the quoted numbers"
+      - "About 15 bps: 3.343% on ACT/360 is 3.389% on ACT/365"
+      - "About 5 bps, because the dollar has a shorter year"
+      - "Not at all: yields in different currencies are equal once converted"
+    answer: 1
+    explain: >-
+      3.343% x 365 / 360 = 3.389%, and 3.389% - 3.241% = 0.148 percentage points, about 15 bps. The quoted gap
+      understates it by a third, because the two numbers count the year differently. Even on one basis the
+      comparison is per unit of each currency: a GBP family can only earn the dollar yield by taking on the
+      exchange rate as well.
+  - id: u3
+    type: mcq
+    concept: fin.money_market_instruments
+    prompt: "The Iyer Family Trust's payment is in USD. Their adviser asks why the money is not in the ZAR six-month bill, which yields 6.86% against 3.34%. What is the right answer?"
+    options:
+      - "It should be: the ZAR bill earns twice as much, and both are government bills"
+      - "The payment is in dollars. Over six months the ZAR bill earns about 1.7% more, and the rand can lose that against the dollar in a few weeks; the higher yield comes with that risk, so it is not free extra return"
+      - "ZAR bills cannot be bought by foreign investors"
+      - "The ZAR yield is quoted on a 365-day basis, so it is really lower than the USD yield"
+    answer: 1
+    explain: >-
+      Over 182 days the ZAR bill pays 6.859% x 182 / 365 = 3.42% and the USD bill 3.343% x 182 / 360 = 1.69%.
+      If the rand falls more than about 1.7% against the dollar by April, the family is worse off, and a
+      currency with about 15% annual volatility moves that much easily. Money for a known dollar payment
+      belongs in dollars. C1.6 shows that hedging the rand back to dollars with a forward costs about the
+      yield gap, so a hedged rand bill earns roughly what the dollar bill does.
+debrief: >-
+  Four currencies, two conventions, one curve. Each family's set-aside is exact to the cent, and the
+  break-even rates turn a vague choice into a clear statement: rolling wins if the January rate beats this
+  number. Sterling's break-even sits below its 3M yield and the rand's above it, which is the curve telling
+  you how differently the two markets price the next six months.

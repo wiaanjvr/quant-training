@@ -1,0 +1,56 @@
+id: C3.4.implement
+title: Five years of Blackwater's free cash flow
+type: data
+brief_mode: scaffolded
+npc: eleanor
+concepts: [val.fcff_dcf, val.fcfe]
+revisits: [fin.free_cash_flow, fin.cash_flow_statement, ds.pandas_filtering]
+datasets: [v1/finance/income_statement.csv, v1/finance/cash_flow.csv]
+brief: |
+  Before anything is forecast, Eleanor wants to see the cash BKL has actually generated, computed the same way for
+  any company in the coverage list. `income_statement.csv` and `cash_flow.csv` are in your workspace.
+
+  **`historical_fcff(income, cash_flow, ticker)`**
+  The two tables as `pd.read_csv` returns them. Return a Series of the company's free cash flow to the firm,
+  indexed by fiscal year in ascending order:
+
+  `operating_profit_m * (1 - t) + depreciation_amortisation_m + impairment_m + other_non_cash_m`
+  `+ change_in_working_capital_m + capital_expenditure_m + capitalised_development_m`
+
+  where `t` is that year's `tax_expense_m / pre_tax_income_m`, or 0.0 in a year with no pre-tax profit. The cash
+  flow lines keep the signs the statement gives them. Do not change the tables.
+
+  **`fcfe_from_fcff(fcff, interest_expense, tax_rate, net_borrowing)`**
+  Free cash flow to equity. It must work on single numbers and, element by element, on Series.
+
+  In the scratch area, print BKL's FCFF beside the dataset's `free_cash_flow_m` for FY2021 to FY2025, and BKL's
+  FY2025 FCFE.
+acceptance:
+  - "BKL's FCFF is 42.85, 42.33, 86.54, 80.39 and 71.02 (ZAR million) for FY2021 to FY2025, indexed by year"
+  - "Outflows keep their statement signs; impairments, other non-cash items and capitalised development are handled"
+  - "A loss year is taxed at zero; the input tables are unchanged"
+  - "`fcfe_from_fcff` gives BKL's FY2025 FCFE of 64.93 and works on Series"
+hints:
+  - "Read the formula line by line against BKL's FY2025 cash flow statement. Which lines are already negative, and what happens if you subtract a negative number?"
+  - "Filter each table to the ticker and set `fiscal_year` as the index, so that the columns of the two tables line up year by year. `Series.where(condition, 0.0)` keeps a value where the condition holds and replaces it elsewhere."
+  - "Compute the tax rate as a Series, `(tax_expense_m / pre_tax_income_m).where(pre_tax_income_m > 0, 0.0)`, then add the seven terms. FCFE subtracts after-tax interest from FCFF and adds net borrowing; plain arithmetic operators already work on Series."
+  - |
+    ```
+    inc = income rows for ticker, indexed by fiscal_year, sorted
+    cf  = cash_flow rows for ticker, indexed by fiscal_year, sorted
+    t   = inc.tax_expense_m / inc.pre_tax_income_m, or 0.0 where pre-tax income <= 0
+    give back inc.operating_profit_m * (1 - t) + inc.depreciation_amortisation_m + inc.impairment_m
+              + cf.other_non_cash_m + cf.change_in_working_capital_m
+              + cf.capital_expenditure_m + cf.capitalised_development_m
+    ```
+  - |
+    ```python
+    inc = income[income["ticker"] == ticker].set_index("fiscal_year").sort_index()
+    cf = cash_flow[cash_flow["ticker"] == ticker].set_index("fiscal_year").sort_index()
+    tax_rate = (inc["tax_expense_m"] / inc["pre_tax_income_m"]).where(inc["pre_tax_income_m"] > 0, 0.0)
+    ```
+debrief: >-
+  BKL's FCFF swung from 42 to 87 and back to 71 million in five years, mostly because capital expenditure is lumpy:
+  a year of heavy investment depresses free cash flow without saying anything bad about the business. That is why a
+  forecast uses drivers, capex as a share of revenue on average, rather than extrapolating last year's cash flow.
+  Notice too that your FCFF and the dataset's free cash flow disagree in every year, by the after-tax interest.

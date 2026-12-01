@@ -1,0 +1,33 @@
+id: R.b1_6_currency_scenarios
+title: A thousand tomorrows for three currencies
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [la.cholesky]
+datasets: [v1/market/fx_rates.csv]
+brief: |
+  > Camille's dollar-based family holds euro, sterling and rand deposits, worth USD 2.4m, 1.9m and 1.15m.
+  > She wants scenarios for tomorrow's exchange-rate moves that move together the way the three currencies
+  > have, so that she can show the family a spread of one-day gains and losses in dollars.
+  >
+  > Dev
+
+  `fx_rates.csv` gives US dollars per unit of EUR, GBP and ZAR each day; the daily percentage changes in
+  those rates are returns, and their sample covariance matrix is a 3 by 3 `Sigma`.
+
+  - **`fx_scenarios(Sigma, n, rng)`** returns `n` simulated days of the three currencies' returns, shape
+    `(n, 3)`, with covariance `Sigma` and mean zero, by Cholesky factorisation. Draw only from `rng`.
+  - **`dollar_pnl(scenarios, values_usd)`** returns each scenario's gain or loss in US dollars, shape `(n,)`.
+acceptance:
+  - "The scenarios' sample covariance matches `Sigma`, and the same seed gives the same scenarios"
+  - "Every draw comes from `rng`"
+  - "`dollar_pnl` has the spread the covariance matrix implies: a standard deviation of about USD 25,000"
+hints:
+  - "Independent shocks have the identity as their covariance. Which matrix turns them into shocks with covariance `Sigma`, and from which side does it multiply a row?"
+  - "`np.linalg.cholesky(Sigma)` gives the lower factor `L`, `rng.standard_normal((n, 3))` the shocks, and a matrix-vector product `@` turns returns into dollars."
+  - "`fx_scenarios`: `L = np.linalg.cholesky(Sigma)` and return `rng.standard_normal((n, 3)) @ L.T`. `dollar_pnl`: `scenarios @ values_usd`."
+debrief: >-
+  The family's one-day spread is about USD 25,000 either way, one standard deviation, on USD 5.45m. Notice how
+  the three currencies' correlations shape it: euro and sterling move together at about 0.68, so the two
+  largest deposits mostly rise and fall as one. Simulating each currency on its own would have understated the
+  spread, because diversification between them is weaker than three separate dice suggest.

@@ -1,0 +1,102 @@
+id: B4.3.master
+title: "Assessment: an interval Eleanor can sign"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.confidence_intervals, stat.t_distribution, stat.ci_interpretation]
+revisits: [prob.clt, prob.clt_limits, stat.sampling_distribution, stat.annualisation, prob.standard_error]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+limits: {check_s: 8}
+brief: |
+  From next quarter every manager review the firm sends a client will carry an interval for the manager's skill,
+  with the firm's name beside it. Eleanor's note:
+
+  > I will not sign an interval that claims more confidence than it has. Build me the function the reviews will
+  > use. How you build it is your decision. What I will check is how it behaves.
+  >
+  > **`skill_interval(fund_returns, benchmark_returns, periods_per_year, level=0.95)`**: the returns are
+  > sequences of equal length, at least two periods, as decimals. The active return each period is the fund's
+  > minus the benchmark's. Return `(low, high)`, a two-sided interval for the annualised mean active return (the
+  > period mean times `periods_per_year`) that contains the true mean in the stated share of records. I will
+  > run it on thousands of records whose truth I know, some of them very short, and on our two managers. It must
+  > not change what it is given.
+  >
+  > Then `FINDINGS`: `"thursley_low"` and `"thursley_high"` (Thursley's 95% interval from
+  > `thursley_record.csv`), `"haef_low"` and `"haef_high"` (Halberd's 95% interval, from `fund_prices.csv` and
+  > `index.csv`, at whichever frequency you judge right), `"skill_shown"` (whether either record shows evidence
+  > of skill) and `"limitations"` (a sentence or two on what the intervals cannot tell a client).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On simulated records with a known mean, the intervals contain it in the stated share, including records of eight periods"
+  - "Thursley's 95% interval is about (-0.051, 0.091); Halberd's about (-0.053, 0.041) from daily data or (-0.060, 0.047) from monthly"
+  - "The interval scales with `periods_per_year`, defaults to 95%, accepts lists, and changes nothing it is given"
+  - "`FINDINGS` agrees with your function and with the data"
+hints:
+  - "Eleanor's test is coverage: across many records, how often does the interval contain the truth? Which choice in an interval for a mean decides whether short records are covered as often as long ones?"
+  - "Build the interval from the active returns' mean and standard error with a t multiplier on n - 1 degrees of freedom, then scale both ends by `periods_per_year`. You can test coverage yourself: simulate records with a known mean as rows of a `(trials, n)` array and count how often your interval contains it."
+  - "`active = np.asarray(fund_returns, dtype=float) - np.asarray(benchmark_returns, dtype=float)`; `half = stats.t.ppf(1 - (1 - level) / 2, n - 1) * active.std(ddof=1) / np.sqrt(n)`; return the mean minus and plus `half`, each times `periods_per_year`. For Halberd, daily returns from the HAEF rows of `fund_prices.csv` against the index's, with 252 periods."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.ci_interpretation
+    prompt: >-
+      Both intervals contain zero. Halberd's sales team replies: "Then there is no evidence that we lack skill
+      either." What should the review say?
+    options:
+      - "That they are right, so the firm should keep the fund without further thought"
+      - "That the record cannot distinguish skill from its absence in either direction; with no evidence of skill, the decision rests on what is known for certain, such as Halberd's 1.4% charge against an index fund's 0.12%, and on evidence other than three years of returns"
+      - "That an interval containing zero proves the manager has no skill"
+      - "That the interval should be recomputed at 80% so that it excludes zero"
+    answer: 1
+    explain: >-
+      Absence of evidence is not evidence of absence, and the sales team is right about that. But it cuts both ways,
+      and the burden is not symmetric: the charge is certain and the skill is not. A review that reports "consistent
+      with no skill, at a known cost" is honest. Choosing a lower confidence level until the interval says what you
+      want is the interval version of p-hacking.
+  - id: u2
+    type: mcq
+    concept: stat.confidence_intervals
+    prompt: >-
+      Thursley's interval is about 14 percentage points wide and Halberd's about 9, over the same three years.
+      Halberd's comes from 782 daily returns and Thursley's from 36 monthly ones. What explains most of the
+      difference?
+    options:
+      - "Halberd has 21 times as many observations"
+      - "Thursley's tracking error is higher, about 6% a year against Halberd's 4.2%; over the same three years, the width is roughly proportional to the tracking error, whatever the frequency"
+      - "Thursley's interval uses a t multiplier and Halberd's a normal one"
+      - "Monthly returns are less accurate than daily ones"
+    answer: 1
+    explain: >-
+      The annualised standard error is the tracking error over the square root of the years, so with three years each
+      the ratio of widths is close to 6.06 / 4.21 = 1.44, and 14 / 9.4 is 1.5. The t multiplier contributes a little
+      (2.03 against 1.96) and the frequency almost nothing: Halberd's monthly interval is about as wide as its daily
+      one.
+  - id: u3
+    type: mcq
+    concept: prob.clt_limits
+    prompt: >-
+      A third manager runs an illiquid property fund and reports 12 monthly returns that are visibly smoothed: each
+      month repeats much of the last. What can you say about your function's interval for it?
+    options:
+      - "It is valid, because the t multiplier handles small samples"
+      - "It is likely to be too narrow: smoothed returns are positively correlated, so 12 months carry less information than 12 independent ones, and both the standard deviation and the standard error understate the truth; the coverage you tested on independent records does not carry over"
+      - "It is too wide, because smoothing reduces volatility"
+      - "It is exact, because the returns are reported by the manager"
+    answer: 1
+    explain: >-
+      The t interval is exact for independent normal observations. Smoothing breaks independence twice over: the
+      reported volatility is lower than the assets' true volatility, and correlated months repeat each other, so the
+      effective sample is smaller than 12. Both errors make the interval too short. The interval's coverage is a
+      property of the procedure on data that match its assumptions, and the review must say when they do not.
+debrief: >-
+  Your function passed Eleanor's real test: on short records and long ones, its intervals contain the truth as often
+  as they claim, which an interval built with the normal multiplier does not manage at eight periods. On the two
+  managers it says what the pitch books do not: Thursley's three years are consistent with anything from a 5% loss
+  to a 9% gain against the benchmark, Halberd's with anything from a 5% loss to a 4% gain, and neither shows
+  evidence of skill. Halberd has trailed its index by 2.5% over the three years, about 0.8% a year after a 1.4%
+  charge, which is the typical outcome for an active fund; its intervals are wide enough to contain that, a modest
+  gain, and a serious loss.

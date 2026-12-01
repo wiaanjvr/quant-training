@@ -1,0 +1,66 @@
+id: B4.2.apply
+title: What the database is a sample of
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [stat.population_sample, stat.estimators]
+revisits: [prob.standard_error, stat.location_spread, ds.pandas_groupby]
+brief: |
+  The regulator's archive has arrived. Your workspace holds two files with the same columns, `fund_id`, `year`,
+  `fund_return` and `benchmark_return` (annual simple returns as decimals, 2016 to 2025):
+
+  - `fund_database.csv`, the vendor's database: the funds still open, each with ten years;
+  - `closed_funds.csv`, the archive: the funds that closed, each up to and including its final year.
+
+  > A fund's **active return** in a year is its return minus the benchmark's. I want to compare the database
+  > with the population it claims to describe. Every fund-year counts once.
+  >
+  > **`survivorship_report(database, archive)`**: both arguments are DataFrames with the columns above. Return a
+  > dict with:
+  >
+  > | Key | |
+  > |---|---|
+  > | `"database_average"` | the average annual active return over the database's fund-years |
+  > | `"population_average"` | the same over every fund-year in both tables |
+  > | `"bias"` | the database average minus the population average |
+  > | `"population_se"` | the standard error of the population average: the sample standard deviation of all active returns over the square root of the number of fund-years |
+  > | `"survival_rate"` | the share of all the funds, counted by `fund_id`, that are in the database |
+  >
+  > Do not change either table. The columns may come in any order.
+  >
+  > T.H.
+
+  Then print the report for the two files.
+acceptance:
+  - "The database averages about +0.0048 a year and the population about -0.0101: a bias of about 0.015"
+  - "The population average has a standard error of about 0.0011, and 37% of the funds survived"
+  - "An archive with no rows gives a bias of 0 and a survival rate of 1"
+  - "Neither table is modified"
+hints:
+  - "Which funds are in the population, and which are in the sample? Every number in the report is an average or a count over one of those two sets of fund-years."
+  - "`pd.concat([database, archive])` is the population. `df[\"fund_return\"] - df[\"benchmark_return\"]` is a Series of active returns; `.mean()`, `.std()` (ddof=1 by default) and `len()` give the rest. `nunique()` on `fund_id` counts funds."
+  - "Compute the active returns of the database and of the combined table. The population standard error is the sample standard deviation of the combined active returns divided by the square root of their count. The survival rate is the number of distinct funds in the database over the number of distinct funds in the combined table."
+  - |
+    ```
+    survivorship_report(database, archive):
+        everyone = database and archive stacked
+        sample_active = fund minus benchmark, database rows
+        all_active = fund minus benchmark, every row
+        database_average = mean of sample_active
+        population_average = mean of all_active
+        population_se = sd of all_active / sqrt(number of rows)
+        survival_rate = distinct funds in database / distinct funds in everyone
+    ```
+  - |
+    ```python
+    everyone = pd.concat([database, archive], ignore_index=True)
+    all_active = everyone["fund_return"] - everyone["benchmark_return"]
+    ```
+debrief: >-
+  The database says +0.48% a year; the funds that existed managed -1.01%, a standard error of 0.11% either side.
+  The bias, 1.5 percentage points a year, is more than ten times the standard error of either average: no sampling accident, but the way
+  the sample was drawn. The population figure is also about the size of a typical ongoing charge, which is what
+  the arithmetic of active management predicts for funds with no skill on average. Notice one judgement in the
+  brief: every fund-year counts once. Averaging each fund first and then averaging the funds would give a closed
+  fund's two disastrous years the same weight as a survivor's ten, and push the population figure to -2.2%, a
+  different bias in the other direction.

@@ -1,0 +1,88 @@
+id: C2.7.apply
+title: The three that moved most
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.peer_comparison, fin.common_size]
+revisits: [fin.margins, fin.roic, ds.pandas_groupby, ds.pandas_sorting]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/market/securities.csv]
+brief: |
+  Tobias's specification for the monitor itself:
+
+  > **`profitability(income, balance)`** returns a new DataFrame indexed by `ticker` and `fiscal_year`
+  > (sorted), with one row for each company and year in `income`, and these float columns, in order:
+  >
+  > | Column | Definition |
+  > |---|---|
+  > | `gross_margin` | `gross_profit_m` / `revenue_m` |
+  > | `operating_margin` | `operating_profit_m` / `revenue_m` |
+  > | `net_margin` | `net_income_m` / `revenue_m` |
+  > | `roic` | NOPAT / (`total_equity_m` + `short_term_debt_m` + `long_term_debt_m` - `cash_m`), from the same year's balance sheet, where NOPAT = `operating_profit_m` x (1 - t) and t = `tax_expense_m` / `pre_tax_income_m`, or 0 when pre-tax income is not positive (as in C2.4) |
+  >
+  > Each is undefined (`NaN`) when its denominator is zero, negative or missing.
+  >
+  > **`movers(measures, securities, measure, fiscal_year=2025)`** takes a table from `profitability`, the
+  > companies to compare (a DataFrame with `ticker` and `sector` columns, such as my coverage) and the
+  > name of one measure. It returns a new DataFrame indexed by `ticker`, one row per company in
+  > `securities`, with these columns, in order:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `sector` | the company's sector |
+  > | `latest` | the measure in `fiscal_year` |
+  > | `baseline` | the mean of the measure over the company's earlier fiscal years in `measures`, ignoring undefined values |
+  > | `own_change` | `latest` - `baseline` |
+  > | `sector_change` | the median of the defined `own_change` values of the companies **in `securities`** in the same sector |
+  > | `relative_change` | `own_change` - `sector_change` |
+  >
+  > Rows are ordered by the size of `relative_change`, largest first, whichever its sign; equal sizes in
+  > ticker order; undefined values last, in ticker order. Do not change what you are given.
+  >
+  > T.H.
+
+  The starter builds Tobias's coverage: every company outside Financials, Real Estate and Utilities. Run
+  the monitor on operating margin and on ROIC and read the top of each list.
+acceptance:
+  - "`profitability` gives the four measures for every company and year, NaN where a denominator is not positive"
+  - "`movers` compares the latest year with the company's own earlier years, then with the median change of its sector within the companies given"
+  - "The table is ordered by the size of the relative change, ties by ticker, undefined last"
+  - "On FY2025 operating margin the top three are Helix Renewables, Sable Therapeutics and Halcyon Data"
+hints:
+  - "Each company is judged twice: once against its own past, then against what its sector did in the same year. Which of those needs every company's figures at once, and which needs only its own?"
+  - "Merge the income and balance sheets on `ticker` and `fiscal_year` for ROIC. For `movers`, `unstack` or `pivot` gives one row per company and one column per year; `mean(axis=1)` skips NaN; `groupby(\"sector\")[...].transform(\"median\")` gives each row its sector's median. Sort on a helper column of absolute values."
+  - "Build a wide table of the measure (tickers by years) for the companies in `securities`. `latest` is the `fiscal_year` column; `baseline` the mean of the earlier columns. Add the sector from `securities`, take the median own change within each sector, subtract it, then sort by the absolute relative change (descending) and the ticker, with `na_position=\"last\"`."
+  - |
+    ```
+    wide = measure by ticker and fiscal year, for the tickers in securities
+    latest = wide[fiscal_year]; baseline = row means of the columns before fiscal_year
+    own_change = latest - baseline
+    sector_change = median of own_change within each sector; relative = own - sector
+    order by (|relative| descending, ticker), undefined last
+    ```
+  - |
+    ```python
+    wide = measures[measure].unstack("fiscal_year").reindex(tickers)
+    earlier = [year for year in wide.columns if year < fiscal_year]
+    baseline = wide[earlier].mean(axis=1)
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.peer_comparison
+    prompt: "Halcyon Data ranks third on FY2025 operating margin, with a relative change of about +0.17. What does that tell Tobias?"
+    options:
+      - "Halcyon has become one of the most profitable companies in Technology"
+      - "Its operating margin is about 17 points better than its own past relative to its sector's typical change, but it is still deeply negative: losses are shrinking as revenue grows, which is worth reading about, not a sign of profitability"
+      - "Its result is an error, because a loss-maker cannot improve"
+      - "Halcyon should be removed from the monitor because it makes losses"
+    answer: 1
+    explain: >-
+      The monitor measures change, not level. Halcyon's operating margin moved from an average of about -0.41
+      to -0.22: a large improvement for a business that still loses 22 pence of every pound of revenue. That
+      is exactly the kind of change the monitor exists to surface, and exactly the kind that needs the filing
+      to interpret.
+debrief: >-
+  Two of the top three on operating margin are FY2025 write-downs, Helix and Sable. The margin moved
+  thirty to forty-seven points without, as the next lesson will show, much cash moving at all. ROIC tells a
+  different story, because its denominator moves too. The monitor did its job in both cases: it told Tobias
+  where to read. It cannot tell him what he will find.

@@ -1,0 +1,106 @@
+id: C3.5.master
+title: "Assessment: a valuation or a guess?"
+type: research
+brief_mode: specified
+npc: eleanor
+concepts: [val.terminal_growth, val.exit_multiple, val.terminal_sanity]
+revisits: [val.gordon_growth, val.fcff_dcf, val.ev_ebitda, val.multi_stage_ddm, val.explicit_forecast, fin.roic, fin.capital_allocation]
+brief: |
+  Eleanor's question goes to the committee on Thursday: is a model with 82 per cent of its value after the forecast
+  a valuation or a guess? `bkl_forecast.csv` in your workspace is Eleanor's base-case forecast for BKL, FY2026 to
+  FY2030, in ZAR millions, with the columns of Research's forecast table.
+
+  > I want the three ways of valuing the years after 2030 side by side, each with what it implies, and then your
+  > verdict.
+  >
+  > **`terminal_comparison(forecast, wacc, terminal_growth, exit_multiple)`**
+  >
+  > `forecast` is a DataFrame with one row per forecast year, in order, and at least the columns `ebitda`, `nopat`
+  > and `fcff`. Return a DataFrame indexed by method, in this order: `"perpetuity_growth"`, `"exit_multiple"`,
+  > `"value_neutral"`, with exactly these columns in this order:
+  >
+  > | Column | |
+  > |---|---|
+  > | `terminal_value` | at the end of the forecast: the final FCFF grown once over WACC minus growth; the multiple times the final EBITDA; or, for value-neutral growth (new capital earning exactly the WACC), the final NOPAT grown once over the WACC |
+  > | `pv_terminal` | discounted to today by the length of the forecast |
+  > | `enterprise_value` | the forecast's FCFF discounted at the WACC, first year one year away, plus `pv_terminal` |
+  > | `terminal_share` | `pv_terminal` over `enterprise_value` |
+  > | `implied_growth` | the perpetual growth rate at which the final FCFF would give this terminal value |
+  > | `implied_multiple` | the terminal value over the final EBITDA |
+  >
+  > Raise `ValueError` if the WACC is not above terminal growth. Do not change `forecast`.
+  >
+  > Then give me your findings as a dict called `FINDINGS` with the keys `"terminal_share_exit"` (the exit-multiple
+  > draft's terminal share), `"implied_growth_exit"` (the growth its terminal value implies), `"least_defensible"`
+  > (one of the three method names) and `"reason"` (a sentence or two). I will check that your figures reproduce
+  > from your table; your reason I will read myself. E.V.
+
+  BKL's WACC is 14.4%, the base case's terminal growth 5%, and the committee draft's exit multiple 10.4 times
+  EBITDA, BKL's multiple today.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The table has the three methods in order and the six columns; BKL's perpetuity row has an enterprise value of about 1,082"
+  - "The exit-multiple draft's terminal share is about 82% and its implied growth about 10%"
+  - "Every terminal value is translated into a growth rate and a multiple; the perpetuity row implies exactly its own growth"
+  - "`FINDINGS` reports figures that match the table and names the least defensible method"
+hints:
+  - "Every row is the same three steps with a different terminal value: discount it, add the explicit years, and translate it into growth and a multiple. Write the shared steps once."
+  - "The explicit years' present value is the same for all three rows. Implied growth rearranges TV = FCFF (1 + g) / (WACC - g) for g; the value-neutral terminal value is NOPAT (1 + g) / WACC. Build the rows as a dict of dicts and make the DataFrame with `orient=\"index\"`."
+  - "`n = len(forecast)`; `factors = (1 + wacc) ** np.arange(1, n + 1)`; `pv = (forecast.fcff.to_numpy() / factors).sum()`; for each method's TV: `pv_tv = tv / factors[-1]`, `ev = pv + pv_tv`, share, `(wacc * tv - f) / (tv + f)` with `f` the final FCFF, and `tv / final_ebitda`. For the verdict, ask which terminal value assumes something the rand economy cannot deliver."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.terminal_sanity
+    prompt: "What is the honest answer to Eleanor's question, whether a model with most of its value in the terminal is a valuation or a guess?"
+    options:
+      - "A guess: any DCF with more than half its value in the terminal should be rejected"
+      - "A valuation, because the arithmetic is correct"
+      - "Neither by itself: a large terminal share is normal for a long-lived business, and it becomes a valuation when the terminal assumptions are translated and tested: growth against the economy, the return on new capital against the WACC and the company's record, the implied multiple against today's"
+      - "A guess, unless the forecast is extended to thirty years"
+    answer: 2
+    explain: >-
+      Every business worth valuing lasts longer than any forecast, so the terminal value will always be large. What
+      separates a valuation from a guess is whether its assumptions about the long run are stated, translated into
+      terms that can be checked, and defensible. The committee draft failed that test because its 82% implied 10%
+      growth for ever, not because 82% is a large number.
+  - id: u2
+    type: mcq
+    concept: fin.capital_allocation
+    prompt: >-
+      Of the three rows, which terminal value would most professionals find easiest to defend for BKL, and why?
+    options:
+      - "The exit multiple, because it is based on a market price"
+      - "Perpetuity growth, because it gives the highest value that uses 5% growth"
+      - "Value-neutral growth: it uses growth the rand economy can sustain and assumes new capital earns its cost, while BKL's record (12.1% on capital, below a 14.4% WACC) gives no reason to assume more; the simple perpetuity quietly assumes 21%"
+      - "None: terminal values cannot be defended"
+    answer: 2
+    explain: >-
+      The value-neutral row, about ZAR 976 million, makes the most cautious claim that is still consistent with the
+      evidence: BKL keeps growing with the economy, and competition holds the returns on its new investments to their
+      cost. The simple perpetuity looks neutral but assumes BKL's new capital will be far more profitable than its
+      existing capital. The exit multiple carries today's market pricing into the terminal value, which at a 14.4%
+      WACC means 10% growth for ever.
+  - id: u3
+    type: mcq
+    concept: val.terminal_sanity
+    prompt: >-
+      A colleague argues: "The value-neutral row has the lowest terminal share, 63%, so it is the most reliable
+      valuation." What is wrong with that reasoning?
+    options:
+      - "Nothing: a lower terminal share always means a more reliable valuation"
+      - "The terminal share is mostly a consequence of the assumptions, not a measure of their quality: a pessimistic terminal value lowers it, and a longer forecast moves value into explicit years that are just as uncertain. A defensible valuation rests on defensible assumptions, whatever its share"
+      - "The value-neutral row's share is actually the highest"
+      - "Terminal shares should be compared before discounting"
+    answer: 1
+    explain: >-
+      A lower share can come from a more conservative terminal assumption or from forecasting more years explicitly,
+      and neither makes the distant future more knowable. Explicit year eight is no more certain than the terminal
+      value's year eight. The share tells you where to spend your scrutiny, not whether the result is right, and
+      every one of these numbers remains an estimate whose uncertainty is wider than its decimals suggest.
+debrief: >-
+  You can now answer Eleanor in one sentence: most of any DCF is the terminal value, so the terminal assumptions
+  deserve the most scrutiny, and translated into growth and returns, the committee draft's assumptions do not
+  survive it. The rows also give the committee something better than a point estimate: about 914 million if new
+  capital keeps earning today's 12.1%, about 976 if it earns its cost, with the base case's 1,082 resting on 21%
+  returns on new capital and the draft's 1,983 on 10% growth for ever.

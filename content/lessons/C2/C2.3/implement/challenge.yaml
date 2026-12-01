@@ -1,0 +1,75 @@
+id: C2.3.implement
+title: From profit to operating cash
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [fin.cash_flow_statement, fin.accruals, fin.free_cash_flow]
+revisits: [fin.working_capital, fin.income_statement, ds.pandas_filtering]
+datasets: [v1/finance/income_statement.csv, v1/finance/balance_sheet.csv, v1/finance/cash_flow.csv]
+limits: {check_s: 4}
+brief: |
+  Tobias wants the first half of the reconciliation: from Linnet's net income to its cash from operations,
+  rebuilt from the income statement and the balance sheets rather than copied from the cash flow
+  statement, so that he can see each step and check it against what Linnet reported.
+
+  Linnet's statements are in your workspace as `linnet_income_statement.csv`, `linnet_balance_sheet.csv` and
+  `linnet_cash_flow.csv`; the sixty companies' are `income_statement.csv`, `balance_sheet.csv` and
+  `cash_flow.csv`. All share one layout, so the functions must work on any of them.
+
+  **`operating_cash_bridge(income, balance, ticker)`**
+  The two tables as `pd.read_csv` gives them, holding any number of companies in any order. For `ticker`,
+  return a DataFrame indexed by `fiscal_year` (integers, ascending) with one row for every year that has an
+  income statement **and** a balance sheet for the year before, and these columns in order:
+
+  | Column | Definition |
+  |---|---|
+  | `net_income_m` | from the income statement |
+  | `non_cash_m` | depreciation and amortisation plus impairment |
+  | `change_in_working_capital_m` | minus the change in (receivables + inventory - payables) since the previous year end |
+  | `cash_from_operations_m` | the sum of the three columns above |
+  | `accruals_m` | net income minus cash from operations |
+
+  A ticker with no statements raises `ValueError`.
+
+  **`free_cash_flow(cash_flow, ticker)`**
+  A Series of `ticker`'s free cash flow, indexed by `fiscal_year` (ascending): cash from operations plus
+  capital expenditure plus capitalised development, with the signs as filed.
+acceptance:
+  - "Linnet's bridge has the years 2021 to 2025 and gives FY2025 cash from operations of 22.96, as Linnet reported"
+  - "The bridge rebuilds every company's reported operating cash flow where it has no other non-cash items"
+  - "`free_cash_flow` adds the negative investment lines to operating cash: Linnet's FY2025 is -27.24"
+  - "Rows in any order; inputs unchanged; an unknown ticker raises `ValueError`"
+hints:
+  - "Each year's change in working capital needs two balance sheets, this year's and last year's. Which year in the files can never have a bridge, and why? And which way does a rise in receivables move cash?"
+  - "Filter each table to the ticker (`table[table[\"ticker\"] == ticker]`), sort by year and set it as the index. `Series.diff()` gives the change from the previous row. Build the columns on the income statement's years; `.dropna()` or `.loc` removes a year whose change cannot be computed."
+  - "Working capital per balance sheet is receivables + inventory - payables. Its `diff()`, with the sign flipped, is the cash effect. Line it up with the income statement's years (index alignment does this when both are indexed by fiscal year), add net income and the non-cash charges, and subtract the result from net income for the accruals. For free cash flow, filter, index by year and add the three columns."
+  - |
+    ```
+    operating_cash_bridge(income, balance, ticker):
+        company_income = income rows for ticker, indexed by fiscal_year, sorted
+        company_balance = balance rows for ticker, indexed by fiscal_year, sorted
+        if either is empty: raise ValueError
+        working capital = receivables + inventory - payables, per balance sheet
+        change = minus (working capital minus the previous year's)
+        bridge = net income, non-cash charges, change   (aligned on fiscal_year; drop years without a change)
+        bridge.cash_from_operations = sum of the three
+        bridge.accruals = net income - cash from operations
+    ```
+  - |
+    ```python
+    working_capital = company_balance["receivables_m"] + company_balance["inventory_m"] - company_balance["payables_m"]
+    bridge = pd.DataFrame({
+        "net_income_m": company_income["net_income_m"],
+        "non_cash_m": company_income["depreciation_amortisation_m"] + company_income["impairment_m"],
+        "change_in_working_capital_m": -working_capital.diff(),
+    }).dropna()
+    ```
+debrief: >-
+  Your bridge reproduces Linnet's reported operating cash flow exactly, and the reason it can is the subject
+  of the whole lesson: the cash flow statement is not independent information but the income statement and
+  two balance sheets, rearranged. Look at the bridge column by column. Net income rose by 70% in four years;
+  the add-back for depreciation more than doubled, because of the data centre; and the working-capital line
+  went from -2.10m to -22.42m. The accruals turned from negative to positive in FY2023 and have grown every
+  year since. Sable Therapeutics shows the opposite case: a large reported loss and a large positive cash
+  flow, because the impairment cost no cash. For the sixty companies the bridge misses only where
+  `other_non_cash_m` is not zero, which is information the cash flow statement alone holds.

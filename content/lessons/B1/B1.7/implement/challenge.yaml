@@ -1,0 +1,69 @@
+id: B1.7.implement
+title: What lstsq does
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [la.lu_qr, la.least_squares, la.orthogonality]
+revisits: [la.linear_systems]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Every regression at the firm goes through `np.linalg.lstsq`, and Tobias wants one person to have built what
+  it does. Write four functions. Inside them, use loops, `@`, `np.linalg.norm` and arithmetic, but not
+  `np.linalg.qr`, `lstsq`, `solve`, `inv`, `pinv` or `svd`, nor `scipy.linalg.solve_triangular` (the checks
+  use those to judge yours). `A` is a `(T, k)` array with `T >= k`; vectors are 1-D arrays.
+
+  **`gram_schmidt(A)`** returns `(Q, R)` by modified Gram–Schmidt: `Q` of shape `(T, k)` with orthonormal
+  columns, `R` of shape `(k, k)`, upper-triangular with a positive diagonal, and `Q @ R` equal to `A`. For
+  each column `j` in turn, start from `remainder = A[:, j]`; for every earlier column `i`, set
+  `R[i, j] = Q[:, i] @ remainder` and subtract `R[i, j] * Q[:, i]` from `remainder`; then `R[j, j]` is the length of what is
+  left, and `Q[:, j]` is `remainder` divided by it. If that length is below `1e-10` times the length of `A[:, j]`, the
+  column is a combination of the earlier ones: raise `ValueError`.
+
+  **`back_substitute(R, y)`** solves $\mathbf{R}\mathbf{x} = \mathbf{y}$ for an upper-triangular `R` with a non-zero
+  diagonal, from the last unknown up.
+
+  **`least_squares(A, b)`** returns the $\hat{\boldsymbol{\beta}}$ that minimises $\|\mathbf{b} - \mathbf{A}\boldsymbol{\beta}\|$, by
+  solving $\mathbf{R}\hat{\boldsymbol{\beta}} = \mathbf{Q}^\top\mathbf{b}$ with your two functions.
+
+  **`project(A, b)`** returns `(fitted, residual)`: the projection $\mathbf{Q}\mathbf{Q}^\top\mathbf{b}$ of `b` onto the
+  columns of `A`, and `b` minus it.
+acceptance:
+  - "`gram_schmidt` gives orthonormal columns and an upper-triangular `R` with a positive diagonal whose product is `A`, and refuses dependent columns"
+  - "`back_substitute` agrees with a triangular solver, including for a 1 by 1 system"
+  - "`least_squares` agrees with `np.linalg.lstsq` on Tobias's regression, and with `np.linalg.solve` on a square system"
+  - "`project` gives a residual orthogonal to every column of `A`"
+hints:
+  - "Orthonormal columns make every hard question easy: the coordinates of a vector along them are just dot products. How do you turn the columns of `A` into such a set, one at a time, without losing the span?"
+  - "Subtracting the projection onto a unit vector `q` is `remainder - (q @ remainder) * q`. The dot products you subtract are the entries of `R` above the diagonal, and the remaining length is the diagonal entry. Back substitution solves the last row first: `x[k-1] = y[k-1] / R[k-1, k-1]`, then the row above it, and so on."
+  - "`gram_schmidt`: `Q = np.zeros((T, k))`, `R = np.zeros((k, k))`; for each `j`, copy the column, loop over `i < j` subtracting projections and recording `R[i, j]`, then `R[j, j] = np.linalg.norm(remainder)`, test it, and `Q[:, j] = remainder / R[j, j]`. `back_substitute`: loop `i` from `k - 1` down to `0`, `x[i] = (y[i] - R[i, i+1:] @ x[i+1:]) / R[i, i]`. `least_squares`: `back_substitute(R, Q.T @ b)`. `project`: `fitted = Q @ (Q.T @ b)`."
+  - |
+    ```
+    gram_schmidt(A):
+        T, k = shape of A; Q = zeros (T, k); R = zeros (k, k)
+        for j from 0 to k - 1:
+            remainder = copy of column j of A
+            for i from 0 to j - 1:
+                R[i, j] = column i of Q, dotted with remainder
+                remainder = remainder - R[i, j] * column i of Q
+            R[j, j] = length of remainder
+            if R[j, j] < 1e-10 * length of column j of A: raise ValueError
+            column j of Q = remainder / R[j, j]
+        give back Q, R
+    ```
+  - |
+    ```python
+    def back_substitute(R, y):
+        k = R.shape[0]
+        x = np.zeros(k)
+        for i in range(k - 1, -1, -1):
+            x[i] = (y[i] - R[i, i + 1:] @ x[i + 1:]) / R[i, i]
+        return x
+    ```
+    `least_squares` and `project` are two lines each once `gram_schmidt` works.
+debrief: >-
+  That is what `lstsq` does, give or take the algorithm: NumPy's QR uses Householder reflections and `lstsq`
+  itself uses the singular value decomposition of B1.8, both more robust than Gram–Schmidt when columns are
+  nearly dependent. Notice what the checks compared. Your `R` could differ from NumPy's by the sign of each
+  row, because a column of `Q` and its row of `R` can be negated together. The fitted values and the
+  coefficients cannot differ, and the residual was orthogonal to every column, which is the definition of a
+  least-squares fit.

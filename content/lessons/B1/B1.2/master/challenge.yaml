@@ -1,0 +1,101 @@
+id: B1.2.master
+title: "Assessment: the committee pack in three products"
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [la.matrix_multiplication, la.transpose, la.matmul_shapes]
+revisits: [la.matrices, la.vectors, ds.numpy_broadcasting]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv, v1/market/securities.csv]
+brief: |
+  Naledi Dube's investment committee pack needs three tables from the holdings book, for every account at
+  once:
+
+  > 1. Every account's daily return over the whole price history, under the weights it holds today.
+  > 2. Every account's weight in each sector.
+  > 3. For any one day, how much of each account's return came from each sector. The contributions of an
+  >    account must add up to its return that day, so the committee can read them as a breakdown.
+  >
+  > N.D.
+
+  The inputs, as in B1.1: `X` is the returns matrix, shape `(T, n)`, one row per day and one column per
+  ticker; `W` is the weights matrix, shape `(m, n)`, one row per account, each row summing to one; `S` is
+  the sector matrix of B1.1's assessment, shape `(n, k)`, with a 1 at each ticker's sector; `r` is one day's
+  returns, shape `(n,)`. Every ticker axis is in the same order.
+
+  - **`account_history(X, W)`** returns shape `(T, m)`: entry `[t, i]` is account `i`'s return on day `t`.
+  - **`sector_weights(W, S)`** returns shape `(m, k)`: entry `[i, s]` is account `i`'s weight in sector `s`.
+  - **`sector_contributions(W, r, S)`** returns shape `(m, k)`: entry `[i, s]` is the part of account `i`'s
+    return on that day that came from its holdings in sector `s`.
+
+  The pack calls all three on the same matrices, so none of them may modify its arguments.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`account_history(X, W)` has one row per day and one column per account"
+  - "Every row of `sector_weights(W, S)` adds up to one"
+  - "Every row of `sector_contributions(W, r, S)` adds up to that account's return, `W @ r`"
+  - "Hidden cases include matrices whose sizes happen to coincide, where a product taken the wrong way round runs without an error"
+hints:
+  - "Write each request as a shape equation first: what goes in, what comes out, and which index must disappear."
+  - "Each table is one matrix product, possibly with a transpose; the third first needs the contribution of every position, weight times return, before positions are added up by sector."
+  - "History: days by tickers times tickers by accounts, so `W` must be transposed. Sector weights: accounts by tickers times tickers by sectors. Contributions: multiply `W` element-wise by `r` (broadcasting along the rows), which gives each position's contribution, then multiply by `S` to add them up within each sector."
+understanding:
+  - id: u1
+    type: mcq
+    concept: la.matrix_multiplication
+    prompt: >-
+      Compounding ACC0067's column of `account_history(X, W)` gives about +107% over the three years. Naledi
+      wants to quote it in the client's annual review. What should you tell her?
+    options:
+      - "Quote it: it is the account's return since November 2023"
+      - "Quote it as what the account can expect over the next three years"
+      - "Do not quote it as the account's performance: it is what today's holdings would have returned had they been held, at today's weights, all along. The account traded and drifted, and today's holdings were chosen with hindsight of the names that did well"
+      - "Quote it, but divide it by three to make it annual"
+    answer: 2
+    explain: >-
+      `X @ W.T` applies today's weights to every past day, which describes a hypothetical portfolio
+      rebalanced back to today's weights every evening. The account did not hold these weights in 2024, and
+      the positions it holds today are partly there because they went up. A back-test of current holdings
+      is useful for risk analysis; it is not a track record, and it is certainly not a forecast.
+  - id: u2
+    type: mcq
+    concept: la.matmul_shapes
+    prompt: >-
+      Ingrid computes `X @ S`, with `X` of shape `(782, 60)` and `S` of shape `(60, 10)`, and calls entry
+      `[t, s]` "sector `s`'s return on day `t`". What is it actually?
+    options:
+      - "The equal-weighted average return of sector `s` on day `t`"
+      - "The sum of the returns of the tickers in sector `s` on day `t`: six returns added up, which is six times the equal-weighted average, not a return at all"
+      - "The market-value-weighted return of sector `s` on day `t`"
+      - "Account `s`'s return on day `t`"
+    answer: 1
+    explain: >-
+      Each column of `S` has a 1 for each of the sector's six tickers, so the product adds their returns.
+      A return is an average, weighted by something; a sum of returns is not. Dividing each column by the
+      sector's count, or using a matrix whose columns are weights that add up to one, turns the sum into a
+      return. The shapes were right; the meaning was not.
+  - id: u3
+    type: mcq
+    concept: la.matrix_multiplication
+    prompt: >-
+      On 3 December 2025, the worst day in the history, ACC0027 returned -0.0567. Energy and Industrials are
+      each about 23% of the account, yet Energy contributed -0.0171 and Industrials -0.0097. What does that
+      tell you?
+    options:
+      - "Energy is the larger position"
+      - "The contributions are wrong, since equal weights must give equal contributions"
+      - "A contribution is weight times return, so the account's energy shares fell further that day, about 7.4% against about 4.2% for its industrial shares"
+      - "Energy will be the weaker sector in the next sell-off as well"
+    answer: 2
+    explain: >-
+      Each contribution adds up weight times return over the sector's holdings. With equal sector weights of
+      about 0.23, the contributions differ because the returns did: -0.0171 / 0.231 is about -0.074 and
+      -0.0097 / 0.233 about -0.042. That is a description of one day. One day's breakdown says nothing reliable
+      about the next sell-off.
+debrief: >-
+  Three requests, three products, and the shapes did most of the work: days by tickers times tickers by
+  accounts needs `W` transposed, accounts by tickers times tickers by sectors needs nothing, and a breakdown
+  that must add up to the total is a product applied to the position-level contributions. The hidden check
+  with equal sizes is the one to remember. When the number of days, tickers and accounts coincide, `X @ W`
+  runs and returns a table of the right shape and the wrong numbers, and only reasoning about which index
+  disappears prevents it.

@@ -1,0 +1,122 @@
+id: C3.B1.part3
+title: "Part 3: Range and memo"
+type: boss
+brief_mode: specified
+npc: eleanor
+xp: 50
+datasets:
+  - v1/market/securities.csv
+  - v1/market/prices.csv
+  - v1/market/fundamentals.csv
+  - v1/finance/balance_sheet.csv
+  - v1/finance/income_statement.csv
+  - v1/finance/yield_curves.csv
+concepts: [val.monte_carlo_valuation, val.margin_of_safety, val.false_precision]
+revisits: [val.sensitivity_tables, val.scenarios, val.value_drivers, val.terminal_sanity, val.relative_valuation, fin.red_flags, val.multiple_drivers]
+limits: {run_s: 20, check_s: 10}
+brief: |
+  The starter holds parts 1 and 2 and research's model of Wren built from them: `BASE` (five drivers, with
+  part 1's WACC), `wren_value(drivers)` for a dict of them, and `wren_values(...)`, the same model for arrays.
+  Eleanor's specification for the memo:
+
+  > **`tornado(model, base, ranges)`** returns a DataFrame indexed by driver with the columns `low_value`,
+  > `high_value` and `swing`, sorted by `swing`, largest first: the model with one driver at each end of its
+  > range, the others at `base`. Do not change `base`.
+  >
+  > **`simulate_values(n, rng, base)`** returns an array of `n` values per share, drawing only from `rng`:
+  > `growth_shift` normal with mean 0 and standard deviation 0.015; `ebitda_margin` normal with mean 0.228 and
+  > standard deviation 0.012; `capex_pct` uniform between 0.045 and 0.065; `wacc` uniform within one percentage
+  > point either side of `base["wacc"]`; `terminal_growth` uniform between 0.02 and 0.035; all independent.
+  >
+  > **`FINDINGS`**, a dict with exactly these keys:
+  >
+  > | Key | Content |
+  > |---|---|
+  > | `range_low`, `range_high` | the 10th and 90th percentiles of `simulate_values(20_000, np.random.default_rng(20261201), BASE)`, rounded outwards to multiples of 5 |
+  > | `central` | the median of the same values, rounded to the nearest 5 |
+  > | `verdict` | where the price of 72.85 sits: `"below the range"`, `"within the range"` or `"above the range"` |
+  > | `bear_value`, `bull_value` | `wren_value` in the committee's bear and bull scenarios |
+  > | `risk_1`, `risk_2`, `risk_3` | the three drivers most likely to make the valuation wrong: the top three of your tornado over the committee's ranges, in order |
+  > | `comps_in_range` | whether part 2's EV/EBITDA price from the peers lies within your range |
+  > | `memo` | the paragraph for the committee, at least 40 words |
+  >
+  > E.V.
+
+  The committee's ranges: `growth_shift` -0.03 to 0.03, `ebitda_margin` 0.20 to 0.25, `capex_pct` 0.045 to
+  0.065, `wacc` one point either side of the base case, `terminal_growth` 0.02 to 0.035. Its scenarios, with
+  every other driver at `BASE`: **bear** `growth_shift` -0.03, `ebitda_margin` 0.20, `capex_pct` 0.065, `wacc`
+  one point above the base case, `terminal_growth` 0.02; **bull** `growth_shift` 0.02, `ebitda_margin`
+  0.245, `wacc` half a point below the base case, `terminal_growth` 0.035.
+
+  The memo is checked for its length only; what it says is between you and the committee. A good one says
+  what the range is, where the price sits, why the comparables disagree, and what would change your mind.
+acceptance:
+  - "The tornado ranks the WACC first, the EBITDA margin second and terminal growth third"
+  - "`simulate_values` reproduces with a seed, draws only from `rng`, and centres the WACC on `base`"
+  - "`FINDINGS` reproduces from your own functions: a range of about 60 to 110, central about 80, the price within it"
+  - "The peers' EV/EBITDA price, about USD 48, lies below the range"
+hints:
+  - "Everything in `FINDINGS` is a consequence of one simulation, two scenarios, one tornado and one number from part 2. Compute those first, then the dict is a matter of rounding and comparing."
+  - "The tornado is C3.8's, with `wren_value` as the model. For the simulation, draw five arrays of size `n` from `rng` and pass them to `wren_values`. Round with `np.floor(x / 5) * 5`, `np.ceil(...)` and `np.round(...)`."
+  - "Tornado: for each driver, value `{**base, driver: low}` and `{**base, driver: high}` and keep the absolute difference; sort descending. Simulation: `rng.normal(0, 0.015, n)`, `rng.normal(0.228, 0.012, n)`, `rng.uniform(0.045, 0.065, n)`, `rng.uniform(base[\"wacc\"] - 0.01, base[\"wacc\"] + 0.01, n)`, `rng.uniform(0.02, 0.035, n)`, then `wren_values`. FINDINGS: percentiles of the 20,000 values with the seeded generator; the verdict from the price against the rounded range; the scenarios as `{**BASE, ...}` through `wren_value`; the first three index entries of the tornado; and `comps[\"ev_ebitda_price\"]` against the range."
+understanding:
+  - id: u1
+    type: mcq
+    concept: val.false_precision
+    prompt: >-
+      Your memo says "fair value 60 to 110, central 80; the price of 72.85 is within the range". A committee
+      member asks for "the number". What should you give?
+    options:
+      - "83.71, the base case, because it is the most precise figure the model produces"
+      - "The range and the centre as stated, with the base case available but labelled as one input set among many, because the inputs cannot distinguish 79 from 84 and the committee's decision does not depend on the difference"
+      - "72.85, since the price is within the range and therefore correct"
+      - "The average of the DCF and the comparables, 66, to be balanced"
+    answer: 1
+    explain: >-
+      A single number from a range invites the precision Eleanor refused: the base case moves by five or six dollars for a
+      quarter of a point of WACC. The committee's real question is whether the price leaves room for error, and
+      the range answers it: only a little, since the price sits about 8% below the median value, well short of
+      the 20 to 30% discount a cautious buyer asks for. Averaging a DCF with a
+      comparables price mixes two different questions and answers neither.
+  - id: u2
+    type: mcq
+    concept: val.terminal_sanity
+    prompt: >-
+      The DCF's terminal value is about 11.8 times FY2030 EBITDA; Wren's peers trade today at about 8.4 times.
+      Which reading is most defensible?
+    options:
+      - "The DCF is wrong and should be replaced by the comparables"
+      - "The comparables are wrong because they are in other currencies"
+      - "The DCF's long-run assumptions imply that Wren keeps a premium to its peers for ever. That may be justified by its growth and returns, or the terminal growth and WACC may be generous; since the terminal value is about 81% of the value, this is the assumption the committee should test first"
+      - "The two cannot be compared, because one is a multiple and the other a cash flow"
+    answer: 2
+    explain: >-
+      The implied exit multiple translates the perpetuity's assumptions into the market's language. A gap of
+      more than three turns of EBITDA against today's peers is not proof of error, but it is where most of the
+      value sits, and it explains why the comparables sit below the whole range. The peer set is also thin and
+      mixed in currency, which weakens the comparison in the other direction.
+  - id: u3
+    type: mcq
+    concept: fin.red_flags
+    prompt: >-
+      Wren's revenue grew 7.2% a year from FY2021 to FY2025, and the base case assumes 7% falling to 4%. The notes
+      say FY2023 included the Mallory acquisition, paid for partly in new shares. What does that mean for the
+      growth assumption?
+    options:
+      - "Nothing: acquired revenue is revenue"
+      - "The historical rate overstates what the existing business grew by itself, so a forecast anchored on it may be optimistic, unless Wren keeps buying, in which case the cash and the new shares spent on acquisitions belong in the forecast too"
+      - "It means the forecast should use a higher growth rate, because acquisitions show ambition"
+      - "It only matters for the balance sheet, not for valuation"
+    answer: 1
+    explain: >-
+      FY2023's revenue rose 10.6%, against 1% to 9% in the other years, and some of that was bought. Bought
+      growth costs cash or shares; a forecast that extrapolates it without the purchases counts the benefit and
+      not the price. Organic growth is the honest anchor, which is one reason revenue growth sits on the memo's
+      list of things to test even though it ranks fourth in the tornado.
+debrief: >-
+  The memo you have written is the firm's standard now: a value stated as a range that reproduces from a seed,
+  the drivers ranked over ranges someone chose and can defend, the scenarios that would change the answer, and
+  a cross-check that disagrees and is reported anyway. The comparables sit below the whole range because the
+  DCF's terminal value assumes Wren keeps a premium its peers do not have; the honest conclusion is that the
+  price is supportable on the base case but leaves only a thin margin of safety, and that the terminal assumptions,
+  not the next five years, decide the answer.

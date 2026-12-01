@@ -1,0 +1,70 @@
+id: B4.1.apply
+title: Three advisers, reconciled
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [stat.annualisation, stat.location_spread]
+revisits: [ds.pandas_resample, ds.robust_summaries, prob.standard_deviation]
+brief: |
+  Naledi Dube runs the model portfolios, and the three fact-sheet drafts are hers to reconcile before Eleanor
+  chooses. She has asked each adviser how they worked, and wants every number reproduced from the same data so
+  that the differences can be explained one by one. The record is the `growth` column of `model_portfolios.csv`.
+
+  > Henrik: "Average return is the average daily return times 252. Risk is the daily standard deviation times
+  > the square root of 252."
+  >
+  > Lerato: "I use month ends: the last value in each calendar month. Average return is the average monthly
+  > return times 12, and risk is the monthly standard deviation times the square root of 12."
+  >
+  > Sophie: "Average return is the total return divided by the number of years, counting 252 trading days a
+  > year. Risk is the worst fall from a peak to a later trough, as a positive decimal."
+  >
+  > **`adviser_figures(values)`**: `values` is a Series of daily values, oldest first. Return a DataFrame with
+  > the index `["henrik", "lerato", "sophie", "firm"]` and the columns `["average_return", "risk"]`, in those
+  > orders. The `firm` row is Eleanor's definition: the compound annual return on 252 days, and the annualised
+  > daily volatility. Every standard deviation is a sample one (`ddof=1`).
+  >
+  > **`robust_volatility(values)`**: 1.4826 times the median absolute deviation of the daily returns from
+  > their median, annualised like a daily standard deviation. I want to see how much of the risk figure the
+  > extreme days are responsible for.
+  >
+  > Do not change the Series you are given. N.D.
+
+  Print the table for `growth`, and the ratio of the firm's volatility to the robust one.
+acceptance:
+  - "The four rows reproduce about 5.2% and 13.8% (Henrik), 4.3% and 14.1% (Lerato), 4.5% and 18.3% (Sophie), and 4.3% and 13.8% (firm)"
+  - "Lerato's month ends are the last value of each calendar month in the record, and the first month has no return"
+  - "Sophie's risk is a positive decimal; a record that only ever rises has a risk of 0"
+  - "`robust_volatility` for `growth` is about 0.104, so the ratio is about 1.32"
+hints:
+  - "The four rows differ in three ways: the sampling frequency (daily or monthly), the kind of average (arithmetic, simple-interest or compound), and what \"risk\" means (a standard deviation or a drawdown). Work out which row differs from which in which way before you write any code."
+  - "`values.resample(\"ME\").last()` gives the last value of each calendar month (lesson A3.5). A drawdown series is `1 - values / values.cummax()`, and the worst fall is its maximum. The median absolute deviation is the median of the absolute differences between each return and the median return."
+  - "Compute the daily returns once and the monthly returns once (`pct_change().dropna()` on the month-end values). Henrik and the firm share the volatility. Sophie divides the total return by n / 252, where n is the number of daily returns. Build the table from a dict of rows with `pd.DataFrame.from_dict(rows, orient=\"index\")`, or from lists with an explicit index and columns."
+  - |
+    ```
+    adviser_figures(values):
+        daily = daily simple returns; n = how many
+        monthly = returns between consecutive month-end values
+        total = last / first - 1
+        vol = sample sd of daily * sqrt(252)
+        rows:
+            henrik  [mean(daily) * 252,            vol]
+            lerato  [mean(monthly) * 12,           sd(monthly) * sqrt(12)]
+            sophie  [total / (n / 252),            max of (1 - values / running peak)]
+            firm    [(1 + total) ** (252 / n) - 1, vol]
+    ```
+  - |
+    ```python
+    def robust_volatility(values):
+        r = values.pct_change().dropna()
+        mad = (r - r.median()).abs().median()
+        return float(1.4826 * mad * np.sqrt(252))
+    ```
+debrief: >-
+  Each adviser's number is a correct answer to a different question. Henrik's 5.2% averages the days and so pays no
+  volatility drag; the firm's 4.3% is what the money did. Lerato's monthly figures leave out November 2023, because
+  a month-end series has no return for its first month, and they rest on 35 observations rather than 782, which is
+  why her volatility differs from Henrik's by more than the definitions alone explain. Sophie's 4.5% is simple
+  interest, which overstates compound growth, and her 18.3% is a drawdown: the investor's worst experience, a
+  genuinely useful figure that is not a volatility and must not be labelled as one. The robust volatility, 10.4%,
+  shows how much of the 13.8% comes from a minority of violent days.

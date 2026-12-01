@@ -1,0 +1,62 @@
+id: C3.B1.part1
+title: "Part 1: Cost of capital and the DCF"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets:
+  - v1/market/securities.csv
+  - v1/market/prices.csv
+  - v1/finance/balance_sheet.csv
+  - v1/finance/income_statement.csv
+  - v1/finance/yield_curves.csv
+concepts: [val.wacc, val.fcff_dcf, val.terminal_sanity]
+revisits: [val.cost_of_equity, val.cost_of_debt, val.currency_consistency, val.capital_structure_weights, val.explicit_forecast, fin.three_statement_model, val.non_operating, se.unit_tests]
+limits: {run_s: 12, check_s: 6}
+brief: |
+  Tobias's specification for the first two pieces of the model. The house rules are in the briefing; these
+  functions apply them to any company.
+
+  > **`cost_of_capital(ticker, notes, date, securities, prices, balance_sheet, income, curves, equity_risk_premium=0.05)`**
+  > returns a dict with the keys `"risk_free"`, `"cost_of_equity"`, `"cost_of_debt"` (pre-tax), `"tax_rate"`,
+  > `"equity_value"`, `"debt_value"` (millions) and `"wacc"`. Rates are annual effective decimals. `notes` is
+  > the company's notes file as `json.load` gives it, and its `fiscal_year` is the year of accounts to use;
+  > notes for another company raise `ValueError`. `date` is the market date, as text. The tables are the
+  > files of the same names read with `pd.read_csv`. A company with no interest expense takes the lowest
+  > spread.
+  >
+  > **`dcf(revenue_0, nwc_0, drivers, wacc, terminal_growth)`** returns a dict with the keys `"fcff"` (a list
+  > of the forecast years' free cash flows to the firm), `"enterprise_value"`, `"terminal_share"` (the present
+  > value of the terminal value over the enterprise value) and `"exit_multiple"` (the terminal value over the
+  > final year's EBITDA). `revenue_0` and `nwc_0` are year 0's revenue and net working capital. `drivers` is a
+  > dict: `growth` (a list, one rate per forecast year, of any length), `ebitda_margin`, `da_pct`, `capex_pct`,
+  > `nwc_pct` (shares of each year's revenue) and `tax_rate`. A WACC that is not above terminal growth raises
+  > `ValueError`.
+  >
+  > Neither function may change its arguments. And write at least two `test_` functions for `dcf`, each
+  > asserting a figure you have worked out by hand on a case small enough to check on paper, so that whoever
+  > changes the model next finds out what they broke. I will run your tests against a correct `dcf` and
+  > against broken ones, including one that forgets year 0's working capital when it works out the first
+  > year's change, so make sure one of your hand-checked cases starts with working capital already in place.
+  >
+  > T.H.
+
+  Then value Wren: its cost of capital on `"2026-10-30"` from `wren_notes_fy2025.json`, and the DCF of
+  Tobias's base case from the briefing, with FY2025 revenue and net working capital from the statements.
+  Print the WACC, the enterprise value, the terminal share and the exit multiple.
+acceptance:
+  - "Wren's WACC is about 7.60%: risk-free about 4.10%, cost of equity about 8.95%, cost of debt about 5.79% before tax"
+  - "Wren's enterprise value on the base case is about USD 8,116m, with about 81% of it from the terminal value"
+  - "The terminal value is about 11.8 times FY2030 EBITDA"
+  - "Both functions work for other companies, currencies, years and forecast lengths; mismatched notes and a WACC not above terminal growth raise `ValueError`"
+  - "Your tests pass on a correct `dcf` and fail on one that discounts the terminal value a year too far"
+hints:
+  - "Every input to the WACC is a single lookup: one row of a table for one company, one year or one date. Decide those rows first. For the DCF, each forecast year is the previous year's revenue grown, and everything else in that year is a share of it, except the change in working capital, which needs the year before."
+  - "Filter each table with boolean masks and take `.iloc[0]`; the yield is the 10Y row for the company's currency on the date. Convert with `(1 + y / f) ** f - 1`, adding the spread to the quoted yield before converting for the cost of debt. In the DCF, `np.cumprod(1 + growth)` gives the revenue path and `np.diff` with year 0 in front gives the changes in working capital."
+  - "Cost of capital: refuse mismatched notes; read beta and currency from securities; the quoted 10Y yield; `f` is 1 for EUR and 2 otherwise; cover is operating profit over interest expense, mapped to 1.35, 1.65, 3.40 or 4.80 points; tax is tax expense over pre-tax income, or 0; equity is the close on the date times year-end shares; debt is short- plus long-term debt plus the notes' lease liabilities; WACC is the weighted average with the debt cost after tax. DCF: revenue path; EBITDA and D&A as shares of it; FCFF is (EBITDA - D&A) times (1 - tax) plus D&A, less capex, less the change in working capital; discount at `(1 + wacc) ** t`; the terminal value is the last FCFF times (1 + g) over (wacc - g), discounted with the last year. For the tests, a one-year forecast with no growth and no tax can be valued on paper; so can the first year's change in working capital."
+debrief: >-
+  Two numbers from this part deserve a sentence in the memo before any value does. Eighty-one per cent of the
+  enterprise value comes from after FY2030, so the valuation is mostly a statement about the long run. And the
+  terminal value is nearly twelve times final-year EBITDA, a multiple the market pays today for few healthcare
+  companies in this universe. Neither makes the DCF wrong. Both say where the committee should push, and
+  part 2's comparables will put a number on the second.

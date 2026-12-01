@@ -1,0 +1,81 @@
+id: C3.6.apply
+title: Blackwater across the bridge
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [val.ev_bridge, val.dilution, val.non_operating]
+revisits: [fin.balance_sheet, fin.net_debt, val.fcff_dcf]
+datasets: [v1/finance/balance_sheet.csv]
+brief: |
+  Your DCF of Blackwater Logistics (BKL) ends in an enterprise value. Before it goes to the committee,
+  Tobias wants it turned into a value per share, and he wants the opposite question answered too: what
+  enterprise value is the share price already assuming?
+
+  > Two functions, please, written for any company, not only Blackwater. Research will reuse them.
+  >
+  > **`share_value(ticker, enterprise_value, balance_sheet, notes, share_price)`** returns a dict with
+  > the keys `"equity_value"` (millions), `"diluted_shares"` (millions) and `"value_per_share"`.
+  >
+  > **`market_implied_ev(ticker, balance_sheet, notes, share_price)`** returns the enterprise value, in
+  > millions, at which `share_value` would give exactly `share_price` per share.
+  >
+  > `balance_sheet` is the firm's balance-sheet table as `pd.read_csv("balance_sheet.csv")` gives it, every
+  > company and every year. `notes` is the company's notes file as `json.load` gives it: the items the
+  > statements do not show separately, and the fiscal year they belong to. Take the balance sheet of that
+  > year. Borrowings are short-term plus long-term debt. Divide by the shares in issue at that year end.
+  > Our FCFF is built from EBITDA, so it is before lease payments. Options dilute by the treasury-stock
+  > method at `share_price`.
+  >
+  > If the notes are for another company, or the table has no row for that company and year, raise a
+  > `ValueError` saying which: a bridge built from the wrong balance sheet looks exactly like a right one.
+  > Do not modify the table or the notes.
+  >
+  > T.H.
+
+  Blackwater's notes are in `bkl_notes_fy2025.json`, and the shares closed at ZAR 82.56 on 30 October 2026.
+  Print the market-implied enterprise value, then the value per share for your own DCF's enterprise value.
+  By the firm's convention the valuation date is the FY2025 year end, while the price is October's; the
+  ten months between them are a simplification the committee accepts.
+acceptance:
+  - "`share_value` uses the balance sheet of the notes' fiscal year, short- plus long-term debt, cash and year-end shares"
+  - "Leases, non-controlling interests and associates come from the notes; options dilute only when in the money"
+  - "`market_implied_ev` is the enterprise value at which the value per share equals the price"
+  - "Notes for another company, or a missing year, raise `ValueError`; the inputs are not modified"
+hints:
+  - "Which single row of the table describes the company on the date the notes describe? Everything except the enterprise value, the options and three notes items comes from that row."
+  - "Filter the DataFrame with a boolean mask on `ticker` and `fiscal_year`, check it has a row, and take it with `.iloc[0]`. The notes are a dict. For the implied enterprise value, run the bridge backwards: the price times the diluted shares is the equity the market is paying for."
+  - "In `share_value`: refuse mismatched notes; select the row; borrowings are `short_term_debt_m + long_term_debt_m`; equity is EV less borrowings, leases and minorities, plus cash and associates; diluted shares are `shares_year_end_m` plus `number * (1 - strike / price)` for each tranche in the money. In `market_implied_ev`, the equity the market implies is the price times those diluted shares, and the enterprise value is that equity with every bridge item undone."
+  - |
+    ```
+    share_value(ticker, ev, table, notes, price):
+        if notes ticker differs: raise ValueError
+        rows = table where ticker and fiscal_year match notes
+        if no rows: raise ValueError
+        row = first row
+        borrowings = short-term debt + long-term debt
+        equity = ev - borrowings + cash - leases - minorities + associates
+        shares = year-end shares + dilution of in-the-money tranches at price
+        give back {"equity_value": ..., "diluted_shares": ..., "value_per_share": equity / shares}
+
+    market_implied_ev:
+        shares = the same diluted shares
+        give back price * shares + borrowings - cash + leases + minorities - associates
+    ```
+  - |
+    ```python
+    rows = balance_sheet[
+        (balance_sheet["ticker"] == ticker) & (balance_sheet["fiscal_year"] == notes["fiscal_year"])
+    ]
+    if rows.empty:
+        raise ValueError(f"no balance sheet for {ticker} in FY{notes['fiscal_year']}")
+    row = rows.iloc[0]
+    borrowings = row["short_term_debt_m"] + row["long_term_debt_m"]
+    ```
+debrief: >-
+  The market-implied enterprise value is the most useful number on the page. Before anyone argues about
+  growth rates, it says what the price already assumes: for Blackwater, about ZAR 2,318 million. A DCF above
+  that says the shares are cheap, below it that they are dear, and the size of the gap, set against how
+  uncertain the DCF is, is the whole investment question. Research's DCF at 14.4%, about ZAR 1,082 million,
+  crosses the bridge at roughly ZAR 30.56 a share: the price assumes a business more than twice as valuable. Notice also what the notes contributed: three
+  items worth ZAR 19.7 million net and about 0.28 million shares of dilution. Small here, but they are the
+  items most often forgotten, and in other companies they are a large part of the bridge.

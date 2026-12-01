@@ -223,7 +223,12 @@ class ContentStore:
                 if required not in self.modules:
                     self.problems.append(f"module {module.id} requires unknown module {required}")
         for lesson in self.lessons.values():
-            if self.modules and lesson.id not in self.lesson_refs:
+            if lesson.kind == "capstone" or lesson.id in self.capstones:
+                if lesson.id not in self.capstones:
+                    self.problems.append(f"capstone {lesson.id} is not declared in projects.yaml")
+                elif lesson.kind != "capstone":
+                    self.problems.append(f"{lesson.id} is a capstone in projects.yaml but its lesson.yaml says kind {lesson.kind}")
+            elif self.modules and lesson.id not in self.lesson_refs:
                 self.problems.append(f"authored lesson {lesson.id} is not declared in the curriculum map")
             experiments = {e.id for e in (lesson.explore.experiments if lesson.explore else [])}
             if experiments and not lesson.explore.checks_source:
@@ -270,6 +275,29 @@ class ContentStore:
         index = ids.index(lesson_id)
         return [ids[index - 1]] if index > 0 else []
 
+    def capstone_requires(self, lesson_id: str) -> list[str] | None:
+        """Module ids a capstone needs mastered before it opens; None when the lesson is not a capstone."""
+        capstone = self.capstones.get(lesson_id)
+        return list(capstone.requires) if capstone else None
+
+    def environment_of(self, lesson_id: str) -> str:
+        """The workstation backdrop for a lesson: its module's, else its track's. A capstone takes the track
+        of the most advanced module it requires (the last listed on a tie), unless projects.yaml names one."""
+        tracks = {t["id"]: t for t in self.meta.get("tracks", [])}
+        capstone = self.capstones.get(lesson_id)
+        if capstone is not None:
+            if capstone.environment:
+                return capstone.environment
+            required = [self.modules[m] for m in capstone.requires if m in self.modules]
+            if not required:
+                return "programming"
+            lead = max(enumerate(required), key=lambda pair: (pair[1].tier, pair[0]))[1]
+            return lead.environment or tracks.get(lead.track, {}).get("environment", "programming")
+        module = self.module_of(lesson_id)
+        if module is None:
+            return "programming"
+        return module.environment or tracks.get(module.track, {}).get("environment", "programming")
+
     def concept_name(self, concept_id: str) -> str:
         entry = self.concepts.get(concept_id)
         if entry:
@@ -298,6 +326,13 @@ class ContentStore:
             return challenge.xp
         table = self.rules.get("xp", {})
         if challenge.stage.startswith("part"):
+            lesson = self.lessons.get(challenge.lesson_id or "")
+            if lesson is not None and lesson.kind == "capstone":
+                parts = [stage.id for stage in lesson.stages if stage.kind == "challenge"] or [challenge.stage]
+                total = int(table.get("capstone", 450))
+                share = total // len(parts)
+                # The last part takes the remainder, so that the parts add up to the capstone's XP exactly.
+                return total - share * (len(parts) - 1) if challenge.stage == parts[-1] else share
             return int(table.get("boss", 150) // 3)
         return int(table.get(challenge.stage, 30))
 

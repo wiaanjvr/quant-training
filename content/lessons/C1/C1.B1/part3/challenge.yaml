@@ -1,0 +1,127 @@
+id: C1.B1.part3
+title: "Part 3: The week and the book"
+type: boss
+brief_mode: specified
+npc: eleanor
+xp: 50
+limits: {run_s: 20, check_s: 10, cpu_s: 60, wall_s: 90}
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/funds.csv, v1/finance/fund_prices.csv, v1/finance/bonds.csv]
+concepts: [fin.trading_costs, fin.liquidity, fin.illiquidity]
+revisits: [fin.bid_ask_spread, fin.participants, fin.pooled_vehicles, fin.private_market_returns, py.fstrings, py.comprehensions, py.functions]
+brief: |
+  Cost a sale within a week by the briefing's rules, and write the book. The starter holds the reference
+  code for Parts 1 and 2. The week's business days are in `WEEK`, Monday 2 to Friday 6 November 2026.
+
+  **`load_quotes(path)`**: a dict from id to a tuple `(bid, ask)` of floats. **`load_risk(path)`**: a dict
+  from ticker to daily volatility, a float. **`load_book(path)`**: C1.3's reader for an order book file,
+  returning `(bids, asks)`, lists of `(price, quantity)` tuples (floats and ints), each **best level first**.
+
+  **`liquidation(holdings, book, quotes, books, risk, participation=0.2, coefficient=1.0, on="2026-10-30", base="GBP")`**:
+  `book` is `value_book`'s result for the same holdings, line for line, and `books` maps an id to its
+  `(bids, asks)` for the instruments that must be sold through their order book. Return a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"lines"` | one dict per holding, in order: `"id"`, `"proceeds"` (cash settled by Friday, after costs, in `base`), `"cost"` (in `base`), `"unsold"` (what cannot be sold in the week, at its 30 October value in `base`) and `"settles"` (the date the cash settles, or `None` if nothing is sold) |
+  | `"proceeds"`, `"cost"`, `"unsold"` | the totals |
+  | `"cost_bps"` | the cost over the value sold before costs (proceeds plus cost), in basis points |
+
+  For a share: the daily limit is `participation` times its average daily volume (`market.average_daily_volume`
+  to `on`), rounded down to whole shares. Sell in as few days as the limit allows, up to four, in equal
+  slices: a slice is the quantity sold divided by the days of selling, exactly, even when that is not a whole
+  number of shares. Each slice costs `coefficient * daily_vol * sqrt(slice / ADV)` of its value at the close on
+  `on`.
+  Cash from the last day of selling settles the next business day. Bonds sell at the bid plus the accrued
+  interest on `on` (ignore the few days of extra accrual), and both bonds and exchange-traded funds cost half
+  the spread on the quantity and settle on Tuesday. An instrument in `books` is instead sold on Monday by
+  walking its bids, best first: the cost is the quantity filled times the mid (halfway between the best bid
+  and the best ask) less the fill's average price, what the bids cannot take is unsold at the mid, and the
+  cash settles on Tuesday. Open-ended funds settle on Thursday at NAV, cash on Monday, and the private stake
+  is unsold.
+
+  **`briefing_book(family, book, result, fees, sale, private, on="2026-10-30", base="GBP")`**: the book as
+  text, seven lines joined by `"\n"`, built from the results of `value_book`, `performance`, `fee_drag` and
+  `liquidation`. For the Rademeyers:
+
+  ```text
+  The Rademeyer family: briefing for the first meeting, 2026-10-30
+  Value: GBP 7,915,846 (shares 39.3%, bonds 21.2%, funds 22.3%, cash 7.5%, private 9.7%)
+  By currency: GBP 29.0%, USD 32.5%, EUR 16.3%, ZAR 22.2%
+  Return over 12 months: +2.1% in GBP (+0.4% at constant exchange rates, currency +1.6%); income received GBP 115,271
+  Fees inside the holdings: GBP 31,755 a year (40 bps)
+  Within a week: GBP 6,509,802 in settled cash by 2026-11-06, at a cost of GBP 28,294 (43 bps); GBP 1,377,750 cannot be sold in a week
+  Private stake: valued at 2026-06-30; ZAR 6,000,000 still to be called (GBP 278,126)
+  ```
+
+  Kinds appear in the order shares, bonds, funds, cash, private, and currencies in the order GBP, USD, EUR,
+  ZAR, each only if present. Money is in whole units with thousands separators; shares and returns have one
+  decimal place, and returns a sign. The still-to-be-called amount is the latest statement's commitment less
+  its calls.
+acceptance:
+  - "Shares sell within the participation limit over at most four days, with the square-root cost on each slice"
+  - "Bonds and exchange-traded funds at the bid, the trust through its order book, open-ended funds at NAV on T+3, cash at once, the private stake not at all"
+  - "Proceeds, cost and unsold value add back to the book's value, and the cost in basis points is on the value sold"
+  - "The book's seven lines match the format exactly"
+hints:
+  - "For each holding ask two questions: how much of it turns into cash that has settled by Friday, and what does getting it there cost?"
+  - "`math.floor` gives the whole shares a day, `math.ceil` the days needed. A share needing more than four days sells four days' worth. `WEEK[n]` is the settlement date after n days of selling. Check your figures by adding proceeds, cost and unsold value: they must equal the book."
+  - |
+    ```
+    share: cap = floor(participation x ADV); days = ceil(quantity / cap)
+        sold = quantity if days <= 4 else 4 x cap; days = min(days, 4)
+        cost = sold x close x coefficient x daily_vol x sqrt((sold / days) / ADV)
+        proceeds = sold x close - cost; unsold = (quantity - sold) x close; settles WEEK[days]
+    bond: proceeds = face / 100 x (bid + accrued); cost = face / 100 x (ask - bid) / 2; settles WEEK[1]
+    exchange-traded fund: proceeds = units x bid; cost = units x (ask - bid) / 2; settles WEEK[1]
+    in books: filled, average = walk the bids; mid = (best bid + best ask) / 2
+        proceeds = filled x average; cost = filled x (mid - average); unsold = (units - filled) x mid
+    open-ended fund: units x NAV, WEEK[3]; cash: WEEK[0]; private: unsold, None
+    everything x (price of its currency in base)
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.trading_costs
+    prompt: "The book says a week's sale would raise GBP 6.5 million at a cost of 43 basis points. Eleanor asks how sure that figure is. What is the honest answer?"
+    options:
+      - "Very: it reconciles to the penny with the book's value"
+      - "It is exact arithmetic on Friday's quotes, a snapshot of one order book and a rule-of-thumb impact model with a stated coefficient. Monday's quotes and book will differ, a forced seller moves prices further than the model's fitted trades did, and the currency conversion is not costed. It is an estimate of the order of magnitude, not a quote"
+      - "It overstates the cost, because brokers always do better than the model"
+      - "It is exact for the bonds and funds and meaningless for the shares"
+    answer: 1
+    explain: >-
+      A number that reconciles is internally consistent, not necessarily right. The model's coefficient is
+      fitted on ordinary trades; a family selling a fifth of a thin stock's volume every day for four days is not ordinary. The book
+      should give the figure with its assumptions, so that a decision rests on the right kind of number.
+  - id: u2
+    type: mcq
+    concept: fin.fx_return
+    prompt: "The family's previous manager reported the year in rand. The book shows +2.1% in pounds, of which 1.6 points came from currencies. Which statement belongs in the meeting?"
+    options:
+      - "The previous manager was wrong"
+      - "The investments made a little over zero; the pounds the family now spends rose 2.1% mostly because the dollar strengthened. A different base gives a different, equally true number, and the family's base is now the pound"
+      - "The return was 2.1%, so the investments did well"
+      - "Currency effects should be left out because they reverse"
+    answer: 1
+    explain: >-
+      Both statements can be true: a return depends on the currency it is measured in. What matters for the
+      family is the currency they will spend, now sterling, and the split shows that the year's gain came
+      from a currency move, which is neither skill nor a forecast.
+  - id: u3
+    type: mcq
+    concept: fin.illiquidity
+    prompt: "GBP 1.38 million cannot be sold in a week, and the private fund can still call ZAR 6 million. What should the meeting take from those two lines?"
+    options:
+      - "Nothing: both are small against GBP 7.9 million"
+      - "The family's cash needs must be met from the liquid part; the private stake cannot be sold quickly and will itself ask for about GBP 278,000 more, on the manager's timetable, so that much must be kept ready"
+      - "The Calder shares should be sold first, because they are the least liquid"
+      - "The unfunded commitment can be ignored until the fund calls it"
+    answer: 1
+    explain: >-
+      Illiquidity has two sides: assets that cannot be turned into cash quickly, and commitments that will
+      demand cash at a time the family does not choose. A plan for the family's spending starts from the
+      liquid part and sets aside the expected calls, before anyone discusses returns.
+debrief: >-
+  The book fits on one page, and every number on it can be rebuilt from the firm's data and the family's
+  files. Its most useful lines are the dull ones: what is stale, what cannot be sold, and what is still owed
+  to the private fund. Eleanor reads it in the car, as promised.

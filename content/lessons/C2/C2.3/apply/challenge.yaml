@@ -1,0 +1,72 @@
+id: C2.3.apply
+title: Free cash flow, with tests
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.free_cash_flow]
+revisits: [se.unit_tests, fin.cash_flow_statement, ds.pandas_filtering]
+datasets: [v1/finance/income_statement.csv, v1/finance/cash_flow.csv]
+limits: {check_s: 4}
+brief: |
+  Dev has written four small functions for the research pack's cash flow page; they are at the top of your
+  scratch area. Tobias will not let anyone use them yet.
+
+  > Last quarter a broker's model had Linnet's capex with the wrong sign and called it a cash machine. Before
+  > these functions go anywhere near a valuation, I want tests that would have caught every mistake of that
+  > kind I have seen in an analyst's spreadsheet:
+  >
+  > - capital expenditure subtracted, when the file already records it as negative;
+  > - capitalised development left out of free cash flow;
+  > - free cash flow to the firm adding back the whole interest bill, forgetting the tax it saved;
+  > - free cash flow to the firm subtracting interest instead of adding it back;
+  > - free cash flow to equity subtracting new borrowing instead of adding it;
+  > - a tax rate computed by dividing by pre-tax income when there is no pre-tax profit.
+  >
+  > Write `test_` functions, at least four, that pass against Dev's functions as they are and fail against
+  > each of those mistakes. Then use the functions for the page.
+  >
+  > **`cash_flow_pack(income, cash_flow, ticker)`**: both tables as `pd.read_csv` gives them, any number of
+  > companies in any order. For `ticker`, a DataFrame indexed by `fiscal_year` (ascending), with the columns
+  > `free_cash_flow_m`, `tax_rate`, `fcff_m` and `fcfe_m`, in that order.
+  >
+  > T.H.
+
+  Linnet's statements are in your workspace as `linnet_income_statement.csv` and `linnet_cash_flow.csv`, and
+  the sixty companies' as `income_statement.csv` and `cash_flow.csv`. Your tests are run against Dev's
+  functions and against deliberately faulty versions of them, so test the functions by name.
+acceptance:
+  - "Every test passes against Dev's four functions as written"
+  - "For each of the six mistakes, at least one of your tests fails"
+  - "`cash_flow_pack(income, cash_flow, \"LNT\")` gives Linnet's FCF, tax rate, FCFF and FCFE for 2021 to 2025"
+  - "A loss-making year has a tax rate of 0.0, and FCFF then adds back the whole interest bill"
+hints:
+  - "A test that would catch a sign error has to use numbers where the wrong sign gives a different answer. What inputs make each of the six mistakes visible, and what is the right answer for them, worked out by hand?"
+  - "A test is a function whose name starts with `test_`, containing `assert` statements that compare a call with a value you worked out yourself, within a tolerance: `assert abs(fcff(-27.24, 1.72, 0.25) - (-25.95)) < 1e-9`. For the pack, filter both tables to the ticker, index by year, and apply the functions row by row or to whole columns."
+  - "One test per function, each with an input chosen to expose its mistakes: a negative capex and a non-zero capitalised development for `free_cash_flow`; non-zero interest and a tax rate strictly between 0 and 1 for `fcff`; positive borrowing for `fcfe`; a year with zero pre-tax income (and one with a profit) for `tax_rate`. For the pack, merge the ticker's two statements on `fiscal_year` and build the four columns."
+  - |
+    ```
+    test_free_cash_flow:  cfo 100, capex -40, development -10: expect 50
+    test_fcff:            fcf 50, interest 8, t 0.25: expect 56 (not 58, not 42)
+    test_fcfe:            fcf 50, net borrowing 20: expect 70; repaying 20 (-20): expect 30
+    test_tax_rate:        pre-tax 200, tax 50: expect 0.25; pre-tax 0, tax 0: expect 0.0
+
+    cash_flow_pack(income, cash_flow, ticker):
+        both = the ticker's rows of the two tables, merged on fiscal_year, sorted, indexed by year
+        free_cash_flow_m = free_cash_flow(cfo, capex, capitalised development)
+        tax_rate = tax_rate(pre-tax income, tax), per year
+        fcff_m = fcff(free cash flow, interest, tax rate); fcfe_m = fcfe(free cash flow, net borrowing)
+    ```
+  - |
+    ```python
+    def test_fcff():
+        # 8 of interest saves 2 of tax at 25%, so the firm's lenders and owners get 6 more than FCF
+        assert abs(fcff(50.0, 8.0, 0.25) - 56.0) < 1e-9
+    ```
+    The other three tests have the same shape. Work out each expected value before writing the assert.
+debrief: >-
+  Look at what made your tests able to catch the mistakes: inputs where the wrong formula gives a different
+  number. A capex of zero would never notice a sign error, a tax rate of zero would never notice a missing
+  tax shield, and a profitable year would never notice a tax rate divided by a loss. Choosing the inputs is
+  most of the work of testing, and the expected values have to come from somewhere other than the code under
+  test. Linnet's page now reads FCF of -27.24m, FCFF of -25.95m and FCFE of -14.24m for FY2025, and the
+  tests are why Tobias will believe those signs.

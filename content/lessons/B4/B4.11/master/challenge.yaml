@@ -1,0 +1,97 @@
+id: B4.11.master
+title: "Assessment: the watch list, ranked by evidence"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.shrinkage, stat.prior_posterior, stat.credible_intervals]
+revisits: [prob.bayes, stat.estimators, stat.ci_interpretation, stat.confidence_intervals]
+limits: {check_s: 8}
+brief: |
+  Each quarter Eleanor reviews a watch list of funds the firm might buy, and each quarter the list is led by whichever
+  fund had the loudest recent year. Her note:
+
+  > I want the list ranked by the evidence, not by the noise. How you compute it is up to you.
+  >
+  > **`prob_beats_fee(mean_active, tracking_error, months, fee, prior_sd)`**: a fund's annualised mean active return
+  > before fees (gross) over a record of `months` months, its annual tracking error (treat it as known), its annual fee, and the standard
+  > deviation of my prior for true annual alpha, which is normal and centred on zero. Return the probability, given
+  > the record and my prior, that the fund's true annual alpha exceeds its fee. I will judge it on thousands of
+  > simulated funds whose true alphas I drew from the prior: among the funds you give a probability of about 80%,
+  > about 80% should truly beat their fee. It will be called thousands of times, so it must be quick.
+  >
+  > Then `FINDINGS` from `watch_list.csv` (`fund`, `months`, `mean_active`, `tracking_error`, `fee`). Every
+  > `mean_active` is gross: Halberd's comes from its NAVs, which are net of its fee, so its 1.4% fee has been added
+  > back; never subtract a fee from a figure that is already net. Use my prior
+  > standard deviation of 0.02: `"top_by_record"` (the fund with the highest `mean_active`), `"top_by_evidence"` (the
+  > fund with the highest probability of beating its fee), `"kittiwake_probability"`, `"funds_likely_worth_fee"` (how
+  > many funds have a probability above one half), `"robust_to_prior"` (whether the top fund by evidence is the same
+  > with prior standard deviations of 0.01 and 0.04) and `"caveat"` (a sentence or two on what this ranking cannot
+  > tell me).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On simulated funds drawn from the prior, the probabilities are calibrated: overall, and among the funds given high probabilities"
+  - "With a very wide prior the probability approaches what the record alone implies"
+  - "Kittiwake's probability is about 0.48; Sanderling leads on the evidence, whichever of the three priors is used"
+  - "The findings follow from the function"
+hints:
+  - "A probability is calibrated only if it accounts for how rare large true alphas are. What does a record's raw t-statistic ignore that the prior supplies? And how much should a one-year record be trusted against eight years?"
+  - "The posterior for the true alpha is normal: combine the prior N(0, prior_sd^2) with the record's mean, whose standard error is the tracking error over the square root of the years. The probability of beating the fee is the posterior's upper tail at the fee. A probability computed from the record alone, as if the prior were flat, is overconfident about the funds with short, brilliant records."
+  - "`s = tracking_error / sqrt(months / 12)`; `k = prior_sd**2 / (prior_sd**2 + s**2)`; the posterior mean is `k * mean_active` and its standard deviation `sqrt((1 - k) * prior_sd**2)`; return `stats.norm.sf(fee, mean, sd)`. For the findings, apply it to each row of the watch list, then `idxmax` and counts."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.shrinkage
+    prompt: "Why does Kittiwake, with the best record on the list, have only about even odds of earning its fee, while Sanderling, with a far smaller mean active return, has better than four in five?"
+    options:
+      - "Because Kittiwake's fee is higher"
+      - "Because one year with a 6.65% tracking error has a standard error of 6.65%, so most of Kittiwake's 17% is shrunk away towards a prior that rarely allows large alphas; eight years of 2.4% with a 3% tracking error has a standard error near 1%, so Sanderling's record keeps most of its weight"
+      - "Because Bayesian methods penalise new funds"
+      - "Because Sanderling has more months above its benchmark"
+    answer: 1
+    explain: >-
+      The posterior weighs each record by its precision. Noise is largest in short records, so the most spectacular
+      records are mostly noise and are pulled hardest towards the prior. A ranking by raw records rewards exactly that
+      noise.
+  - id: u2
+    type: mcq
+    concept: stat.prior_posterior
+    prompt: >-
+      A client asks whether Sanderling "will beat its fee". The probability is 0.82. What should Eleanor say?
+    options:
+      - "Yes, with 82% certainty, every year"
+      - "That under the firm's stated prior and Sanderling's eight-year record, there is about an 82% probability that its long-run alpha exceeds its fee; any one year can still fall short, the figure depends on the prior and on the past continuing, and a track record is not a forecast"
+      - "That Sanderling beat its fee in 82% of years"
+      - "Nothing, because Bayesian probabilities are subjective"
+    answer: 1
+    explain: >-
+      The probability is about the long-run alpha, not a single year's return, and it is conditional on a model and a
+      prior that the firm chose. Stating both is what makes it usable; promising a result is what would make it
+      dishonest.
+  - id: u3
+    type: mcq
+    concept: stat.credible_intervals
+    prompt: >-
+      A colleague computes each fund's probability from its record alone, as if the prior were flat. On simulated funds
+      drawn from Eleanor's prior, the funds he gives about 85% turn out to beat their fees only about 60% of the time.
+      What does that show?
+    options:
+      - "That simulations are unreliable"
+      - "That ignoring the prior makes the probabilities overconfident: a flat prior treats a 20% alpha as as plausible as a 1% one, so short, lucky records look like skill; when true alphas really are mostly small, only probabilities that include that knowledge are calibrated"
+      - "That 85% should be rounded to 60%"
+      - "That the tracking errors were wrong"
+    answer: 1
+    explain: >-
+      Calibration is the test a probability must pass to be useful for decisions. Probabilities that ignore how rare
+      large alphas are say "85%" about funds that are mostly lucky, which is precisely the mistake a watch list led by
+      the loudest year makes.
+debrief: >-
+  The watch list, ranked by evidence: Sanderling Quality Growth leads, with about an 82% probability of beating its
+  fee, then Curlew; Kittiwake, top by its record, is at even odds, and the ranking at the top holds whether Eleanor's
+  prior is half as wide or twice as wide. Your function earned its place on simulated funds: its probabilities were
+  calibrated, overall and among the funds it rated highly, where probabilities from records alone said 85% about funds
+  that beat their fee 60% of the time. The caveat is in the findings in your own words: a prior is a choice, the
+  tracking errors are estimates, and none of this is a forecast.

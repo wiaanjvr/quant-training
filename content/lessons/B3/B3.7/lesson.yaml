@@ -1,0 +1,157 @@
+id: B3.7
+title: "Joint and conditional distributions"
+npc: dev
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Riskier, and yet calmer
+  summary: >-
+    Research wants gold in the balanced portfolio. Gold is more volatile than the portfolio, and yet on the firm's
+    data it would have made the portfolio calmer. Eleanor wants to know how, shown from the joint behaviour of the
+    two, and a rule she can apply to any holding.
+  dialog:
+    - who: dev
+      text: "Eleanor was at my desk this morning, holding a chart. That has never happened before."
+    - who: eleanor
+      text: "Research wants gold in the balanced portfolio. Gold is more volatile than the portfolio, and their chart says the portfolio gets calmer. I do not like paradoxes in a client paper."
+    - who: player
+      text: "It depends on how the two move together, not on either one alone."
+    - who: eleanor
+      text: "Then show me how they move together, and give me a rule I can apply to any holding. Starting with the Okafors' book."
+    - who: dev
+      text: "Research's scenarios and the fund data are on the shared drive. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: prob.joint
+    prompt: >-
+      On a day, equities fall and bonds fall with probability 0.10; equities fall and bonds rise, 0.25; equities rise
+      and bonds fall, 0.30; both rise, 0.35. What is the probability that bonds fall, given that equities fell? Give
+      a decimal to three places.
+    answer: 0.286
+    tolerance: 0.0005
+    explain: >-
+      Equities fall with probability 0.10 + 0.25 = 0.35, the marginal. Bonds fall in 0.10 of that, so the conditional
+      probability is 0.10 / 0.35 = 0.286, against 0.40 for bonds falling on any day. If the two were independent, the
+      cell would be 0.35 x 0.40 = 0.14, not 0.10: bonds fall less often than usual on bad days for equities.
+  - id: q2
+    type: numeric
+    concept: prob.conditional_distributions
+    prompt: >-
+      Gold's expected return is 0.12 in a bad year for equities, which has probability 0.2, and 0.01 in any other
+      year. What is gold's expected return? Give a decimal to three places.
+    answer: 0.032
+    tolerance: 0.0005
+    explain: >-
+      By the law of total expectation, E[Y] = 0.2 x 0.12 + 0.8 x 0.01 = 0.024 + 0.008 = 0.032. The conditional
+      expectations are averaged with the probabilities of the conditions. Their plain average, 0.065, would treat a
+      bad year as as likely as all the others together.
+  - id: q3
+    type: numeric
+    concept: prob.sum_variance
+    prompt: >-
+      A portfolio holds two funds half and half. Each has an annual standard deviation of 0.20, and their correlation
+      is 0.3. What is the portfolio's standard deviation? Give a decimal to four places.
+    answer: 0.1612
+    tolerance: 0.00005
+    explain: >-
+      Var = 0.5^2 x 0.04 + 0.5^2 x 0.04 + 2 x 0.5 x 0.5 x 0.3 x 0.2 x 0.2 = 0.01 + 0.01 + 0.006 = 0.026, and the square
+      root is 0.1612. Averaging the standard deviations would give 0.20, which is right only when the correlation is
+      1. Every correlation below 1 takes something off.
+  - id: q4
+    type: predict
+    concept: prob.covariance
+    prompt: "A series and a scaled, shifted, negated copy of it. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      x = np.array([0.01, -0.02, 0.03, 0.00])
+      print(round(np.corrcoef(x, -3 * x + 0.01)[0, 1], 6))
+    answer: "-1.0"
+    explain: >-
+      -3x + 0.01 is an exact straight-line function of x with a negative slope, so the correlation is -1. Shifting
+      by a constant changes nothing, scaling by a positive number changes nothing, and a negative factor flips the
+      sign. The covariance would be -3 times the variance of x; the correlation divides the scale out.
+  - id: q5
+    type: mcq
+    concept: prob.covariance
+    prompt: "A holding's return X is -1%, 0% or +1% with equal probability, and a second quantity is Y = X^2. What is their correlation, and what does it tell you?"
+    options:
+      - "1, because Y is a function of X"
+      - "0: Y is completely determined by X, yet Cov(X, Y) = E[X^3] - E[X] E[X^2] = 0. Zero correlation rules out a straight-line relationship, not dependence"
+      - "-1, because Y does not change sign"
+      - "It cannot be computed, because Y is not a return"
+    answer: 1
+    explain: >-
+      Independence implies zero covariance, but not the other way round. Here Y is large whenever X is far from 0 in
+      either direction, a relationship correlation cannot see. Volatility clustering is the market's version: signed
+      returns barely correlate from day to day while their sizes do.
+  - id: q6
+    type: mcq
+    concept: prob.sum_variance
+    prompt: >-
+      A portfolio has a volatility of 15%. Two candidates each have a volatility of 24%; one has a correlation of 0.10
+      with the portfolio, the other 0.70. Which would lower the portfolio's volatility if a small amount were added?
+    options:
+      - "Neither: both are more volatile than the portfolio"
+      - "Only the first. A small slice lowers the variance when the correlation times the candidate's volatility is below the portfolio's volatility: 0.10 x 0.24 = 0.024 is below 0.15, while 0.70 x 0.24 = 0.168 is above it"
+      - "Both, because adding any holding diversifies"
+      - "Only the second, because a high correlation means it tracks the portfolio"
+    answer: 1
+    explain: >-
+      The change in variance from a small weight in Y is proportional to Cov(P, Y) - Var(P). Dividing by the
+      portfolio's standard deviation gives the test rho x sigma_Y < sigma_P. Volatility on its own never decides it:
+      a very volatile holding with a low correlation calms the portfolio, and a moderate one with a high correlation
+      does not.
+
+explore:
+  intro: |
+    **Gold in the balanced portfolio.** The playground builds the 60/40 portfolio from the two funds' daily NAV
+    returns, rebalanced every day, and mixes in a share `w` of a candidate fund. It prints the volatilities and the
+    correlation.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `w = 0.1` and run. Then try `w = 0.3` and `w = 0.5`."
+      insight: >-
+        8.3% at 10% gold, 7.3% at 30%, and back up to about 8% at 50%. A little gold lowers the volatility, because
+        its correlation with the portfolio is negative. Past the best mix, about 31%, gold's own volatility starts
+        to dominate the sum.
+    - id: e2
+      prompt: "Set `candidate = \"HAEF\"`, the active equity fund, with `w = 0.1`."
+      insight: >-
+        10.1%: the portfolio gets more volatile. The Halberd fund is about as volatile as gold, but its correlation
+        with the portfolio is 0.96. A candidate's volatility never decides the question on its own; its correlation
+        with what you already hold does.
+    - id: e3
+      prompt: "Draw the correlations: `import seaborn as sns` and `sns.heatmap(returns.corr(), annot=True, fmt=\".2f\", cmap=\"vlag\", vmin=-1, vmax=1)`."
+      insight: >-
+        MWEI and MWEF track the same index (1.00) and HAEF nearly does (0.97). The bond fund is negatively correlated
+        with every equity fund (about -0.45), and gold is slightly negatively correlated with the equity funds (about -0.15). A heatmap with fixed limits
+        of -1 and 1 makes the structure visible at a glance, and keeps a correlation of 0.2 from looking dramatic.
+    - id: e4
+      prompt: "Create `bad_day_gold`: the mean KGLD return on the days when `balanced` is at or below its 5% quantile, `balanced.quantile(0.05)`."
+      insight: >-
+        About +0.11% on the portfolio's 40 worst days, against roughly zero over all days. A conditional
+        expectation answers the question a client actually asks of a diversifier: what does it do on the days I
+        need it? On these days gold rose a little on average, and the bond fund rose more.
+
+capability:
+  id: diversification_analysis
+  name: Diversification analysis
+  description: >-
+    The joint behaviour of holdings, measured and used: conditional expectations on a portfolio's bad days,
+    portfolio variance from the variances and covariances of its parts, and a test of whether a candidate holding
+    would calm a portfolio, whatever its own volatility.
+
+debrief:
+  - who: eleanor
+    text: "So the question is never how volatile a holding is. It is what it does when the rest of the portfolio is having a bad day."
+  - who: eleanor
+    text: "Abbey Estates is more volatile than the Okafors' whole book and would calm it. More Elmstead would not. That I can explain to a family."
+  - who: dev
+    text: "She wants the correlation heatmap in every portfolio review now, and the sentence about correlations rising in a crisis in bold."

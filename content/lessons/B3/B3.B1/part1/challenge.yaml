@@ -1,0 +1,53 @@
+id: B3.B1.part1
+title: "Part 1: The model"
+type: boss
+brief_mode: specified
+npc: camille
+xp: 50
+limits: {run_s: 20, check_s: 10, cpu_s: 60, wall_s: 90}
+concepts: [prob.simulation, prob.sum_variance, prob.common_distributions]
+revisits: [prob.fat_tails, prob.standard_deviation, ds.numpy_random, ds.numpy_vectorisation, se.reproducibility, se.unit_tests, fin.compounding]
+brief: |
+  Build the model in the briefing, and pin it down with tests before anyone trusts its odds.
+
+  **`portfolio_moments(model)`**: a tuple `(mean, sd)`: the exact mean and standard deviation of a year's portfolio
+  return under `model`.
+
+  **`draw_returns(model, years, paths, rng)`**: a NumPy array of shape `(paths, years)` of the portfolio's annual
+  returns, drawn only from `rng` by the briefing's rules, for normal shocks (`"df": None`) and for Student t shocks.
+
+  **`simulate_paths(wealth, spending, years, inflation, returns)`**: given `returns` of shape `(paths, years)`, a
+  tuple `(path, success)`: `path` of shape `(paths, years + 1)` with the starting wealth in column 0 and the wealth
+  at the end of year t in column t; `success` a boolean array, True where every year's spending was paid in full.
+  `spending` is the first year's spending; `inflation` indexes the later years'.
+
+  **Tests**: at least three `test_` functions that check `simulate_paths` on small cases you can work out by hand.
+  They are run against your function and against deliberately faulty versions of it, and must pass on a correct
+  implementation and catch the faulty ones.
+acceptance:
+  - "`portfolio_moments(MODEL)` is a mean of 0.056 and a standard deviation of 0.1094"
+  - "Simulated returns have that mean and standard deviation, and Student t shocks give fatter tails at the same standard deviation"
+  - "`simulate_paths` follows the briefing exactly: spending first, indexed to inflation, failure permanent, no return below -100%"
+  - "Your tests pass on a correct `simulate_paths` and fail on versions that get the timing, the inflation or the failure rule wrong"
+hints:
+  - "Three separate questions: what is the spread of a weighted sum of two correlated returns, how do you draw correlated shocks from independent ones, and what happens to one path in one year? Answer each for one path before vectorising."
+  - "The variance of w X + (1 - w) Y needs the covariance rho sd_e sd_b. Build the bond shock as rho Z1 + sqrt(1 - rho^2) Z2. For t shocks, `rng.standard_t(df, shape)` times sqrt((df - 2) / df). For the paths, keep a boolean array of paths still alive and update all paths a year at a time."
+  - |
+    ```
+    simulate_paths:
+        current = wealth for every path; alive = True for every path
+        for each year t (counting from 0):
+            current = current - spending x (1 + inflation)^t
+            alive = alive and current >= 0
+            current = 0 where not alive
+            current = max(current x (1 + return in year t), 0)
+            store current as column t + 1
+    tests: a constant return you can compound by hand; a zero return that uses up exactly the inflated spending
+           (pick numbers that are exact in binary, such as an inflation of 0.5); a path that fails and must stay at 0;
+           one year that shows spending comes before growth
+    ```
+debrief: >-
+  The portfolio's spread came straight from the variance of a sum, 0.1094 a year, and the simulated returns matched
+  it. The path engine is a handful of lines, and every one is a convention the odds depend on: whether spending
+  comes before growth, whether it rises with prices, and whether a failed plan can come back to life. Your tests now
+  say so in code, so the next person to touch the simulator cannot quietly change one.

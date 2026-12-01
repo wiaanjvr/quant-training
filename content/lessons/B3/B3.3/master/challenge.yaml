@@ -1,0 +1,102 @@
+id: B3.3.master
+title: "Assessment: Brightwater, test by test"
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [prob.bayes, prob.base_rates, prob.odds_updating]
+revisits: [prob.conditional, prob.total_probability]
+brief: |
+  Eleanor has read the one-in-six and wants more. Tobias's screen is really four separate tests, and she wants
+  Brightwater judged on each of them, including the one that came back clean.
+
+  > Research's estimates for the four tests, and Brightwater's results:
+  >
+  > | Test | Fires on misstated accounts | Fires on sound accounts | Brightwater |
+  > |---|---|---|---|
+  > | `receivables` | 0.60 | 0.10 | fired |
+  > | `capitalisation` | 0.45 | 0.12 | fired |
+  > | `one_off_gain` | 0.35 | 0.06 | fired |
+  > | `auditor_change` | 0.15 | 0.02 | did not fire |
+  >
+  > Start from research's base rate of 2%, and treat the tests as independent of each other given the truth
+  > about the accounts. I know that is generous; tell me afterwards how generous.
+  >
+  > **`likelihood_ratio(fired, sensitivity, false_positive_rate)`**: the likelihood ratio of one test's
+  > result, whether it fired (`True`) or not (`False`).
+  >
+  > **`posterior_after(prior, results, tests)`**: the probability that the accounts are misstated after the
+  > results. A prior of 0 or 1 is a certainty, which no evidence moves. `results` maps a test's name to `True` or `False`; `tests` maps a name to its
+  > `(sensitivity, false_positive_rate)`. A test that was not run is simply not in `results`. A result for a
+  > test that is not in `tests` is a mistake: raise `ValueError`.
+  >
+  > **`tests_to_reach(prior, sensitivity, false_positive_rate, target)`**: the smallest number of independent
+  > tests with these rates that would all have to fire to take the probability from `prior` to at least
+  > `target`. If the prior already reaches the target, that is 0. If no number of such tests could ever reach
+  > it, raise `ValueError`.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`likelihood_ratio` gives 6.0 for a receivables test that fired and about 0.444 for one that did not"
+  - "Brightwater's four results take 2% to about 0.699, and the clean `auditor_change` result lowers it"
+  - "The order of the results does not matter, and a test that was not run counts for nothing"
+  - "`tests_to_reach(0.02, 0.60, 0.10, 0.5)` is 3; impossible targets raise `ValueError`"
+hints:
+  - "Every result, fired or not, is evidence: how much more likely is that result if the accounts are misstated than if they are sound? Odds make several results easy to combine."
+  - "A test that fired has likelihood ratio sensitivity / false-positive rate; one that did not fire has (1 - sensitivity) / (1 - false-positive rate). Posterior odds are prior odds times every ratio. A certainty (a prior of 0 or 1) is not moved by evidence."
+  - "`posterior_after`: check every name in `results` is in `tests`, convert the prior to odds, multiply by each result's ratio, convert back. `tests_to_reach`: start from the prior's odds and count how many times you must multiply by sensitivity / false-positive rate before the probability reaches the target; if that ratio is not above 1, or the target is 1 or more, the target is out of reach."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.odds_updating
+    prompt: >-
+      Treating the four tests as independent gives Brightwater about 0.70. The screen's single flag gave 0.16.
+      Tobias notes that fast-growing software companies with sound accounts often show both rising receivables
+      and rising capitalisation. What should Eleanor be told?
+    options:
+      - "0.70: the more detailed calculation is always the better one"
+      - "0.16: the screen-level figure is the official one"
+      - "That 0.70 overstates the case, because two of the tests partly measure the same thing (growth) and their ratios were multiplied as if they were separate evidence; the honest answer lies somewhere between, and it is high enough to justify a close reading of the accounts, not a conclusion"
+      - "That the two figures contradict each other, so neither can be used"
+    answer: 2
+    explain: >-
+      Multiplying likelihood ratios is only valid when the tests are conditionally independent. Correlated tests
+      double-count shared evidence, which pushes the posterior up. The responsible report states the assumption,
+      shows a lower figure from treating the correlated pair as one piece of evidence, and recommends the action
+      the evidence supports: investigation, not a verdict.
+  - id: u2
+    type: mcq
+    concept: prob.odds_updating
+    prompt: "Why must the `auditor_change` result, which came back clean, be included at all?"
+    options:
+      - "It need not be: only the tests that fired are evidence"
+      - "Because a clean result is evidence too: it is a little more likely for sound accounts than for misstated ones, so it lowers the odds. Leaving out the results that did not fire would bias the posterior upwards"
+      - "Because every test must be included to make the code run"
+      - "Because it raises the probability"
+    answer: 1
+    explain: >-
+      Its likelihood ratio is 0.85 / 0.98 = 0.87, so it pulls the posterior from about 0.73 to 0.70. That is a
+      small move, because a missing auditor resignation is common either way, but the principle is large:
+      reporting only the evidence that points one way is how a flag becomes an accusation.
+  - id: u3
+    type: mcq
+    concept: prob.bayes
+    prompt: "Eleanor asks whether the firm should now sell Brightwater for the families who hold it. What is the right reply?"
+    options:
+      - "Yes: the probability of misstatement is over 50%"
+      - "No: the probability is below 100%"
+      - "Not on this number alone. It rests on an assumed base rate, estimated test rates and an independence assumption known to be generous. It justifies a careful reading of the accounts and a conversation about position sizes, and the decision for each family weighs that evidence against valuation, the size of the holding and the family's circumstances"
+      - "Only if the simulation agrees"
+    answer: 2
+    explain: >-
+      A posterior is an input to a decision, not the decision. Every input to this one is a stated judgement, and
+      the most important of them, independence, is known to flatter the result. Research's job is to say how
+      likely, on what assumptions, and what would change the view; the investment decision belongs to the people
+      who weigh it against everything else a family needs.
+debrief: >-
+  Three tests fired and one did not, and the clean result counted too: it is evidence, just weak evidence. The
+  odds form made the whole update four multiplications, and the trail shows which tests did the work. The
+  weakness is the assumption you were told to make. Rising receivables and capitalised development are both
+  what growth looks like, so Brightwater's 0.70 counts some of the same evidence twice. A posterior that
+  states its assumptions, and how far they flatter it, is worth more to Eleanor than a bigger number.

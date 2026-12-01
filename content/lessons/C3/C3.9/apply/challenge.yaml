@@ -1,0 +1,64 @@
+id: C3.9.apply
+title: What the price already assumes
+type: mathematical
+brief_mode: specified
+npc: camille
+concepts: [val.margin_of_safety, val.monte_carlo_valuation]
+revisits: [val.value_drivers, val.sensitivity_tables, fin.forecast_humility]
+brief: |
+  Camille Laurent is writing to the families who hold Juniper. She wants two paragraphs she can defend: where
+  today's price sits among the values Tobias's view allows, and what the price itself assumes about the
+  business. Research's `draw_inputs` and `simulate_values` from the last task are in your file.
+
+  > **`price_in_distribution(values, price)`** returns a dict with the keys `"p10"`, `"p50"` and `"p90"`
+  > (the percentiles of `values` as `np.percentile` computes them), `"prob_below_price"` (the share of values
+  > strictly below `price`) and `"margin_of_safety"` (one minus the price over the median value: negative
+  > when the price is above it). `values` is any array of simulated values; do not change it.
+  >
+  > **`reverse_dcf(price, inputs, solve_for, low, high)`** returns the value of the input named `solve_for`,
+  > between `low` and `high`, at which `value_per_share` equals `price`, with the other inputs as in the
+  > dict `inputs` (which has all five). If the value does not reach the price anywhere between `low` and
+  > `high`, raise a `ValueError`. Do not change `inputs`.
+  >
+  > C.L.
+
+  Tobias's central view is the middle of each of his distributions: growth 0.07, EBITDA margin 0.175, capex
+  0.0425, WACC 0.07, terminal growth 0.0275. Print where the price sits in 20,000 values simulated with
+  `np.random.default_rng(20261201)`, and what growth, WACC and margin the price implies on his central
+  view, each on its own.
+acceptance:
+  - "`price_in_distribution` gives the percentiles, the share of values below the price and the margin of safety"
+  - "Juniper's margin of safety is negative, about -0.26: the price is above the median value"
+  - "On Tobias's central view the price implies growth of about 13.2%, a WACC of about 6.19% or a margin of about 20.4%"
+  - "`reverse_dcf` raises `ValueError` when the price is not reached in the range"
+hints:
+  - "A margin of safety compares the price with a central value. Which central value, and which sign should the answer have when the price is above it? For the reverse DCF, what single number are you looking for, and where does the gap between value and price change sign?"
+  - "`np.percentile(values, [10, 50, 90])` and `(values < price).mean()` give the first function in three lines. The second is a root of `value_per_share(...) - price` in one input, which `scipy.optimize.brentq` finds once you know the sign changes between `low` and `high`."
+  - "`price_in_distribution`: percentiles, then the strict share below, then `1 - price / p50`, returned as plain floats. `reverse_dcf`: define `gap(x)` as `value_per_share(**{**inputs, solve_for: x}) - price`; if `gap(low)` and `gap(high)` have the same sign, raise `ValueError`; otherwise return `brentq(gap, low, high)`."
+  - |
+    ```
+    price_in_distribution(values, price):
+        p10, p50, p90 = percentiles of values
+        give back p10, p50, p90, share of values < price, 1 - price / p50
+
+    reverse_dcf(price, inputs, solve_for, low, high):
+        gap(x) = value with solve_for = x, the rest from inputs, minus price
+        if gap(low) and gap(high) have the same sign: raise ValueError
+        give back the root of gap between low and high
+    ```
+  - |
+    ```python
+    def price_in_distribution(values, price):
+        p10, p50, p90 = np.percentile(values, [10, 50, 90])
+        return {"p10": float(p10), "p50": float(p50), "p90": float(p90),
+                "prob_below_price": float((np.asarray(values) < price).mean()),
+                "margin_of_safety": float(1 - price / p50)}
+    ```
+    `reverse_dcf` is the root-finder from C3.8's break-even, pointed at the model's keyword arguments.
+debrief: >-
+  The two paragraphs Camille can now write say the same thing from opposite ends. Forwards: on Tobias's view
+  the shares are worth about 78 to 144, the price sits above roughly 83% of that range, and the margin of safety
+  is minus a quarter. Backwards: to be worth today's price, Juniper must grow at about 13% a year for five years,
+  nearly twice its recent record, or earn a 20% margin it has never reached, or be discounted at about 6.2%.
+  The reverse version is the one families understand, because it turns a valuation into a statement about the
+  business that they can watch come true or not.

@@ -1,0 +1,102 @@
+id: B2.9.master
+title: "Assessment: the price of five per cent"
+type: data
+brief_mode: specified
+npc: camille
+concepts: [calc.kkt, calc.lagrange_multipliers, calc.constrained_solvers]
+revisits: [calc.convex_sets_functions, calc.objective_design, calc.chain_rule, ds.scipy_optimize]
+datasets: [v1/finance/fund_prices.csv]
+limits: {check_s: 6}
+brief: |
+  The Abiodun family's retirement pot is to be invested in three funds, MWEI, SGBE and KGLD, with no short positions
+  and nothing in cash. They want an expected return of at least 5% a year with as little volatility as possible, and
+  Camille wants to show them what each extra point of required return would cost.
+
+  > Research's expected returns are in `MU` (decimals a year, in the order of `FUNDS`). The covariance matrix is 252
+  > times the sample covariance (`ddof=1`) of the funds' simple daily returns, from the `nav` column of
+  > `fund_prices.csv`.
+  >
+  > **`fund_covariance(fund_prices, funds)`**: that matrix, in the order of `funds`.
+  >
+  > **`efficient_portfolio(mu, cov, target)`**: the weights with the least variance such that
+  > $\sum_i w_i = 1$, $w_i \ge 0$ and $\sum_i \mu_i w_i \ge$ `target`, with the variance right to about one part in a
+  > million. Raise `ValueError` if no long-only portfolio can reach the target.
+  >
+  > **`kkt_report(weights, mu, cov, target, tol=1e-6)`**: a tuple `(budget, return_price, floors)` read from the KKT
+  > conditions of that problem at `weights`. With $L = \mathbf{w}^\top \boldsymbol{\Sigma}\,\mathbf{w} - \lambda\,(\sum_i w_i - 1) - \gamma\,(\sum_i \mu_i w_i - t)$,
+  > `return_price` is $\gamma$: zero if the return exceeds the target by more than `tol`. Otherwise $\lambda$ and
+  > $\gamma$ solve the free holdings' equations $2(\boldsymbol{\Sigma}\mathbf{w})_i = \lambda + \gamma\,\mu_i$ (by least
+  > squares, `np.linalg.lstsq`, if more than two are free). `floors` holds, for each holding at zero,
+  > $2(\boldsymbol{\Sigma}\mathbf{w})_i - \lambda - \gamma\,\mu_i$, and zero for the others. Raise `ValueError` if $\gamma$ or any
+  > floor multiplier is below `-tol`.
+  >
+  > **`frontier_slope(mu, cov, target, h)`**: the central-difference derivative of the least variance with respect to
+  > the target, re-solving at `target + h` and `target - h`.
+  >
+  > Then, for the family: `ABIODUN`, the efficient portfolio for 5%; `ABIODUN_VOL`, its volatility; `RETURN_PRICE`, its
+  > $\gamma$; `VOL_PER_POINT`, the rise in volatility per extra percentage point of target, $0.01 \times d\sigma/dt$, from
+  > $\gamma$ by the chain rule; and `CAUTIOUS`, the efficient portfolio for a target of 4%.
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`ABIODUN` holds all three funds, with a volatility of about 4.7%, and satisfies every KKT condition"
+  - "`RETURN_PRICE` is about 0.42 and agrees with `frontier_slope`; `VOL_PER_POINT` is about 0.044"
+  - "With a 4% target the return constraint is slack and its price is zero"
+  - "A target no long-only portfolio can reach raises `ValueError`"
+hints:
+  - "Which constraints bind at the family's optimum, and which might not? A return constraint either binds, and then has a price, or is slack. Can any mixture of these funds earn more than the best fund's expected return?"
+  - "SLSQP takes the budget as an `\"eq\"` constraint, the target as an `\"ineq\"` one (`fun = mu @ w - target`, which must stay non-negative) and the floors as bounds `(0, None)`; tighten `ftol`. At the optimum, the free holdings satisfy 2 (cov w)_i = lambda + gamma mu_i: two unknowns, so two or more free holdings pin them down. sigma = sqrt(V), so d sigma/dt = (dV/dt) / (2 sigma) = gamma / (2 sigma)."
+  - "`efficient_portfolio`: raise if target > max(mu); otherwise minimise w' cov w from equal weights with the two constraints and the bounds. `kkt_report`: g = 2 cov w; excluded = w <= tol; if mu @ w > target + tol, gamma = 0 and lambda = mean of g over the free holdings; otherwise solve [1, mu_i] [lambda, gamma] = g_i over the free holdings with `np.linalg.lstsq`; floors = g - lambda - gamma mu where excluded."
+understanding:
+  - id: u1
+    type: mcq
+    concept: calc.lagrange_multipliers
+    prompt: "RETURN_PRICE is about 0.42 and VOL_PER_POINT about 0.044. What should Camille tell the family?"
+    options:
+      - "That each extra point of return costs 0.42 points of volatility"
+      - "That near 5%, each extra percentage point of required return adds about 0.0042 to the variance, about 4.4 points of volatility, and that the price rises as the target does: at 6% the portfolio's volatility is already about 10%. The multiplier is the slope of the efficient frontier at their target"
+      - "That the price is the same at every target"
+      - "That higher targets reduce risk"
+    answer: 1
+    explain: >-
+      gamma = dV/dt is in units of variance per unit of return; the chain rule turns it into volatility,
+      gamma / (2 sigma) = 0.4185 / 0.0944, about 4.4, per unit of return, so 0.044 per percentage point. The frontier is
+      convex, so the price of ambition grows with the ambition.
+  - id: u2
+    type: mcq
+    concept: calc.kkt
+    prompt: "With a 4% target, the return multiplier is zero and the portfolio's expected return is about 4.46%. Why?"
+    options:
+      - "Because the solver failed"
+      - "Because the least-variance long-only portfolio already expects 4.46%. The target does not bind, so loosening or tightening it a little changes nothing: complementary slackness. The family would get more than they asked for, at no cost in risk"
+      - "Because 4% is below every fund's expected return"
+      - "Because gamma is always zero for low targets"
+    answer: 1
+    explain: >-
+      A constraint the optimum does not touch has a price of zero. Any target up to about 4.46% leaves the same
+      portfolio; above it the constraint binds and its multiplier turns positive, rising continuously from zero.
+  - id: u3
+    type: mcq
+    concept: calc.constrained_solvers
+    prompt: >-
+      Camille's draft says: "This portfolio will return 5% a year with 4.7% volatility; it is mathematically optimal."
+      What is wrong with it?
+    options:
+      - "Nothing: the KKT conditions prove it"
+      - "The KKT conditions prove only that the portfolio is optimal for research's expected returns and three years of covariances. The 5% is an assumption, not a forecast, and the optimiser leans hardest on the inputs it likes best, so small errors in MU move the weights a lot. It should say \"expected, under research's assumptions\", and show how the answer changes if they are wrong"
+      - "The volatility should be quoted as a variance"
+      - "Optimisation cannot be used for families"
+    answer: 1
+    explain: >-
+      An optimiser's certificate is about the problem as written. A precise optimum is not an accurate one: the
+      expected returns are judgements, and the covariances describe a past sample. Present the plan as conditional on
+      its assumptions, with their sensitivity, and never as a promise.
+debrief: >-
+  About 32% in the index fund, 59% in bonds and 10% in gold, for an expected 5% at a volatility of about 4.7%. Every
+  KKT condition holds, so on these inputs it is the global optimum. The return target's multiplier, 0.42, was
+  confirmed by re-solving, and it is the slope of the frontier: each further point of return would add about 4.4 points
+  of volatility, and the price rises with the target. At 4% the target is slack and free. Above 7% it cannot be met
+  without leverage, which the mandate forbids. All of it is conditional on research's expected returns, which is the
+  sentence the family most needs to hear.

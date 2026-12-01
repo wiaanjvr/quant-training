@@ -1,0 +1,60 @@
+id: C1.8.implement
+title: What a contract pays
+type: mathematical
+brief_mode: guided
+npc: tobias
+concepts: [fin.derivative_payoffs]
+revisits: [py.lambda, py.comprehensions, py.conditionals, fin.fx_quotes]
+brief: |
+  Clients keep being offered structured positions built from forwards and options. Tobias wants every one
+  of them reduced to a table of what it pays at expiry, before anyone discusses what it costs. A position
+  is a list of **legs**; each leg is a dict:
+
+  | Key | Meaning |
+  |---|---|
+  | `"kind"` | `"forward"`, `"call"` or `"put"` |
+  | `"strike"` | the forward price or the option's strike |
+  | `"quantity"` | units of the underlying: positive for a long position, negative for a short one |
+  | `"premium"` | per unit, paid by the buyer of an option at the start; may be missing, meaning 0.0 |
+
+  **`PAYOFFS`**: a dict from each kind to a function of `(spot, strike)` giving the payoff per unit of a
+  **long** position at expiry. Lambdas suit.
+
+  **`leg_profit(leg, spot)`**: the leg's profit at expiry when the underlying is at `spot`:
+  `quantity * (payoff - premium)`. A short option has a negative quantity, so its holder receives the
+  premium and pays the payoff. An unknown kind raises `ValueError` naming it.
+
+  **`profit_table(legs, spots)`**: a list of `(spot, profit)` tuples, one per spot in the order given, where
+  profit is the total over all the legs.
+
+  Do not round. Prices may be oil in USD a barrel, gold in USD an ounce, or a currency: a currency forward is
+  a forward like any other.
+acceptance:
+  - "`PAYOFFS` gives each kind's payoff for a long position, never negative for an option"
+  - "Premiums are paid by option buyers and received by sellers, through the sign of the quantity"
+  - "An unknown kind raises `ValueError`; a missing premium counts as zero"
+  - "`profit_table` totals every leg at each spot, in the order given"
+hints:
+  - "Write down each contract's payoff at expiry for its buyer first. Everything else is signs and sums."
+  - "A lambda is a one-line function: `lambda spot, strike: spot - strike`. `max(..., 0.0)` floors an option's payoff at zero. `leg.get(\"premium\", 0.0)` handles a missing premium, and `kind not in PAYOFFS` catches an unknown one."
+  - "`leg_profit`: look the payoff function up in `PAYOFFS` by the leg's kind (raising first if it is not there), call it with the spot and the strike, take off the premium and multiply by the quantity. `profit_table`: a list comprehension over the spots that builds `(spot, sum of leg_profit for each leg)`."
+  - |
+    ```
+    PAYOFFS:
+        forward -> spot - strike
+        call    -> the larger of spot - strike and 0
+        put     -> the larger of strike - spot and 0
+
+    leg_profit(leg, spot):
+        if the kind is unknown: raise ValueError
+        give back quantity * (PAYOFFS[kind](spot, strike) - premium, or 0)
+    ```
+  - |
+    ```python
+    def profit_table(legs, spots):
+        return [(spot, sum(leg_profit(leg, spot) for leg in legs)) for spot in spots]
+    ```
+debrief: >-
+  Three lambdas and two short functions describe every position on the firm's desk, however it is marketed.
+  A collar is a forward with its tails cut off; a straddle is a bet on movement in either direction. Seeing
+  the table first is how the firm stops a client buying a story instead of a payoff.

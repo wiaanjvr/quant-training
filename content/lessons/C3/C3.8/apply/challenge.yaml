@@ -1,0 +1,75 @@
+id: C3.8.apply
+title: Which assumptions matter
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [val.value_drivers, val.sensitivity_tables]
+revisits: [val.wacc, val.terminal_growth, py.functions]
+brief: |
+  Research's model of Aldermoor is in `aldermoor_model.py`: `BASE` holds the base-case drivers and
+  `value_per_share(drivers)` values the shares from a complete dict of them. Eleanor wants two things from
+  it before she speaks to the Okafors: the assumptions ranked by how much they matter, and, for any single
+  assumption, the value at which the family stops making money.
+
+  > **`tornado(model, base, ranges)`** returns a DataFrame indexed by driver, with the columns `low_value`,
+  > `high_value` and `swing`, sorted by `swing` from largest to smallest. `model` is a function like
+  > `value_per_share`; `base` a dict of drivers; `ranges` a dict mapping some of those drivers to a
+  > `(low, high)` pair of input values. Each row is the model's value with that one driver at its low and at
+  > its high input, every other driver at `base`. `swing` is the distance between the two values, whichever
+  > is larger.
+  >
+  > **`break_even(model, base, driver, price, low, high)`** returns the value of `driver`, between `low` and
+  > `high`, at which the model's value equals `price`, every other driver at `base`. If the value does not
+  > cross the price between `low` and `high`, raise a `ValueError`: an answer outside the range we believe is
+  > not an answer.
+  >
+  > Neither may change `base`. Tobias calls these with other models as well, so nothing about Aldermoor
+  > belongs inside them.
+
+  The committee's ranges are: growth 3% to 9%, EBITDA margin 20% to 25%, capex 3.5% to 5.5% of revenue,
+  WACC 7.5% to 9.5%, terminal growth 2% to 4%. Print the tornado, and the break-even WACC and EBITDA margin
+  against the price of `PRICE` (USD 66.43), searching 7% to 12% and 10% to 25% respectively.
+acceptance:
+  - "Aldermoor's tornado ranks the WACC first (swing about USD 31.0) and capex last (about 12.2)"
+  - "Each row moves one driver only; `base` is unchanged afterwards"
+  - "Aldermoor's break-even WACC is about 9.46% and its break-even EBITDA margin about 19.85%"
+  - "`break_even` raises `ValueError` when the price is not crossed within the range"
+hints:
+  - "A one-way sensitivity changes one key of the drivers and nothing else. What happens to `base` if you change the key on `base` itself, and then move on to the next driver?"
+  - "`{**base, driver: value}` builds a new dict with one key replaced. For the break-even, the value minus the price is a function of one number that changes sign between `low` and `high`; `scipy.optimize.brentq` finds where it crosses zero."
+  - "For the tornado: for each driver and its pair, value the model at `{**base, driver: low}` and `{**base, driver: high}`; record both values and the absolute difference; build a DataFrame from the rows, index it by driver and `sort_values(\"swing\", ascending=False)`. For the break-even: define `gap(x)` as the model at `{**base, driver: x}` minus the price; if `gap(low)` and `gap(high)` have the same sign, raise `ValueError`; otherwise return `brentq(gap, low, high)`."
+  - |
+    ```
+    tornado(model, base, ranges):
+        rows = empty dict
+        for each driver, (low, high) in ranges:
+            low_value = model(base with driver = low)
+            high_value = model(base with driver = high)
+            rows[driver] = low_value, high_value, |high_value - low_value|
+        give back the rows as a DataFrame, sorted by swing, largest first
+
+    break_even(model, base, driver, price, low, high):
+        gap(x) = model(base with driver = x) - price
+        if gap(low) and gap(high) have the same sign: raise ValueError
+        give back the root of gap between low and high
+    ```
+  - |
+    ```python
+    from scipy.optimize import brentq
+
+    def break_even(model, base, driver, price, low, high):
+        def gap(x):
+            return model({**base, driver: x}) - price
+        if gap(low) * gap(high) > 0:
+            raise ValueError(f"{driver} does not take the value to {price} between {low} and {high}")
+        return brentq(gap, low, high)
+    ```
+    The tornado is the same idea, twice per driver, in a loop.
+debrief: >-
+  The ranking puts the WACC first and terminal growth second, and both are judgements about the distant
+  future rather than facts about Aldermoor. The break-even points turn them into statements Eleanor can test
+  against her own beliefs: the family loses money if Aldermoor's cost of capital is 9.46% or more, or if its
+  margin settles below 19.85%, everything else as planned. The second is the more useful sentence, because
+  a margin can be checked against the accounts every year. Notice also what `{**base, driver: value}` bought
+  you: a function that cannot damage its caller's base case, so that the fifth row of the tornado is not
+  quietly computed with the first four drivers stuck at their extremes.

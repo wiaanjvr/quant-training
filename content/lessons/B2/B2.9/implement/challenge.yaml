@@ -1,0 +1,57 @@
+id: B2.9.implement
+title: Lagrange by hand
+type: mathematical
+brief_mode: scaffolded
+npc: naledi
+concepts: [calc.lagrange_multipliers]
+revisits: [calc.gradient, fin.portfolio_weights, calc.objective_design]
+brief: |
+  Before any solver touches the Goldfarb sleeve, Naledi wants the method she can explain to the investment committee:
+  the minimum-variance portfolio from the Lagrange conditions, by hand, and the multipliers checked against the
+  derivatives they claim to be. No bounds yet: weights may be negative.
+
+  **`two_asset_min_variance(sd1, sd2, rho)`** returns `(w1, w2, variance, multiplier)` for two assets with
+  volatilities `sd1`, `sd2` and correlation `rho`, from the closed form in the Understand tab.
+
+  **`min_variance(cov, budget=1.0)`** returns `(weights, multiplier)`: the weights adding up to `budget` with the
+  least variance $\mathbf{w}^\top \boldsymbol{\Sigma}\,\mathbf{w}$, and the budget's multiplier, by solving the
+  Lagrange conditions as one linear system.
+
+  **`min_variance_for_return(cov, mu, target)`** returns `(weights, budget_multiplier, return_multiplier)`: the least
+  variance with the weights adding up to one and expected return $\sum_i \mu_i w_i$ exactly `target`, with the
+  Lagrangian $L = \mathbf{w}^\top \boldsymbol{\Sigma}\,\mathbf{w} - \lambda\,(\sum_i w_i - 1) - \gamma\,(\sum_i \mu_i w_i - t)$.
+
+  **`target_sensitivity(cov, mu, target, h)`**: the central-difference derivative of that least variance with
+  respect to `target`, with step `h`. It should equal the return multiplier.
+acceptance:
+  - "Two uncorrelated assets with volatilities 0.20 and 0.10 give weights 0.2 and 0.8, and the multiplier is twice the minimum variance"
+  - "`min_variance` matches the two-asset formula, puts the same marginal variance on every holding, and its multiplier is the derivative of the least variance with respect to the budget"
+  - "`target_sensitivity` and the return multiplier agree to about one part in a million"
+hints:
+  - "Write the Lagrange conditions out: the gradient of the variance, 2 cov w, must equal a combination of the constraints' gradients. How many unknowns are there, and how many equations, once the constraints themselves are added?"
+  - "Stationarity is 2 cov w - lambda 1 = 0 (and - gamma mu with a return target). Together with the constraints that is a square linear system in (w, lambda) or (w, lambda, gamma): build it as one matrix with `np.zeros`, fill the blocks by slicing, and use `np.linalg.solve`."
+  - "For n assets, the matrix is (n + 1) x (n + 1): top-left 2 cov, last column -1 in the first n rows, last row 1 in the first n columns, right-hand side zeros then the budget. With a return target, add a column of -mu, a row of mu and the target on the right."
+  - |
+    ```
+    min_variance_for_return(cov, mu, target):
+        n = number of assets
+        A = zeros (n + 2, n + 2)
+        A[:n, :n] = 2 cov;  A[:n, n] = -1;  A[:n, n + 1] = -mu
+        A[n, :n] = 1;       A[n + 1, :n] = mu
+        b = (0, ..., 0, 1, target)
+        x = solve(A, b);  give back x[:n], x[n], x[n + 1]
+    ```
+  - |
+    ```python
+    def target_sensitivity(cov, mu, target, h):
+        def least(t):
+            w = min_variance_for_return(cov, mu, t)[0]
+            return w @ cov @ w
+        return (least(target + h) - least(target - h)) / (2 * h)
+    ```
+debrief: >-
+  The conditions say that every holding carries the same marginal variance, and with a return target that the marginal
+  variance is a straight-line function of each holding's expected return. The multipliers are not bookkeeping. The
+  budget's is the rate at which the least variance grows with the amount invested, and the return target's is the
+  extra variance one more unit of required return costs: the slope of the efficient frontier, which your central
+  difference confirmed. Nothing here forbids short positions. The KKT conditions add the rules that do.

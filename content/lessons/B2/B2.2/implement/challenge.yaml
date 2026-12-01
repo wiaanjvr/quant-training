@@ -1,0 +1,55 @@
+id: B2.2.implement
+title: The slope of a valuation
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [calc.derivative, calc.numerical_diff, calc.differentiation_rules]
+revisits: [calc.limits, fin.compounding]
+brief: |
+  Tobias wants Fenwick Medical's sensitivity to the discount rate derived exactly and checked numerically.
+  His forecast of free cash flow to the firm, in EUR million, is 470, 505, 540, 570 and 595 for years 1 to 5,
+  with terminal growth of 2.5% a year after that and a discount rate of 7.5%. Write four functions.
+
+  **`forward_difference(f, x, h)`** and **`central_difference(f, x, h)`** estimate $f'(x)$ from values of the
+  function `f`, with `h` an absolute step added to `x`.
+
+  **`dcf_value(rate, cash_flows, terminal_growth)`** returns
+  $V(r) = \sum_{k=1}^{N} \text{FCFF}_k (1 + r)^{-k} + \text{FCFF}_N (1 + g_\infty)(r - g_\infty)^{-1}(1 + r)^{-N}$,
+  where `cash_flows` lists $\text{FCFF}_1$ to $\text{FCFF}_N$ (a list or a NumPy array, any length). When
+  `rate` is not above `terminal_growth` the value is not finite: raise `ValueError`.
+
+  **`dcf_slope(rate, cash_flows, terminal_growth)`** returns the exact derivative $V'(r)$, worked out with the
+  differentiation rules. It is compared with an exact reference to one part in a billion, including at rates
+  just above the terminal growth rate, where no finite difference is that accurate.
+
+  Then print the value, the slope, the change in value per basis point, and a central difference with a
+  step you choose, so that Tobias can see the two agree.
+acceptance:
+  - "`forward_difference` and `central_difference` are the two formulas from the Understand tab, for any function and step"
+  - "`dcf_value(0.075, [470, 505, 540, 570, 595], 0.025)` is about EUR 10,646.42 million"
+  - "`dcf_slope` at the same inputs is about -215,391.6, and matches a central difference with a sensible step"
+  - "A rate at or below the terminal growth rate raises `ValueError`"
+hints:
+  - "Write V as a sum of terms, each a constant times a power of (1 + r) or of (r - g). Which rule handles a sum, which a power, and which a term that multiplies two functions of r together?"
+  - "Sum rule, power rule (the derivative of (1 + r) to the n is n(1 + r) to the n - 1, for negative n too) and product rule for the terminal term (r - g) to the -1 times (1 + r) to the -N. NumPy's `np.arange(1, N + 1)` gives the years as an array, so each sum is one vectorised line."
+  - "`dcf_value`: discount each cash flow by (1 + r) to the -k and add the terminal value FCFF_N(1 + g)/(r - g) discounted by (1 + r) to the -N. `dcf_slope`: each forecast year contributes -k FCFF_k (1 + r) to the -k - 1; the terminal term contributes -FCFF_N(1 + g) times [(r - g) to the -2 (1 + r) to the -N, plus N (r - g) to the -1 (1 + r) to the -N - 1]."
+  - |
+    ```
+    dcf_slope(rate, cash_flows, g):
+        k = 1, 2, ..., N
+        years_part = sum of -k * FCFF_k * (1 + rate)^(-k - 1)
+        terminal_part = -FCFF_N * (1 + g) * ((rate - g)^-2 * (1 + rate)^-N + N * (rate - g)^-1 * (1 + rate)^(-N - 1))
+        give back years_part + terminal_part
+    ```
+  - |
+    ```python
+    def central_difference(f, x, h):
+        return (f(x + h) - f(x - h)) / (2 * h)
+    ```
+    `dcf_value` follows the formula in the brief term by term, with a domain check first.
+debrief: >-
+  EUR 21.5 million per basis point, and the derivative says where it comes from: four fifths of the value sits
+  in the terminal term, whose slope carries the factor (r - g) to the -2. The central difference agreed with your
+  exact slope to about ten significant digits at a step of a millionth, which is what a check should look like.
+  Close to the terminal growth rate it could not have kept up: there the curvature is so strong that only the
+  exact formula is trustworthy, and that is the reason to derive it at all.

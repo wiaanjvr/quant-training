@@ -1,0 +1,66 @@
+id: B1.1.apply
+title: Naledi's morning numbers
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [la.matrices, la.vectors]
+revisits: [fin.portfolio_weights, fin.simple_return, ds.numpy_broadcasting]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv]
+brief: |
+  Naledi Dube's request, as she sent it:
+
+  > Every morning I want each account's return for the previous day, from the positions the accounts hold
+  > now. I want it for any day I pick, so that I can answer "how would the book have done on the day of the
+  > sell-off?" without rebuilding anything. And I want the valuations to tie out with the custodian's
+  > before I believe a single return.
+
+  These are **holdings-based** returns: today's share quantities (`holdings.csv`) applied to the prices of
+  the day asked about. On a day an account traded, that is what its current positions would have earned,
+  not what the account actually earned. Each account holds one currency, so its values are in that currency.
+
+  Write four functions. `tickers` is a list of tickers, and every matrix's columns follow its order;
+  `closes` is a price matrix of shape `(T, n)`, one row per day and one column per ticker in that order.
+
+  - **`quantity_matrix(holdings, tickers)`** returns `(accounts, Q)`: the account ids in ascending order, and
+    a float array `Q` of shape `(m, n)` holding the shares of each ticker in each account, zero where none.
+    `holdings` is the DataFrame read from `holdings.csv`.
+  - **`account_values(Q, prices)`** returns each account's value at one vector of prices, shape `(m,)`.
+  - **`weights_at(Q, prices)`** returns each account's weights at those prices, shape `(m, n)`, every row
+    summing to one.
+  - **`holdings_returns(Q, closes, t)`** returns each account's return from the close on day `t - 1` to
+    the close on day `t`, shape `(m,)`, for any `t` from 1 to `T - 1`.
+
+  Do not modify the arguments you are given.
+acceptance:
+  - "`account_values(Q, closes[-1])` agrees with the custodian's market values in `holdings.csv` to the cent for every account"
+  - "Every row of `weights_at(Q, prices)` sums to one, and the columns follow the order of `tickers`"
+  - "`holdings_returns(Q, closes, t)` equals each account's value at close `t` over its value at close `t - 1`, minus one"
+  - "Any day from the first return to the last works, and no argument is modified"
+hints:
+  - "Which weights earn a day's return: those at the start of the day or those at its end? And what single number per account do quantities and prices combine into?"
+  - "A pivot of `holdings.csv` gives one row per account and one column per ticker; `reindex` puts the columns in the order of `tickers`, and `fillna(0.0)` fills the tickers an account does not hold. After that, each function is a matrix-vector product or a broadcast."
+  - "`account_values` is `Q` times the price vector, one dot product per account. `weights_at` multiplies each quantity by its own price (broadcasting a `(n,)` vector across the rows of `Q`) and divides every row by its total, kept as a column. `holdings_returns` takes the weights at close `t - 1` and the ticker returns from `t - 1` to `t`, and multiplies the matrix by the vector."
+  - |
+    ```
+    quantity_matrix:  accounts = sorted account ids
+                      Q = holdings pivoted to accounts x tickers, columns in tickers order, missing as 0
+    account_values:   Q times prices (matrix times vector)
+    weights_at:       position values = Q * prices; divide each row by its row total (as a column)
+    holdings_returns: W = weights_at(Q, closes[t - 1])
+                      r = closes[t] / closes[t - 1] - 1
+                      give back W times r
+    ```
+  - |
+    ```python
+    def weights_at(Q, prices):
+        held = Q * prices                                  # (m, n) * (n,): each column times its price
+        return held / held.sum(axis=1, keepdims=True)      # each row divided by its own total
+    ```
+    `holdings_returns` then follows the pseudocode line for line, with `@` for the matrix-vector product.
+debrief: >-
+  The check that tied your returns to the change in each account's value was not a coincidence. With the
+  weights at the start of the day, $\mathbf{w}^\top\mathbf{r}$ is exactly $V_t / V_{t-1} - 1$, because each weight is
+  a position's share of yesterday's value and each return grows that position to today's. Use yesterday's
+  closing weights for today's return; today's weights already contain the move you are trying to measure.
+  And keep the caveat in the report: these are the current positions' returns, which equal an account's own
+  return only on a day it did not trade.

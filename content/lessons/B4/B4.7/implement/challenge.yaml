@@ -1,0 +1,73 @@
+id: B4.7.implement
+title: A regression you can see inside
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.ols, stat.coefficient_inference]
+revisits: [se.unit_tests, stat.t_tests, stat.pearson_spearman]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv]
+brief: |
+  Tobias will not put a regression in front of Naledi until he can see inside it, and until tests pin it down.
+
+  > **`ols(X, y)`**: `X` is an array of shape (n, k), one column per regressor; include a column of ones yourself
+  > when the model has an intercept. `y` has length n. Fit by least squares (`np.linalg.lstsq` or the normal
+  > equations) and return a dict:
+  >
+  > - `"coef"`: the k coefficients, in the order of the columns of `X`;
+  > - `"se"`: their standard errors, the square roots of the diagonal of $\hat\sigma_e^2 (\mathbf{X}^\top\mathbf{X})^{-1}$,
+  >   with $\hat\sigma_e^2 = \text{RSS} / (n - k)$;
+  > - `"t"`: each coefficient over its standard error;
+  > - `"p"`: their two-sided p-values on n - k degrees of freedom, accurate even when they are tiny;
+  > - `"r2"`: $1 - \text{RSS} / \sum_t (y_t - \bar y)^2$;
+  > - `"residuals"`: the n residuals.
+  >
+  > Inputs may be lists or arrays and must not be changed.
+  >
+  > **Tests**: at least two `test_` functions of your own that pin `ols` down on cases you can work out by hand
+  > or check against `scipy.stats.linregress`. I will run them against your `ols` and against faulty versions that
+  > get the standard errors or R-squared wrong. T.H.
+
+  Then fit Halberd's daily simple returns (`fund_prices.csv`, `fund_id` `HAEF`, column `nav`) on the index's
+  (`index.csv`), on the dates both have, and print the intercept annualised (times 252), the beta and R-squared.
+acceptance:
+  - "`ols` agrees with `scipy.stats.linregress` for one regressor, and with an independent calculation for several"
+  - "Standard errors use n - k degrees of freedom; p-values are two-sided and do not collapse to 0 when tiny"
+  - "Halberd: an intercept of about -0.0087 a year, a beta of about 1.050 and R-squared of about 0.947"
+  - "Your tests pass on a correct `ols` and catch versions with the wrong standard errors or the wrong R-squared"
+hints:
+  - "Every output follows from three things: the coefficients, the residuals, and the matrix (X'X)^-1. Compute those once. And for the tests: what would a faulty standard error or a faulty R-squared look like on a small example you can check?"
+  - "`np.linalg.lstsq(X, y, rcond=None)[0]` gives the coefficients. The residuals are `y - X @ coef`; the residual variance is their sum of squares over n - k; `np.linalg.inv(X.T @ X)` gives the matrix whose diagonal, times that variance, is the squared standard errors. `stats.t.sf(abs(t), n - k)` is one tail. For tests, `stats.linregress(x, y)` gives `slope`, `intercept`, `stderr`, `intercept_stderr` and `rvalue`."
+  - "Convert with `np.asarray(..., dtype=float)` into new arrays. Then `coef = lstsq(...)`, `resid = y - X @ coef`, `s2 = resid @ resid / (n - k)`, `se = np.sqrt(np.diag(s2 * np.linalg.inv(X.T @ X)))`, `t = coef / se`, `p = 2 * stats.t.sf(np.abs(t), n - k)`, and R-squared from the residuals and the deviations of y from its mean. A test that catches both faults compares `se` and `r2` with `linregress` on data whose mean is far from zero."
+  - |
+    ```
+    ols(X, y):
+        X, y as float arrays;  n, k = shape of X
+        coef = least squares solution
+        resid = y - X coef
+        s2 = sum(resid^2) / (n - k)
+        se = sqrt(diagonal of s2 * inverse(X'X))
+        t = coef / se;  p = 2 * upper t tail beyond |t| with n - k degrees of freedom
+        r2 = 1 - sum(resid^2) / sum((y - mean(y))^2)
+
+    test_against_linregress():
+        x, y = a few points with y well away from zero
+        fit = ols(column of ones beside x, y);  ref = linregress(x, y)
+        assert fit["se"][1] is close to ref.stderr and fit["r2"] is close to ref.rvalue^2
+    ```
+  - |
+    ```python
+    def test_against_linregress():
+        x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+        y = np.array([10.2, 11.9, 14.1, 15.8, 18.3])
+        fit = ols(np.column_stack([np.ones(5), x]), y)
+        ref = stats.linregress(x, y)
+        assert np.isclose(fit["coef"][1], ref.slope)
+        assert np.isclose(fit["se"][1], ref.stderr)
+        assert np.isclose(fit["r2"], ref.rvalue ** 2)
+    ```
+debrief: >-
+  The engine now matches scipy wherever scipy can check it, and your tests stand guard over the two mistakes that
+  produce believable wrong numbers: standard errors on n degrees of freedom look almost right on 782 days and are
+  badly wrong on 36 months, and an R-squared that forgets the mean flatters every fit. Halberd's first numbers are in:
+  a beta of 1.050, R-squared of 0.947, and an annual intercept of -0.9% whose standard error, 2.3%, is the real news.
+  Next, the same model as a tool for Naledi, and the vendor's betas beside the firm's.

@@ -1,0 +1,108 @@
+id: C2.2.master
+title: "Assessment: the covenant test"
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [fin.leverage_ratios, fin.net_debt, fin.balance_sheet]
+revisits: [ds.pandas_merge, fin.income_statement]
+datasets: [v1/finance/balance_sheet.csv, v1/finance/income_statement.csv]
+limits: {check_s: 4}
+brief: |
+  Naledi Dube, Portfolio Manager, still wants Mersey Grid on the buy list, and has decided to argue with
+  Tobias on his own ground.
+
+  > A bank lending to any of these companies would write two limits into the loan: a ceiling on net debt to
+  > EBITDA and a floor under interest cover. I want to know who passes, and how much room each one has
+  > before it would not.
+  >
+  > **`covenant_test(balance, income, tickers, year, max_leverage, min_cover)`**: both tables as
+  > `pd.read_csv` gives them; `tickers` a list; `year` a fiscal year. One row per ticker, indexed by ticker
+  > in the order given, with these columns in this order:
+  >
+  > - `net_debt_to_ebitda` and `interest_cover`, as the research team defines them;
+  > - `ebitda_headroom`: the fraction by which EBITDA could fall, with net debt unchanged, before net debt to
+  >   EBITDA rose above `max_leverage`. Negative when the limit is already exceeded. When net debt is zero
+  >   or negative no fall in EBITDA can breach the limit, so the headroom is 1.0;
+  > - `ebit_headroom`: the fraction by which operating profit could fall, with interest unchanged, before
+  >   interest cover fell below `min_cover`. Negative when cover is already below it;
+  > - `breach`: `True` if the company fails either limit in `year`, otherwise `False`.
+  >
+  > A company whose EBITDA is zero or negative has no meaningful net debt to EBITDA: report it, and its
+  > EBITDA headroom, as NaN, and count it as a breach. Likewise a company with no operating profit has no
+  > operating-profit headroom (NaN), though its interest cover is still reported. A ticker without both
+  > statements for `year` raises `ValueError`.
+  >
+  > N.D.
+
+  Neither table may be changed. This is an independent assessment: hints stop at level 3 and there is no
+  solution to reveal.
+acceptance:
+  - "One row per ticker in the order given, with the five columns in the stated order"
+  - "Headrooms are the fractional falls that would bring each ratio exactly to its limit"
+  - "Net cash gives an EBITDA headroom of 1.0; no EBITDA or no operating profit gives NaN where the brief says"
+  - "`breach` is a bool for every row; a missing company-year raises `ValueError`"
+hints:
+  - "Write the limit as an equation. If EBITDA falls by a fraction h, what is the new ratio, and for which h does it equal the ceiling? The same reasoning works for cover."
+  - "Merge the year's two statements by ticker, reindex to `tickers` (and raise if any row is missing), then compute with whole columns. `Series.where(condition)` blanks the cells that fail a condition, and `.mask` the cells that pass; `numpy.where` chooses between two arrays element by element."
+  - "From net debt / (EBITDA x (1 - h)) = max_leverage: h = 1 - net debt / (max_leverage x EBITDA). From EBIT x (1 - h) / interest = min_cover: h = 1 - min_cover x interest / EBIT. Then apply the special cases in the order the brief gives them, and set `breach` from the two ratios and the EBITDA test."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.net_debt
+    prompt: >-
+      Naledi runs your `covenant_test` on Thornbury Bank for FY2025 with the same limits. It passes with an EBITDA
+      headroom of 1.0 and an interest cover of about 13.8. What should she conclude?
+    options:
+      - "Thornbury is the safest company in the test"
+      - "Nothing: for a bank both ratios are clean numbers that measure the wrong thing. Its deposits, about eight times its equity, are not in net debt, and the interest it pays depositors is netted inside revenue"
+      - "Thornbury should borrow more, since it has full headroom"
+      - "The function has a bug for Financials and should raise an error"
+    answer: 1
+    explain: >-
+      The function did what it was asked: Thornbury's debt is less than its cash, and its interest on debt is
+      12.30m against operating profit of 169.65m. But a bank is funded mainly by deposits (11,310.02m), which
+      this template keeps outside debt, and its interest to depositors is netted inside revenue, which is total
+      operating income. Covenants of this kind are written for industrial companies. A clean number is not a
+      correct one; for banks the firm uses capital ratios, and C2.4 shows how leverage appears there.
+  - id: u2
+    type: numeric
+    concept: fin.leverage_ratios
+    prompt: >-
+      Mersey Grid's FY2025 operating profit was 3,802.03m and its interest expense 2,546.69m. If operating
+      profit fell by 10% and interest stayed the same, by what fraction would profit before tax fall? Answer as
+      a decimal.
+    answer: 0.3029
+    tolerance: 0.0006
+    explain: >-
+      Profit before tax is 3,802.03 - 2,546.69 = 1,255.34m. A 10% fall in operating profit is 380.20m, all of
+      which comes off the 1,255.34m because interest does not move: 380.20 / 1,255.34 = 0.3029. Debt turns a 10%
+      fall in the business into a 30% fall for shareholders; the multiplier is operating profit over profit
+      before tax, 3.03. This is why a low P/E on a heavily indebted company is often a fair price, not a
+      bargain.
+  - id: u3
+    type: mcq
+    concept: fin.leverage_ratios
+    prompt: >-
+      With limits of 6.0 and 2.0, Fenland Electric passes in FY2025 with an EBITDA headroom of about 0.08 and an
+      operating-profit headroom of about 0.05. A client who owns the shares asks whether that means the company
+      is safe. What is the honest answer?
+    options:
+      - "Yes: it passes both tests"
+      - "It passes today by a narrow margin: a fall of about 5% in operating profit would breach the cover limit. The test describes one year's figures, and says nothing about next year's"
+      - "No: any company with debt is unsafe"
+      - "Yes, because utilities never see their profits fall"
+    answer: 1
+    explain: >-
+      Headroom is a distance to a line, measured from where the company stood on 31 December 2025. Fenland's
+      operating profit was 1,155.89m against interest of 548.39m; at 1,096.78m (about 5% lower) the cover
+      would be exactly 2.0. Its operating profit has moved by more than that between some of the last five
+      years. Passing a test with little room is a different fact from passing with a lot, and neither is a
+      forecast.
+debrief: >-
+  Two of the six utilities fail a lender's ordinary limits today, and Mersey Grid fails both: its EBITDA would
+  have to rise by about 30% just to reach the leverage ceiling. Naledi's argument was always going to be
+  difficult. The hidden cases tested what the arithmetic does at its edges. Net cash makes the leverage
+  ratio negative, which is good news, not a small number to compare with the ceiling. A company with no
+  EBITDA has no leverage ratio at all, though `/` will happily return a negative one that looks like net
+  cash. And a ratio that is perfectly computed for a bank describes the wrong balance sheet. Every one of
+  those cases is a number someone could have put in a report.

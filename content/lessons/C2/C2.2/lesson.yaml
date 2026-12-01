@@ -1,0 +1,152 @@
+id: C2.2
+title: The balance sheet
+npc: tobias
+location: research
+estimated_minutes: 80
+
+ticket:
+  subject: Cheap, or cheap for a reason?
+  summary: >-
+    Mersey Grid trades on the lowest price-to-earnings ratio of any utility the firm follows. Before Tobias
+    believes it is cheap, he wants to know how much debt stands in front of the shareholders.
+  dialog:
+    - who: tobias
+      text: "Mersey Grid. A price-to-earnings ratio of nine and a half, the cheapest utility we follow. Naledi wants it on the buy list by Friday."
+    - who: player
+      text: "And you don't?"
+    - who: tobias
+      text: "I don't know yet. Earnings are what shareholders get after the lenders are paid. If the lenders are owed enough, nine and a half is not cheap. It is the price of standing at the back of a very long queue."
+    - who: tobias
+      text: "Read the balance sheet. Net debt, leverage, how many times the profits cover the interest. And check that the thing balances before you compute anything from it."
+    - who: player
+      text: "Balance sheets always balance."
+    - who: tobias
+      text: "Real ones do. Broker exports are typed by people."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fin.net_debt
+    prompt: "A company's year-end balance sheet, and EBITDA of 80.0 million for the year. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      balance = pd.DataFrame({"cash_m": [50.0], "short_term_debt_m": [30.0], "long_term_debt_m": [220.0]})
+      net_debt = balance["short_term_debt_m"] + balance["long_term_debt_m"] - balance["cash_m"]
+      print(net_debt.iloc[0] / 80.0)
+    answer: "2.5"
+    explain: >-
+      Total debt is 30 + 220 = 250 and net debt 250 - 50 = 200, which is 2.5 years of EBITDA. Short-term debt
+      counts as debt as much as long-term debt does: it is borrowing that falls due sooner, which makes it more
+      pressing, not less. Leaving it out would have given 2.125.
+  - id: q2
+    type: numeric
+    concept: fin.working_capital
+    prompt: >-
+      At the end of FY2024 Tamar Homeware had receivables of 60.46m, inventory of 137.72m and payables of
+      87.21m. At the end of FY2025: 69.04m, 192.86m and 135.16m. By how much did its working capital change
+      in FY2025, in millions of US dollars? Give a positive number for a rise and a negative one for a fall.
+    answer: 15.77
+    tolerance: 0.006
+    explain: >-
+      Working capital went from 60.46 + 137.72 - 87.21 = 110.97 to 69.04 + 192.86 - 135.16 = 126.74, a rise of
+      15.77m: cash spent on running the business that has not yet come back. Inventory alone rose by 55.14m,
+      but suppliers who had not been paid funded 47.95m of it. The cash flow statement reports this same
+      movement as -15.77, with the sign of its effect on cash.
+  - id: q3
+    type: numeric
+    concept: fin.leverage_ratios
+    prompt: >-
+      In FY2025 Mersey Grid's operating profit (EBIT) was 3,802.03m and its interest expense 2,546.69m. By what
+      fraction could operating profit fall before it no longer covered the interest bill? Answer as a decimal.
+    answer: 0.3302
+    tolerance: 0.0006
+    explain: >-
+      Interest cover is 3,802.03 / 2,546.69 = 1.49. Operating profit covers the interest exactly when it falls
+      to 2,546.69m, a fall of 1 - 2,546.69 / 3,802.03 = 0.3302, about a third. A company with interest cover of
+      5 could lose four fifths of its operating profit first. Cover close to 1 leaves little room for a bad
+      year.
+  - id: q4
+    type: mcq
+    concept: fin.net_debt
+    prompt: >-
+      Thornbury Bank's FY2025 balance sheet shows cash of 1,323.79m and debt of 1,229.53m, so its net debt is
+      -94.26m: net cash. What should an analyst conclude?
+    options:
+      - "Thornbury is one of the least leveraged companies the firm follows"
+      - "Nothing about leverage: a bank's deposits are liabilities that this template keeps outside debt, and Thornbury's assets are more than eleven times its equity"
+      - "Thornbury could repay all its liabilities from cash"
+      - "The bank has made an accounting error"
+    answer: 1
+    explain: >-
+      Customer deposits (11,310.02m here, in `other_non_current_liabilities_m`) are a bank's main funding and
+      are repayable on demand. Its total assets of 15,118.28m rest on equity of 1,322.07m: an equity multiplier
+      of 11.4. Net debt is a measure designed for industrial companies; applied to a bank it gives a correct
+      number with the wrong meaning. Banks are judged on capital ratios instead, which lesson C2.4 begins.
+  - id: q5
+    type: predict
+    concept: ds.pandas_merge
+    prompt: "A balance sheet with an opening year is merged with an income statement. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      balance = pd.DataFrame({"ticker": ["AAA", "AAA"], "fiscal_year": [2024, 2025], "cash_m": [10.0, 12.0]})
+      income = pd.DataFrame({"ticker": ["AAA"], "fiscal_year": [2025], "ebitda_m": [40.0]})
+      left = balance.merge(income, on=["ticker", "fiscal_year"], how="left")
+      inner = balance.merge(income, on=["ticker", "fiscal_year"])
+      print(len(left), int(left["ebitda_m"].isna().sum()), len(inner))
+    answer: "2 1 1"
+    explain: >-
+      A left merge keeps every balance-sheet row: 2024 has no income statement, so its EBITDA is NaN. The
+      default inner merge keeps only company-years present in both tables, so the opening year drops out. For
+      ratios that need both statements, the inner merge is what you want; for a roll-forward that needs the
+      opening balance, it would lose exactly the row you need.
+
+explore:
+  intro: |
+    **The balance sheets and income statements of all sixty companies are in your workspace** as
+    `balance_sheet.csv` and `income_statement.csv`. The playground merges them for one company and computes
+    its working capital, net debt and leverage.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/balance_sheet.csv, v1/finance/income_statement.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `ticker` to `\"THB\"` (Thornbury Bank) and run. Read its net debt, then its `other_non_current_liabilities_m`."
+      insight: >-
+        Net debt is negative: on this measure the bank has net cash. Its deposits, more than eight times its
+        equity, are not counted as debt in this template. A ratio designed for industrial companies gives a
+        number for a bank, and the number means nothing.
+    - id: e2
+      prompt: "Set `ticker` to `\"TMH\"` and add a column of inventory days: `company[\"inventory_days\"] = company[\"inventory_m\"] / company[\"cost_of_sales_m\"] * 365`. Run and print it."
+      insight: >-
+        63 days in FY2021, 103 in FY2025: stock now sits on Tamar Homeware's shelves for more than three months
+        before it is sold. Revenue grew too, but inventory grew far faster. Days turn a balance into a speed,
+        which is comparable across years even when the business changes size.
+    - id: e3
+      prompt: "Change the merge to `how=\"left\"` and run. Which year appears that did not before, and what are its ratios?"
+      insight: >-
+        FY2020 appears, the opening balance sheet, with NaN for everything that needs the income statement.
+        The inner merge dropped it silently. Neither is wrong; which one you want depends on whether you are
+        computing ratios for a year or rolling a balance forward from the year before.
+    - id: e4
+      prompt: "Stress Mersey Grid: create `stressed_cover`, its FY2025 interest cover if operating profit fell by 20% and interest stayed the same."
+      insight: >-
+        About 1.19, from 1.49. A fifth off operating profit leaves the interest covered only 1.19 times, and a
+        covenant set at 1.5 would already be broken. Interest does not fall when trading does, which is what
+        makes debt dangerous.
+
+capability:
+  id: balance_sheet_leverage
+  name: Balance sheet and leverage analysis
+  description: >-
+    Working capital, net debt, debt to equity, net debt to EBITDA and interest cover for every company the
+    firm follows, from statements that have first been shown to balance.
+
+debrief:
+  - who: tobias
+    text: "Net debt of nearly 43 billion rand, close to five times what the market says the shares are worth. Interest covered one and a half times, and falling."
+  - who: tobias
+    text: "Nine and a half times earnings is not cheap for that. It is a fair price for a lot of risk. I will tell Naledi."
+  - who: tobias
+    text: "And the broker's file did not balance, did it? Remember that next time someone tells you a number is from a reputable source."

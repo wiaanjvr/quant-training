@@ -1,0 +1,68 @@
+id: C1.4.implement
+title: The money-market toolkit
+type: mathematical
+brief_mode: guided
+npc: tobias
+concepts: [fin.time_value, fin.day_count, fin.money_market_instruments]
+revisits: [py.numeric_types, py.functions, py.default_args]
+brief: |
+  Tobias wants one set of money-market functions the whole firm can call, for any of the four currencies.
+  Dates are ISO text; rates are decimals; money is in the currency named.
+
+  | Currency | Day count | Basis |
+  |---|---|---|
+  | USD, EUR | ACT/360 | 360 |
+  | GBP, ZAR | ACT/365 | 365 |
+
+  **`year_fraction(start, end, currency)`**: the actual calendar days from `start` to `end`, divided by the
+  currency's basis. An unknown currency raises `ValueError` naming it.
+
+  **`future_value(principal, rate, start, end, currency)`**: what `principal` grows to at simple interest,
+  $PV (1 + r\tau)$.
+
+  **`present_value(amount, rate, start, end, currency)`**: what `amount` paid on `end` is worth on `start`,
+  $FV / (1 + r\tau)$.
+
+  **`discount_price(discount_rate, start, end, currency, face=100.0)`**: the price of a bill or of
+  discount-quoted commercial paper, $F (1 - d\tau)$, per `face` of face value.
+
+  **`discount_to_yield(discount_rate, start, end, currency)`**: the money-market yield of a discount quote,
+  $d / (1 - d\tau)$.
+
+  Do not round.
+acceptance:
+  - "`year_fraction(\"2026-12-03\", \"2027-04-29\", \"USD\")` is 147 / 360; GBP and ZAR use 365"
+  - "Future and present value are inverses of each other"
+  - "`discount_price` defaults to a face value of 100; `discount_to_yield` is above the discount rate"
+  - "An unknown currency raises `ValueError` with its name in the message"
+hints:
+  - "Every function here needs the same thing first: how much of a year the money is lent for. Which two facts decide it?"
+  - "`date.fromisoformat` turns the text into dates, and subtracting two dates gives a `timedelta` whose `.days` is the actual day count. A dict from currency to basis keeps the conventions in one place. `face=100.0` in the signature makes it a default argument."
+  - "`year_fraction`: look the basis up in the dict, raising `ValueError` if the currency is missing, and divide the days by it with `/` (never `//`). Every other function calls `year_fraction` once and applies its formula from the brief."
+  - |
+    ```
+    BASIS = {currency: 360 or 365}
+
+    year_fraction(start, end, currency):
+        if currency not in BASIS: raise ValueError naming it
+        days = (end as a date - start as a date).days
+        give back days / BASIS[currency]
+
+    future_value:      principal * (1 + rate * tau)
+    present_value:     amount / (1 + rate * tau)
+    discount_price:    face * (1 - d * tau)
+    discount_to_yield: d / (1 - d * tau)
+    ```
+  - |
+    ```python
+    def year_fraction(start, end, currency):
+        if currency not in BASIS:
+            raise ValueError(f"no day-count convention for {currency!r}")
+        days = (date.fromisoformat(end) - date.fromisoformat(start)).days
+        return days / BASIS[currency]
+    ```
+debrief: >-
+  Five functions, and four of them are one line, because the work is in `year_fraction`: once the day count
+  is right, every money-market quote is a short formula. The conventions sit in one dict, which is where the
+  next currency the firm trades will be added, and an unknown currency stops the calculation instead of
+  quietly borrowing someone else's year.

@@ -1,0 +1,61 @@
+id: C1.3.implement
+title: Reading and walking the book
+type: mathematical
+brief_mode: guided
+npc: eleanor
+concepts: [fin.order_book, fin.bid_ask_spread]
+revisits: [py.loops, py.accumulators, py.float_precision]
+brief: |
+  Before Eleanor's question can be answered, the firm needs three small tools for any order book. A book
+  side is a list of `(price, quantity)` tuples, **best level first**: bids from the highest price down,
+  asks from the lowest up.
+
+  **`mid_and_spread(bids, asks)`**: return a tuple `(mid, spread_bps)`, where `mid` is halfway between the
+  best bid and the best ask, and `spread_bps` is the spread as a share of the mid, in basis points:
+
+  $$
+  m = \frac{b + a}{2}, \qquad \text{spread}_{\text{bps}} = \frac{a - b}{m} \times 10{,}000
+  $$
+
+  **`spread_in_ticks(bid, ask, tick)`**: the spread as a whole number of ticks, as an `int`. `(ask - bid) /
+  tick` is a float that may sit a hair below the true whole number.
+
+  **`walk_book(levels, quantity)`**: a market order for `quantity` shares walks `levels` (one side of the
+  book, best first), taking all of each level until the last, which it takes only as far as it needs.
+  Return a tuple `(filled, average_price)`: the shares filled and their volume-weighted average price. If
+  the book holds fewer than `quantity` shares, fill what there is. If nothing is filled (a quantity of zero,
+  or an empty book), return `(0, None)`. The same function walks bids for a sale and asks for a purchase.
+  Do not change `levels`, and do not round.
+acceptance:
+  - "`mid_and_spread` gives Kestrel's mid of 164.90 and a spread of about 12.13 bps"
+  - "`spread_in_ticks(164.80, 165.00, 0.01)` returns the int `20`"
+  - "`walk_book` takes whole levels until the last, which is taken in part, and averages by quantity taken"
+  - "An order larger than the book fills what is there; an empty fill returns `(0, None)`"
+hints:
+  - "A sale takes the best price first. How much of each level does it take, and when does it stop?"
+  - "`round` turns a nearly-whole float into the whole number it should be (`int` would truncate it). For the walk, a `for` loop over the levels with two accumulators: shares filled so far, and money received so far. `min` decides how much of a level to take."
+  - "`walk_book`: start with nothing filled and no value. For each `(price, available)` level, take `min(available, quantity - filled)`, add it to the filled shares and `take * price` to the value, and stop once the order is complete. The average is value divided by filled, unless filled is zero."
+  - |
+    ```
+    walk_book(levels, quantity):
+        filled = 0, value = 0
+        for each (price, available) in levels:
+            if filled == quantity: stop
+            take = the smaller of available and (quantity - filled)
+            filled = filled + take
+            value = value + take * price
+        if filled == 0: give back (0, None)
+        give back (filled, value / filled)
+    ```
+  - |
+    ```python
+    def mid_and_spread(bids, asks):
+        best_bid, best_ask = bids[0][0], asks[0][0]
+        mid = (best_bid + best_ask) / 2
+        return mid, (best_ask - best_bid) / mid * 10_000
+    ```
+debrief: >-
+  The average price of a walk is a weighted mean in which the weights are what you took, not what was
+  displayed. The shortfall against the mid grows faster than the order: 100 Kestrel shares cost 6.1 bps,
+  1,000 cost 32.6, and the whole visible book 77.8. That convexity is the first fact of trading cost, and the
+  reason large holdings are sold in pieces.

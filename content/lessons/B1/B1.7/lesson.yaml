@@ -1,0 +1,161 @@
+id: B1.7
+title: Matrix decompositions
+npc: tobias
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Three hundred inverses and two answers
+  summary: >-
+    Naledi's planning model solves the same six-fund exposure system for 300 target portfolios, one inverse at
+    a time. It is slow, and her laptop and the server disagree in the fifteenth decimal place. Factorise once,
+    explain the disagreement, and give Tobias least squares he can trust.
+  dialog:
+    - who: tobias
+      text: "Naledi's planning model inverts the same matrix three hundred times every time she changes a target. Dev wrote it. Dev is not proud of it."
+    - who: tobias
+      text: "Worse, the server and her laptop disagree. Weight 0.273184220873514 on one, 0.273184220873515 on the other. She wants to know which machine to believe."
+    - who: player
+      text: "Both. That is rounding, summed in a different order. The question is whether it can ever grow large enough to matter."
+    - who: tobias
+      text: "Then answer it properly. Factorise the matrix once and reuse it. And while you are in there: every regression this firm runs goes through lstsq, and I would like at least one person here to know what lstsq does."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.lu_qr
+    prompt: "The QR factorisation of a 2 by 2 matrix. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      Q, R = np.linalg.qr(np.array([[3.0, 1.0], [4.0, 2.0]]))
+      print(round(abs(R[0, 0]), 6))
+    answer: "5.0"
+    explain: >-
+      The first column of $\mathbf{Q}$ is the first column of the matrix, $(3, 4)$, scaled to length one, and
+      $R_{00}$ is the length it was divided by: $\sqrt{3^2 + 4^2} = 5$. NumPy may return it as $-5$ with the first
+      column of $\mathbf{Q}$ negated, because a column and its sign can be flipped together without changing the
+      product $\mathbf{Q}\mathbf{R}$. Hence the `abs`.
+  - id: q2
+    type: mcq
+    concept: la.lu_qr
+    prompt: "Naledi must solve $\\mathbf{A}\\mathbf{w} = \\mathbf{b}$ for 300 different targets $\\mathbf{b}$ with the same 6 by 6 $\\mathbf{A}$. Which approach does the least work and is the most accurate?"
+    options:
+      - "Invert $\\mathbf{A}$ once and multiply each target by the inverse"
+      - "Factorise $\\mathbf{A}$ once ($\\mathbf{P}\\mathbf{A} = \\mathbf{L}\\mathbf{U}$) and solve every target by forward and back substitution, or pass all 300 targets as the columns of one matrix to `np.linalg.solve`"
+      - "Call `np.linalg.inv(A) @ b` inside a loop, which is what the library is designed for"
+      - "Solve each target from scratch with `np.linalg.solve`, so that no rounding carries over"
+    answer: 1
+    explain: >-
+      The factorisation is the expensive part, about $\tfrac{2}{3}n^3$ operations, and it does not depend on
+      $\mathbf{b}$. After it, each target costs about $2n^2$. An inverse costs about three times a factorisation and
+      is less accurate, because forming it and multiplying adds rounding error that substitution avoids. Solving
+      from scratch each time repeats the factorisation 300 times for no gain.
+  - id: q3
+    type: numeric
+    concept: la.conditioning
+    prompt: >-
+      With both Meridian funds among the drivers, the condition number of Tobias's matrix $\mathbf{X}$ is about
+      8,270. About how large is the condition number of $\mathbf{X}^\top\mathbf{X}$, in millions?
+    answer: 68.4
+    tolerance: 1.0
+    explain: >-
+      $\kappa(\mathbf{X}^\top\mathbf{X}) = \kappa(\mathbf{X})^2 = 8{,}270^2 \approx 68.4$ million, because the singular values of
+      $\mathbf{X}^\top\mathbf{X}$ are the squares of those of $\mathbf{X}$. The normal equations lose about eight digits of
+      the sixteen a float carries, against about four for QR, which works on $\mathbf{X}$ itself.
+  - id: q4
+    type: predict
+    concept: la.orthogonality
+    prompt: "Project three daily returns onto the direction of the vector of ones. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      x = np.array([1.0, 1.0, 1.0])
+      y = np.array([0.01, 0.02, 0.06])
+      q = x / np.linalg.norm(x)
+      fitted = q * (q @ y)
+      print(round(float(fitted[0]), 4))
+    answer: "0.03"
+    explain: >-
+      $\mathbf{q}\mathbf{q}^\top\mathbf{y}$ with $\mathbf{q} = \mathbf{1}/\sqrt{3}$ is $\mathbf{1}\,(\mathbf{1}^\top\mathbf{y}) / 3$: every entry
+      is the mean, 0.03. Projecting onto a column of ones is fitting a constant, and the best constant in the
+      least-squares sense is the average. The residuals $(-0.02, -0.01, 0.03)$ add up to zero: they are
+      orthogonal to the column of ones.
+  - id: q5
+    type: mcq
+    concept: la.least_squares
+    prompt: "Tobias regresses a fund's daily returns on a column of ones and two drivers. Which statement about the least-squares residuals is always true?"
+    options:
+      - "They are all zero"
+      - "They are orthogonal to every column of $\\mathbf{X}$: they add up to zero, and their dot product with each driver's returns is zero"
+      - "They are uncorrelated with every other fund's residuals"
+      - "They are normally distributed"
+    answer: 1
+    explain: >-
+      The least-squares condition is $\mathbf{X}^\top\mathbf{r} = \mathbf{0}$: one equation per column. The column of ones
+      makes the residuals add up to zero, and each driver's column makes their dot product with that driver
+      zero. Nothing in the fit says anything about other funds' residuals, or about the residuals'
+      distribution; those are questions about the data.
+  - id: q6
+    type: mcq
+    concept: la.linear_systems
+    prompt: >-
+      Naledi's laptop gives a weight of 0.273184220873514 and the server 0.273184220873515. The matrix has a condition
+      number of about 25. What should she conclude?
+    options:
+      - "The server is right, because it has more memory"
+      - "The laptop is right, because it gave the larger number"
+      - "Neither is wrong: the two machines add in different orders, and with a condition number of 25 the answers may differ by about $10^{-15}$ relative. Compare within a tolerance"
+      - "The matrix is singular"
+    answer: 2
+    explain: >-
+      Rounding error is bounded by roughly the condition number times machine precision, here about
+      $25 \times 2.2 \times 10^{-16} \approx 5.5 \times 10^{-15}$. Both answers are correct to every digit that the
+      inputs, rounded to four decimals, can support. A disagreement far larger than that bound would point to
+      an ill-conditioned matrix or a real bug.
+
+explore:
+  datasets: [v1/finance/fund_prices.csv]
+  intro: |
+    **Naledi's planning model, and Tobias's regressions.** The playground builds the exposure matrix of the six
+    approved funds from `fund_exposures.csv` (one row per exposure, one column per fund), reads the 300 targets
+    from `planning_targets.csv`, and solves them Dev's way: one inverse per portfolio. A `benchmark` function in
+    the style of A3.12 is ready to use.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Solve every portfolio at once: `W_solve = np.linalg.solve(A, B.T).T`. Then `speedup = benchmark(dev_solve_all, A, B) / benchmark(lambda A, B: np.linalg.solve(A, B.T).T, A, B)` and print it."
+      insight: >-
+        Something like twenty times faster, for the same answers. The arithmetic saving is real, but on a 6 by 6
+        matrix most of it is overhead: three hundred Python-level calls into the library against one.
+    - id: e2
+      prompt: "Compare the two answers: `gap = np.abs(W_dev - W_solve).max()`. Print it beside `np.linalg.cond(A) * np.finfo(float).eps`."
+      insight: >-
+        A gap of about $10^{-15}$, below the rounding bound of about $5 \times 10^{-15}$: two correct calculations
+        that add in different orders. This is the difference between Naledi's laptop and the server, and it is
+        why results are compared within a tolerance.
+    - id: e3
+      prompt: "Factorise Tobias's regression matrix: `Q, R = np.linalg.qr(X)`. Compute `ortho = np.abs(Q.T @ Q - np.eye(3)).max()` and print it and `R`."
+      insight: >-
+        `ortho` is about $10^{-16}$: the columns of $\mathbf{Q}$ are orthonormal to rounding. $\mathbf{R}$ is upper-triangular,
+        and its first entry, about $\pm 28$, is the length of the column of ones, $\sqrt{782}$.
+    - id: e4
+      prompt: "Add the Meridian fund to the drivers: `X2 = np.column_stack([X, navs[\"MWEF\"].to_numpy()])`. Print `np.linalg.cond(X2)` and `np.linalg.cond(X2.T @ X2)`."
+      insight: >-
+        About 8,300 and about 68 million: forming $\mathbf{X}^\top\mathbf{X}$ squares the condition number. MWEI and MWEF
+        are the same index in two wrappers, so the data can barely tell them apart. The normal equations would
+        lose twice as many digits as QR on the same problem, which B1.8 takes further.
+
+capability:
+  id: factorised_solver
+  name: Factorised solver
+  description: >-
+    Exposure systems for every target portfolio solved from one factorisation, with results compared within
+    rounding, and least squares by QR for every regression the firm runs.
+
+debrief:
+  - who: tobias
+    text: "The planning model solves all three hundred portfolios in one call. Naledi changed a target four times in a minute this morning, just because she could."
+  - who: tobias
+    text: "Dev has written 'compare within a tolerance' on a card and taped it to his monitor. I asked whether he wanted it framed."

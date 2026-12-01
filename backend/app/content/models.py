@@ -33,7 +33,7 @@ class LessonRef(Strict):
 
     id: str
     name: str
-    kind: Literal["lesson", "boss", "project"] = "lesson"
+    kind: Literal["lesson", "boss", "project", "capstone"] = "lesson"
     topics: list[str] = Field(default_factory=list)
     concepts: dict[str, str] = Field(default_factory=dict)  # introduced here: id -> display name
     revisits: list[str] = Field(default_factory=list)
@@ -71,6 +71,7 @@ class Capstone(Strict):
     assessed_on: list[str] = Field(default_factory=list)
     improves_with: list[str] = Field(default_factory=list)
     milestone: int | None = None
+    environment: str | None = None  # workstation backdrop; default: the track of the most advanced required module
 
 
 # ----------------------------------------------------------------------------- authored lessons
@@ -170,7 +171,7 @@ class StageDef(Strict):
 class Lesson(Strict):
     id: str
     module_id: str
-    kind: Literal["lesson", "boss", "project"] = "lesson"
+    kind: Literal["lesson", "boss", "project", "capstone"] = "lesson"
     title: str
     npc: str
     location: str

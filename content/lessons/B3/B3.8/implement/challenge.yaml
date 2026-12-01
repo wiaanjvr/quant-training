@@ -1,0 +1,67 @@
+id: B3.8.implement
+title: Four hundred paths, two answers
+type: mathematical
+brief_mode: scaffolded
+npc: camille
+concepts: [prob.lln, prob.monte_carlo_error]
+revisits: [prob.simulation, se.reproducibility, prob.sum_variance]
+brief: |
+  Camille wants to know whether her two runs, 81% and 86% from 400 paths each, disagree by more than chance, and
+  how many paths the model needs before she can quote it to the nearest half point.
+
+  The model is in your workspace as `advisers_model.py`. Import it and leave it unchanged: its
+  `simulate_success(n, rng)` runs `n` retirements, drawing only from `rng`, and returns a boolean NumPy array that
+  is True where the money lasted.
+
+  Write five functions. `successes` is a list or array of booleans (or of 0s and 1s).
+
+  **`success_rate(successes)`**: the share of successful paths.
+
+  **`standard_error(rate, n)`**: the standard error of a success rate `rate` estimated from `n` paths. Raise
+  `ValueError` if `n` is less than 1 or `rate` is outside 0 to 1.
+
+  **`runs_apart(rate_1, n_1, rate_2, n_2)`**: how many standard errors of their difference separate two independent
+  runs: the gap between the rates, as a positive number, over the standard error of the difference.
+
+  **`paths_needed(rate, target_se)`**: the smallest whole number of paths whose standard error, at that rate, is at
+  most `target_se`.
+
+  **`running_rate(successes)`**: a NumPy array of the success rate after 1, 2, ..., n paths.
+
+  **`estimate(n, rng)`**: run the model once with `simulate_success(n, rng)` and return a tuple
+  `(rate, standard_error)`.
+
+  Then print how far apart Camille's two runs are, run the model with 20,000 paths from
+  `np.random.default_rng(20261201)`, and use that rate to find the paths needed for a standard error of 0.005.
+acceptance:
+  - "`standard_error(0.81, 400)` is 0.0196, and Camille's runs are 1.91 standard errors apart"
+  - "`paths_needed` gives the smallest n that meets the target: about 5,600 at a rate near 0.83"
+  - "`running_rate` shows the rate after every path, and `estimate` reproduces exactly from its `rng`"
+  - "Invalid inputs raise `ValueError`"
+hints:
+  - "A success rate is the average of 0-or-1 indicators. What is the variance of one indicator, and what happens to a variance when you average n independent copies?"
+  - "The indicator's variance is p(1 - p), so the rate's standard error is sqrt(p(1 - p) / n). Two independent runs: the variance of the difference is the sum of the two variances. Turn the standard error formula round to solve for n, and round up with `math.ceil`. `np.cumsum` gives running totals."
+  - "`success_rate`: the mean of the booleans as floats. `standard_error`: validate, then the formula. `runs_apart`: the absolute gap over the square root of the two squared standard errors added. `paths_needed`: `ceil(rate * (1 - rate) / target_se ** 2)`, then make sure that n meets the target and n - 1 does not. `running_rate`: running totals over 1, 2, ..., n."
+  - |
+    ```
+    runs_apart(rate_1, n_1, rate_2, n_2):
+        se_1 = standard_error(rate_1, n_1); se_2 = standard_error(rate_2, n_2)
+        give back |rate_1 - rate_2| / sqrt(se_1^2 + se_2^2)
+
+    estimate(n, rng):
+        successes = simulate_success(n, rng)
+        rate = success_rate(successes)
+        give back (rate, standard_error(rate, n))
+    ```
+  - |
+    ```python
+    def running_rate(successes):
+        hits = np.asarray(successes, dtype=float)
+        return np.cumsum(hits) / np.arange(1, len(hits) + 1)
+    ```
+debrief: >-
+  Two runs five points apart are 1.9 standard errors apart, and a gap that size turns up in about one pair of
+  400-path runs in eighteen: nothing went wrong but the sample size. The cure is arithmetic: the standard error
+  falls like 1 / sqrt(n), so half a point needs about 5,600 paths, fourteen times what the model was running. And
+  notice what you used to combine the two runs' errors: the variance of a difference of independent estimates is the
+  sum of their variances, lesson B3.7's rule in a new place.

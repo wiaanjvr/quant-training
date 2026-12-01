@@ -1,0 +1,66 @@
+id: B1.5.apply
+title: The one bet all forty names are making
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [la.eigen, la.symmetric_eigen]
+revisits: [la.covariance_matrix, la.quadratic_forms, la.linear_combinations]
+datasets: [v1/market/prices.csv]
+brief: |
+  Ingrid Solberg's question about the equity sleeve, as she put it to the risk committee:
+
+  > Of all the ways of combining the forty names, which single combination carries the most risk, how
+  > risky is it, and what share of the sleeve's total variance does it account for? And show it to me as
+  > something I recognise: a portfolio.
+
+  `equity_sleeve.csv` lists the forty names (the forty largest in the universe by dollar market value at
+  the close on 30 October 2026). Use simple daily returns in each share's own currency, and sample
+  covariances (`ddof=1`); variances stay daily. "Riskiest" means the largest variance among combinations of
+  unit Euclidean length. NumPy's eigen-solvers are allowed from here on.
+
+  - **`sleeve_covariance(prices, tickers)`** returns the `(n, n)` daily covariance matrix of the listed
+    tickers' returns, as a NumPy array, in the order of `tickers`. `prices` is the DataFrame read from
+    `prices.csv`.
+  - **`riskiest_combination(Sigma)`** returns `(variance, v)`: the largest eigenvalue of `Sigma` and its unit
+    eigenvector, with the sign chosen so that the entries of `v` add up to a positive number.
+  - **`share_of_variance(Sigma)`** returns that largest eigenvalue as a fraction of the total variance, the
+    trace of `Sigma`.
+  - **`as_portfolio(v)`** rescales a combination into portfolio weights that add up to one. If the entries of
+    `v` add up to less than `1e-8` in absolute value, the combination is a long-short bet that cannot be
+    expressed as a fully invested portfolio: raise `ValueError`.
+acceptance:
+  - "`sleeve_covariance` is `(40, 40)` for the sleeve, symmetric, in the order of `tickers`"
+  - "`riskiest_combination` gives the largest eigenvalue and a unit vector `v` with `Sigma @ v` equal to `variance * v` and a positive sum"
+  - "The variance of the sleeve's returns combined with `v` equals the eigenvalue"
+  - "`share_of_variance` is about 0.30 for the sleeve, and `as_portfolio` refuses a long-short vector"
+hints:
+  - "The riskiest unit-length combination is a direction the covariance matrix only stretches. Which one, and by how much?"
+  - "`np.linalg.eigh(Sigma)` returns eigenvalues in ascending order with the eigenvectors as columns. `np.trace(Sigma)` is the total variance. Flipping the sign of an eigenvector gives another eigenvector."
+  - "`sleeve_covariance`: pivot, select `tickers`, `pct_change(fill_method=None)`, drop the first row, `.cov().to_numpy()` (or `np.cov(..., rowvar=False)`). `riskiest_combination`: take `eigh`, keep the last eigenvalue and the last column, and multiply the column by -1 if its sum is negative. `share_of_variance`: the largest eigenvalue over the trace. `as_portfolio`: check the size of the sum, then divide by it."
+  - |
+    ```
+    riskiest_combination(Sigma):
+        values, vectors = eigh(Sigma)          # ascending
+        lam = last value; v = last column
+        if the sum of v is negative: v = -v
+        give back lam, v
+    as_portfolio(v):
+        total = sum of v
+        if |total| < 1e-8: raise ValueError
+        give back v / total
+    ```
+  - |
+    ```python
+    def riskiest_combination(Sigma):
+        values, vectors = np.linalg.eigh(Sigma)
+        v = vectors[:, -1]
+        return float(values[-1]), (v if v.sum() > 0 else -v)
+    ```
+    The other three are one or two lines each.
+debrief: >-
+  One combination carries about 30% of the sleeve's variance, and it is the one a client would recognise:
+  every name held, in a broad and fairly even basket. That is the market, and it is why spreading money across
+  forty names did less than it seemed: they share one large source of risk. Notice the difference between the
+  two scales. As a unit vector the market direction has a daily variance equal to the top eigenvalue, about 95%
+  a year in volatility terms; as a fully invested portfolio the same direction runs at about 16%, because its
+  entries add up to about 6, not 1.

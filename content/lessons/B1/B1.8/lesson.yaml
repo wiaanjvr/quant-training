@@ -1,0 +1,157 @@
+id: B1.8
+title: Singular Value Decomposition
+npc: tobias
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Minus forty-five per cent of an index fund
+  summary: >-
+    The Meridian ETF and the Meridian fund are the same index in two wrappers, and with both in the return
+    matrix every regression Tobias runs swings from one half of the history to the other. Find out why, and
+    give him coefficients that do not depend on noise.
+  dialog:
+    - who: tobias
+      text: "My style analysis of Halberd says it is minus forty-five per cent of the Meridian ETF and plus a hundred and fifty per cent of the Meridian fund."
+    - who: tobias
+      text: "Over the last eighteen months it says minus seventy-three and plus a hundred and seventy-nine. Halberd has not changed its strategy. My regression has changed its mind."
+    - who: player
+      text: "The ETF and the fund are the same index. The regression is being asked how Halberd splits its money between two things that move identically."
+    - who: tobias
+      text: "Then I want to see it in the matrix, not hear it from you. And I want coefficients I could put in front of the committee twice in a row."
+
+questions:
+  - id: q1
+    type: predict
+    concept: la.svd
+    prompt: "The singular values of a diagonal matrix with a negative entry. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      print(np.linalg.svd(np.array([[3.0, 0.0], [0.0, -2.0]]), compute_uv=False))
+    answer: "[3. 2.]"
+    explain: >-
+      Singular values are never negative: they are stretches, and the sign of the $-2$ goes into the
+      singular vectors instead ($\mathbf{u}_2 = -\mathbf{v}_2$). They come back sorted from the largest down. For a symmetric
+      matrix with no negative eigenvalues, such as a covariance matrix, the singular values and the eigenvalues
+      are the same numbers; here the eigenvalues are 3 and $-2$.
+  - id: q2
+    type: mcq
+    concept: la.svd
+    prompt: "$\\mathbf{X} = \\mathbf{U}\\boldsymbol{\\Sigma}_s\\mathbf{V}^\\top$. What are the eigenvalues and eigenvectors of $\\mathbf{X}^\\top\\mathbf{X}$?"
+    options:
+      - "The singular values, with the columns of $\\mathbf{U}$ as eigenvectors"
+      - "The squared singular values $s_i^2$, with the columns of $\\mathbf{V}$, the right singular vectors, as eigenvectors"
+      - "The square roots of the singular values, with the columns of $\\mathbf{V}$"
+      - "They are unrelated to the SVD"
+    answer: 1
+    explain: >-
+      $\mathbf{X}^\top\mathbf{X} = \mathbf{V}\boldsymbol{\Sigma}_s\mathbf{U}^\top\mathbf{U}\boldsymbol{\Sigma}_s\mathbf{V}^\top = \mathbf{V}\boldsymbol{\Sigma}_s^2\mathbf{V}^\top$, because
+      $\mathbf{U}^\top\mathbf{U} = \mathbf{I}$. That is a spectral decomposition, so $\mathbf{V}$ holds the eigenvectors and $s_i^2$
+      the eigenvalues. In the same way $\mathbf{X}\mathbf{X}^\top = \mathbf{U}\boldsymbol{\Sigma}_s^2\mathbf{U}^\top$: the left singular vectors are
+      the eigenvectors of the $T \times T$ matrix.
+  - id: q3
+    type: numeric
+    concept: la.svd
+    prompt: >-
+      The centred daily returns of Tobias's five products, 782 days, have a largest singular value of 0.5014.
+      What is the largest eigenvalue of their sample covariance matrix (`ddof=1`)? Give a decimal to six places.
+    answer: 0.000322
+    tolerance: 0.0000006
+    explain: >-
+      $\hat{\boldsymbol{\Sigma}} = \mathbf{X}^\top\mathbf{X}/(T - 1)$ for centred $\mathbf{X}$, so its eigenvalues are $s_i^2/(T - 1)$:
+      $0.5014^2 / 781 = 0.000322$, a daily variance. Its square root, about 1.8% a day, is the volatility of the
+      riskiest unit-length combination of the five products.
+  - id: q4
+    type: mcq
+    concept: la.conditioning
+    prompt: >-
+      The smallest singular value of the centred returns is 0.0034, with right singular vector
+      $(-0.707, 0.707, 0, 0, 0)$ over MWEI, MWEF, SGBE, KGLD and CPIT. Why does that make the regression's
+      MWEI and MWEF coefficients unstable?
+    options:
+      - "Because a singular value below 0.01 is an error in the data"
+      - "Because the least-squares solution divides the part of Halberd's returns along that direction by 0.0034, about 150 times smaller than the largest singular value, so noise along MWEF minus MWEI is magnified onto the split between the two, while their sum stays well determined"
+      - "Because MWEI and MWEF have different charges"
+      - "Because the direction has two non-zero entries"
+    answer: 1
+    explain: >-
+      $\hat{\boldsymbol{\beta}} = \sum_i (\mathbf{u}_i^\top\mathbf{y} / s_i)\,\mathbf{v}_i$. The term for $\mathbf{v}_5$ moves the coefficients only
+      along MWEF minus MWEI, and it is divided by the smallest singular value. A different sample changes that
+      small, noisy part of $\mathbf{y}$ a little, and the split swings a long way. Directions with large singular
+      values, which carry the sum, are pinned down by the data.
+  - id: q5
+    type: numeric
+    concept: la.low_rank
+    prompt: >-
+      A matrix has singular values 3, 2 and 1. What share of its sum of squared entries does its best rank-1
+      approximation keep? Give a decimal to four places.
+    answer: 0.6429
+    tolerance: 0.0005
+    explain: >-
+      The sum of squared entries is the sum of the squared singular values, $9 + 4 + 1 = 14$, and the best rank-1
+      approximation keeps the first, $9/14 = 0.6429$. The error left over, $\|\mathbf{X} - \mathbf{X}_1\|_F^2 = 4 + 1 = 5$,
+      is the smallest any rank-1 matrix can achieve.
+  - id: q6
+    type: predict
+    concept: la.pseudo_inverse
+    prompt: "Two identical columns, and a target that is twice one of them. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      x = np.array([1.0, 2.0, 3.0])
+      X = np.column_stack([x, x])
+      print((np.linalg.pinv(X) @ (2 * x)).round(6))
+    answer: "[1. 1.]"
+    explain: >-
+      Every $(a, b)$ with $a + b = 2$ fits exactly: $(2, 0)$, $(0, 2)$, $(3, -1)$ and so on. The pseudo-inverse
+      returns the one with the smallest length, which splits the weight equally. That is a convention, not a
+      finding: nothing in the data prefers it to $(2, 0)$.
+
+explore:
+  datasets: [v1/finance/fund_prices.csv]
+  intro: |
+    **Halberd, explained by five products, two of them the same index.** The playground builds the centred
+    daily returns of MWEI, MWEF, SGBE, KGLD and CPIT, regresses Halberd's on them over the whole history and
+    over each half, and prints the coefficients. They swing.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Look inside the matrix: `U, s, Vt = np.linalg.svd(Fc, full_matrices=False)`. Print `s` and `Vt[-1].round(3)`."
+      insight: >-
+        Singular values of 0.50, 0.26, 0.22, 0.069 and 0.0034, and a last right singular vector of about
+        $(-0.707, 0.707, 0, 0, 0)$: MWEF minus MWEI. The history almost never moved along that direction, so it is
+        the direction about which it says least, and the regression's MWEI and MWEF coefficients live on it.
+    - id: e2
+      prompt: "Check the eigen connection: `eig = np.linalg.eigvalsh(np.cov(Fc, rowvar=False))[::-1]`. Print it beside `s**2 / (len(Fc) - 1)`."
+      insight: >-
+        The same five numbers. The covariance matrix's eigenvalues are the squared singular values of the centred
+        returns divided by $T - 1$, and its eigenvectors are the rows of `Vt`, up to sign. PCA in B1.9 uses
+        exactly this.
+    - id: e3
+      prompt: "Drop the weakest direction: `beta_trunc = np.linalg.pinv(Fc, rcond=0.05) @ yc`. Print it, and the same on each half (`fit_on` builds the halves)."
+      insight: >-
+        About 0.525 in each Meridian product over the whole history, 0.517 of each on the first half and 0.532 of
+        each on the second. The other coefficients barely move. Truncation removed the one direction the data
+        could not see, and with it the swings.
+    - id: e4
+      prompt: "Measure how little was thrown away: `kept = (s[:4] ** 2).sum() / (s ** 2).sum()` for the best rank-4 approximation. Print it."
+      insight: >-
+        0.99997: the fifth direction holds three thousandths of one per cent of the variation in the five
+        products. A regression on the rank-4 approximation is the truncated regression, and it fits Halberd
+        almost exactly as well as the unstable one.
+
+capability:
+  id: stable_regression_toolkit
+  name: Stable regression toolkit
+  description: >-
+    The singular value decomposition of any return matrix: its rank, conditioning and weakest directions,
+    best low-rank approximations, and pseudo-inverse regressions that stay stable when two drivers are copies of
+    each other.
+
+debrief:
+  - who: tobias
+    text: "Fifty-two and a half per cent in each Meridian product, on either half of the history. The committee saw the same number twice and asked no questions, which is the highest praise it gives."
+  - who: tobias
+    text: "I have also taken MWEF out of the style universe. One wrapper of an index is enough. You may tell Dev I said the singular vector made the case."

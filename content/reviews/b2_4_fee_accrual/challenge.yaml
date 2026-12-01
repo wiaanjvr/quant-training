@@ -1,0 +1,30 @@
+id: R.b2_4_fee_accrual
+title: A year of fees from twelve valuations
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [calc.integral, calc.numerical_integration]
+brief: |
+  > The management fee accrues every day at 0.75% a year of the account's value, ACT/365. For the Rothwell
+  > accounts I only have month-end valuations, and the old sheet charged each month at its opening value.
+  > Tobias says that is a Riemann sum and there is a better rule. Can you give me both, so I can see the gap?
+  >
+  > Dev
+
+  `dates` is a list of ISO date strings in order and `values` the account's value on each, in GBP. The fee is the
+  annual rate times the integral of the value over time, with time in years (calendar days over 365).
+
+  Write **`fee_left(dates, values, annual_rate)`**, valuing each interval at its opening value, and
+  **`fee_trapezoid(dates, values, annual_rate)`**, valuing each interval at the average of its two ends.
+acceptance:
+  - "A constant value gives the same fee under both rules: the rate times the value times the years"
+  - "For a value that rises steadily, the trapezoid fee is higher than the left-sum fee"
+  - "Intervals of different lengths are handled by their own day counts"
+hints:
+  - "The fee is the area under the value-against-time line, times the rate. On each interval between valuations, what shape does each rule assume?"
+  - "Convert the dates to years since the first one (`pd.to_datetime`, then `.days / 365`). The left sum adds width times the opening value; the trapezoid adds width times the average of the two ends (`np.trapezoid(values, times)`)."
+  - "`times = (pd.to_datetime(dates) - pd.to_datetime(dates[0])).days / 365`. Left: `annual_rate * (np.diff(times) * values[:-1]).sum()`. Trapezoid: `annual_rate * np.trapezoid(values, times)`."
+debrief: >-
+  For an account that grows through the year, charging each month at its opening value undercharges, because the
+  value spent most of the month above where it started. The trapezoid assumes a straight line between
+  valuations, which is still an assumption: with daily values the integral would be a sum over days, exactly.

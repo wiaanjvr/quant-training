@@ -1,0 +1,103 @@
+id: B4.8.master
+title: "Assessment: a t of minus six"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.heteroscedasticity, stat.autocorrelated_errors, stat.assumption_checks]
+revisits: [stat.ols, stat.coefficient_inference, stat.residual_analysis, stat.spurious_correlation]
+datasets: [v1/market/index.csv]
+limits: {check_s: 8}
+brief: |
+  Research wants to cut equity exposure after strong quarters. Their evidence: regressing each day's next-21-day
+  index return on its past-63-day return, using every day, gives a slope of -0.13 with t = -5.9. Ingrid Solberg's
+  note:
+
+  > The firm will meet this mistake again, so I want a regression whose t-statistics we can quote, not a fix for one
+  > result. How you build it is yours.
+  >
+  > **`robust_regression(y, X, lags)`**: `y` of length n, `X` an (n, k) design matrix (with its column of ones
+  > where wanted), `lags` a whole number from 0. Return a dict with at least `"coef"` (the OLS coefficients),
+  > `"se"` (standard errors that stay honest when the errors' spread changes and when errors up to `lags` periods
+  > apart are correlated), `"t"` and `"p"` (two-sided), each an array of k. Robust standard errors are
+  > approximations, so I will not ask for exactly 5%: when a regressor has no effect, its p-value may fall below
+  > 0.05 in at most about one simulated data set in ten, where classical t-statistics do so in a quarter to a half.
+  > When an effect is large, in either direction, it must find it. Do not change what you are given.
+  >
+  > Then `FINDINGS` for research's regression. For each day t of `index.csv`, `x` is the past-63-day return
+  > (level t over level t - 63, less one) and `y` the next-21-day return (level t + 21 over level t, less one), on
+  > the days both exist, with an intercept:
+  >
+  > - `"slope"` and `"t_classical"`: the OLS slope and its classical t-statistic;
+  > - `"t_robust"`: your function's t-statistic for the slope with 21 lags;
+  > - `"residual_autocorrelation"`: the lag-1 autocorrelation of the OLS residuals;
+  > - `"t_non_overlapping"`: the classical t-statistic using only the first of those days and every 21st after it;
+  > - `"significant"`: whether the data show evidence of reversal at 5%, two-sided;
+  > - `"caveat"`: a sentence or two on what even the robust result cannot show.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On simulated regressions with unequal spreads and correlated errors, a regressor with no effect is significant at 5% at most about one time in ten, and large effects are found"
+  - "Coefficients are ordinary least squares; several regressors are handled"
+  - "Research's slope is about -0.13: classical t about -5.9, robust t about -1.5, non-overlapping t about -1.4, residual autocorrelation about 0.96"
+  - "The findings draw the conclusion the evidence supports"
+hints:
+  - "Two separate things break the classical standard error here: errors whose spread changes, and errors that repeat each other. Which estimator of the coefficients' variance allows for both, and how far apart must it look for repeats?"
+  - "The Newey-West sandwich from this lesson's Implement challenge handles both: White's middle term plus weighted autocovariances up to `lags`. Keep the OLS coefficients; replace only their variance. For the t-statistic's distribution, the t with n - k degrees of freedom or the normal are both reasonable."
+  - "`robust_regression`: coefficients by `lstsq`, `se` from `newey_west_se(X, y, lags)`, `t = coef / se`, `p = 2 * stats.t.sf(abs(t), n - k)`. For the findings, build `x` and `y` with `shift(63)` and `shift(-21)` on the levels, keep the rows where both exist, and take `iloc[::21]` for the non-overlapping sample."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.autocorrelated_errors
+    prompt: "Why did research's t-statistic fall from about -5.9 to about -1.5?"
+    options:
+      - "Because the robust slope is smaller"
+      - "Because each day's next-21-day return shares twenty of its days with the next day's, and each past-63-day return sixty-two of its days: the 699 rows hold only about 34 independent observations, and the classical standard error treated them as 699"
+      - "Because the robust test is one-sided"
+      - "Because the market changed regime"
+    answer: 1
+    explain: >-
+      The slope is identical in both; only its standard error changed. Overlapping windows copy the same shocks into
+      neighbouring observations, which is exactly the dependence Newey-West allows for. The non-overlapping test,
+      on 34 genuinely separate months, agrees: t of about -1.4.
+  - id: u2
+    type: mcq
+    concept: stat.assumption_checks
+    prompt: >-
+      Suppose the robust t had come out at -2.3, significant at 5%. Should the firm then cut equity exposure after
+      strong quarters?
+    options:
+      - "Yes: the result would survive robust standard errors"
+      - "Not on this evidence: three years hold one or two market cycles; robust standard errors over-reject somewhat with overlapping data and a slow-moving signal; research likely tried other windows before this one; and a past relationship is not a forecast. It would justify an out-of-sample test, not a change to client portfolios"
+      - "Yes, provided the slope is negative"
+      - "No, because regressions cannot be used for timing"
+    answer: 1
+    explain: >-
+      Correcting the standard error repairs one flaw. The others remain: a short sample dominated by one bear market
+      and its recovery, the multiple testing hidden in the choice of 63 and 21 days, and the gap between describing
+      three years and predicting the next. A significant result is a reason to test further, not to trade.
+  - id: u3
+    type: mcq
+    concept: stat.heteroscedasticity
+    prompt: >-
+      Your function's simulated false-positive rate is about 7% rather than 5%. What should Ingrid say about that
+      when she quotes robust t-statistics?
+    options:
+      - "Nothing: 7% is close enough to 5% to be the same"
+      - "That robust standard errors are large-sample approximations: with dependent data they still reject a true null somewhat more often than promised, so a robust t just past 2 is weaker evidence than it looks, and borderline results deserve a non-overlapping or out-of-sample check"
+      - "That the function is wrong and must be rewritten"
+      - "That 5% significance should be replaced by 7%"
+    answer: 1
+    explain: >-
+      Newey-West estimates the long-run variance from the same sample, and that estimate is itself noisy and biased
+      downwards when dependence is strong. Knowing a tool's actual error rate, not only its nominal one, is what lets
+      a risk manager say how much weight a borderline result can bear.
+debrief: >-
+  A t of minus six was the same few dozen months counted many times over. Your regression's standard errors allow for
+  both failures in this data, unequal spreads and overlapping windows, and on simulated data where the truth was known
+  it kept false positives near its promise where classical t-statistics would have reported a discovery a third of the
+  time. On research's signal it agrees with the cleanest check there is, using only non-overlapping months: no
+  evidence of reversal. Ingrid's caveat travels with the tool: robust standard errors repair inference, not the
+  sample, and three years of one market cannot carry a timing rule.

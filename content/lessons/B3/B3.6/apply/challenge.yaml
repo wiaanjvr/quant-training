@@ -1,0 +1,67 @@
+id: B3.6.apply
+title: What the fact sheets leave out
+type: data
+brief_mode: specified
+npc: camille
+concepts: [prob.moments, prob.standard_deviation]
+revisits: [ds.robust_summaries, fin.simple_return, prob.fat_tails]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  The scenarios were research's view. Camille wants the same treatment, from data, for the six funds the firm
+  already uses with families, before she rewrites their fact sheets.
+
+  > Every fund sheet we send says "volatility" and nothing else about risk. For each of the six funds in
+  > `fund_prices.csv` I want the volatility, the skewness, the excess kurtosis, the worst day, and some measure
+  > of how much of the volatility comes from a few extreme days. Use the daily returns on NAV, for every fund,
+  > so that the six are measured the same way.
+  >
+  > | Function | Returns |
+  > |---|---|
+  > | `nav_returns(prices)` | from a table shaped like `fund_prices.csv` (`date, fund_id, nav, market_price`), a DataFrame of daily simple returns on NAV: one row per date in date order, without the first date, which has no return; one column per fund |
+  > | `risk_profile(returns, periods_per_year)` | a dict for one series of returns (see below) |
+  > | `risk_table(returns, periods_per_year)` | a DataFrame with one row per column of `returns`, indexed by fund, with the profile's keys as columns in the order below, sorted by `"volatility"`, highest first |
+  >
+  > The profile:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"mean"` | the mean return per period |
+  > | `"volatility"` | the sample standard deviation (`ddof=1`) times the square root of `periods_per_year` |
+  > | `"skewness"` | as `scipy.stats.skew(returns)` computes it with its defaults |
+  > | `"excess_kurtosis"` | as `scipy.stats.kurtosis(returns)` computes it with its defaults |
+  > | `"worst"` | the lowest return |
+  > | `"sd_to_robust"` | the sample standard deviation divided by 1.4826 times the median absolute deviation from the median |
+  >
+  > C.L.
+
+  `returns` in `risk_profile` may be a list, a NumPy array or a pandas Series, and neither function may change
+  the data it is given. Print the table for the six funds with 252 periods a year.
+acceptance:
+  - "`nav_returns` gives 782 dates by 6 funds, on NAV, with the first date dropped"
+  - "MWEI's volatility is 0.166 and SGBE's skewness +0.46; every fund has excess kurtosis between 2 and 4.3"
+  - "`sd_to_robust` is above 1.17 for every fund: the extreme days inflate the standard deviation"
+  - "The table is sorted by volatility, highest first, and works for monthly data with 12 periods a year"
+hints:
+  - "Volatility, skewness and kurtosis are the second, third and fourth moments of the same daily returns, each standardised differently. The robust ratio asks a different question: how much bigger is the standard deviation than a measure that ignores the extremes?"
+  - "`pivot` turns the long table into one column per fund, and `pct_change` gives returns. `scipy.stats.skew` and `scipy.stats.kurtosis` with their defaults use the plain moment estimators. The median absolute deviation is the median of `abs(x - median(x))`."
+  - "`nav_returns`: pivot dates against funds on `nav`, sort the dates, take `pct_change()` and drop the first row. `risk_profile`: convert to a float array, then compute the six numbers, the volatility with `ddof=1`. `risk_table`: build a profile for each column, make a DataFrame with one row per fund, and sort by volatility, descending."
+  - |
+    ```
+    risk_profile(returns, periods_per_year):
+        x = float array of returns
+        sd = sample sd of x (ddof=1)
+        mad = median of |x - median(x)|
+        give back mean, sd x sqrt(periods_per_year), skew(x), kurtosis(x), min(x), sd / (1.4826 x mad)
+    ```
+  - |
+    ```python
+    def nav_returns(prices):
+        table = prices.pivot(index="date", columns="fund_id", values="nav").sort_index()
+        return table.pct_change().iloc[1:]
+    ```
+debrief: >-
+  Every one of the six has fat tails: excess kurtosis between 2.0 and 4.3, and a standard deviation 17 to 32% larger
+  than its robust counterpart. The government bond ETF, the calmest fund by volatility, has the most positively
+  skewed returns, which is what a bond fund looks like when yields fall sharply on bad days for shares. And the
+  worst single day for the equity funds was about -5.7%, more than five standard deviations below their means. A
+  fact sheet that prints volatility alone describes the middle of each distribution and none of its edges.

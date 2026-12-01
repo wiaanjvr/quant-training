@@ -1,0 +1,103 @@
+id: C3.3.apply
+title: The cost of nine per cent
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [val.wacc, val.capital_structure_weights, val.wacc_pitfalls]
+revisits: [val.cost_of_equity, val.cost_of_debt, val.currency_consistency, fin.net_debt, ds.pandas_merge]
+datasets: [v1/market/securities.csv, v1/market/prices.csv, v1/finance/balance_sheet.csv, v1/finance/income_statement.csv, v1/finance/yield_curves.csv]
+limits: {check_s: 10, run_s: 15}
+brief: |
+  Tobias wants the whole coverage list on one page: every company's own WACC, beside the 9% the department has been
+  using. The five tables are in your workspace under their file names.
+
+  > **`wacc_table(securities, prices, balance_sheet, income, curves, date, equity_risk_premium=0.05)`**
+  >
+  > The tables arrive as `pd.read_csv` returns them; `date` is an ISO date string. Return a DataFrame with one row
+  > per company **outside the Financials sector**, indexed by `ticker` in ascending order, with exactly these
+  > columns, in this order:
+  >
+  > | Column | Definition |
+  > |---|---|
+  > | `currency` | from `securities` |
+  > | `beta` | from `securities` |
+  > | `risk_free` | the company's currency's 10Y government yield on `date`, annual effective (EUR compounds once a year, the others twice) |
+  > | `cost_of_equity` | `risk_free + beta * equity_risk_premium` |
+  > | `cost_of_debt` | the quoted 10Y yield plus the house spread (C3.3 implement: interest cover bands 6.5, 4.0, 2.0 with spreads 0.0135, 0.0165, 0.0340, 0.0480; no interest expense counts as A), then converted to annual effective |
+  > | `tax_rate` | `tax_expense_m / pre_tax_income_m`, or 0.0 when pre-tax income is zero or negative |
+  > | `debt_weight` | debt / (debt + equity), with debt = `short_term_debt_m + long_term_debt_m` and equity = the close on `date` times `shares_year_end_m` |
+  > | `wacc` | the formula, with the tax shield on the debt term |
+  >
+  > Accounts must be ones the firm could have read on `date`: use the latest fiscal year published on or before it,
+  > where FY t is published on 1 March of year t+1. Interest cover is that year's `operating_profit_m` divided by
+  > its `interest_expense_m`. Do not change any of the tables you are given.
+  >
+  > T.H.
+
+  In the scratch area, build the table for 30 October 2026 and count how many companies have a WACC above 9%,
+  which the habit flatters, and how many below, which it penalises. The questions after you pass will ask.
+acceptance:
+  - "54 rows, one per non-financial company, with exactly the eight columns in order and `ticker` as the sorted index"
+  - "Rates are annual effective in each company's own currency; the cost of debt adds the house spread before converting"
+  - "Loss-makers get no tax shield and the lowest rating; accounts are those published by the date"
+  - "BKL's WACC on 30 October 2026 is about 0.1443; the input tables are unchanged"
+hints:
+  - "Build the table one input at a time and check each against a company you already know: BKL's risk-free rate, cost of equity, weights and WACC are all in the Understand tab."
+  - "Set the companies' index to `ticker` and select one fiscal year from each statement with a boolean mask, then join on the index. The 10Y yields for the date become a Series indexed by currency, and `.map` puts the right one against each company."
+  - "Work out the fiscal year from the date first. Then: `sec = securities[securities.sector != 'Financials'].set_index('ticker')`; the close on the date as a Series by ticker; the balance-sheet and income rows for that year by ticker; quoted 10Y yields by currency mapped onto `sec.currency`; a coupons-per-year Series (1 for EUR, 2 otherwise); the spread from the cover with your band rule; then each column as a vectorised expression."
+  - |
+    ```
+    fy = date.year - 1 if date is on or after 1 March of its year, else date.year - 2
+    companies = non-financial rows of securities, indexed by ticker, sorted
+    close = prices on date, by ticker
+    bs, inc = balance_sheet and income for fy, by ticker
+    quoted = 10Y yields on date, by currency, mapped onto each company's currency
+    f = 1 where currency is EUR, else 2
+    spread = band rule applied to inc.operating_profit_m / inc.interest_expense_m
+    risk_free = (1 + quoted / f) ** f - 1
+    cost_of_debt = (1 + (quoted + spread) / f) ** f - 1
+    ... tax_rate, debt, equity, debt_weight, wacc ...
+    ```
+  - |
+    ```python
+    def spread_for(operating_profit, interest_expense):
+        if interest_expense == 0:
+            return 0.0135
+        cover = operating_profit / interest_expense
+        return 0.0135 if cover >= 6.5 else 0.0165 if cover >= 4.0 else 0.0340 if cover >= 2.0 else 0.0480
+
+    spread = pd.Series([spread_for(p, i) for p, i in zip(inc["operating_profit_m"], inc["interest_expense_m"])], index=inc.index)
+    ```
+understanding:
+  - id: u1
+    type: numeric
+    concept: val.wacc
+    prompt: "Using your table for 30 October 2026: how many of the 54 companies have a WACC above 9%?"
+    answer: 21
+    tolerance: 0
+    explain: >-
+      Twenty-one: all twelve rand companies, whose risk-free rate alone is 9.4%, and nine high-beta dollar, sterling
+      and euro companies. For each of them the habit's 9% is too low, so their cash flows have been discounted too
+      gently and they look more valuable than they are. The other thirty-three have been penalised: mostly
+      low-beta companies in currencies with low risk-free rates, discounted too harshly.
+  - id: u2
+    type: mcq
+    concept: val.wacc_pitfalls
+    prompt: >-
+      A colleague suggests a compromise: keep one rate for everything, but set it to the median of your table, about
+      7.8%, so that it is "right on average". What is wrong with that?
+    options:
+      - "Nothing: an average rate is unbiased across the coverage list"
+      - "An average rate is still wrong for almost every company. Errors in discount rates do not cancel out across a list of ideas: they decide which companies look cheap, and a single rate systematically favours the riskiest names and the highest-rate currencies"
+      - "7.8% is too low for every company"
+      - "The median should have been weighted by market value"
+    answer: 1
+    explain: >-
+      The purpose of a discount rate is to compare companies with different risks and currencies. A single rate
+      ranks them as though they were identical, so the high-risk ones always look cheaper than they should and the
+      safe ones dearer. Being right on average is no comfort when every individual decision uses the wrong number.
+debrief: >-
+  You built 54 discount rates with one function and one set of stated conventions, and every one of them can be
+  traced to a yield, a beta, an assumption or a line of the accounts. The table will be wrong in its details:
+  betas are estimates, the premium is an assumption, and the cover rule misrates some companies. But it is wrong
+  in ways anyone can see and challenge, which the habit never was.

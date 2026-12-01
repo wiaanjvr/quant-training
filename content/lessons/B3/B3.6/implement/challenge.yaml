@@ -1,0 +1,64 @@
+id: B3.6.implement
+title: Same mean, different fund
+type: mathematical
+brief_mode: scaffolded
+npc: tobias
+concepts: [prob.variance, prob.standard_deviation, prob.moments]
+revisits: [prob.expectation, prob.lotus]
+brief: |
+  Tobias wants the two buy-list funds compared on research's scenarios for next year's return, with every number
+  a fact sheet should carry and none of the ones it leaves out.
+
+  | Penhallow return | -0.10 | 0.00 | 0.06 | 0.12 | 0.19 |
+  |---|---|---|---|---|---|
+  | Probability | 0.10 | 0.20 | 0.35 | 0.25 | 0.10 |
+
+  | Cobham return | -0.46 | -0.15 | 0.08 | 0.12 | 0.16 |
+  |---|---|---|---|---|---|
+  | Probability | 0.05 | 0.10 | 0.30 | 0.35 | 0.20 |
+
+  Write four functions of a discrete random variable that takes `values` with probabilities `probs` (lists or
+  NumPy arrays of the same length). Each raises `ValueError` if the lengths differ, if any probability is
+  negative, or if the probabilities do not add up to 1 (to within 1e-9).
+
+  **`variance(values, probs)`**: the variance, E[(X - mu)^2].
+
+  **`std_dev(values, probs)`**: the standard deviation.
+
+  **`skewness(values, probs)`** and **`excess_kurtosis(values, probs)`**: the standardised third moment, and the
+  standardised fourth moment less 3. Both are undefined for a variable that takes a single value with certainty:
+  raise `ValueError` when the variance is zero.
+
+  Then print, for each fund: the expected return, the standard deviation, the skewness and the excess kurtosis.
+acceptance:
+  - "Penhallow's variance is 0.00587 and its standard deviation 0.0766; Cobham's standard deviation is 0.146, about twice as large"
+  - "Cobham's skewness is -2.47 and its excess kurtosis 5.53; Penhallow's are -0.40 and -0.10"
+  - "Shifting and scaling the values behave as the properties of variance say they must"
+  - "Invalid distributions and constant variables are rejected with `ValueError`"
+hints:
+  - "Every number here is an expected value of some function of X, weighted by the scenario probabilities. Which function gives the variance, and what do you divide by to standardise the third and fourth moments?"
+  - "LOTUS again: E[g(X)] is the sum of g(x) times p over the scenarios. With NumPy, `((values - mu) ** 2 * probs).sum()` is the variance. Standardise by dividing by sigma cubed and sigma to the fourth."
+  - "Write one helper that validates and converts the inputs and returns the mean. `variance` weighs squared deviations; `std_dev` is its square root; `skewness` weighs cubed deviations and divides by the standard deviation cubed; `excess_kurtosis` weighs fourth powers, divides by the variance squared and subtracts 3. Check for a zero variance before dividing."
+  - |
+    ```
+    central_moment(values, probs, k):
+        validate; mu = sum of values times probs
+        give back the sum of (values - mu) ** k times probs
+
+    skewness = central_moment(..., 3) / variance ** 1.5      (ValueError if variance is 0)
+    excess_kurtosis = central_moment(..., 4) / variance ** 2 - 3
+    ```
+  - |
+    ```python
+    def variance(values, probs):
+        values, probs = validated(values, probs)
+        mu = (values * probs).sum()
+        return float(((values - mu) ** 2 * probs).sum())
+    ```
+    The other three have the same shape, with a different power and a division.
+debrief: >-
+  Same mean, and two different investments: Cobham's standard deviation is 1.9 times Penhallow's, its skewness is
+  -2.47 and its excess kurtosis 5.5, all from a single five-scenario table and one rule, LOTUS. Note what the
+  checks on shifting and scaling showed: adding a constant changes nothing but the mean, multiplying scales the
+  standard deviation, and neither touches skewness or kurtosis, because those are measured in units of the
+  standard deviation. A fact sheet that prints the mean alone has printed the one number the two funds share.

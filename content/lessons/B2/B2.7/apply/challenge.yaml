@@ -1,0 +1,68 @@
+id: B2.7.apply
+title: Why the trend fit fails, and a fit that does not
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [calc.learning_rate, calc.gradient_descent]
+revisits: [se.debugging, calc.gradient, calc.exp_log, ds.numpy_vectorisation]
+datasets: [v1/market/fundamentals.csv]
+brief: |
+  Tobias's routine is in `growth_fit.py`: `fit_trend(years, revenue)` fits $\ln(\text{revenue}) = a + b \cdot \text{year}$
+  by gradient descent from $a = b = 0$ and returns the annual growth $e^b - 1$. For Brightwater Software (`BWS` in
+  `fundamentals.csv`) it returns `nan`; with `learning_rate=1e-7` it returns about 0.0028. Run it and see.
+
+  > I want the diagnosis in numbers, and a replacement I can trust.
+  >
+  > **`fit_hessian(x)`**: the Hessian, with respect to $(a, b)$, of the mean squared error of a line through points
+  > with inputs `x`, a 2 x 2 array.
+  >
+  > **`stable_rate(x)`**: the learning rate above which gradient descent on that loss diverges.
+  >
+  > **`condition_number(x)`**: the ratio of the Hessian's largest eigenvalue to its smallest.
+  >
+  > **`fit_growth(years, revenue, tol=1e-10)`**: a tuple `(growth, steps)`. `growth` is $e^b - 1$ for the least-squares
+  > trend of $\ln(\text{revenue})$ on `years`, found by gradient descent, and `steps` the number of steps the descent
+  > took. It must converge, in at most 1,000 steps, for any span of years and any number of observations, and agree
+  > with least squares to about one part in a million. If it does not converge it raises `RuntimeError` rather
+  > than return a guess. Nothing it is given may change.
+  >
+  > Then set `RAW_CONDITION` and `CENTRED_CONDITION` to the condition numbers for the years 2021 to 2025 as they are
+  > and centred on their mean, and `GROWTH` to a dict of `fit_growth`'s growth for each ticker in `TICKERS`, from
+  > the revenue in `fundamentals.csv`.
+  >
+  > T.H.
+
+  `RAW_CONDITION` is checked to within 1%: the smallest eigenvalue of so ill-conditioned a matrix is only known to
+  a few digits in floating point, which is part of the diagnosis.
+acceptance:
+  - "`RAW_CONDITION` is about $8.4 \\times 10^{12}$ and `stable_rate` for the raw years about $2.4 \\times 10^{-7}$"
+  - "`CENTRED_CONDITION` is 2"
+  - "`fit_growth` agrees with least squares, converges within 1,000 steps on any span of years, and says so when it does not"
+  - "`GROWTH['BWS']` is about 9.8% a year"
+hints:
+  - "The Hessian of a mean squared error is constant: it depends only on the inputs x, not on y or on where you are. What do its two eigenvalues look like when every x is about 2023? Which rescaling of x makes them equal?"
+  - "The Hessian is 2 times [[1, mean x], [mean x, mean of x squared]]. `np.linalg.eigvalsh` gives its eigenvalues; the stable rate is 2 over the largest. Fit on z = (x - mean x) / sd x, with the standard deviation over all points (ddof=0): its Hessian is 2 times the identity, so a learning rate of 0.25 converges quickly on any data. Turn the slope back with b = b_z / sd x."
+  - "`fit_growth`: z = standardised years; y = log revenue; run gradient descent on (a, b) with the line's gradient on (z, y) from (0, 0) until the gradient's norm is below tol, counting steps; raise RuntimeError after 1,000 steps without converging; return (exp(b_z / sd) - 1, steps). `GROWTH`: select each ticker's rows sorted by fiscal year."
+  - |
+    ```
+    fit_growth(years, revenue, tol):
+        z = (years - mean) / sd; y = log(revenue); params = (0, 0)
+        for steps in 0 .. 1000:
+            gradient = line gradient of params on (z, y)
+            if norm(gradient) <= tol: give back (exp(params.slope / sd) - 1, steps)
+            params = params - 0.25 * gradient
+        raise RuntimeError
+    ```
+  - |
+    ```python
+    def condition_number(x):
+        eigenvalues = np.linalg.eigvalsh(fit_hessian(x))
+        return float(eigenvalues[-1] / eigenvalues[0])
+    ```
+debrief: >-
+  The raw years give a condition number of about eight trillion: any learning rate that is stable for the slope is
+  hopeless for the intercept. That one fact explains both of Tobias's symptoms, the `nan` from a step that was too
+  large and the 0.28% from a step so small that the intercept never left zero and the slope fitted a line through
+  the origin instead. Standardising the years makes the Hessian twice the identity, and the fit converges in a few
+  dozen steps on five years or fifty. Brightwater grows at about 9.8% a year and Halcyon Data at about 34%, while Sable
+  Therapeutics is flat. These are the trends of five reported years, not forecasts of the sixth.

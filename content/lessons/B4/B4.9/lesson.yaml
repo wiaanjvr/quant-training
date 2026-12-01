@@ -1,0 +1,145 @@
+id: B4.9
+title: "Bootstrap methods"
+npc: tobias
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: An interval for a worst drawdown
+  summary: >-
+    Ingrid wants to know whether Halberd's worst drawdown of -24.9% is what Halberd is like or one draw from a much
+    wider range. No textbook formula gives a standard error for a worst drawdown. Build the bootstrap, keep the bad
+    weeks together, and give her a range she can set limits with.
+  dialog:
+    - who: tobias
+      text: "Ingrid has a question I cannot answer with a formula. Halberd fell twenty-five per cent from January to May 2024."
+    - who: tobias
+      text: "She wants to know whether that is what Halberd is like, or whether three years like these could just as easily have produced fifteen. Or forty."
+    - who: player
+      text: "There is no standard error for a worst drawdown."
+    - who: tobias
+      text: "No. So we make one: resample the days we have, thousands of times, and see how the worst drawdown varies."
+    - who: tobias
+      text: "Carefully, though. Bad days come in runs, and a drawdown is a run. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: stat.bootstrap
+    prompt: "What does the bootstrap assume when it resamples Halberd's 782 daily returns with replacement?"
+    options:
+      - "That future returns will be the same as past ones, in the same order"
+      - "That the sample stands in for the population: the observed days, each equally likely, are the distribution new samples are drawn from"
+      - "That returns are normally distributed"
+      - "That the sample is larger than the population"
+    answer: 1
+    explain: >-
+      The bootstrap replaces the unknown population by the empirical distribution of the sample, and lets the computer
+      draw new samples from it. No normal assumption is needed, which is the point. What it does need is a sample
+      that represents the population, and, for single-day resampling, days that are independent.
+  - id: q2
+    type: numeric
+    concept: stat.bootstrap
+    prompt: >-
+      A bootstrap resample draws 782 days with replacement from Halberd's 782. About what share of the original days
+      does not appear in it at all? Give a decimal to two places.
+    answer: 0.37
+    tolerance: 0.005
+    explain: >-
+      Each draw misses a given day with probability 1 - 1/782, so all 782 draws miss it with probability
+      (1 - 1/782)^782, which is close to 1/e = 0.368. About a third of the days are left out of each resample and
+      others appear twice or more; that variation from resample to resample is what imitates sampling variation.
+  - id: q3
+    type: mcq
+    concept: stat.block_bootstrap
+    prompt: "Why does resampling single days tend to make Halberd's resampled drawdowns too mild?"
+    options:
+      - "Because single days have no drawdowns"
+      - "Because a drawdown is a run of bad days, and bad days cluster in real markets; drawing days independently scatters the bear market's days across three years, so long runs of losses become rarer than they really are"
+      - "Because the bootstrap always underestimates the mean"
+      - "Because 782 days is too few to resample"
+    answer: 1
+    explain: >-
+      A statistic of a path depends on order as well as on values. Single-day resampling keeps the values and
+      destroys the order. Blocks of consecutive days keep the order within each block, so clusters of volatile or
+      falling days survive.
+  - id: q4
+    type: numeric
+    concept: stat.block_bootstrap
+    prompt: >-
+      A circular block bootstrap of 782 daily returns uses blocks of 21 days. How many blocks does each resample join
+      before it is cut to 782 days?
+    answer: 38
+    tolerance: 0
+    explain: >-
+      782 / 21 = 37.2, and 37 blocks would hold only 777 days, so the resample needs ceil(782 / 21) = 38 blocks, 798
+      days, cut to the first 782. The last block is partly used.
+  - id: q5
+    type: mcq
+    concept: stat.bootstrap_ci
+    prompt: "How is a 90% percentile bootstrap interval computed from 5,000 bootstrap values of a statistic?"
+    options:
+      - "The estimate plus and minus 1.645 bootstrap standard errors"
+      - "The 5% and 95% quantiles of the 5,000 bootstrap values"
+      - "The smallest and largest of the 5,000 values"
+      - "The 10% and 90% quantiles of the original data"
+    answer: 1
+    explain: >-
+      The percentile interval takes the middle 90% of the bootstrap distribution directly, with no normal
+      approximation, so it can be lopsided where the distribution is. `np.quantile(values, [0.05, 0.95])` computes it.
+  - id: q6
+    type: mcq
+    concept: stat.bootstrap
+    prompt: >-
+      The block bootstrap says 44% of three-year paths built from Halberd's days fall 30% or more at some point. What
+      can it not tell Ingrid?
+    options:
+      - "Anything about drawdowns"
+      - "How bad things get in conditions the three years never contained: it cannot produce a day worse than the worst observed, a crisis that unfolds over longer than its blocks (bad blocks are joined only by chance), or a regime the sample missed, so its range is a floor on what is possible, not a ceiling"
+      - "The median drawdown"
+      - "Whether blocks are better than single days"
+    answer: 1
+    explain: >-
+      The bootstrap reshuffles history; it never invents it. Three years with one bear market is a thin sample of
+      the ways a fund can fall, and a limit set from it should say so.
+
+explore:
+  intro: |
+    **Three years, resampled.** The playground loads Halberd's daily returns and draws 2,000 resamples of them as
+    rows of one array, then compares the bootstrap standard error of the mean with the formula.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `median_se`: the bootstrap standard error of the median daily return, from the same `idx` (use `np.median(..., axis=1)`)."
+      insight: >-
+        About 0.00034, smaller than the mean's 0.00041. There is no simple formula for the median's standard error
+        when returns have fat tails, and the bootstrap does not need one: here the median is the more precise
+        estimate of the centre, because a few extreme days move the mean and not the median.
+    - id: e2
+      prompt: "Create `iid_ac` and `block_ac`: the average, over the resamples, of the lag-1 autocorrelation of absolute returns, first for single-day resamples (`idx`), then for circular blocks of 21 days built as in the lesson with the same `rng`."
+      insight: >-
+        About 0.00 and 0.24, against 0.28 in the data. Single-day resampling destroys the clustering of volatile days
+        entirely; blocks keep most of it, losing only the pairs that straddle a join.
+    - id: e3
+      prompt: "Create `share_worse`: the share of the single-day resamples whose worst drawdown (from a path starting at 1) is worse than Halberd's observed -0.2486."
+      insight: >-
+        About 0.56. The observed drawdown is close to the middle of what three years of these days produce: neither
+        unusually bad nor unusually mild. One three-year path is one draw, and its worst point says little on its own.
+
+capability:
+  id: bootstrap_toolkit
+  name: Bootstrap toolkit
+  description: >-
+    Uncertainty for statistics no formula covers: ordinary and circular block bootstraps drawn reproducibly from a
+    seeded generator, percentile intervals, and the range of worst drawdowns a manager's own history implies, with
+    the clustering of bad days kept intact.
+
+debrief:
+  - who: tobias
+    text: "Twenty-five per cent was one draw. Days like Halberd's give a worst three-year fall anywhere from about sixteen to fifty per cent, and worse than thirty almost half the time."
+  - who: tobias
+    text: "Ingrid has moved Halberd's review trigger to thirty-five per cent, and written beside it that the bootstrap cannot see a crisis these three years did not contain."
+  - who: tobias
+    text: "She also asked whether Halberd's drawdown was worse than the index's. That one has an answer too. It is not."
