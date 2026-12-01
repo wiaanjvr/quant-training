@@ -1,0 +1,107 @@
+id: A3.10.master
+title: "Assessment: the valuation map"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [ds.plotly_interactive]
+revisits: [ds.outlier_rules, ds.chart_design, ds.pandas_reshape]
+quality: {docstrings: true}
+datasets: [v1/market/fundamentals.csv, v1/market/securities.csv, v1/market/prices.csv]
+limits: {check_s: 6, run_s: 8, wall_s: 40}
+brief: |
+  Tobias wants to go back to the year the committee was misled and see it properly. His specification:
+
+  > Three functions. I will run them on years and tables you have not seen.
+  >
+  > **`multiples_at(fundamentals, securities, prices, fiscal_year)`**: a DataFrame indexed by ticker with
+  > the columns `name`, `sector`, `market_cap_m`, `pe` and `ev_ebitda`, valued at the end of `fiscal_year`:
+  > each company's last close in that calendar year, over that fiscal year's accounts. The same rules as
+  > your trailing table: market cap is close times shares; P/E only where net income is above zero;
+  > EV/EBITDA, with EV as market cap plus total debt, only where EBITDA is above zero and never for
+  > Financials. Anything not meaningful is NaN. If there are no closes or no accounts for the year, raise a
+  > `ValueError` that names the year. The input tables come in as read from the files; leave them unchanged.
+  >
+  > **`flag_extremes(values)`**: `values` is one multiple, a Series indexed by ticker that may contain NaN.
+  > Return a sorted list of the tickers above the upper fence, Q3 + 1.5 x IQR, with the quartiles taken
+  > over the meaningful values (pandas' default quantiles).
+  >
+  > **`sector_view(table, multiple, label)`**: a Plotly figure of one multiple across sectors, for me to
+  > explore. One point per company with a meaningful value, at its true value along the horizontal axis,
+  > with the sectors along the vertical axis. When I hover over a point, I see the company's name. Two or
+  > three extreme multiples must not squash the rest: the middle 80% of the companies (10th to 90th
+  > percentile) must take up at least 30% of the axis's length. Do not hide or clip the extremes either;
+  > they are the ones I want to hover over. The x-axis title is `label`, and the chart's title states how
+  > many companies are shown and how many are not meaningful.
+  >
+  > T.H.
+
+  In your scratch area, build the table for FY2024, flag its extremes, and explore the P/E view. This is an
+  independent assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`multiples_at` values each company at the last close of the fiscal year, with the trailing table's rules for what is not meaningful, and raises `ValueError` for a year it cannot value"
+  - "`flag_extremes` returns the sorted tickers above Q3 + 1.5 x IQR of the meaningful values"
+  - "`sector_view` draws every company with a meaningful multiple once, at its true value, on its sector, named on hover"
+  - "The extremes stay on the chart without squashing the middle 80% into less than 30% of the axis"
+  - "Hidden cases include another fiscal year, prices that run past the year end, zero earnings, and a more extreme table"
+hints:
+  - "Three separate ideas: a point-in-time price for the year's accounts, a fence from A3.7, and a chart on which a ratio of 120 and a ratio of 10 can both be read. Which of the axes you have met treats 10x to 20x the same as 20x to 40x?"
+  - "Filter `prices` to the dates whose year is `fiscal_year` and take each ticker's last close; filter `fundamentals` to that year. `Series.quantile` gives the quartiles. `px.scatter` takes `x`, `y`, `hover_name`, `hover_data` and `log_x`, and `fig.update_layout(xaxis_title=...)` sets the axis title."
+  - "In `multiples_at`, check both filtered tables are non-empty before anything else, then build the table exactly as in the Implement stage with the year-end close. In `flag_extremes`, drop NaN, compute Q1, Q3 and the fence, and return the sorted index of the values above it. In `sector_view`, drop the rows with no value for `multiple`, count them, and draw the rest with the multiple on a logarithmic x-axis and the sector on y, naming each point with `hover_name=\"name\"`; put both counts in the title."
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: >-
+      Leaving loss-makers out of the P/E view is the right way to draw it. What does it do to a sector's median
+      P/E, and what should the commentary say?
+    options:
+      - "Nothing: a missing value cannot move a median"
+      - "It makes the sector look cheaper than it is: the companies earning least, which would have the highest P/Es if their earnings were just above zero, are exactly the ones removed; the commentary should name the loss-makers beside the median"
+      - "It makes the sector look dearer, because negative numbers would have pulled the median down"
+      - "It has no effect as long as the extremes are flagged"
+    answer: 1
+    explain: >-
+      Think in earnings yield, E/P, which has no gap at zero: loss-makers have the lowest yields of all, the
+      most expensive end of the distribution. Dropping them trims that end, so the median of what is left is
+      lower than a median of the whole sector would be. Including negative P/Es would be worse, because a loss is
+      not a cheap share. The honest course is to draw the meaningful values and state, beside them, which
+      companies were left out and why.
+  - id: u2
+    type: mcq
+    concept: ds.chart_design
+    prompt: >-
+      Your table values each company at the close on 31 December 2024 over its FY2024 net income. A colleague
+      wants to use it to test a rule: "buy the cheapest P/E in each sector on 31 December". What is wrong?
+    options:
+      - "Nothing: the price and the accounts are for the same date"
+      - "FY2024's accounts were published months after 31 December, so on that date nobody knew these P/Es; a test that trades on them uses information from the future and will look better than any real investor could have done"
+      - "The P/Es should have been computed in US dollars"
+      - "The cheapest P/E is always a loss-maker"
+    answer: 1
+    explain: >-
+      A fiscal-year-end multiple describes the year well and is fine for Tobias's question. It is not
+      something anyone could have acted on that day: the price was known, the earnings were not. Using it to
+      simulate decisions is look-ahead bias, and it flatters every result. A test would have to use the
+      accounts that had actually been published by each decision date.
+  - id: u3
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: "`flag_extremes` returns Sable Therapeutics for FY2024 at about 120x. What does the flag tell Tobias?"
+    options:
+      - "That Sable is the most expensive share in the market and should be sold"
+      - "That the number is a data error and should be removed"
+      - "That Sable is worth a look: its P/E is extreme because its earnings had halved while its price fell much less, and a year later it reported a loss; the flag points at a story, it does not tell it"
+      - "That Healthcare is the dearest sector"
+    answer: 2
+    explain: >-
+      An outlier rule answers "is this unusual?", not "why?". Sable's price fell from about 66 to about 52 over
+      2024, yet its P/E rose, because net income fell from 1,086 million to 570 million; FY2025 was a loss.
+      Extreme multiples very often belong to companies whose earnings are collapsing rather than to shares that
+      are dear. Deleting the point would have hidden the most interesting company in the chart.
+debrief: >-
+  Tobias's view answers his question in one picture: Healthcare's "forty-one times" was four ordinary
+  companies and Sable, sitting far to the right where a hover names it. Look at what the log axis bought:
+  the middle of the distribution spread across the width of the chart, and the extremes stayed on it at their
+  true values. Clipping would have made the chart tidy and hidden the one company worth discussing. And look
+  at the first function: the price had to come from inside the fiscal year, and even then the table describes
+  that year rather than anything an investor could have known on 31 December.

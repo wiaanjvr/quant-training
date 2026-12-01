@@ -1,0 +1,131 @@
+id: A5.B1.part3
+title: "Part 3: Screener v2, the screen as SQL"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+language: sql
+datasets: [v1/firm.db, v1/market/securities.csv, v1/market/fundamentals.csv, v1/market/prices.csv]
+concepts: [sql.ctes, sql.window_ranking, sql.conditional_aggregation, sql.point_in_time]
+revisits: [sql.security_master, sql.query_plans, sql.inner_outer_joins, sql.indexes, sql.reconciliation]
+limits: {run_s: 8, check_s: 8, cpu_s: 60, wall_s: 90}
+brief: |
+  Screener v1 ranks today's universe on today's accounts, and nothing else: it cannot say what the screen
+  said last October, because the files it reads do not remember. The committee wants to know. Tobias's
+  specification for the screener's second rebuild:
+
+  > **Screener v2** ranks the companies as they stood on the day in `parameters`, sector-relative on
+  > valuation and quality, by Screener v1's rules with `rank_by = ["pe", "fcf_yield", "roe"]`.
+  >
+  > 1. **The universe.** Every company that had a ticker on the day, under that ticker. Its close is the last
+  >    close on or before the day. Its figures are those of the newest fiscal year the firm had received by
+  >    the day, as they stood that day; `fiscal_year` says which year.
+  > 2. **The metrics**, in each company's own currency, so comparable across currencies:
+  >    `pe` = close × `shares_m` / `net_income_m`, only where net income is positive;
+  >    `fcf_yield` = `free_cash_flow_m` / (close × `shares_m`), only where that market capitalisation is
+  >    positive; `roe` = `net_income_m` / `total_equity_m`, only where equity is positive. Yields and ROE are
+  >    decimals. An undefined metric is NULL, never zero.
+  > 3. **Winsorise across the universe.** For each metric, over its defined values sorted
+  >    $x_0 \le \dots \le x_{n-1}$, the $q$-quantile at position $h = q(n-1)$ is
+  >    $x_{\lfloor h \rfloor} + (x_{\lfloor h \rfloor + 1} - x_{\lfloor h \rfloor})(h - \lfloor h \rfloor)$
+  >    (pandas' default). A value below the 0.05-quantile becomes it; one above the 0.95-quantile becomes it.
+  > 4. **Standardise within the sector.** $z = (\text{winsorised value} - \text{sector mean}) / \text{sector
+  >    standard deviation}$, the mean and the sample standard deviation ($n - 1$) taken over the sector's
+  >    winsorised, defined values. A sector with fewer than two values, or no spread, gives no z-score.
+  > 5. **Score.** The average of $-z_{pe}$, $z_{fcf\_yield}$ and $z_{roe}$, in standard deviations from the
+  >    sector average, higher is better; no score unless all three z-scores exist.
+  > 6. **The result.** The script ends with one query returning `ticker`, `name`, `sector`, `fiscal_year`,
+  >    `pe`, `fcf_yield`, `roe`, `score`, one row per company: highest score first, equal scores by ticker,
+  >    then the companies with no score, by ticker. A view plus a short final query is fine.
+  > 7. **On the research database.** It reads `security_master`, `ticker_history`, `price_history` and
+  >    `fundamentals_pit`, never the legacy `prices`, `filings` or `fundamentals`.
+  >
+  > On 30 October 2026, the day in `parameters`, it must give Screener v1's ranking exactly: the same
+  > companies in the same order with the same scores as A3.P1's `screen(build_universe("."), ["pe",
+  > "fcf_yield", "roe"])` on the market files, which are in your workspace. Asked about an earlier day, it
+  > must give that day's answer, which v1 cannot.
+  >
+  > T.H.
+
+  Column names, column order and row order are checked, scores to nine decimal places. Where SQLite differs:
+  it has no standard deviation aggregate (PostgreSQL has `stddev_samp`) and no `percentile_cont`
+  (PostgreSQL's uses the same interpolation), but this build has the maths functions `sqrt()` and
+  `floor()`; `CAST(x AS INTEGER)` truncates towards zero. This is an independent assessment: hints stop at
+  level 3 and there is no solution to reveal. Hidden checks ask about other days, on sources you have not
+  seen.
+acceptance:
+  - "Eight columns, one row per company, best score first, ties by ticker, unscored last"
+  - "On 30 October 2026, Screener v1's ranking, company for company and score for score"
+  - "The six loss-makers unscored; the legacy tables never read"
+  - "Asked about any earlier day, the answer as it stood then: that day's tickers, closes and accounts"
+hints:
+  - "Write the screen as stages, each a CTE you can run on its own: the universe on the day, the metrics, the two bounds per metric, the clipped values, the sector statistics, the score. Which stages are per company, which per metric, and which per metric and sector? Then compare each stage with what Screener v1 computes."
+  - "Stacking the three metrics into rows of (company, sector, metric, sign, value) with `UNION ALL` lets one set of window functions serve all three: `ROW_NUMBER() OVER (PARTITION BY metric ORDER BY value)` and `COUNT(*) OVER (PARTITION BY metric)` give each value's position and the count; conditional aggregation can pick the two values either side of q(n - 1) and weight them; `AVG(...) OVER (PARTITION BY metric, sector)` gives the mean, and `sqrt()` of the summed squared deviations over n - 1 the standard deviation."
+  - "Universe: the companies joined to `ticker_history` for the day, the last close by a correlated `MAX(date)`, and the version known on the day of the newest fiscal year with `known_from` on or before it. Bounds per metric: `SUM(CASE WHEN k = CAST(0.05 * (n - 1) AS INTEGER) THEN value * (1 - frac) ... WHEN k = ... + 1 THEN value * frac END)`, where k counts from zero and frac = h minus its integer part. Clip with `MIN(MAX(value, low), high)`. Then z per row, grouped by company: a score only where `COUNT(z) = 3`. Order with `score IS NULL, score DESC, ticker`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.point_in_time
+    prompt: >-
+      Naledi wants to backtest a rule: each quarter end, buy the screen's top ten. A colleague offers a
+      shortcut: run Screener v1 on the `fundamentals` table and today's securities list, with each quarter
+      end's prices. Why does "correct as of the date it would have been asked" matter here?
+    options:
+      - "It does not: the figures in `fundamentals` are the correct ones, so a backtest on them is more accurate"
+      - "On most quarter ends the shortcut ranks on accounts that had not yet been published, and on Fenwick's and Kimber's restated figures before anyone had them. Each decision in the backtest then uses information nobody had on the day: look-ahead, which flatters the rule. Today's universe adds survivorship. Even done point in time, the backtest describes the past; it is not a forecast"
+      - "It matters only for the restated companies; for the other 57 the shortcut is exact"
+      - "It matters only if the backtest is run in more than one currency"
+    answer: 1
+    explain: >-
+      A backtest is an honest picture of a rule only if every decision in it uses what was knowable on the
+      day: the accounts that had arrived, as they then stood, at that day's prices, for the companies that
+      then existed. The shortcut puts FY2025 into the March 2026 rankings for companies that reported in April,
+      and uses restated figures months before the restatements arrived; restatements tend to follow the very
+      trouble a rule would like to have avoided, so the leak flatters it. Point-in-time data removes those
+      biases. It does not make the result a prediction: a rule that would have worked is evidence about the
+      past, and the committee must still judge whether the reason it worked will persist.
+  - id: u2
+    type: mcq
+    concept: sql.indexes
+    prompt: >-
+      Dev, impressed by the plans, proposes an index on every column of every research table "so that any
+      question is fast". What does an index cost, and what should he do instead?
+    options:
+      - "Nothing: indexes only make reads faster, so more is always better"
+      - "Each index is a B-tree that every insert, update and delete must also update, so the nightly price load writes every one of them; each takes space; and an index helps only queries whose conditions match its leading columns, so most of his would never be used. Index the lookups the questions actually make, as their plans show, and nothing that repeats another index's leading columns"
+      - "Indexes can change query results, so each one must be tested like a view"
+      - "SQLite ignores indexes it does not use, so there is no cost, only no benefit"
+    answer: 1
+    explain: >-
+      An index is a second copy of some columns, kept sorted, and keeping it sorted is work done on every
+      write, for ever. The price load writes 60 rows a day now and many thousands when the universe grows;
+      with ten indexes it writes eleven structures. A single-column index on `close` or `volume` serves no
+      query the committee asks. An index never changes a result, which is why the plan, not the result, is
+      the evidence that one is needed. A fast query is still not thereby a right one.
+  - id: u3
+    type: mcq
+    concept: sql.reconciliation
+    prompt: >-
+      Screener v2 agrees with Screener v1 on 30 October 2026 to nine decimal places for all 60 companies.
+      Eleanor asks what that proves. What is the honest answer?
+    options:
+      - "That both screeners are correct, and that v2 is correct on every other day too"
+      - "That the screen picks companies that will outperform"
+      - "That v2 computes the same definition as v1 on the data v1 can see. Both read the same prices and accounts and share the same choices, so a wrong figure or a doubtful rule would be wrong in both. It says nothing about v2's answers for earlier days, which v1 cannot produce and which had to be checked separately, and nothing about future returns"
+      - "Nothing, because two programs written by the same person cannot check each other"
+    answer: 2
+    explain: >-
+      Agreement between two implementations is strong evidence that the second encodes the same definition
+      as the first: the percentiles, the sector statistics and the signs are not misread. It is not evidence
+      that the definition is a good one, that the data underneath both is right, or that the point-in-time
+      parts of v2, which have no counterpart in v1, are right; those needed their own checks on other days.
+      And a screen is a place to start reading, not a forecast. Like a reconciliation, a clean comparison
+      shows that two records agree, not that either is true.
+debrief: >-
+  The screener has now been built three times: loops, pandas, and one query. Each rebuild was proved against
+  the one before it on the day they could both see, which is how a system should be replaced. What v2 adds is
+  the one thing the others could not do: ask the question about any day and get the answer that day would have
+  given, on the accounts that had arrived and as they stood. Notice how the pieces of the module met in it: a
+  security master and point-in-time versions gave the universe, window functions gave the percentiles and the
+  sector statistics, conditional aggregation gave the interpolation, and a count of z-scores kept the
+  loss-makers honest. The ranking is still where an analyst starts reading, not what anyone should buy.

@@ -1,0 +1,97 @@
+id: A5.12.implement
+title: The nine scripts, as a graph
+type: architecture
+brief_mode: scaffolded
+npc: dev
+concepts: [sql.dbt_models]
+revisits: [sql.ctes, sql.star_schema, se.unit_tests]
+datasets: [v1/firm.db]
+limits: {run_s: 20, check_s: 15, cpu_s: 90, wall_s: 90}
+brief: |
+  Dev's nine scripts are now nine model files in the folder `models`: five staging models over the source
+  tables, the client and security dimensions, the positions fact, and the exposure report. Each is a
+  `SELECT` that declares what it reads with `{{ ref('...') }}` and `{{ source('firm', '...') }}`, and the
+  dimensions, the fact and the report ask to be tables with `{{ config(materialized='table') }}`. Read them
+  before you start: their CTEs show what each reads at a glance. Build the runner that turns them into the
+  report, and the tests that prove its ordering is right.
+
+  The starter gives the interface and the three regular expressions. The method is yours.
+
+  - **`read_project(folder)`** returns a dict with one entry per `.sql` file, keyed by the file name
+    without `.sql`. Each value is a dict: `"sql"` (the file's text), `"materialized"` (`"table"` or
+    `"view"` from the config marker; `"view"` when there is none), `"refs"` (the names of the models it
+    refs, sorted, each once) and `"sources"` (its `(source, table)` pairs, sorted, each once).
+  - **`run_order(project)`** returns every model name once, each after all the models in its `"refs"`.
+    When several models are ready, the alphabetically first goes next, so the order is the same every run.
+    Raise `ValueError` if a model refs a name that is not in the project (name it), or if the models
+    depend on each other in a cycle (name every model that cannot be ordered). It must use only the
+    `"refs"` of each model: the checks also give it small projects of their own.
+  - **`compile_model(project, name)`** returns the model's SQL with each `ref` replaced by the model's name,
+    each `source` by the table's name (the sources are in the same database), and the config marker
+    removed.
+  - **`run_project(project, conn)`** builds every model in run order on the open SQLite connection: it
+    removes whatever already has the model's name, creates the model as a view or a table from its compiled
+    SQL, commits at the end, and returns a list of `(name, materialized)` pairs in the order built. Running
+    it again must work, including after a model's materialisation has changed.
+  - **`test_run_order_respects_dependencies()`** and **`test_run_order_refuses_a_cycle()`** are unit tests
+    of your `run_order`, written with plain `assert` and `pytest.raises`. The checks run them against your
+    function and against two faulty sorters, and each faulty one must be caught by at least one test.
+
+  Use **Run** to build the report in your workspace's `firm.db`. The checks build it again in fresh copies.
+acceptance:
+  - "`read_project(\"models\")` finds nine models: four tables, five views, with their refs and sources"
+  - "`run_order` puts every model after what it reads, alphabetically among equals, and raises `ValueError` naming a missing ref or the models in a cycle"
+  - "`run_project` builds every model as its view or table, gives the same report as an independent query, and can run again"
+  - "Your two unit tests pass on your sorter and catch one that ignores refs and one that ignores cycles"
+hints:
+  - "Three separate jobs: reading text, ordering a graph, and executing SQL. The graph job needs nothing but the refs: which models can be built when nothing is built yet, and what changes once one of them is?"
+  - "`Path(folder).glob(\"*.sql\")` and `path.stem` for the files; `CONFIG.search`, `REF.findall`, `SOURCE.findall` and `sorted(set(...))` for the parsing; Kahn's algorithm with a `set` of built models and `set(refs) <= built` for the order; `pattern.sub(lambda match: match.group(1), sql)` for compiling; `sqlite_master` and `DROP VIEW` or `DROP TABLE` before `CREATE ... AS` for building."
+  - "`run_order`: first check every ref against the project's names. Then loop until every model is placed: list the models not yet placed whose refs are all placed, sorted; if the list is empty, the rest are in a cycle, so raise naming them; otherwise place the first. `run_project`: for each name in that order, look its name up in `sqlite_master`; if something is there, drop it with `DROP` and its type; then execute `CREATE VIEW` or `CREATE TABLE` with `name AS` and the compiled SQL."
+  - |
+    ```
+    run_order(project):
+        for every model and every ref it has:
+            if the ref is not a model: raise ValueError naming it
+        built = empty set;  order = empty list
+        while order is shorter than the project:
+            ready = sorted names not yet built whose refs are a subset of built
+            if ready is empty: raise ValueError naming every model not yet built
+            append ready[0] to order;  add it to built
+        give back order
+    ```
+  - |
+    ```python
+    def compile_model(project, name):
+        sql = CONFIG.sub("", project[name]["sql"])
+        sql = SOURCE.sub(lambda match: match.group(2), sql)
+        return REF.sub(lambda match: match.group(1), sql).strip()
+    ```
+    For the tests, a model can be as small as `{"sql": "select 1", "materialized": "view", "refs": ["b"], "sources": []}`:
+    build a three-model project whose alphabetical order is wrong and assert the exact order.
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.ctes
+    prompt: >-
+      dbt has a fourth materialisation, ephemeral: the model is never created in the database, and every model
+      that refs it gets its SQL inlined. If `stg_fx_latest` were ephemeral, what would the compiled
+      `fct_positions` look like?
+    options:
+      - "`with stg_fx_latest as (...its SELECT...), holdings as (...), accounts as (...), fx as (select * from stg_fx_latest) select ...`: the model becomes a CTE named after it, at the top of the query that reads it"
+      - "The same as now: `ephemeral` is another word for `view`"
+      - "A temporary table is created first and dropped after `fct_positions` is built"
+      - "The rates are copied into the SQL as literal numbers"
+    answer: 0
+    explain: >-
+      A CTE is a named query that lives only inside one statement (A5.4), which is exactly what an ephemeral
+      model is: reusable logic with nothing stored. It costs nothing to build and cannot go stale, but nobody
+      can query it on its own or test it, and every model that refs it recomputes it. The import CTEs at the
+      top of each of your models are the same idea written by hand: each names what the model reads before
+      the logic that uses it.
+debrief: >-
+  The order of the nine scripts is no longer anyone's memory: it is computed from the refs in the SQL, the
+  same way every time, and a typo or a cycle stops the build with a sentence naming the models. Notice where
+  the knowledge moved. Each model states only what it reads, locally, and the global order follows; add a
+  tenth model and nothing else changes. Notice also the two kinds of test in your file. The unit tests
+  checked your runner once, on projects you invented. Nothing yet checks the data the runner builds: if the
+  rates model loses the dollar row, every model still builds and the report is wrong. That is the next ticket.

@@ -1,0 +1,66 @@
+id: A1.B2.part1
+title: "Part 1: Read the files"
+type: boss
+brief_mode: specified
+npc: dev
+xp: 50
+datasets: [v1/universe.csv]
+concepts: [py.files, py.csv_json, py.pathlib, py.validation, py.exceptions, py.modules]
+revisits: [py.comprehensions, py.dicts]
+brief: |
+  Three files arrive before the market opens, and nothing downstream may run until each has been read and
+  judged fit to use. From Dev's handover note:
+
+  > **`read_positions(path)`** reads the custodian's position export and returns a list of rows in file
+  > order. Each row is a dict with seven keys: `line`, the row's line number in the file (the header is
+  > line 1), and the six fields `account`, `ticker`, `quantity`, `price`, `currency`, `market_value` as
+  > **text, exactly as they arrived**. Do not strip, convert or correct anything here: the rejects file
+  > must be able to show what the custodian actually sent.
+  >
+  > - Fields may be quoted, and a quoted field may contain a comma: `"12,000"` is one field.
+  > - A completely empty line is not a row. Skip it; it still counts when lines are numbered.
+  >   (`csv.reader` gives an empty list for such a line, and a reader's `line_num` is the number of the
+  >   line it has just read.)
+  > - The first line is the header. It must name the six columns in that order. Capital letters and
+  >   spaces around a name do not matter; anything else does.
+  > - The last line is the trailer, `TRAILER,<count>`: the custodian's own count of the rows it sent. It
+  >   is not a row.
+  > - Every row must have exactly six fields.
+  >
+  > If the header is wrong, the trailer is missing, its count is not a whole number or does not equal the
+  > number of rows, or any row has the wrong number of fields, the file cannot be trusted: raise
+  > `ValueError` and return nothing. If the file does not exist, `FileNotFoundError` is the right error.
+  > Let it through.
+  >
+  > **`load_fx_rates(path)`** reads the vendor's rate file and returns a dict mapping each currency code
+  > to US dollars per one unit of that currency, as a `float`. Codes come back in upper case without
+  > surrounding spaces. The file is JSON: an object whose `base` must be `"USD"` and whose `rates` maps
+  > codes to rates. A rate may be a number or text that is a number; it must be finite and greater than
+  > zero. A wrong or missing `base`, a missing `rates`, or a bad rate raises `ValueError`, and for a bad
+  > rate the message names the currency. (A file that is not valid JSON already raises a `ValueError` of
+  > its own. That is fine.)
+  >
+  > **`load_securities(path)`** returns a dict mapping every ticker in the firm's universe to its listing
+  > currency. The Screener's parser now lives in the firm package: `vh.universe.load_universe(path)`
+  > returns the clean records. Import it. Do not paste it.
+  >
+  > Dev
+
+  Each function takes a path as text or as a `pathlib.Path`. The real files are in your workspace:
+  `positions.csv`, `fx_rates.json` and `universe.csv`. The checks also call your functions with files of
+  their own.
+acceptance:
+  - "`read_positions(\"positions.csv\")` returns 47 rows of untouched text, each with its line number"
+  - "A changed header, a bad or missing trailer, or a row with the wrong number of fields raises `ValueError`"
+  - "`load_fx_rates` returns upper-case codes mapped to positive floats and raises `ValueError` for an unusable file"
+  - "`load_securities` builds its lookup from `vh.universe.load_universe` and covers all 60 companies"
+hints:
+  - "Sort the faults before you write any code. Which of them spoil one row, and which make the whole file untrustworthy? This part deals only with the second kind. And ask what you must know about the file before you can decide which lines are rows."
+  - "The standard library reads both formats: `csv.reader` handles quoted fields and gives an empty list for an empty line, and its `line_num` is the number of the line just read; `json.load` turns the rate file into dicts. `open()` accepts a `Path` as readily as text. `float()` raises `TypeError` for `None` and `ValueError` for text that is not a number, and `math.isfinite` rejects `nan` and `inf`. Import `load_universe` from `vh.universe`."
+  - "`read_positions`: read every non-empty line into a list of (line number, fields) first. Check the first against the six expected names after stripping and lower-casing them. Check that the last has `TRAILER` as its first field and convert its second with `int()` inside a `try`. Everything in between is a row: insist on six fields, then build the dict from the line number and the fields. Compare the number of rows with the trailer's count last. `load_fx_rates`: check `base` and `rates`, then loop over the rates, converting each inside a `try` that catches `TypeError` and `ValueError` and raises a `ValueError` naming the currency. `load_securities`: a dict comprehension over the records `load_universe` returns."
+debrief: >-
+  Nothing in this part cleaned a single value, and that was deliberate. You separated two questions that
+  are usually tangled together: is this file fit to be read at all, and is each row in it fit to be used?
+  The first has a yes-or-no answer and a hard stop. The trailer check is the cheapest control in data
+  operations and the one most often skipped: it costs one comparison and it is the only thing that
+  distinguishes a quiet file from half a file.

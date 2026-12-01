@@ -1,0 +1,140 @@
+id: A5.10
+title: Data quality
+npc: dev
+location: data_eng
+estimated_minutes: 120
+
+ticket:
+  subject: Nine days without a move
+  summary: >-
+    A stale Highveld Utilities price sat in the database for nine days until a client asked Camille why
+    their statement had not moved. Nothing in the pipeline was checking. Write the checks, reconcile the
+    book against the custodian, and make every published price traceable to the line it came from.
+  dialog:
+    - who: dev
+      text: "Camille came down this morning. A client rang her about their June statement: their Highveld holding had not moved for a week."
+    - who: dev
+      text: "The vendor sent the same close six days running and we loaded it six times. Every load succeeded. Nine days before anyone noticed, and the one who noticed was a client."
+    - who: player
+      text: "The pipeline checks that the file arrived. Nothing checks whether what is in it makes sense."
+    - who: dev
+      text: "And nothing checks our book against the custodian's either. Naledi asked last month whether they agree, and I said probably."
+    - who: dev
+      text: "I want checks that run every morning and tell me what is wrong, by name and by date. And when Camille asks where a price on a statement came from, I want to be able to show her the line."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: sql.quality_checks
+    prompt: "The vendor's feed covers 12 tickers over 250 weekdays and has 2,985 lines, no two with the same date and ticker. Ten of them have an empty close. How many (weekday, ticker) pairs have no line at all?"
+    answer: 15
+    tolerance: 0
+    explain: >-
+      12 x 250 = 3,000 pairs should exist; 2,985 lines are present, so 15 are absent. The ten empty closes
+      are a different failure: their lines exist, so they are not among the 15. Completeness has two parts,
+      rows that are missing and values that are missing, and only the second can be found by looking at the
+      table on its own. The first needs a count of what should be there.
+  - id: q2
+    type: mcq
+    concept: sql.quality_checks
+    prompt: "In the firm's clean price history, the longest run of identical closes for these twelve shares is three days (Queensway Land in March). The vendor's stale fault repeated a price for six. Where should the stale-price threshold be set, and how was that decided?"
+    options:
+      - "Two days: any repeat at all is suspicious"
+      - "Four days: above anything the clean history shows, so genuine quiet spells pass, and below the fault, so it is caught. The threshold comes from looking at data known to be good"
+      - "Seven days: well above the fault, to be safe"
+      - "It does not matter, as long as the check runs every day"
+    answer: 1
+    explain: >-
+      A threshold of two or three would flag Queensway's genuine quiet week; people learn to ignore a check
+      that cries wolf, and then ignore it on the day it matters. Seven would let the fault through. Four is
+      the calibrated choice for this history, and it remains a choice: a suspended share will trip it, and
+      a two-day repeat will not.
+  - id: q3
+    type: mcq
+    concept: sql.quality_checks
+    prompt: "Which query lists the feed's tickers that are not in `securities`?"
+    options:
+      - "`SELECT f.ticker FROM feed_prices AS f JOIN securities AS s ON s.ticker = f.ticker WHERE s.ticker IS NULL`"
+      - "`SELECT f.ticker FROM feed_prices AS f LEFT JOIN securities AS s ON s.ticker = f.ticker WHERE s.ticker IS NULL`"
+      - "`SELECT f.ticker FROM feed_prices AS f, securities AS s WHERE s.ticker <> f.ticker`"
+      - "`SELECT ticker FROM feed_prices GROUP BY ticker HAVING COUNT(*) = 0`"
+    answer: 1
+    explain: >-
+      An anti-join keeps the rows with no partner. A LEFT JOIN keeps every feed row and fills the
+      securities columns with NULL where nothing matched, and the WHERE clause keeps exactly those. The
+      inner join never produces an unmatched row, so its result is always empty: a check that can never
+      fail. The third pairs every feed row with every other security and returns almost everything; the
+      fourth asks for groups that cannot exist.
+  - id: q4
+    type: mcq
+    concept: sql.reconciliation
+    prompt: "The custodian's statement and the firm's book both hold 19,002,059 shares in total. What does that establish?"
+    options:
+      - "That every position agrees"
+      - "That no file was lost and nothing was counted twice in total; offsetting differences, such as 1,000 shares too many in one position and 1,000 too few in another, are still possible, so positions must be compared one by one"
+      - "Nothing at all"
+      - "That the prices agree as well"
+    answer: 1
+    explain: >-
+      A control total is cheap and catches the gross failures: a missing page, a duplicated batch, a
+      truncated file. It cannot see errors that cancel, a quantity booked to the wrong account, or two
+      tickers swapped. That is why reconciliation goes from the totals down to each position, and why the
+      position-level breaks must add up to the difference in the totals.
+  - id: q5
+    type: mcq
+    concept: sql.data_lineage
+    prompt: "Every price in `prices_clean` records the batch, the file and the line it came from. What does that let the firm do?"
+    options:
+      - "Prove that every published price is correct"
+      - "Trace any price on a statement to the exact line the vendor sent, see whether a check flagged it, and re-check exactly those lines if a rule changes"
+      - "Load the file faster"
+      - "Skip the quality checks for rows with lineage"
+    answer: 1
+    explain: >-
+      Lineage answers "where did this number come from?" with a query. It does not make a number right: a
+      wrong vendor line is traced just as faithfully as a right one. What it provides is evidence and
+      reproducibility, which a client dispute, an auditor or a corrected rule all need.
+
+explore:
+  intro: |
+    **The vendor's feed for twelve shares is loaded into a database in memory**, with the firm's own
+    database attached as `firm`. The playground finds runs of identical closes. Use it to see how a
+    threshold is chosen, what a calendar finds that the table alone cannot, and what only a second source
+    can show.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/firm.db, v1/market/exports/prices_feed_with_gaps.csv]
+  experiments:
+    - id: e1
+      prompt: "The playground looks for runs of at least `MIN_DAYS = 6` identical closes and finds Highveld. Set `MIN_DAYS = 3` and run again."
+      insight: >-
+        Queensway Land appears: 6.45 for three days in a quiet March week, which is a genuine price. At three
+        the check cries wolf; at four it catches Highveld and nothing else in this data. Thresholds are
+        chosen by running the check on data you trust.
+    - id: e2
+      prompt: "Count what is missing. Build every weekday from the first date to the last (a recursive CTE, `date(day, '+1 day')` and `strftime('%w', day)`), cross join the distinct tickers, and anti-join `feed_prices`. Store the result, or its count, in `missing`."
+      insight: >-
+        Fifteen (weekday, ticker) pairs have no line. None of them could be found by querying the feed on
+        its own: a missing row only becomes visible against a definition of what should be there.
+    - id: e3
+      prompt: "Reconcile with a second source. Join `feed_prices` to `firm.prices` on date and ticker and keep the lines whose closes differ by more than 0.005. Store them, or their count, in `breaks`, then look at which tickers they belong to."
+      insight: >-
+        138 breaks, and 130 of them are NGB before 18 May. The share split two-for-one and the vendor never
+        adjusted the history, so every earlier close is exactly double. Within the feed those prices are
+        consistent, and no check that compares the feed with itself can see them. A second source can.
+
+capability:
+  id: price_quality_gate
+  name: Data quality gate
+  description: >-
+    Every morning the price feed passes through checks for completeness, uniqueness, validity, freshness
+    and referential integrity; failures are listed by date and line, only clean prices reach client
+    statements, each with its lineage, and the firm's book is reconciled with the custodian's.
+
+debrief:
+  - who: dev
+    text: "First morning with the gate. It held back five Highveld closes from June, three prices with a slipped decimal point and ten empty ones, and published the rest. The report fits on one screen."
+  - who: camille
+    text: "I asked Dev where the Highveld price on a client's 24 June statement came from. He gave me the vendor's file name and the line number. I did not know that was a question one could answer."
+  - who: dev
+    text: "And the custodian reconciliation found the Whitlock trades from the 30th that nobody had booked. Naledi says that is the first time the book and the custodian have been shown to agree, rather than assumed to."

@@ -1,0 +1,41 @@
+id: R.a5_12_risk_pack_rebuild
+title: What a change to the returns model must rebuild
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [sql.dbt_models]
+brief: |
+  > Ingrid's risk pack has its own models now, and I keep rebuilding all of them whenever one changes,
+  > which takes most of the morning. Can you give me the list of what actually needs rebuilding, in an
+  > order that works? D.R.
+
+  The pack is described as a dict from each model's name to the list of models it reads (its refs):
+
+  ```python
+  RISK_PACK = {
+      "stg_prices": [], "stg_fx": [], "stg_positions": [],
+      "returns_daily": ["stg_prices"],
+      "vol_63d": ["returns_daily"],
+      "var_95": ["returns_daily", "stg_positions", "stg_fx"],
+      "liquidity": ["stg_prices", "stg_positions"],
+      "risk_pack": ["vol_63d", "var_95", "liquidity"],
+  }
+  ```
+
+  Write **`rebuild_list(deps, changed)`**: every model in `changed` and every model built from any of them,
+  directly or through others, each once, in an order that builds each model after any model it reads that
+  is also on the list; when several are ready, the alphabetically first goes next. Models not on the list
+  already exist and are not rebuilt. An unknown name in `changed` raises `KeyError`. Do not modify `deps`.
+acceptance:
+  - "`rebuild_list(RISK_PACK, [\"returns_daily\"])` is `[\"returns_daily\", \"var_95\", \"vol_63d\", \"risk_pack\"]`"
+  - "Several changed models give one list, each model once, in a working order"
+  - "An unknown model raises `KeyError`; `deps` is unchanged"
+hints:
+  - "Two steps: which models can a change reach, and in what order should those be built? The first follows the refs backwards."
+  - "Turn the refs round into a dict of children, walk from the changed models to collect everything downstream, then order that set with Kahn's algorithm, considering only refs that are inside the set."
+  - "Collect: start a set with the changed models and a list to visit; for each model visited, add its children that are not yet in the set. Order: repeatedly take the alphabetically first model in the set that is not yet placed and whose refs inside the set are all placed."
+debrief: >-
+  A change to `returns_daily` rebuilds four models out of eight, and `liquidity`, which reads the same prices
+  but not the returns, is left alone. That list is downstream lineage put in build order, which is what
+  `dbt build --select returns_daily+` computes. It is also the list of reports whose numbers the change can
+  alter, and so the list to check before anything is sent out.

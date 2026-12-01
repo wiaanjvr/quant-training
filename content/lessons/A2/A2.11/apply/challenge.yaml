@@ -1,0 +1,148 @@
+id: A2.11.apply
+title: Ingrid's scenario run, on every core
+type: programming_puzzle
+brief_mode: specified
+npc: ingrid
+concepts: [py.multiprocessing, py.gil]
+revisits: [py.pure_functions, py.optimisation, py.profiling, py.references]
+sandbox: {processes: true}
+brief: |
+  The positions now load in seconds. The run itself still takes five hours. For every client portfolio
+  and every stress scenario it calls `risklib.simulate_tail(portfolio, scenario)`, which is pure Python,
+  never waits on anything, and keeps exactly one core busy. Dev's thread pool made no difference to it at
+  all. Ingrid Solberg has written down what she needs.
+
+  > The workstation has eight cores and my run uses one. Two functions.
+  >
+  > **`run_stress(portfolios, scenarios, workers=4)`**
+  > Every portfolio under every scenario. Return a dict of client id to that client's list of
+  > `TailResult`, one per scenario in the order of `scenarios`, with the clients in the order of
+  > `portfolios`. The simulations are to be shared between `workers` processes.
+  >
+  > On the real book a portfolio carries years of position history, and sending one to another process
+  > means pickling all of it. However many scenarios there are, each portfolio is to make that journey no
+  > more than once per run.
+  >
+  > With `workers=1`, or with fewer than two portfolios, there is nothing to share out: compute in the
+  > calling process and start no pool at all.
+  >
+  > `simulate_tail` raises `ValueError` for a portfolio whose weights do not sum to 1. Let that error stop
+  > the run. A book with a number silently missing is worse than no book.
+  >
+  > **`worst_by_client(report)`**
+  > Takes what `run_stress` returns. For each client, the scenario that hurts most: a dict of client id
+  > to a pair `(scenario name, tail_return)`, the one with the most negative `tail_return`. It must not
+  > change the report it is given.
+  >
+  > I.S.
+
+  `risklib.py` is in your workspace, and its docstrings describe `Portfolio`, `Scenario`, `TailResult` and
+  `simulate_tail`. Every `TailResult` records the id of the process that computed it. `sample_book()`
+  returns eight portfolios and four scenarios to experiment with, and `shipments()` reports how many times
+  each portfolio has been pickled since the last `reset_shipments()`. Create your pool with
+  `multiprocessing.get_context("fork")`, the only start method the workstation's sandbox supports.
+
+  When your functions work, time `run_stress` on the sample book with `workers=1` and with `workers=4`,
+  and print `shipments()` after each. The questions after you pass are about what you find.
+acceptance:
+  - "`run_stress` returns client id to a list of `TailResult`: clients in the order of `portfolios`, results in the order of `scenarios`"
+  - "With two or more portfolios and `workers` of two or more, the simulations run in more than one worker process, never more than `workers`, and never in the calling process"
+  - "No portfolio is pickled more than once per run, however many scenarios there are"
+  - "`workers=1`, a single portfolio or an empty book is computed in the calling process, with no pool"
+  - "A `ValueError` from `simulate_tail` stops the run; `worst_by_client` returns `(scenario, tail_return)` pairs and leaves the report unchanged"
+hints:
+  - "What is the smallest piece of work that needs each portfolio only once? And who has to be able to find your worker function: this process, or a different one that knows it only by name?"
+  - "`concurrent.futures.ProcessPoolExecutor(max_workers=..., mp_context=multiprocessing.get_context(\"fork\"))` and its `map`. The function you give the pool must be a top-level `def` that takes everything it needs as its argument and returns its results. For the worst scenario, `min` accepts a `key`."
+  - "Write a top-level worker that takes one portfolio together with the scenarios and returns that portfolio's list of results. One task per portfolio means one pickle per portfolio. In `run_stress`, build one task for each portfolio. If `workers` is 1 or there are fewer than two tasks, call the worker directly in a loop. Otherwise map it over the tasks on a process pool: `map` keeps the order of the tasks, so pairing its output with the portfolios gives the dict. Catch nothing: an error raised in a worker is re-raised in the parent when its result is read."
+  - |
+    ```
+    stress_client(task):                      (top level, not inside run_stress)
+        portfolio, scenarios = task
+        give back [simulate_tail(portfolio, scenario), for each scenario]
+
+    run_stress(portfolios, scenarios, workers):
+        tasks = [(portfolio, scenarios), for each portfolio]
+        if workers is 1, or there are fewer than two tasks:
+            results = [stress_client(task), for each task]
+        else:
+            with a process pool of `workers` processes (fork context):
+                results = list of pool.map(stress_client, tasks)
+        give back {client id: result}, pairing portfolios with results in order
+
+    worst_by_client(report):
+        for each client and its results:
+            hardest = the result with the smallest tail_return
+            worst[client] = (hardest's scenario, hardest's tail_return)
+    ```
+  - |
+    ```python
+    def stress_client(task):
+        portfolio, scenarios = task
+        return [simulate_tail(portfolio, scenario) for scenario in scenarios]
+
+    fork = multiprocessing.get_context("fork")
+    with ProcessPoolExecutor(max_workers=workers, mp_context=fork) as pool:
+        results = list(pool.map(stress_client, tasks))
+    ```
+    `stress_client` sits at the top level of the file, and the `with` block belongs inside `run_stress`,
+    on the branch that is taken when there is something to share out.
+understanding:
+  - id: u1
+    type: numeric
+    concept: py.multiprocessing
+    prompt: >-
+      Ingrid's real book has 300 portfolios and 12 scenarios. Suppose every (portfolio, scenario) pair
+      were submitted to the pool as a task of its own. How many times in one run would a portfolio be
+      pickled, counting every portfolio?
+    answer: 3600
+    tolerance: 0.5
+    explain: >-
+      300 x 12 = 3,600: each task carries its own pickled copy of the portfolio it needs, so every
+      portfolio crosses to a worker twelve times. One task per portfolio, carrying all twelve scenarios,
+      makes it 300. `shipments()` showed you the same thing on the sample book. The simulations are
+      identical either way; what changes is how much copying surrounds them.
+  - id: u2
+    type: mcq
+    concept: py.multiprocessing
+    prompt: >-
+      A colleague's worker function appends each `TailResult` to a module-level list called `ALL_RESULTS`
+      and returns nothing. After the pool has finished, what does the parent process find in
+      `ALL_RESULTS`?
+    options:
+      - "Every result, in the order the workers finished"
+      - "Every result, but in an unpredictable order, because the appends raced"
+      - "Nothing: each worker appended to the copy of the list in its own memory"
+      - "A PicklingError, because lists cannot be shared between processes"
+    answer: 2
+    explain: >-
+      A process has its own memory. Each worker appended to its own `ALL_RESULTS`, and those lists vanished
+      when the workers exited. Nothing raced, because nothing was shared. The return value is the only
+      route from a worker back to the parent, which is why a worker should be a pure function: arguments
+      in, result out.
+  - id: u3
+    type: mcq
+    concept: py.multiprocessing
+    prompt: >-
+      You time the sample book once with `workers=1` and once with `workers=4` and get 0.92 and 0.31
+      seconds. Ingrid asks whether she can tell the risk committee the run is now "three times faster".
+      What is the sound answer?
+    options:
+      - "Yes: 0.92 / 0.31 is 2.97, and arithmetic does not lie"
+      - "Yes, and with eight workers it will be six times faster"
+      - "Not yet. One timing of each on a small sample is noisy, and start-up and pickling are a different share of a five-hour run. Repeat the measurement, then measure the real book"
+      - "No: the speed-up should have been exactly four, so something is broken"
+    answer: 2
+    explain: >-
+      A single pair of timings on a half-second job measures the machine's mood as much as the code.
+      A2.10's rule applies: repeat, take the best or the median, and measure the workload you care
+      about. The fixed costs of a pool (starting workers, copying data) loom large in a short run and
+      shrink in a long one, while the part of the job that stays sequential caps the gain however many
+      cores are added. Less than four times on four workers is normal, not a fault.
+debrief: >-
+  The reference sends one task per portfolio: the portfolio and all of its scenarios. That is the unit of
+  work, big enough to be worth a journey to another process and small enough that eight cores can share
+  the book. Its worker reads its argument and returns a list, and it could not usefully do anything else:
+  whatever a worker changes, it changes in its own copy. Notice also what the reference does not do. It
+  does not start a pool for one portfolio, and it does not catch the `ValueError`: the pool carries a
+  worker's exception back to the parent and raises it there, so a bad portfolio stops the run as loudly
+  as it would in a plain loop.

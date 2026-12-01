@@ -1,0 +1,156 @@
+id: A3.12
+title: "Polars and efficient computation at scale"
+npc: dev
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: The fee run ran out of memory
+  summary: >-
+    Dev's quarterly fee script builds a table of every account, every day and every share, and the office
+    machine runs out of memory before it finishes. Rebuild the fee run so that it fits, reconciles to the cent
+    with every fee the firm charged, and is timed honestly against the version it replaces.
+  dialog:
+    - who: dev
+      text: "The quarterly fee run died again last night. Memory error, somewhere in the third quarter of last year."
+    - who: player
+      text: "How big is the transaction history?"
+    - who: dev
+      text: "That is the embarrassing part: not very. My script values every account on every business day for every share, then throws away all but twelve days of it. And every ticker is a separate Python string, millions of times over."
+    - who: dev
+      text: "Tobias says use Polars. Naledi says buy more memory. I would settle for a run that finishes and reproduces every fee we charged, to the cent."
+    - who: dev
+      text: "And if you tell me one is faster than the other, show me how you timed it. I have been lied to by stopwatches before."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.polars_expressions
+    prompt: "A group-by in Polars. What does this print? Type the output exactly."
+    code: |
+      import polars as pl
+
+      df = pl.DataFrame({"account": ["A", "B", "A", "B"], "amount": [100.0, -40.0, 25.0, -10.0]})
+      out = df.group_by("account").agg(pl.col("amount").sum()).sort("account")
+      print(out["amount"].to_list())
+    answer: "[125.0, -50.0]"
+    explain: >-
+      `group_by` splits the rows by account, `agg` applies the expression `pl.col("amount").sum()` within each
+      group, and the result has one row per account: A is 100 + 25, B is -40 - 10. The `sort` matters:
+      Polars does not promise any order for the groups, so without it the two values could come back either
+      way round from one run to the next.
+  - id: q2
+    type: mcq
+    concept: ds.polars_expressions
+    prompt: "What does `plan` hold once this line has run?"
+    code: |
+      plan = (
+          pl.scan_parquet("transactions.parquet")
+          .filter(pl.col("type") == "FEE")
+          .select("account_id", "amount")
+      )
+    options:
+      - "A DataFrame of the fee rows, already read from the file"
+      - "A query plan: nothing has been read. When it is collected, Polars reads only the columns it needs and drops non-fee rows during the scan"
+      - "The whole file in memory, filtered when it is printed"
+      - "An error, because a filter must come after a select"
+    answer: 1
+    explain: >-
+      `scan_parquet` starts a `LazyFrame`, and each method adds a step to a plan. Nothing touches the file until
+      `collect()`. Because the optimiser sees the whole plan first, it reads three of the nine columns
+      (`type` is needed for the filter) and applies the filter while scanning, so the full table never sits in
+      memory. `plan.explain()` prints the optimised plan if you want to see it.
+  - id: q3
+    type: predict
+    concept: ds.memory_dtypes
+    prompt: "A rand account's value, stored in 32 bits to save memory. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      value = 503_832_611.27
+      print(float(np.float32(value)))
+    answer: "503832608.0"
+    explain: >-
+      A `float32` keeps about seven significant digits. Near five hundred million the gap between neighbouring
+      `float32` values is 32, so the stored number is the nearest multiple of 32: the cents and 3.27 rand of
+      the value are gone. Fine for drawing a chart; not fine for a fee that must be right to the cent.
+  - id: q4
+    type: mcq
+    concept: ds.benchmarking
+    prompt: "Dev wants to know whether the Polars fee run is faster than the pandas one. Which comparison is fair?"
+    options:
+      - "Run each once and compare the two times"
+      - "Run the pandas version first and the Polars version second, then compare"
+      - "Check that both give the same fees; then run each once to warm up, time several more runs of each on the same input, and compare the medians, including any conversion the job needs"
+      - "Take the fastest Polars run and the slowest pandas run, to show the size of the gain"
+    answer: 2
+    explain: >-
+      A single run includes one-off costs (imports, caches, starting threads) and whatever else the machine was
+      doing. Warm-up runs remove the first; repeats and the median dampen the second. Comparing results first
+      makes sure both are doing the same work, and the timing must include what the real job does, such as
+      converting the data. Picking the fastest of one and the slowest of the other is not a benchmark but an
+      advertisement.
+  - id: q5
+    type: mcq
+    concept: ds.memory_dtypes
+    prompt: "In pandas, `account_id` as text takes about 345,000 bytes for 6,166 rows, and about 12,000 as `category`. Converted the same way, `transaction_id` grows from about 345,000 bytes to 490,000. Why?"
+    options:
+      - "Because transaction ids are longer strings than account ids"
+      - "Because a category stores each distinct value once and gives every row a small code; there are only 72 accounts, but every transaction id is unique, so nothing is shared and the codes are pure overhead"
+      - "Because pandas cannot convert identifiers to categories"
+      - "Because the column is the primary key"
+    answer: 1
+    explain: >-
+      A categorical column is a lookup table of distinct values plus one small integer per row. It saves memory
+      in proportion to how often values repeat: 72 account ids across 6,166 rows repeat about 86 times each.
+      A column whose values are all different still has to store every value, and now a code and a lookup
+      table as well, so it grows. Measure before converting.
+
+explore:
+  datasets: [v1/market/transactions.parquet]
+  intro: |
+    **The firm's transaction history is in the playground, loaded twice**: once by pandas and once by Polars.
+    The code measures both and adds up the fees charged in each currency both ways, with a stopwatch round
+    each.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Shrink the pandas frame. Set `compact = pandas_tx.astype({\"account_id\": \"category\", \"type\": \"category\", \"ticker\": \"category\", \"currency\": \"category\"})` and print `compact.memory_usage(deep=True).sum()`."
+      insight: >-
+        From about two million bytes to well under one million, with every value unchanged. Most of the
+        original frame was not data but Python objects wrapped around short repeated strings. Categoricals pay
+        off when values repeat; the unique `transaction_id` still costs what it did.
+    - id: e2
+      prompt: "Measure what 32 bits cost. Set `zar = polars_tx.filter(pl.col(\"currency\") == \"ZAR\")[\"amount\"]` and `drift = zar.cast(pl.Float32).sum() - zar.sum()`, and print `drift`."
+      insight: >-
+        About -32.73 rand: the sum of the rand amounts is wrong by more than thirty rand when they are stored in
+        32 bits, before a single fee has been calculated. Large amounts, and long sums of them, are exactly where
+        `Float32` runs out of digits. Money stays in `Float64`.
+    - id: e3
+      prompt: "Make it lazy. Build `plan = pl.scan_parquet(\"transactions.parquet\").filter(pl.col(\"type\") == \"FEE\").select(\"account_id\", \"amount\")` and `print(plan.explain())`."
+      insight: >-
+        The plan shows `PROJECT 3/9 COLUMNS` and a `SELECTION` inside the scan: Polars will read three columns,
+        not nine, and drop the non-fee rows as it reads. A lazy query lets the optimiser see everything you are
+        about to do and skip the work you are not going to use.
+    - id: e4
+      prompt: "Replace the stopwatches with an honest benchmark: run each version once to warm up, then time seven runs of each, and store the medians (`statistics.median`) in `pandas_ms` and `polars_ms`."
+      insight: >-
+        Compare the medians with the single timings above: the first run of each was slower, and the gap
+        between the libraries is a few milliseconds either way. On six thousand rows that is overhead, not a
+        verdict. The result tells you how to time; it tells you nothing about forty million rows.
+
+capability:
+  id: polars_fee_run
+  name: Polars fee run
+  description: >-
+    The quarterly fee run recomputes every account's fee from the transaction history in Polars, reconciles
+    each one to the cent with what was charged, and comes with honest measurements of its memory and speed.
+
+debrief:
+  - who: dev
+    text: "The fee run finished in under a second, and all seven hundred and ninety-seven fees match what we charged. To the cent. I checked the rand accounts twice."
+  - who: dev
+    text: "I also kept your benchmark. Tobias asked which library was faster and I said it depends on the size of the data, and showed him the medians. He nearly smiled."
+  - who: dev
+    text: "Naledi has withdrawn her request for more memory. She is asking for a second monitor instead."

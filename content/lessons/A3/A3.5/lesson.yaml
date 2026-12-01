@@ -1,0 +1,172 @@
+id: A3.5
+title: "Data transformations: reshaping and time"
+npc: tobias
+location: quant_lab
+estimated_minutes: 75
+
+ticket:
+  subject: Forty-seven thousand rows and not one month-end
+  summary: >-
+    The vendor delivers prices one row per company per day. Tobias's monthly performance pack needs one column
+    per company and the return over each month, and last month's version averaged daily returns to get it.
+  dialog:
+    - who: tobias
+      text: "The monthly performance pack. Page three is a table of month-end returns for every company we follow. Last month's was wrong."
+    - who: player
+      text: "Wrong how?"
+    - who: tobias
+      text: "Whoever built it averaged the daily returns for each month and called the result a monthly return. Every figure was about a twentieth of what it should have been. Nobody noticed, because they were all small together."
+    - who: tobias
+      text: "The vendor's file is one row per company per day. I need one column per company, one row per month-end, and returns measured from one month-end price to the next. Nothing averaged, nothing invented where a price is missing."
+    - who: player
+      text: "So: reshape it, change its frequency, then compute returns. In that order."
+    - who: tobias
+      text: "In that order, and checked. Ingrid will want the same table for her risk sheet once she hears it exists."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.pandas_reshape
+    prompt: "Five rows of a long price file are pivoted. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      long = pd.DataFrame({
+          "date": ["2026-01-02", "2026-01-02", "2026-01-05", "2026-01-05", "2026-01-06"],
+          "ticker": ["ALD", "BWS", "ALD", "BWS", "ALD"],
+          "close": [66.0, 10.5, 67.0, 10.4, 68.0],
+      })
+      wide = long.pivot(index="date", columns="ticker", values="close")
+      print(wide.shape, int(wide.isna().sum().sum()))
+    answer: "(3, 2) 1"
+    explain: >-
+      Three distinct dates make three rows and two tickers make two columns. BWS has no row for 6 January, so
+      its cell in the wide table is NaN: one missing value. In the long file the gap was invisible, because a
+      row that is not there cannot be counted. Pivoting makes every missing (date, ticker) pair visible.
+  - id: q2
+    type: mcq
+    concept: ds.pandas_reshape
+    prompt: >-
+      The vendor resends one row: ALD on 5 January now appears twice, once with a close of 67.00 and once with
+      68.00. What do `pivot` and `pivot_table` (with the same index, columns and values) do?
+    options:
+      - "Both keep the first close, 67.00"
+      - "`pivot` raises a ValueError; `pivot_table` silently reports 67.50, the average of the two"
+      - "Both raise a ValueError"
+      - "`pivot` keeps the last close; `pivot_table` keeps the first"
+    answer: 1
+    explain: >-
+      `pivot` reshapes, and a cell with two candidate values cannot be reshaped, so it refuses. `pivot_table`
+      summarises, and its default summary is the mean, so it produces 67.50: a price at which ALD never traded
+      that day. For reshaping a price file you want the refusal, which tells you the delivery is wrong.
+  - id: q3
+    type: predict
+    concept: ds.pandas_resample
+    prompt: "Four closes either side of a month-end are resampled. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      closes = pd.Series(
+          [100.0, 101.0, 99.0, 102.0],
+          index=pd.to_datetime(["2024-03-27", "2024-03-28", "2024-03-29", "2024-04-01"]),
+      )
+      month_end = closes.resample("ME").last()
+      print(month_end.index[0].date(), month_end.iloc[0])
+    answer: "2024-03-31 99.0"
+    explain: >-
+      `"ME"` labels each month with its last calendar day, 31 March, even though that was a Sunday and nothing
+      traded. `.last()` takes the last close inside the month, Friday 29 March's 99.0. The label is a
+      convention; the value is the last trading day's close. The 102.0 of 1 April belongs to April.
+  - id: q4
+    type: numeric
+    concept: fin.compounding
+    prompt: >-
+      A share closes February at 100. On the first trading day of March it rises 10%; on the second it falls
+      10%; then it does not move for the rest of the month. What is its return for March, as a decimal?
+    answer: -0.01
+    tolerance: 0.0001
+    explain: >-
+      The March month-end price is 100 x 1.1 x 0.9 = 99, so the month's return is 99 / 100 - 1 = -0.01. Adding
+      the daily returns gives 0.0 and averaging them gives 0.0 too; both are wrong, because returns compound.
+      Measuring from one month-end price to the next cannot make this mistake.
+  - id: q5
+    type: predict
+    concept: ds.pandas_pct_change
+    prompt: >-
+      One close is missing. What does this print? Type the output exactly (pandas will also print a warning,
+      which is not part of the output).
+    code: |
+      import numpy as np
+      import pandas as pd
+
+      closes = pd.Series([40.0, np.nan, 50.0])
+      print(closes.pct_change().iloc[1:].tolist(), closes.pct_change(fill_method=None).iloc[1:].tolist())
+    answer: "[0.0, 0.25] [nan, nan]"
+    explain: >-
+      By default `pct_change` forward-fills first, treating the missing close as 40.0 again: a return of 0.0 on
+      a day with no price, then 0.25 for a move that actually took two days. With `fill_method=None` the
+      missing close gives a missing return, and so does the next day, which has no price to compare with.
+      The second answer is the honest one.
+  - id: q6
+    type: numeric
+    concept: ds.pandas_rolling
+    prompt: >-
+      Over the last 63 trading days a share's daily returns have a standard deviation of 0.0126. What is its
+      annualised volatility on the firm's convention of 252 trading days, as a decimal to two places?
+    answer: 0.20
+    tolerance: 0.001
+    explain: >-
+      0.0126 x sqrt(252) = 0.0126 x 15.87 = 0.200, or 20% a year. Volatility scales with the square root of
+      time, because the variances of independent daily returns add up. Multiplying by 252 instead would give
+      3.18, a 318% volatility, which should make anyone suspicious.
+
+explore:
+  intro: |
+    **The vendor's file is in your workspace as `prices.csv`.** The playground pivots it to one column per
+    company, takes month-ends and monthly returns for three companies, and a rolling volatility.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes
+    it. One of them asks you to make pandas raise an error on purpose.
+  datasets: [v1/market/prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Make the vendor resend a row. Just before the `pivot` line, add `prices = pd.concat([prices, prices.tail(1)])` and run. Read the error. Then change `pivot` to `pivot_table` and run again."
+      insight: >-
+        `pivot` refuses: one (date, ticker) cell has two candidate values, and it will not choose. `pivot_table`
+        runs without a murmur, because it averages the duplicates. With an identical resend the average
+        changes nothing; with a corrected close it would quietly report a price between the two. Keep `pivot`
+        for reshaping, and let a bad delivery fail.
+    - id: e2
+      prompt: "Create `summed`, each month's daily returns added up: `summed = daily.resample(\"ME\").sum()`. Print it beside `monthly` and compare the same months."
+      insight: >-
+        Close, and never quite equal, and the gap is widest in the volatile months: adding returns ignores
+        compounding. Averaging them would be worse still, a daily rate about a twentieth of the monthly one.
+        The month-end prices are the only source of a month-end return that needs no approximation.
+    - id: e3
+      prompt: "Blank one month-end price. After the `month_end = ...` line, add `month_end.loc[\"2024-03-31\", \"ALD\"] = np.nan`. Then delete `fill_method=None` from the `monthly` line, run, and look at ALD for March and April 2024."
+      insight: >-
+        March shows a return of exactly 0.0 and April's return is measured from the end of February. pandas
+        filled the missing price forward before computing the change, inventing a flat month and a two-month
+        move. Put `fill_method=None` back: both months become NaN, which is the truth.
+    - id: e4
+      prompt: "Change `window` from 21 to 252 and run. Compare the latest volatilities and the number of missing values at the start."
+      insight: >-
+        A year's window needs 251 days before its first figure, and its latest values move far less than a
+        month's: it still remembers last year's market. The window is a choice, and the number changes with
+        it, so the window always travels with the figure: "63-day volatility, annualised", never just
+        "volatility".
+
+capability:
+  id: month_end_returns_pack
+  name: Month-end returns pack
+  description: >-
+    The vendor's daily price file becomes, in one pass, a table of month-end returns for every company,
+    rolling volatility and drawdown for the risk sheet, and the same returns in a client's own currency.
+
+debrief:
+  - who: tobias
+    text: "Page three of the pack reconciles: I chained your monthly returns for three companies by hand and got the whole-period figures to the last digit."
+  - who: tobias
+    text: "Ingrid has taken the volatility table, Camille has the dollar version for the Okafor trustees, and nobody has averaged a daily return since."
+  - who: tobias
+    text: "Next month there will be gaps in the vendor's file. There always are. I want to know what your code does with an empty cell before it does it."

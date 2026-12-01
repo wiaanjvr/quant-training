@@ -1,0 +1,155 @@
+id: A4.2
+title: "Git: a history you can trust"
+npc: tobias
+location: research
+estimated_minutes: 110
+
+ticket:
+  subject: Five files, and nobody knows which one the committee approved
+  summary: >-
+    The screener lives in a folder as screener_final_v3_TOBIAS_fixed.py and four siblings, and nobody can say
+    which of them produced the shortlist the investment committee approved. Give the firm a history it can
+    trust, and keep client data and passwords out of it.
+  dialog:
+    - who: tobias
+      text: "Ingrid has asked me a simple question. Which code produced the shortlist the investment committee approved on the ninth? I opened the folder. It holds screener_final_v3_TOBIAS_fixed.py and four siblings."
+    - who: player
+      text: "Which one did you run for the committee?"
+    - who: tobias
+      text: "I do not know. Two of them carry my name and I recognise neither. Dev renamed one on a Friday and nobody wrote down why. If a regulator asks who changed the fee calculation, and when, a folder of filenames is not an answer."
+    - who: tobias
+      text: "Git is. Every version recorded with an author, a date and a reason, in a form that nobody can quietly alter. I do not want commands memorised. I want you to build the model underneath them, so that the commands become obvious."
+    - who: player
+      text: "And Dev's draft folder? It has a custodian export in it, and a file of passwords."
+    - who: tobias
+      text: "Neither goes anywhere near a repository. Whatever is committed stays in the history for good, which is the whole point of a history. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: se.git_basics
+    prompt: "You change a line in `fees.py` and run `git add fees.py`. Then you change a line in `report.py`. Which command shows the lines that the next `git commit` will record?"
+    options:
+      - "`git diff`"
+      - "`git diff --staged`"
+      - "`git status`"
+      - "`git log -p`"
+    answer: 1
+    explain: >-
+      A commit records the staging area, not the working tree. `git diff --staged` compares the staging area
+      with the last commit, so it shows the `fees.py` change. Plain `git diff` compares the working tree with
+      the staging area: it shows only `report.py`, which is not staged and will not be committed.
+      `git status` names both files and says which side of that line each is on, but not which lines
+      changed. `git log -p` shows changes that are already committed.
+  - id: q2
+    type: predict
+    concept: se.git_basics
+    prompt: "Git names every version of a file by the SHA-1 of its content, which is what `object_id` computes here. What does this print? Type the output exactly."
+    code: |
+      import hashlib
+
+      def object_id(text):
+          return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+      monday = object_id("ANNUAL_RATE = 0.0075\n")
+      tuesday = object_id("ANNUAL_RATE = 0.0085\n")
+      restored = object_id("ANNUAL_RATE = 0.0075\n")
+      print(monday == restored, monday == tuesday, len(monday))
+    answer: "True False 40"
+    explain: >-
+      The id is computed from the content and nothing else, so the same text gives the same 40 hexadecimal
+      characters whenever and wherever it is hashed, and one changed digit gives a different id. This is
+      how `git status` knows at once that a file put back to its old content is unchanged, and why the
+      abbreviated ids that `git log --oneline` prints, such as `270a4fc`, each name one exact state of
+      the project.
+  - id: q3
+    type: numeric
+    concept: se.git_basics
+    prompt: "`main` has 3 commits. You run `git branch fee-fix` and `git switch fee-fix`, and make 2 commits there. Meanwhile a colleague's correction lands on `main`: 1 more commit. You run `git switch main` and then `git merge fee-fix`, and there are no conflicts. How many commits does `git log --oneline` now list on `main`?"
+    answer: 7
+    tolerance: 0.01
+    explain: >-
+      Seven: the 3 original commits, the colleague's 1, your 2, and 1 merge commit. `git branch fee-fix`
+      only created a second name for the third commit, and each `git commit` then moved whichever name was
+      current. Both branches moved after they parted, so Git cannot simply slide `main` forward. It
+      combines the two snapshots with the help of their common ancestor and records the result as a new
+      commit with two parents. Had `main` not moved, the merge would have been a fast-forward: `main`
+      would be pointed at your second commit, and the log would list 5 commits with no merge commit.
+  - id: q4
+    type: mcq
+    concept: se.git_undo
+    prompt: "Commit `4be7a1c` on the shared `main` branch introduced a wrong fee rate. Colleagues have pulled it and built on it since. Which command removes its effect and keeps a history everyone can still trust?"
+    options:
+      - "`git reset --hard 4be7a1c~1`"
+      - "`git revert 4be7a1c`"
+      - "`git restore fees.py`"
+      - "`git commit --amend`"
+    answer: 1
+    explain: >-
+      `git revert` adds a new commit that applies the opposite change. Nothing is erased: the history shows
+      the mistake, the correction, and who made each and when, which is what a regulator expects to find.
+      `git reset --hard 4be7a1c~1` moves the branch back to the commit before the mistake and drops
+      everything after it from the branch, your colleagues' work included, while their copies still hold
+      the old commits. `git restore` only discards changes that were never committed, and
+      `git commit --amend` replaces the most recent commit, which is safe only before anyone else has it.
+  - id: q5
+    type: mcq
+    concept: se.gitignore
+    prompt: "`holdings_export.csv`, a custodian file of client positions, was committed last month. Today Dev adds the line `*.csv` to `.gitignore` and commits that. What is true now?"
+    options:
+      - "The file has been removed from the repository and from its history"
+      - "Git stops recording new changes to the file, but its old versions stay in the history"
+      - "Nothing has changed for that file. `.gitignore` only keeps untracked files from being added; this one is still tracked, and every committed version is still in the history"
+      - "`git status` reports an error until the file is deleted"
+    answer: 2
+    explain: >-
+      `.gitignore` is consulted only when Git meets a file it is not already tracking. A file that has been
+      committed stays tracked, and its changes go on being recorded. `git rm --cached holdings_export.csv`
+      stops the tracking and leaves the file on disk, but the versions already committed remain in every
+      copy of the history. That is why client data and passwords must be ignored before the first commit,
+      and why a password that was ever committed has to be changed, not merely deleted.
+
+explore:
+  intro: |
+    **Every Git command either moves files between three places or moves a name along a chain of commits.**
+    The playground holds a small model of both: an id computed from content, the three copies of a project
+    that `git status` compares, and a history in which each commit names its parent.
+
+    Nothing here is graded. Read the output, change one thing, and run again. Three experiments are waiting;
+    each is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Run the starter and look at the id of the fee file. Then change one character of `fee_file`, so that the rate reads `0.0085`, and run again. How much of the id changed?"
+      insight: >-
+        All of it. The id is computed from every character of the content, so the same content gives the
+        same id on any machine and different content gives a different one. A commit id therefore pins down
+        one exact state of every file, which is how the committee's minutes can name the code that produced
+        a list.
+    - id: e2
+      prompt: "Stage one file. In section 2, on the line before `staged` is computed, add `index[\"fees.py\"] = working[\"fees.py\"]`. That is what `git add fees.py` does. Run, and read the two lists."
+      insight: >-
+        `fees.py` moved to the changes that will be committed; `report.py` stayed behind. A commit made now
+        would record the new rate with the old title. The staging area is how you commit one finished
+        change while another is half done, and it is the reason to read `git status` before every commit.
+    - id: e3
+      prompt: "Undo by moving a name. In section 3, on the line before the loop, add `branches[\"main\"] = \"c2\"`. That is `git reset --hard` to the second commit. Run. Which commit has left the log, and is it still in `commits`?"
+      insight: >-
+        The log now stops at c2, yet c3 is still in the store. Reset moved a name; it destroyed nothing,
+        and anyone who already has c3 still has it, with a history that no longer matches yours. On a
+        shared branch the honest undo is `git revert`, which would add a c4 that reverses c3 and leave the
+        record intact.
+
+capability:
+  id: version_history
+  name: Version history
+  description: >-
+    Every version of the firm's code is a commit with an author, a date and a reason, so committee papers
+    can cite the exact code behind a list, and client data and passwords stay out of the repository.
+
+debrief:
+  - who: tobias
+    text: "I have put the five files into one history. Two lines of work, one merge, and for the first time I can say which commit produced the committee's list. I have written its id into the minutes."
+  - who: tobias
+    text: "Dev's export and his password file never went in. He changed the password regardless, on the principle that anything which sat in a draft folder for a month has probably travelled."
+  - who: tobias
+    text: "A history tells you what the code was. It does not tell you whether the code was right. That is the next conversation, and Eleanor intends to have it with you."

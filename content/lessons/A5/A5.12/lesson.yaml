@@ -1,0 +1,181 @@
+id: A5.12
+title: "dbt concepts: transformations as tested code"
+npc: dev
+location: data_eng
+estimated_minutes: 100
+
+ticket:
+  subject: Nine scripts and an order only Dev knows
+  summary: >-
+    The exposure report is built by nine SQL scripts that must run in an order Dev keeps in his head, and
+    none of them is tested. Turn them into models whose dependencies are written in the SQL, build them in
+    the order the graph gives, and test every result before anyone reads it.
+  dialog:
+    - who: dev
+      text: "Every month end I run nine scripts for the exposure report. Clients, accounts, securities, holdings, rates, then the joins, then the report. In that order."
+    - who: player
+      text: "Where is the order written down?"
+    - who: dev
+      text: "Here. I tap my head when I say that. In March I ran the rates script after the positions and the report used February's exchange rates. Nobody noticed for a week."
+    - who: player
+      text: "Then the scripts should say what they read, and the order should come from that. And every result gets tested before the report is built on it."
+    - who: dev
+      text: "Tobias calls that dbt. We do not have dbt. We have Python and a database, which he says is enough to build the idea. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: sql.dbt_models
+    prompt: "Kahn's algorithm on four models, taking the alphabetically first ready model each time. What does this print? Type the output exactly."
+    code: |
+      deps = {"report": {"fct", "dim"}, "fct": {"stg"}, "dim": {"stg"}, "stg": set()}
+      done, order = set(), []
+      while len(order) < len(deps):
+          ready = sorted(n for n in deps if n not in done and deps[n] <= done)
+          order.append(ready[0])
+          done.add(ready[0])
+      print(order)
+    answer: "['stg', 'dim', 'fct', 'report']"
+    explain: >-
+      `deps[n] <= done` asks whether every model `n` reads is already built (set inclusion). At first only
+      `stg` reads nothing. Once it is built, `dim` and `fct` are both ready and the alphabetical rule picks
+      `dim`; then `fct`; and only then is `report` ready, because it needs both. Notice what this loop does
+      not do: if two models read each other, `ready` is empty and `ready[0]` raises an `IndexError` that says
+      nothing about a cycle. A real runner has to notice and name the models involved.
+  - id: q2
+    type: mcq
+    concept: sql.dbt_models
+    prompt: >-
+      A runner builds models in the wrong order: `exposure_report` before `fct_positions`, which it reads. In
+      SQLite, what happens if `exposure_report` is materialised as a view, and what if it is a table?
+    options:
+      - "Both fail at once with \"no such table\""
+      - "The view is created without complaint and fails only when someone queries it; the table fails at once, because CREATE TABLE AS runs the query"
+      - "Both succeed, because SQLite fills in missing tables later"
+      - "The view fails at once; the table succeeds with no rows"
+    answer: 1
+    explain: >-
+      A view stores the query, not the rows, and SQLite does not check that the tables it names exist until
+      it is used (PostgreSQL does check, and would refuse the view at once). A table built with
+      `CREATE TABLE ... AS SELECT` runs the query there and then. So in SQLite a wrong
+      order is loud for tables and silent for views until a reader trips over it, which is why the order must
+      come from the dependency graph rather than from luck. If `fct_positions` existed from last month's run,
+      the table would not even fail: it would be built quietly from stale data.
+  - id: q3
+    type: mcq
+    concept: sql.dbt_tests
+    prompt: >-
+      `dim_client.segment` is declared with `accepted_values: ["HNW", "UHNW"]`. Its rows hold `HNW` (30
+      times), `UHNW` (9 times), `hnw` (once) and NULL (once). With dbt's semantics, what does the test
+      report?
+    options:
+      - "It passes: every value is a segment"
+      - "It fails with one failing row, for the value `hnw`. The NULL is not reported, because accepted_values ignores NULLs; a not_null test on the same column would catch it"
+      - "It fails with two failing rows, `hnw` and NULL"
+      - "It fails with 41 failing rows, because one bad value fails the whole column"
+    answer: 1
+    explain: >-
+      The test returns one row per value outside the list. `hnw` is not `HNW` to a database. The NULL slips
+      through on purpose: `NULL NOT IN ('HNW', 'UHNW')` is NULL, not TRUE (A5.1), and dbt's generic tests each
+      check one thing, leaving missing values to `not_null`. That is why important columns usually carry
+      both tests.
+  - id: q4
+    type: mcq
+    concept: sql.dbt_tests
+    prompt: "Which query returns the failing rows of a `relationships` test from `fct_positions.ticker` to `dim_security.ticker`?"
+    options:
+      - "`select p.ticker from fct_positions p join dim_security s on s.ticker = p.ticker`"
+      - "`select p.ticker from fct_positions p left join dim_security s on s.ticker = p.ticker where p.ticker is not null and s.ticker is null`"
+      - "`select ticker from dim_security where ticker not in (select ticker from fct_positions)`"
+      - "`select count(*) from fct_positions where ticker is null`"
+    answer: 1
+    explain: >-
+      The failing rows are children with no parent: an anti-join from the fact to the dimension (A5.2). The
+      inner join returns the rows that pass, the third query looks the wrong way (securities nobody holds,
+      which is not a fault), and the fourth is a `not_null` count. Because the test returns rows rather than
+      a yes or no, the output is also the list of positions to investigate.
+  - id: q5
+    type: mcq
+    concept: sql.dbt_models
+    prompt: "You will build dbt's core in Python. Which of these describes the real tool correctly?"
+    options:
+      - "dbt is a database; it stores the models' tables itself"
+      - "dbt runs Python functions on DataFrames; SQL is optional"
+      - "Model files are Jinja templates, so `ref`, `source` and `config` are Jinja functions and macros can generate SQL. `dbt run` builds the models in dependency order, in parallel where the graph allows; `dbt test` runs the tests declared in `schema.yml` files (YAML, with `tests:` or, in recent versions, `data_tests:`) and in SQL files under `tests/`; `dbt build` does both and skips everything downstream of a failure"
+      - "dbt runs every SQL file in alphabetical order, like Dev's folder"
+    answer: 2
+    explain: >-
+      dbt compiles templates and sends the SQL to a database through an adapter (PostgreSQL, Snowflake,
+      BigQuery, DuckDB and others); it stores nothing itself. Its `{{ }}` markers are full Jinja, which is why
+      a regular expression is enough for your version but not for the real one. Independent models run on
+      several threads at once, so their order relative to each other is not fixed; only the dependencies are.
+      `dbt docs generate` draws the lineage graph you will compute by hand.
+  - id: q6
+    type: mcq
+    concept: sql.dbt_models
+    prompt: >-
+      Every model is materialised as a table and was built this morning. At noon Camille moves a client from
+      HNW to UHNW in the source `clients` table. What does `exposure_report` show at two o'clock?
+    options:
+      - "The new segment, because tables follow their sources"
+      - "The old segment, until the models from `stg_clients` down to the report are rebuilt. A table is a copy as of its last build; a chain of views would show the change at once, and pay for it by recomputing on every read"
+      - "An error, because the source changed under the table"
+      - "Nothing, because the report is deleted when a source changes"
+    answer: 1
+    explain: >-
+      Materialisation is a trade between freshness and the cost of reading. Tables are fast to read and
+      exactly as old as their last build; views are always current and recompute everything on every query.
+      Which is right depends on how often the data changes and how often it is read, and whatever the choice,
+      someone must know when the last build ran.
+
+explore:
+  datasets: [v1/firm.db]
+  intro: |
+    **The nine scripts are in your workspace as model files**, in the folder `models`. The code finds the
+    `ref`s in each, prints what every model reads, then builds them all as tables in the order Dev remembers
+    and prints the size of the report.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Forget Dev's memory. Set `dev_order = sorted(models)`, the order a folder lists the files in, and run."
+      insight: >-
+        `no such table: stg_clients`. Alphabetically, `dim_client` comes before the model it reads, and a table
+        built with `CREATE TABLE ... AS` runs its query at once. This is the loud failure. The quiet one is
+        worse: had last month's `stg_clients` still been in the database, the build would have succeeded on
+        last month's data.
+    - id: e2
+      prompt: "Let the graph decide. Add `from graphlib import TopologicalSorter`, set `order = list(TopologicalSorter(deps).static_order())`, print it, and run the build loop over `order`."
+      insight: >-
+        The report builds, from an order nobody had to remember: every model comes after the models it reads,
+        because the `ref`s in the SQL say so. Add a tenth model tomorrow and it slots into the right place.
+        Your own sorter in the next ticket adds two things: an alphabetical rule among ready models, so the
+        order is the same every run, and an error that names the models in a cycle.
+    - id: e3
+      prompt: "See why views hide the problem. After the build loop, before `conn.close()`, run `conn.execute(\"CREATE VIEW early_report AS SELECT * FROM not_built_yet\")`, print something, then query `SELECT * FROM early_report`."
+      insight: >-
+        Creating the view raises nothing: SQLite stores the query without checking that `not_built_yet`
+        exists. (PostgreSQL would refuse the view at once; this quietness is SQLite's.) The error arrives only when someone reads the view, which might be an adviser at month end
+        rather than the person who ran the build. Views do not make the order matter less; they make a wrong
+        order quieter.
+    - id: e4
+      prompt: "Test the grain of `fct_positions`, one row per account and ticker: before `conn.close()`, set `failing = conn.execute(\"SELECT account_id, ticker, COUNT(*) FROM fct_positions GROUP BY account_id, ticker HAVING COUNT(*) > 1\").fetchall()` and print `len(failing)`. Then group by `ticker` alone and run it again."
+      insight: >-
+        Zero failing rows: the test passes, which is what a test that returns no rows means. Grouped by ticker
+        alone it returns dozens, because many accounts hold the same share. A uniqueness test is a statement
+        about the grain, and writing it down is how the grain stops being an assumption.
+
+capability:
+  id: tested_model_dag
+  name: Tested model builds
+  description: >-
+    The exposure report is built from model files whose dependencies are declared in their SQL, in an order
+    computed from that graph, with every model's data tested before anything downstream of it is built.
+
+debrief:
+  - who: dev
+    text: "Month end. I typed one command and went for coffee. The rates feed had lost sterling, the positions failed their test, the report was skipped, and the message said which model and which column."
+  - who: dev
+    text: "In March that would have been a week of wrong exposure figures. This time it was eleven minutes and one corrected file."
+  - who: dev
+    text: "Tobias wants the same treatment for the research database. He has a list. He always has a list."

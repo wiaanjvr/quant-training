@@ -1,0 +1,77 @@
+id: A2.6.implement
+title: What ran, and for how long
+type: programming_puzzle
+brief_mode: scaffolded
+npc: ingrid
+concepts: [py.decorators, py.functools_wraps]
+revisits: [py.closures, py.higher_order]
+brief: |
+  Ingrid Solberg signed off a risk number last week and cannot say which function produced it, what it
+  was given, or how long it ran. She wants a record of every call. Dev does not want forty functions
+  edited by hand. Two decorators will satisfy both.
+
+  The starter defines two module-level lists, `AUDIT_LOG` and `TIMINGS`. Leave them where they are; your
+  decorators fill them.
+
+  **`audited(func)`**
+  Before each call of the decorated function, append one dict to `AUDIT_LOG`:
+  `{"function": name, "args": args, "kwargs": kwargs}`, where `name` is the function's name, `args` is
+  the tuple of positional arguments and `kwargs` is the dict of keyword arguments. Then run the function.
+  Because the record is written first, a call that fails is still on Ingrid's log.
+
+  **`timed(func)`**
+  Run the function and afterwards append the tuple `(name, seconds)` to `TIMINGS`, where `seconds` is
+  the elapsed time measured with `time.perf_counter()`. A call that raises must still be timed.
+
+  Both decorators must:
+
+  - pass every positional and keyword argument through, and return exactly what the function returns;
+  - let an exception raised by the function reach the caller unchanged;
+  - preserve the decorated function's name and docstring;
+  - work together on one function, in either order, so that `@timed` above `@audited` (or the reverse)
+    produces one entry in each list under the function's real name.
+acceptance:
+  - "A decorated function takes the same arguments and returns the same result as before"
+  - '`audited` appends `{"function": ..., "args": (...), "kwargs": {...}}` before the call, even if the call then fails'
+  - "`timed` appends `(name, seconds)` after the call, even if the call raised"
+  - "`__name__` and `__doc__` survive decoration, including when the two decorators are stacked"
+  - "Exceptions from the function are not caught, replaced or hidden"
+hints:
+  - "A decorator receives the function and must hand back something that can be called in its place. What does that replacement have to do with the arguments it receives, and with the result it gets back?"
+  - "Define a `wrapper(*args, **kwargs)` inside the decorator and return it. Put `@functools.wraps(func)` on the line above `def wrapper`. For work that must happen after the call whether or not it raised, use `try` / `finally`."
+  - "`audited`: the wrapper appends the dict to `AUDIT_LOG` using `func.__name__`, `args` and `kwargs`, then returns `func(*args, **kwargs)`. `timed`: the wrapper reads `time.perf_counter()` into a variable, then in a `try` block returns `func(*args, **kwargs)`, and in the `finally` block appends the name and the difference between a second reading and the first. In both, the decorator's last line returns `wrapper` itself."
+  - |
+    ```
+    audited(func):
+        define wrapper(*args, **kwargs), marked with functools.wraps(func):
+            append {"function": func's name, "args": args, "kwargs": kwargs} to AUDIT_LOG
+            give back func(*args, **kwargs)
+        give back wrapper
+
+    timed(func):
+        define wrapper(*args, **kwargs), marked with functools.wraps(func):
+            started = the clock now
+            try:
+                give back func(*args, **kwargs)
+            finally:
+                append (func's name, the clock now minus started) to TIMINGS
+        give back wrapper
+    ```
+  - |
+    ```python
+    def audited(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            AUDIT_LOG.append({"function": func.__name__, "args": args, "kwargs": kwargs})
+            return func(*args, **kwargs)
+
+        return wrapper
+    ```
+    `timed` has the same outline. Its wrapper takes a clock reading first and does its appending in a
+    `finally` block.
+debrief: >-
+  Look at what stacking needed. `@timed` above `@audited` hands `timed` the wrapper that `audited`
+  returned. It records the right name only because `functools.wraps` copied that name on to the inner
+  wrapper: `wraps` is what lets decorators be combined, not a courtesy. Notice also the weakness you
+  were handed. Two module-level lists mean one log for the whole firm, and anything can append to them.
+  The next challenge gives a decorator its own settings.

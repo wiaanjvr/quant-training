@@ -1,0 +1,73 @@
+id: A3.2.implement
+title: Five loops from Tobias's notebook
+type: data
+brief_mode: guided
+npc: tobias
+concepts: [ds.numpy_vectorisation, ds.numpy_broadcasting, ds.numpy_random]
+revisits: [fin.compounding, fin.portfolio_weights]
+datasets: [v1/market/prices.csv]
+brief: |
+  Tobias's research notebook has five calculations written as loops. Replace each with a whole-array
+  expression: none of these functions needs a `for` loop, and every one returns a NumPy array. The
+  firm's loader is in `pricebook.py`, and the starter already uses it to load `prices.csv` into `closes`,
+  shape `(783, 60)`, one row per day and one column per ticker.
+
+  **`growth_of_100(closes)`**
+  For a `(T, n)` price matrix, each close as a multiple of that ticker's first close, times 100: the
+  "growth of 100" lines a client report draws, all starting at 100. Shape `(T, n)`. Divide the matrix by
+  its first row, `closes[0]`, and let broadcasting reuse that row for every day.
+
+  **`portfolio_returns(returns, weights)`**
+  `returns` is a `(T, n)` matrix of daily returns and `weights` holds `n` portfolio weights that sum to
+  one (a list or an array). Return each day's portfolio return, $\sum_j w_j R_{t,j}$, shape `(T,)`:
+  multiply the matrix by the weights, which broadcasting lines up with the columns, then sum across the
+  tickers.
+
+  **`compound(returns, start_value)`**
+  The value at the end of each period of `start_value` invested at those returns and compounded:
+  `start_value` times the running product of `1 + returns` down the first axis, `np.cumprod(..., axis=0)`.
+  It returns the same shape it is given: `(T,)` for one series, `(T, n)` for one column per ticker.
+
+  **`relative_to_average(returns)`**
+  Each return minus the average of all tickers' returns on the same day, shape `(T, n)`. The daily
+  average has to be a column, shape `(T, 1)`: use `returns.mean(axis=1, keepdims=True)`.
+
+  **`simulate_returns(seed, days, mean, vol)`**
+  `days` simulated daily returns for Ingrid's tests, drawn as
+  `np.random.default_rng(seed).normal(mean, vol, size=days)`, shape `(days,)`. Create the generator
+  inside the function from `seed`, so that the same arguments give the same numbers on every run, and do
+  not touch NumPy's global random state (`np.random.seed`).
+
+  Use **Run** to try your functions on the real prices, and **Submit** when you want them assessed.
+acceptance:
+  - "`growth_of_100(closes)` has shape `(783, 60)` and a first row of 100s"
+  - "`portfolio_returns(returns, weights)` has one value per day, and equal weights give each day's average return"
+  - "`compound(np.array([0.5, -0.5]), 100.0)` is `[150.0, 75.0]`, and a matrix compounds column by column"
+  - "Every row of `relative_to_average(returns)` averages to zero, whatever the shape of the matrix"
+  - "`simulate_returns` gives identical numbers for the same seed and leaves the global random state alone"
+hints:
+  - "Each of the five is one line once you know which shapes meet. For each, write down the shape of every array in the expression and check them against the broadcasting rules: from the right, equal or 1."
+  - "`closes[0]` is `(n,)`. `returns * weights` is `(T, n)`; `.sum(axis=1)` collapses the tickers. `np.cumprod(1 + returns, axis=0)` is the running product down the days. `keepdims=True` keeps the averaged axis as a size of 1. `np.random.default_rng(seed)` makes a generator, and its `.normal(mean, vol, size=days)` draws from it."
+  - "`growth_of_100`: 100 times the matrix divided by its first row. `portfolio_returns`: multiply the returns by the weights (an array, `np.asarray(weights)`, or the list, which NumPy converts), then sum along axis 1. `compound`: the starting value times the cumulative product of the growth factors along axis 0. `relative_to_average`: subtract the row averages, kept as a column. `simulate_returns`: create the generator from the seed and draw `days` normal values with the given mean and volatility."
+  - |
+    ```
+    growth_of_100:        give back 100 * closes / first row of closes
+    portfolio_returns:    give back (returns * weights) summed across the tickers (axis 1)
+    compound:             give back start_value * running product of (1 + returns) down axis 0
+    relative_to_average:  give back returns - (row averages, kept as a column)
+    simulate_returns:     rng = a generator made from seed; give back rng.normal(mean, vol, size=days)
+    ```
+  - |
+    ```python
+    def relative_to_average(returns):
+        return returns - returns.mean(axis=1, keepdims=True)
+    ```
+    `growth_of_100` is the same idea the other way round: the first row, `(n,)`, is already lined up with
+    the columns, so it needs no reshaping.
+debrief: >-
+  Every one of these is a loop that NumPy now runs for you. The interesting ones are the two where the
+  shapes do the thinking. Dividing by `closes[0]` worked without any effort because a per-ticker row lines
+  up with the columns on its own; subtracting a per-day average needed `keepdims`, and a hidden check gave
+  you a square matrix on which the version without it runs and gives the wrong numbers. And
+  `portfolio_returns` with the same weights every day is a portfolio rebalanced at every close: keep
+  that in mind, because Naledi's model portfolio will ask whether that is what she means.

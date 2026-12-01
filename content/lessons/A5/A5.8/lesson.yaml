@@ -1,0 +1,168 @@
+id: A5.8
+title: Indexing and query optimisation
+npc: dev
+location: data_eng
+estimated_minutes: 85
+
+ticket:
+  subject: Eleven minutes, and the advisers wait
+  summary: >-
+    The month-end exposure query takes eleven minutes on the production database, and while it runs the
+    advisers cannot save a change to a client's holdings. Learn to read how SQLite finds rows, give it
+    indexes that fit the questions, and write predicates it can use them for.
+  dialog:
+    - who: dev
+      text: "Month end. I started the exposure query at nine, went for coffee, came back, and it was still going. Eleven minutes."
+    - who: dev
+      text: "Meanwhile Camille's team could not save anything. Every adviser who tried to update a holding got a spinning wheel until my query finished."
+    - who: player
+      text: "Because the query reads the tables while they try to write to them. What does its plan say?"
+    - who: dev
+      text: "Its what?"
+    - who: player
+      text: "EXPLAIN QUERY PLAN. The database will tell us how it means to find each row. If it says it is reading every price for every position, that is our eleven minutes."
+    - who: dev
+      text: "firm.db has no indexes except the keys. I always assumed that was somebody's careful decision. Have a look, and do not make anything slower for the advisers while you are at it."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: sql.indexes
+    prompt: "The primary key of `prices` is `(date, ticker)`, so SQLite keeps an index sorted by date, then ticker. Which of these can it answer by searching that index rather than reading every row?"
+    options:
+      - "`WHERE date = '2026-09-30'` only"
+      - "`WHERE ticker = 'KGN'` only"
+      - "Both, because both columns are in the index"
+      - "Neither, because a primary key index is used only to prevent duplicates"
+    answer: 0
+    explain: >-
+      An index sorted by date then ticker is like a phone book sorted by surname then first name. All of
+      30 September sits together, so a date can be searched. KGN's rows are scattered, one inside every
+      date, so finding them means reading the whole index. A composite index serves its leading column,
+      or leading columns, and nothing that skips them.
+  - id: q2
+    type: mcq
+    concept: sql.query_plans
+    prompt: "For KGN's September closes, the plan says `SEARCH prices USING INDEX sqlite_autoindex_prices_1 (date>? AND date<?)`. What is SQLite doing?"
+    options:
+      - "Reading exactly KGN's 22 September rows"
+      - "Reading every row of the table"
+      - "Using the date range to find every security's September prices, 60 x 22 entries, and discarding all but KGN's"
+      - "Building a temporary index on ticker"
+    answer: 2
+    explain: >-
+      SEARCH means an index narrowed the rows, and the parentheses say by what: the date range only.
+      Ticker is tested afterwards, entry by entry. Here that is 1,320 entries to keep 22; with 2,000
+      securities it would be 44,000. An index on `(ticker, date)` would show `(ticker=? AND date>? AND
+      date<?)` and read only the 22.
+  - id: q3
+    type: mcq
+    concept: sql.sargability
+    prompt: "`transactions` has an index on `(date)`. Which condition lets SQLite search it for September 2026?"
+    options:
+      - "`strftime('%Y-%m', date) = '2026-09'`"
+      - "`date LIKE '2026-09%'`"
+      - "`date >= '2026-09-01' AND date < '2026-10-01'`"
+      - "`substr(date, 1, 7) = '2026-09'`"
+    answer: 2
+    explain: >-
+      Only the range leaves the column on its own, so the index's sort order can be used to jump to the
+      first September date and stop at the first October one. The functions have to be computed for every
+      row before they can be compared. `LIKE` looks as if it should work, but in SQLite it ignores case,
+      which an ordinary index cannot do, so it scans as well.
+  - id: q4
+    type: mcq
+    concept: sql.sargability
+    prompt: >-
+      A late deposit is stored with its time: `date = '2026-09-30 17:05:00'`. Someone rewrites
+      `strftime('%Y-%m', date) = '2026-09'` as `date BETWEEN '2026-09-01' AND '2026-09-30'`. What happens to
+      the deposit?
+    options:
+      - "It is included, because it happened on 30 September"
+      - "It is dropped: as text, '2026-09-30 17:05:00' sorts after '2026-09-30', so it is outside the range"
+      - "The query raises an error, because the formats differ"
+      - "It is included twice"
+    answer: 1
+    explain: >-
+      SQLite stores these dates as text and compares them character by character. The longer string with a
+      time sorts after the bare date, so BETWEEN's upper end excludes it. The rewrite is faster and wrong.
+      `date >= '2026-09-01' AND date < '2026-10-01'` is just as sargable and includes every moment of
+      September, whatever is stored after the date.
+  - id: q5
+    type: numeric
+    concept: sql.indexes
+    prompt: >-
+      `prices` is a table with one index, the primary key's. You add `idx_prices_ticker_date` and an index
+      on `volume`. How many B-trees does SQLite now update when the morning load inserts one price row?
+    answer: 4
+    tolerance: 0
+    explain: >-
+      The table itself is a B-tree, and each index is another: the primary key's, the ticker-and-date one
+      and the volume one, four in all. Every index you add is paid for on every write, for ever. That is
+      why an index has to earn its place with a query that actually uses it.
+  - id: q6
+    type: mcq
+    concept: sql.query_plans
+    prompt: "A query rebuilds every client's positions from all trades up to 30 September, about 98% of `transactions`. Its plan says `SCAN transactions`. Should you add an index on `date`?"
+    options:
+      - "Yes: any SCAN in a plan is a mistake"
+      - "No: the query needs almost every row, and reading the table straight through is the cheapest way to do that; an index would only add a cost to every trade booked"
+      - "Yes, a covering index on every column of transactions"
+      - "No, because SQLite cannot index text dates"
+    answer: 1
+    explain: >-
+      An index pays off when it lets a query skip most of a table. When the query needs nearly everything,
+      jumping between the index and the table for each row is slower than one sequential read. Read a SCAN
+      against what the query needs: scanning a million rows to keep five is the problem, scanning a million
+      to keep 980,000 is not.
+
+explore:
+  language: sql
+  datasets: [v1/firm.db]
+  intro: |
+    **The playground runs against your own copy of `firm.db`**, fresh on every run, so create and drop
+    indexes freely. The script asks SQLite how it would run the adviser's price-chart query; the Result
+    tab shows the plan, one step per row. Read the `detail` column, and in it the parentheses. Nothing here
+    is graded.
+  experiments:
+    - id: e1
+      prompt: "Add `CREATE INDEX idx_prices_ticker_date ON prices (ticker, date);` above the EXPLAIN and run. Compare the `detail` with the first run."
+      insight: >-
+        Before: `(date>? AND date<?)` on the primary key, every security's September. After:
+        `(ticker=? AND date>? AND date<?)`, KGN's September alone, and SQLite chose the new index by itself.
+        The columns of the index are in the order the question asks: equality first, then the range.
+    - id: e2
+      prompt: "Keep the index. Change `ticker = 'KGN'` to `upper(ticker) = 'KGN'` and run."
+      insight: >-
+        The index on ticker is still there, and SQLite cannot use it: it would have to compute `upper()`
+        for every entry before it could compare. It falls back to the date range on the primary key. One
+        harmless-looking function and the index might as well not exist. `ticker = upper('kgn')` would
+        search, because the function is on the value, not the column.
+    - id: e3
+      prompt: "Change the index to cover the query: create it on `(ticker, date, close)` instead, put the condition back to `ticker = 'KGN'`, and run."
+      insight: >-
+        `USING COVERING INDEX`: date and close are in the index itself, so SQLite never reads the table.
+        For a chart that asks for thousands of points that halves the work. The price is a wider index,
+        and one more column to keep up to date on every write.
+    - id: e4
+      prompt: "What does an index cost? Keep the CREATE INDEX and replace the EXPLAIN query with `SELECT name, SUM(pgsize) AS bytes FROM dbstat GROUP BY name ORDER BY bytes DESC;`"
+      insight: >-
+        Your index takes about a megabyte beside the table's 1.6, as much as the primary key's own index.
+        Storage is the visible cost. The hidden one is that every price the morning load writes now goes
+        into the table and into both indexes. Indexes are paid for on every write, so each one has to be
+        earned by a query that uses it.
+
+capability:
+  id: query_plan_review
+  name: Query plan review
+  description: >-
+    The firm's heavy queries are checked against their plans before they run: indexes that fit the
+    questions asked, predicates that can use them, and no index without a query that needs it.
+
+debrief:
+  - who: dev
+    text: "The exposure query finished before my coffee did. Under a second on production. Camille's team did not even notice it ran."
+  - who: dev
+    text: "And the numbers are identical to last month's method, to the cent. I checked, because I no longer trust anything that gets faster."
+  - who: dev
+    text: "Tobias has asked for the plan of every report query in the pack, printed. He says he wants to read the parentheses."

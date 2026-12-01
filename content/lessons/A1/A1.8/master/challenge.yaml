@@ -1,0 +1,110 @@
+id: A1.8.master
+title: "Assessment: will it run on Tobias's laptop?"
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [py.pip, py.venv, py.modules]
+revisits: [py.files, py.functions]
+brief: |
+  The package travels now. What it depends on still does not: the firm's `requirements.txt` is in your
+  workspace, last touched a year ago on the old office desktop, and nobody has ever compared it with a
+  machine before running the code. Tobias has written down what he wants. No method, only behaviour.
+
+  > Before the month-end code runs anywhere, I want it to tell me whether the machine matches the list.
+  >
+  > **`parse_requirements(path)`** reads a requirements file and returns a dict mapping each package name
+  > to its pinned version, both as text, in the order of the file.
+  >
+  > - A requirement has the form `name==version`. Spaces around the name and the version are ignored.
+  > - Package names are not case-sensitive: store them in lower case.
+  > - `#` starts a comment that runs to the end of the line. Lines that are blank once the comment is
+  >   removed are skipped.
+  > - Anything else is a fault: a bare name, a range such as `pandas>=2.0`, a missing name or version.
+  >   So is a package that is pinned twice. Raise `ValueError` with a message that quotes the line.
+  >
+  > **`in_virtual_environment()`** returns `True` if the running Python is inside a virtual environment
+  > and `False` if it is a base installation.
+  >
+  > **`check_environment(path)`** returns a list of problems, one line of text per package whose
+  > installed version is not the pinned one, in the order of the file:
+  >
+  > - `"numpy: requires 1.26.4, found 2.2.6"` when another version is installed;
+  > - `"vh-marketdata: requires 0.9.0, not installed"` when the package is absent.
+  >
+  > Versions are compared as text, exactly. An empty list means the machine matches the file.
+  >
+  > If the requirements file itself is missing, I want the `FileNotFoundError`, not an empty answer.
+  >
+  > T.H.
+
+  The firm's own package is installed in this workspace as the distribution `vh-analytics`, version 1.4.2
+  (that is what the folder `vh_analytics-1.4.2.dist-info` records), although you import it as `vh`.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Try your
+  functions on the real `requirements.txt`: what they report about this workstation is true.
+acceptance:
+  - "`parse_requirements` returns lower-case names mapped to version text, ignoring comments and blank lines"
+  - "A line that is not an exact pin, or a package pinned twice, raises `ValueError` quoting the line"
+  - "`in_virtual_environment` answers from the running interpreter and returns a bool"
+  - "`check_environment` lists mismatched and missing packages in file order, and returns `[]` when all match"
+hints:
+  - "Three questions, each asked of a different thing: what does the file say, what kind of Python is running, and what does this environment actually contain? Decide where each answer lives before writing any code."
+  - "A requirements file is a text file: read it line by line, and `split` does most of the parsing (once on `#`, once on `==`). The interpreter describes itself in the `sys` module. `importlib.metadata.version(name)` gives the installed version of a package as text and raises `PackageNotFoundError` when there is none."
+  - "`parse_requirements`: for each line keep the part before `#` and strip it; skip it if empty; split on `==` and insist on exactly two non-empty pieces, otherwise raise ValueError with the line in the message; lower-case the name, raise if it is already in the dict, then store the version. `in_virtual_environment`: compare `sys.prefix` with `sys.base_prefix`. `check_environment`: loop over the parsed pins; ask for the installed version inside a `try`, treating `PackageNotFoundError` as not installed; append the right sentence when the package is absent or the two texts differ."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.pip
+    prompt: "On your own machine `check_environment(\"requirements.txt\")` returns `[]`. What have you established?"
+    options:
+      - "The month-end code will run correctly on any machine that has this requirements file"
+      - "In this environment, on this machine, every package the file lists is installed at exactly the pinned version. Nothing more"
+      - "The pinned versions are the newest available"
+      - "The code has no dependencies other than the ones listed"
+    answer: 1
+    explain: >-
+      An empty list is a statement about one environment at one moment. It says nothing about Tobias's
+      laptop until the same check has run there. It says nothing about packages the file does not list:
+      pandas itself depends on other packages, and unless those are pinned too, two machines that both
+      pass this check can still differ. It does not cover the version of Python. And matching the pins
+      proves the environment is the one that was tested, not that the tests were good.
+  - id: u2
+    type: mcq
+    concept: py.pip
+    prompt: "Tobias's laptop reports `numpy: requires 1.26.4, found 2.2.6`. He suggests editing the requirements file to say 2.2.6, since that makes the problem disappear. What is the right reply?"
+    options:
+      - "Agreed: the file should always describe the machine it is on"
+      - "The pin records the version the code was tested with. Either build an environment that has 1.26.4, or re-run the tests on 2.2.6 and change the pin once they pass. Editing the pin first makes the check pass without making the code tested"
+      - "No: a pinned version must never be changed once it is written"
+      - "It does not matter, because a newer version of a library is always compatible with an older one"
+    answer: 1
+    explain: >-
+      A pin is evidence: this code is known to work with this version. Changing the number to match the
+      machine destroys the evidence and keeps the risk. Pins are not permanent either. Old versions stop
+      receiving security fixes, so they must be moved forward, but deliberately: change the pin, run the
+      tests, and commit both together. A major version change such as 1.x to 2.x is precisely where
+      libraries remove and rename things.
+  - id: u3
+    type: mcq
+    concept: py.venv
+    prompt: "`in_virtual_environment()` returns `False` on Tobias's laptop. Why does that matter before he types `pip install -r requirements.txt`?"
+    options:
+      - "It does not: pip refuses to run outside a virtual environment"
+      - "The packages would go into the base installation that every project on the laptop shares, so this project's pins would replace whatever versions his other tools were relying on"
+      - "Outside a virtual environment Python cannot import third-party packages at all"
+      - "The requirements file can only be read from inside a virtual environment"
+    answer: 1
+    explain: >-
+      A Python installation has one `site-packages` folder, and it can hold one version of each package.
+      Installing this project's pins there downgrades or upgrades those packages for everything else on
+      the machine. A virtual environment gives the project a `site-packages` of its own, so that two
+      projects with different pins can live side by side. That is why the first command on a new machine
+      is `python -m venv .venv`, not `pip install`.
+debrief: >-
+  You wrote a small, honest version of what `pip` itself does before it installs anything: read the pins,
+  ask the environment, report the difference. Notice that the function which caught the most serious fault
+  was the strictest one. A requirements file that says `pandas` with no version is not wrong in any way a
+  computer can detect by running it; it only becomes wrong six months later, on another machine. Refusing
+  it at the door is the only moment the fault is cheap. One limit of your checker is worth knowing:
+  it compares versions as text, so `2.2` and `2.2.0`, which name the same release, are reported as a
+  mismatch. That errs on the safe side. Real tools compare versions by their rules, not their spelling.

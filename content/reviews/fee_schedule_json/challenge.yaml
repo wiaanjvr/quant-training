@@ -1,0 +1,38 @@
+id: R.fee_schedule_json
+title: The fee schedule, without the retyping
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [py.csv_json, py.files]
+brief: |
+  > Compliance keep the fee schedule in a CSV file that they edit by hand: `fee_schedule.csv`, in your
+  > workspace. The reporting tool wants JSON. Twice a year I convert one into the other by retyping it,
+  > and twice a year a basis point goes missing. A favour?
+  >
+  > **`convert_fee_schedule(csv_path, json_path)`** reads the CSV and writes a JSON file holding a list
+  > with one dict per tier, in the order of the file:
+  > `{"tier": "Private", "min_assets": 2000000.0, "annual_rate": 0.0075}`.
+  > `min_assets` is the smallest portfolio the tier applies to, as a float; the file writes it with
+  > thousands separators. `annual_rate` is the yearly fee as a decimal. The file gives it in basis points,
+  > and one basis point is 0.0001. Columns the tool does not need are left out. Return the number of tiers
+  > written.
+  >
+  > **`rate_for(json_path, tier)`** reads the JSON file back and returns the annual rate of the named
+  > tier. A tier that is not in the file raises a `ValueError` naming it.
+  >
+  > Compliance add columns whenever the mood takes them, so go by the headings.
+  >
+  > Dev
+acceptance:
+  - "`convert_fee_schedule(\"fee_schedule.csv\", path)` returns 3 and writes a JSON list of three tiers, in file order"
+  - "Each tier has exactly `tier`, `min_assets` (a float) and `annual_rate` (a decimal: 75 basis points is 0.0075)"
+  - "`rate_for` returns the rate of a tier read from the JSON file, and raises `ValueError` for a tier that is not there"
+hints:
+  - "The CSV file is a grid of text and the JSON file is a list of typed records. Which values have to change type on the way through, and which have to change units?"
+  - "`csv.DictReader` inside a `with open(...)` block reads each row as a dict keyed by the headings. `json.dump` writes a list of dicts, and `json.load` reads it back. Remove the commas from `min_assets` before `float()`, and divide basis points by 10,000."
+  - "`convert_fee_schedule`: open the CSV with `encoding=\"utf-8\"` and `newline=\"\"`; for each row of a `DictReader`, build a dict with the tier name, `float()` of the minimum with its commas removed, and the basis points as a float divided by 10,000; collect the dicts in a list. Open the JSON path with `\"w\"` and dump the list. Return its length. `rate_for`: open and `json.load` the file, loop over the list, and return `annual_rate` from the entry whose `tier` matches. If the loop ends without a match, raise `ValueError` with the tier in the message."
+debrief: >-
+  The conversion from basis points to a decimal now happens once, in code, at the moment the figure enters
+  the firm's systems, instead of in Dev's head twice a year. Note what JSON gave you for free on the way
+  back: `rate_for` received `0.0075` as a float, ready to multiply, where the CSV would have handed it
+  `"75"` and left the units to chance.

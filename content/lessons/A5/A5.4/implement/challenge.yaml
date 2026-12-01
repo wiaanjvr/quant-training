@@ -1,0 +1,85 @@
+id: A5.4.implement
+title: One value per account
+type: data
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.subqueries, sql.ctes]
+revisits: [sql.group_by, sql.anti_joins]
+limits: {check_s: 4}
+brief: |
+  Before anyone can add up a household, every account needs one value the firm trusts: its holdings at
+  market value **plus its cash**. The pack left cash out, because the last attempt to add it joined
+  holdings and transactions in one query, and every account's holdings were counted once per transaction
+  and its cash once per holding.
+
+  An account's cash balance is the sum of `transactions.amount` over all its transactions (deposits and
+  sales add cash; purchases, withdrawals and fees remove it), in the account's currency. Its holdings are
+  in `holdings`, valued at the close of 30 October 2026. Convert both to US dollars at that day's rates
+  (`fx_rates`; a dollar is one dollar).
+
+  Dev also wants to see which accounts have been traded recently, because advisory accounts that sit
+  untouched for a quarter have to be reviewed.
+
+  Return **one row per account in `accounts`** with these columns, named exactly so and in this order:
+
+  | Column | Meaning |
+  |---|---|
+  | `account_id`, `client_id` | as in `accounts` |
+  | `holdings_usd` | the account's holdings in US dollars, rounded to cents; `0.0` if it holds none |
+  | `cash_usd` | the account's cash balance in US dollars, rounded to cents; `0.0` if it has no transactions |
+  | `value_usd` | holdings plus cash, added before rounding, then rounded to cents |
+  | `share_of_firm` | the account's unrounded value as a decimal share of the whole firm's (all accounts' values added), rounded to 6 places |
+  | `traded_since_july` | `1` if the account has at least one `BUY` or `SELL` dated 1 July 2026 or later, otherwise `0` |
+
+  Sort by `account_id`. Column names, their order and the row order are part of the specification.
+acceptance:
+  - "One row per account, 72 today, with the seven columns named and ordered as specified"
+  - "Holdings and cash are each counted once per account: neither is multiplied by the other's rows"
+  - "An account with no holdings or no transactions still has a row, with 0.0 for what it lacks"
+  - "`share_of_firm` divides by the whole firm's value; `traded_since_july` looks only at purchases and sales from 1 July 2026"
+hints:
+  - "Holdings and cash live in two different 'many' tables hanging off the same account. What happens to each sum if both tables are joined to the account in one FROM? Can you aggregate each one before it meets the other?"
+  - "A `WITH` clause: one step that sums holdings per account, one that sums cash per account, then a step that joins both to `accounts` with LEFT JOINs. The firm total is a scalar subquery over that step, and the trading flag is an `EXISTS` subquery that refers to the outer account."
+  - "Step 1 groups `holdings` by `account_id`. Step 2 groups `transactions` by `account_id`. Step 3 starts from `accounts`, left-joins steps 1 and 2 on `account_id` and the 30 October rate on currency and date, and computes the two dollar amounts with `COALESCE(..., 0)` for an account missing from either step. The final SELECT reads step 3: `value / (SELECT SUM(value) FROM step3)` for the share, and `EXISTS (SELECT 1 FROM transactions AS t WHERE t.account_id = ... AND t.type IN ('BUY', 'SELL') AND t.date >= '2026-07-01')` for the flag."
+  - |
+    ```
+    WITH holdings per account AS (group holdings by account, sum market_value),
+         cash per account     AS (group transactions by account, sum amount),
+         valued               AS (accounts
+                                  left join holdings per account
+                                  left join cash per account
+                                  left join the 30 October rates;
+                                  holdings_usd and cash_usd, 0 where missing)
+    SELECT account_id, client_id, the rounded amounts,
+           value divided by (a scalar subquery summing every value in valued),
+           EXISTS (a purchase or sale in this account since 1 July)
+    FROM valued
+    ORDER BY account_id
+    ```
+  - |
+    ```sql
+    WITH held AS (
+        SELECT account_id, SUM(market_value) AS holdings_local
+        FROM holdings
+        GROUP BY account_id
+    ),
+    cash AS (
+        SELECT account_id, SUM(amount) AS cash_local
+        FROM transactions
+        GROUP BY account_id
+    ),
+    valued AS (
+        ...
+    )
+    ```
+    `valued` joins both to `accounts`; the final SELECT needs a scalar subquery and an `EXISTS`.
+debrief: >-
+  The two `GROUP BY` steps are the whole cure for the fan-out: each reduces its table to one row per
+  account before anything else meets it, so the final joins are one-to-one and nothing can be counted
+  twice. The firm's value is now 509,721,439.65 US dollars, of which 18,050,834.75 is cash. Notice what the
+  scalar subquery made easy: the share of the firm needs a total over every row of `valued`, and naming
+  that step once let you read it twice. And the `EXISTS` asks the only question the flag needs, "is there
+  at least one?", so it can stop at the first trade it finds; it is also the shape of the anti-join, with
+  `NOT EXISTS`, that you met in A5.2.

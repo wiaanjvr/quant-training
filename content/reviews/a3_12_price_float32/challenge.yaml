@@ -1,0 +1,32 @@
+id: R.a3_12_price_float32
+title: Can this column live in 32 bits?
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [ds.memory_dtypes]
+datasets: [v1/market/prices.parquet, v1/market/transactions.parquet]
+brief: |
+  > I want to halve the memory of the price history by storing it in 32 bits, and Tobias wants proof that
+  > nothing is lost before I touch anything. Then I would like to know whether the same trick works for the
+  > cash amounts in the ledger.
+  >
+  > Please write **`float32_is_safe(values, decimals)`**. `values` is a NumPy array or a pandas Series of
+  > floats, each written to at most `decimals` decimal places; missing values are ignored. Return `True` if
+  > every value comes back exactly when stored as `float32` and rounded back to `decimals` places, otherwise
+  > `False`. `prices.parquet` and `transactions.parquet` are in your workspace to try it on.
+  >
+  > Dev
+acceptance:
+  - "`float32_is_safe` returns a bool"
+  - "The closing prices, at 2 decimals, are safe; the ledger's amounts, at 2 decimals, are not"
+  - "Missing values do not make a column unsafe"
+hints:
+  - "Storing a value in 32 bits keeps about seven significant digits. Which of a price like 337.07 and an amount like 12,540,380.00 has more digits that matter?"
+  - "`np.asarray(values, dtype=float)`, `astype(np.float32)` and back to `float64`, `np.round(..., decimals)`, and a comparison that ignores NaN, such as dropping them first with a mask from `np.isnan`."
+  - "Drop the missing values, convert the rest to float32 and back to float64, round to `decimals`, and return `bool(np.array_equal(rounded, original))`."
+debrief: >-
+  The closing prices survive: they have at most six significant digits, inside float32's seven. The cash
+  amounts do not, because a rand withdrawal of twelve and a half million needs ten. That is the rule worth
+  remembering: whether 32 bits are enough depends on the largest value and the precision it must keep, and
+  money that has to reconcile rarely qualifies. Checking is one line; assuming costs a cent somewhere you will
+  not look.

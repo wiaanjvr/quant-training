@@ -1,0 +1,76 @@
+id: A5.8.implement
+title: The adviser screen's two lookups
+type: data
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.indexes, sql.query_plans]
+revisits: [sql.window_frames]
+brief: |
+  Two lookups on the advisers' screen run hundreds of times a day, and Dev wants both off the list of
+  things that read whole tables. `firm.db` has only the indexes its primary keys create.
+
+  **1. The price chart.** For one security over one month, each business day's close and its 20-day
+  moving average: the average of that day's close and the closes of the 19 business days before it.
+  Write the chart query for **KGN in September 2026**:
+
+  - columns `date`, `close`, `ma20`, in that order and with those names, one row per business day of
+    September, ordered by `date`;
+  - `ma20` unrounded. The days at the start of September still average 20 closes, so the window must see
+    the end of August;
+  - the query reads only KGN's prices, and only from the start of the window onwards.
+
+  **2. The account statement.** This query is already written and must not change:
+
+  ```sql
+  SELECT transaction_id, date, type, ticker, quantity, price, amount
+  FROM transactions
+  WHERE account_id = 'ACC0021' AND date >= '2026-07-01' AND date < '2026-10-01'
+  ORDER BY date, transaction_id;
+  ```
+
+  Create the indexes these two lookups need, at most one for each, and end your script with the chart
+  query itself. Use `EXPLAIN QUERY PLAN` while you work to see what SQLite will do; the checks read the
+  plans of both lookups, so the parentheses after `USING INDEX` must show every column each lookup
+  narrows by. Row order and column names of the chart are part of the specification.
+acceptance:
+  - "The chart returns 22 rows, `date`, `close`, `ma20`, with each average taken over 20 closes"
+  - "The chart's plan searches `prices` by ticker and by date: `(ticker=? AND date>? ...)`"
+  - "The statement's plan searches `transactions` by account and date range: `(account_id=? AND date>? AND date<?)`"
+  - "At most two new indexes, and none that repeats the start of another"
+  - "The script ends with the chart query, not with EXPLAIN"
+hints:
+  - "Look at the plan of each lookup before you change anything. Which columns does each one test for equality, and which does it ask for a range of? Which order would a sorted list need to be in for both to be answered by jumping to one place and reading forwards?"
+  - "`CREATE INDEX name ON table (column, column)`: equality column first, range column second. For the chart, `AVG(close) OVER (ORDER BY date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW)` in a subquery, with the September filter applied outside it."
+  - "An index on prices (ticker, date) serves the chart, and one on transactions (account_id, date) serves the statement; the primary key on prices is (date, ticker), the wrong way round. A window function is computed after WHERE, so if WHERE keeps only September, the first rows average fewer than 20 closes. Let the inner query read KGN from early August, compute the average there, and keep September in the outer query."
+  - |
+    ```
+    index on prices (ticker, date)
+    index on transactions (account_id, date)
+    SELECT date, close, ma20 FROM
+        (SELECT date, close, average of close over this row and the 19 before it, ordered by date, AS ma20
+         FROM prices WHERE ticker is KGN and date from early August to the end of September)
+    WHERE date is in September
+    ORDER BY date
+    ```
+  - |
+    ```sql
+    CREATE INDEX idx_prices_ticker_date ON prices (ticker, date);
+
+    SELECT date, close, ma20
+    FROM (
+        SELECT date, close,
+               AVG(close) OVER (ORDER BY date ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS ma20
+        FROM prices
+        WHERE ...
+    )
+    WHERE ...
+    ORDER BY date;
+    ```
+debrief: >-
+  On this sample the chart query ran in well under a millisecond before your index and after it; a timing
+  would have told you nothing. The plan told you everything: before, every security's prices for two months
+  were read to keep KGN's; after, only KGN's. That difference is fixed by the shape of the data, not by the
+  size of this copy, which is why plans travel to production and timings do not. Notice too that the
+  primary key's index was already there and already sorted by date: it simply answered a different question.

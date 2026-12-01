@@ -1,0 +1,76 @@
+id: A5.3.implement
+title: The adviser page
+type: data
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.group_by]
+revisits: [sql.inner_outer_joins, sql.join_cardinality, ds.pandas_groupby]
+brief: |
+  The first page of Eleanor's pack is one line per relationship adviser. Dev wants it built from the
+  database so that it can never disagree with the other pages.
+
+  The holdings book (`holdings`) is valued at the close of **30 October 2026**, each `market_value` in its
+  account's currency (`accounts.currency`). Each family's adviser is in `clients`. `fx_rates` gives
+  `usd_per_unit`, the US dollars one unit of EUR, GBP or ZAR bought on each date; it has no USD rows,
+  because a dollar is always one dollar. Assets under management in this pack means the market value of
+  the holdings; cash balances are a separate reconciliation.
+
+  Return **one row per adviser** with these columns, named exactly so and in this order:
+
+  | Column | Meaning |
+  |---|---|
+  | `adviser` | the relationship adviser |
+  | `families` | how many client families the adviser looks after that hold at least one position |
+  | `accounts` | how many accounts those families hold positions in |
+  | `positions` | how many rows of the holdings book belong to the adviser's families |
+  | `aum_usd` | the holdings' market value in US dollars at the rates of 30 October 2026: convert each holding, add them up, then round the sum to cents with `ROUND(..., 2)` |
+
+  Sort by `aum_usd`, largest first. Column names, their order and the row order are all part of the
+  specification. Your script may run several statements; the rows of its last query are assessed.
+acceptance:
+  - "One row per adviser, with the five columns named and ordered as specified"
+  - "`families`, `accounts` and `positions` each count what their name says, once"
+  - "`aum_usd` converts every holding at the 30 October rate, US-dollar holdings included, and is rounded to cents after summing"
+  - "The six advisers' `aum_usd` add up to the firm's total; rows are sorted largest first"
+hints:
+  - "Decide what one output row is before you write anything: one adviser. Then ask, for each count, what a row of your joined table is. Is it a family, an account or a holding?"
+  - "`GROUP BY c.adviser` with `COUNT(DISTINCT ...)` for the families and accounts, `COUNT(*)` for the positions, and `SUM` of a converted value. The rates need a `LEFT JOIN`, because US-dollar accounts have no rate row, and a `CASE` that uses 1.0 for USD."
+  - "Join holdings to accounts on `account_id` and accounts to clients on `client_id`. Left-join `fx_rates` on the account's currency **and** the date 30 October 2026, both inside `ON`. Multiply each `market_value` by the rate (1.0 for USD), sum within each adviser and round the sum. Count distinct client ids and account ids; count rows for positions."
+  - |
+    ```
+    SELECT adviser,
+           count of distinct families, count of distinct accounts, count of rows,
+           round( sum( market_value times (1.0 if USD else that day's rate) ), 2 )
+    FROM holdings joined to accounts joined to clients
+         left joined to fx_rates on currency and date = '2026-10-30'
+    GROUP BY adviser
+    ORDER BY the rounded sum, largest first
+    ```
+  - |
+    ```sql
+    LEFT JOIN fx_rates AS fx
+           ON fx.currency = a.currency
+          AND fx.date = '2026-10-30'
+    ```
+    and, inside the SELECT list,
+    `ROUND(SUM(h.market_value * CASE WHEN a.currency = 'USD' THEN 1.0 ELSE fx.usd_per_unit END), 2) AS aum_usd`.
+understanding:
+  - id: u1
+    type: numeric
+    concept: sql.group_by
+    prompt: "What is the firm's total assets under management in US dollars, the sum of your `aum_usd` column? Give it to the nearest dollar."
+    answer: 491670605
+    tolerance: 1
+    explain: >-
+      491,670,604.90 US dollars, the same figure as the account-type spreadsheet. The six advisers' books
+      add up to it because they partition the same 607 holdings: every holding belongs to exactly one
+      family, and every family to exactly one adviser. That property is what makes a breakdown safe to add
+      up, and it is worth checking every time.
+debrief: >-
+  Look at your three counts for Camille Laurent: 5 families, 11 accounts, 90 positions, from one grouped
+  table. A row of that table is a holding, so `COUNT(*)` counts holdings, and the only way to count
+  families or accounts on the same rows is `COUNT(DISTINCT ...)`. The same logic explains the
+  `LEFT JOIN`: the rates join must neither drop a holding (US dollars have no rate row) nor repeat one
+  (every other date in `fx_rates` must stay out of `ON`), so 607 holdings go in and 607 rows come out.

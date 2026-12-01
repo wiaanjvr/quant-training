@@ -1,0 +1,32 @@
+id: R.fx_rate_record
+title: A rate nobody can type over
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [py.dataclasses, py.immutability]
+brief: |
+  > The FX tab has GBPUSD on one row and USDGBP on the next, and last week somebody typed over a rate
+  > while I was halfway through the month-end conversion. Two favours in one, if you have five minutes.
+  >
+  > Make **`FxRate`** a record that cannot be edited once it exists. It holds `base` and `quote` (currency
+  > codes, text) and `rate` (a float): one unit of `base` buys `rate` units of `quote`. A rate that is not
+  > above zero raises `ValueError`.
+  >
+  > Then write **`invert(fx)`**, which returns a new `FxRate` for the opposite direction.
+  > `FxRate("GBP", "USD", 1.25)` inverts to `FxRate("USD", "GBP", 0.8)`. The one you were given is left
+  > alone.
+  >
+  > Dev
+acceptance:
+  - '`FxRate("GBP", "USD", 1.25)` holds its three fields and equals another rate built from the same values'
+  - "Assigning to a field of a rate raises an error, and a rate of zero or less raises `ValueError`"
+  - "`invert` returns a new `FxRate` with the currencies swapped and the reciprocal rate"
+hints:
+  - "A rate is a fact that other calculations depend on halfway through a run. Which kind of record refuses assignment, and where does a record check itself as it is built?"
+  - "`@dataclass(frozen=True)` with three annotated fields, and a `__post_init__` that raises `ValueError`. A frozen record is never changed: a new one is built from its fields."
+  - "Declare `base: str`, `quote: str` and `rate: float` under `@dataclass(frozen=True)`. In `__post_init__`, raise `ValueError` if the rate is zero or less. `invert` builds and returns `FxRate(fx.quote, fx.base, 1 / fx.rate)`."
+debrief: >-
+  Inverting produced a second record instead of flipping the first, so a conversion that was halfway
+  through still holds the rate it started with. The same reasoning covers every reference value a
+  calculation reads more than once: prices, rates, fee schedules. If it must not change underneath you,
+  make it unable to change.

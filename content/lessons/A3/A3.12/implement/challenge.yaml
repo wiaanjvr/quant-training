@@ -1,0 +1,111 @@
+id: A3.12.implement
+title: The fee run, twelve days instead of 783
+type: data
+brief_mode: guided
+npc: dev
+concepts: [ds.polars_expressions]
+revisits: [ds.pandas_groupby, ds.pandas_merge, ds.testing_helpers]
+datasets: [v1/market/transactions.parquet, v1/market/prices.parquet, v1/market/accounts.csv, v1/market/clients.csv, v1/market/manifest.json]
+limits: {run_s: 20, check_s: 15, cpu_s: 90, wall_s: 90}
+brief: |
+  The fee rule, from the data manifest: on the last business day of each calendar quarter every account is
+  charged
+
+  $$\text{fee} = \text{round}\left(V \times \frac{\text{bps}}{10{,}000} \times \frac{1}{4} \times \frac{\text{active days}}{\text{days in quarter}},\ 2\right)$$
+
+  where $V$ is the account's cash plus holdings at that day's close **before** the fee, bps comes from the fee
+  schedule by the client's segment and the account's type, and active days counts calendar days from the
+  later of the account's opening date and the quarter's first day to the fee date, inclusive, never more than
+  the days in the quarter. Every fee the firm charged is a `FEE` row in `transactions.parquet`, with a
+  negative `amount`.
+
+  Rebuild the run in Polars, valuing accounts on the fee dates only, and prove that it reproduces every fee.
+  Read the inputs as the scratch code at the bottom of your file does: `pl.scan_parquet` for the two parquet
+  files, `pl.read_csv(..., try_parse_dates=True)` for the two CSV files.
+
+  **`fee_schedule(manifest_path)`**
+  Read the JSON manifest and return a Polars DataFrame of its `"fee_schedule_bps"`: columns `segment`,
+  `account_type`, `bps` (integer), one row per combination, sorted by `segment` then `account_type`.
+
+  **`fee_rows(transactions)`**
+  `transactions` is a LazyFrame. Return a **LazyFrame** (do not collect) of the fee rows, with the columns
+  `account_id`, `fee_date`, `cash_before`, `charged`:
+  1. `sort("transaction_id")`, so rows are in the order they happened;
+  2. `with_columns` a running cash balance per account:
+     `(pl.col("amount").cum_sum().over("account_id") - pl.col("amount")).alias("cash_before")`, which is the
+     cash just before each row;
+  3. `filter` the `FEE` rows;
+  4. `select` `account_id`, `date` renamed to `fee_date`, `cash_before`, and `-amount` as `charged`.
+
+  **`holdings_value(transactions, fees, prices)`**
+  All three are LazyFrames; `fees` is what `fee_rows` returns. Return a **LazyFrame** with `account_id`,
+  `fee_date`, `holdings`: the market value of each account's shares at the close on each fee date.
+  1. `filter` the `BUY` and `SELL` rows and add `signed`: the quantity, negative for a sale
+     (`pl.when(...).then(...).otherwise(...)`);
+  2. `join` with `fees.select("account_id", "fee_date")` on `account_id`, and keep trades dated on or before
+     the fee date;
+  3. `group_by` `account_id`, `fee_date`, `ticker` and `agg` the sum of `signed` as `quantity`;
+  4. `join` with `prices` on `fee_date` = `date` and `ticker` (`left_on`, `right_on`);
+  5. `group_by` `account_id`, `fee_date` and `agg` the sum of `quantity * close` as `holdings`.
+
+  **`fee_run(transactions, prices, accounts, clients, schedule)`**
+  Return a **collected** DataFrame with exactly the columns `account_id`, `fee_date`, `value`, `bps`,
+  `active_days`, `quarter_days`, `expected_fee`, `charged_fee`, one row per fee, sorted by `account_id` then
+  `fee_date`:
+  1. left-join `holdings_value(...)` onto `fee_rows(...)` on `account_id` and `fee_date`; an account holding
+     no shares has a null `holdings`, which is zero (`fill_null(0.0)`); `value = cash_before + holdings`;
+  2. join `accounts` (for `account_type` and `opened`), then `clients` on `client_id` (for `segment`), then
+     `schedule` on `segment` and `account_type`; use `.lazy()` on the DataFrames;
+  3. `quarter_start = pl.col("fee_date").dt.truncate("1q")`;
+     `quarter_days` is `(quarter_start.dt.offset_by("1q") - quarter_start).dt.total_days()`;
+     active days is `(fee_date - pl.max_horizontal("opened", quarter_start)).dt.total_days() + 1`, capped with
+     `pl.min_horizontal(..., quarter_days)`;
+  4. `expected_fee = (value * bps / 10_000 / 4 * active_days / quarter_days).round(2)`, and `charged_fee` is
+     `charged`;
+  5. select the eight columns, sort, `collect()`.
+
+  Everything stays in `Float64`. Use **Run** to see the reconciliation, and **Submit** when you want it
+  assessed.
+acceptance:
+  - "`fee_schedule` gives six rows; `fee_rows` and `holdings_value` return LazyFrames"
+  - "`fee_run` returns 797 rows with the eight columns, sorted by account and date"
+  - "Every value agrees with an independent pandas calculation, and every `expected_fee` equals `charged_fee` to the cent"
+  - "Accounts opened part-way through a quarter pay only for their active days"
+hints:
+  - "The expensive part of Dev's script was valuing every account on every day. Which numbers does a fee actually need, and on which dates?"
+  - "`cum_sum().over(...)` gives a running balance per account without a join; `join` followed by `filter(pl.col(\"date\") <= pl.col(\"fee_date\"))` pairs every trade with the fee dates after it; `group_by().agg()` totals them; `dt.truncate(\"1q\")` and `dt.offset_by(\"1q\")` find the quarter."
+  - "Write each function as one chain of methods on a LazyFrame, exactly in the order the brief lists the steps. Only `fee_run` calls `collect()`, once, at the very end. When something disagrees, collect a piece (for example `fee_rows(tx).collect()`) and look at one account by hand."
+  - |
+    ```
+    fee_rows:
+        transactions sorted by transaction_id
+          + column cash_before = running sum of amount within account, minus this row's amount
+          keep type == FEE
+          choose account_id, date as fee_date, cash_before, -amount as charged
+
+    holdings_value:
+        trades = BUY/SELL rows, + signed quantity
+        trades joined to the fee dates of the same account, kept if date <= fee_date
+        total signed per account, fee date, ticker -> quantity
+        joined to prices on (fee_date, ticker) = (date, ticker)
+        total quantity * close per account, fee date -> holdings
+    ```
+  - |
+    ```python
+    def fee_rows(transactions):
+        return (
+            transactions.sort("transaction_id")
+            .with_columns(
+                (pl.col("amount").cum_sum().over("account_id") - pl.col("amount")).alias("cash_before")
+            )
+            .filter(pl.col("type") == "FEE")
+            .select("account_id", pl.col("date").alias("fee_date"), "cash_before", (-pl.col("amount")).alias("charged"))
+        )
+    ```
+    `holdings_value` and `fee_run` are chains of the same kind.
+debrief: >-
+  797 fees, every one reproduced to the cent, and the largest table the run builds has about 35,000 rows
+  (every trade paired with each of its account's fee dates) instead of three million. Most of that came from asking only for the twelve dates the fee needs; Polars
+  made the rest pleasant to write and cheap to run, reading three or four columns from each file and never
+  copying a table between steps. Notice that the reconciliation came first: until `expected_fee` equalled
+  `charged_fee` everywhere, there was nothing worth timing.

@@ -1,0 +1,118 @@
+id: A5.6.master
+title: "Assessment: what did we know on the day?"
+type: architecture
+brief_mode: specified
+npc: eleanor
+language: sql
+concepts: [sql.point_in_time, sql.constraints, sql.normal_forms]
+revisits: [sql.security_master, sql.relational_model, ds.data_cleaning]
+limits: {check_s: 4, wall_s: 30}
+brief: |
+  On 24 April 2025 the investment committee approved a holding in Kimber Paper, citing net income of 341.95
+  million for 2024. In November Kimber restated 2024 to 303.31 million, the loader wrote the new figure over
+  the old, and the minutes now quote a number that `fundamentals_current` says never existed. Eleanor Vale has
+  asked for a design that cannot lose the past again.
+
+  Your workspace holds the security master (`securities`), the overwritten table (`fundamentals_current`) and
+  the archive of every document received (`filings`: annual reports and restatements, with the date each
+  arrived). Figures are millions of each company's own currency.
+
+  > Build `fundamentals_pit`, with exactly these columns: `security_id INTEGER`, `fiscal_year INTEGER`,
+  > `basis TEXT`, `known_from TEXT`, `known_to TEXT`, `revenue_m REAL`, `net_income_m REAL`,
+  > `total_equity_m REAL`.
+  >
+  > Each row is one version of a security's figures for a fiscal year. `known_from` is the day the firm
+  > received it; `known_to` is the day the next version for the same security and year arrived, or `NULL`
+  > while it is still the current one. The version is what the firm knew from `known_from`, inclusive, until
+  > `known_to`, exclusive. `basis` is `'as_reported'` for the first version of a fiscal year and `'restated'`
+  > for every later one.
+  >
+  > The database must refuse: a version for a security that is not in the master; a missing value anywhere
+  > except `known_to`; a basis other than those two; a `known_to` that is not later than its `known_from`; a
+  > figure that is not a number, or a negative revenue; two versions of the same security and year known from
+  > the same day; a second current version, or a second as-reported version, of the same security and year.
+  > A restatement never changes an existing row's figures: it sets the current version's `known_to` and adds
+  > a new row.
+  >
+  > Load one version per document in `filings`, and leave the three tables you were given as they are.
+  >
+  > Then answer my question. For each security, the most recent fiscal year the firm had figures for on
+  > 24 April 2025, with those figures as they were known that day. Columns `name`, `fiscal_year`, `basis`,
+  > `known_from`, `revenue_m`, `net_income_m`, `total_equity_m`, ordered by `name`. A security the firm knew
+  > nothing about that day does not appear.
+  >
+  > E.V.
+
+  The table's column names, and the final query's column names, column order and row order, are all
+  checked. This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+  Hidden checks ask your table what the firm knew on other days.
+acceptance:
+  - "`fundamentals_pit` holds 13 versions with the specified columns, each known from its arrival until the next version arrives"
+  - "Every rule in Eleanor's note is enforced by the database, and a restatement made by the documented procedure is accepted"
+  - "Today's current versions agree with `fundamentals_current`; nothing in the given tables changes"
+  - "The final query shows the three securities the firm knew about on 24 April 2025, with the figures known that day"
+hints:
+  - "Two clocks are involved: the fiscal year a figure describes, and the days during which it was the firm's figure. Which columns identify a version? Which rules can a CHECK see within one row, and which need an index across rows?"
+  - "A composite `PRIMARY KEY`, `CHECK (basis IN (...))`, `CHECK (known_to IS NULL OR known_to > known_from)`, and partial unique indexes (`CREATE UNIQUE INDEX ... WHERE known_to IS NULL`, and another `WHERE basis = 'as_reported'`). In the load, `LEAD(received_on)` and `ROW_NUMBER()` over each security and fiscal year, in order of arrival, give `known_to` and the basis. The question is a half-open filter on the two dates, then the newest fiscal year per security."
+  - "Create the table `STRICT`, keyed on security, fiscal year and `known_from`, with a foreign key to `securities` and the checks; add the two partial unique indexes. Insert from `filings` with a window partitioned by security and fiscal year and ordered by `received_on`: `known_to` is the next row's `received_on`, and the basis is `'as_reported'` where the row number is 1. For the question, keep the versions with `known_from <= '2025-04-24'` and (`known_to` NULL or `'2025-04-24' < known_to`), rank each security's surviving rows by fiscal year, newest first, keep the first, and join to `securities` for the name."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.point_in_time
+    prompt: >-
+      A colleague backtests the rule "sell any company whose net income fell last year", using
+      `fundamentals_current`. The backtest sells Kimber Paper in April 2025, shortly before its shares fell,
+      and the colleague calls the rule prescient. What is wrong?
+    options:
+      - "Nothing: the rule worked, and the share price proves it"
+      - "In April 2025 the firm saw 2024 net income of 341.95 million, a rise from 328.34. The fall to 303.31 was not published until November, so the backtest acted on information nobody had: look-ahead bias, which flatters the rule"
+      - "The backtest should have used revenue instead of net income"
+      - "fundamentals_current is fine for backtests as long as the dates in it are ISO text"
+    answer: 1
+    explain: >-
+      A backtest is only an honest picture of the past if every decision in it uses what was knowable on the
+      day it was made. Restated figures leak the future into the past, and they leak it in a flattering
+      direction, because restatements tend to follow exactly the trouble a rule would like to have avoided.
+      `fundamentals_pit` as of the decision date gives the as-reported 341.95, on which the rule would have
+      held Kimber. Even with honest data, a backtest describes the past; it is not a forecast.
+  - id: u2
+    type: mcq
+    concept: sql.point_in_time
+    prompt: >-
+      Your table says that on 24 April 2025 the firm knew Kimber's 2024 net income as 341.95 million, exactly
+      the figure in the minutes. Eleanor asks: "So the committee's figure was right?" What is the honest
+      answer?
+    options:
+      - "Yes: the point-in-time table has confirmed it"
+      - "It confirms that 341.95 was the figure the firm had received on that day, so the committee acted on the information available. The figure itself was later found to be wrong: Kimber restated it to 303.31. The table records knowledge, errors included"
+      - "No: the restated figure is always the correct one, so the committee made a mistake"
+      - "Neither, because as-reported figures are unaudited estimates"
+    answer: 1
+    explain: >-
+      Point-in-time data answers "what did we know", not "what was true". That is exactly what an audit of a
+      decision needs: the committee is judged on the information it had, and the record shows it had 341.95.
+      Whether 341.95 was correct is a separate question, and the answer (it was overstated) is in the next
+      row. A clean, well-constrained number is not thereby a correct one.
+  - id: u3
+    type: mcq
+    concept: sql.constraints
+    prompt: "What does `CREATE UNIQUE INDEX one_current_version ON fundamentals_pit (security_id, fiscal_year) WHERE known_to IS NULL` guarantee?"
+    options:
+      - "That the versions of each fiscal year never overlap and leave no gaps"
+      - "That each security and fiscal year has at most one version with no known_to: never two figures both claiming to be current. It says nothing about whether closed versions overlap or leave gaps, which is a rule across rows that needs a trigger or a check query"
+      - "That every security has figures for every fiscal year"
+      - "That known_to is later than known_from"
+    answer: 1
+    explain: >-
+      A partial index only indexes the rows that satisfy its `WHERE`, so its uniqueness applies to the current
+      versions alone. That is the rule that matters most, because "the current figure" is what most queries
+      ask for. The chain of closed versions is kept honest by the loading procedure (close, then add) and can
+      be tested with a query that compares each `known_to` with the next `known_from`. A `CHECK` sees one row
+      at a time, so it can enforce `known_to > known_from` but not anything about a row's neighbours.
+debrief: >-
+  Two windows did the loading: `ROW_NUMBER` decided which version was the original and `LEAD` decided when
+  each one stopped being current. One window answered the question. A5.5 paid for itself here. The design
+  did the rest. Garrowby's 2024 figures, Kimber's as-reported 341.95 and Marlowe's twice-restated 2023 all
+  came back as they stood on the day, Merrow did not appear because nobody had heard of it, and the rules
+  that would let a careless loader destroy that answer are now refused by the database itself. The table
+  answers a question the firm will ask about every decision it ever made: what did we know when we made it?

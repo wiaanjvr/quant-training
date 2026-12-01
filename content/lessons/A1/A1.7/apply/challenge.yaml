@@ -1,0 +1,116 @@
+id: A1.7.apply
+title: The column that moved
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [py.files, py.csv_json]
+revisits: [py.exceptions, py.validation, py.string_methods, py.loops]
+quality: {docstrings: true}
+brief: |
+  The files in `custodian/` are this week's exports, and they are not as tidy as Monday's.
+
+  > The custodian has "enhanced" the export again. There is an ISIN column now, the columns have moved,
+  > and some of the rows are plainly wrong: a quantity of `n/a`, a price of nought for a suspended share,
+  > a short position this firm cannot have. I want three things. The good rows in a clean file the
+  > spreadsheet can open. The bad rows in a second file, with the reason, so I can send it straight back
+  > to them. And if a column I need has gone missing altogether, do not give me anything: just tell me
+  > which. Dev
+
+  **`load_export(path)`** reads one export and returns a tuple `(positions, rejected)`.
+
+  - If the header lacks any of `account`, `ticker`, `quantity`, `price`, `currency`, raise a `ValueError`
+    that names every missing column. No rows are read from such a file. The order of the columns does not
+    matter, and other columns are ignored.
+  - `positions` is a list of dicts with exactly those five keys: `account` stripped; `ticker` and
+    `currency` stripped and in upper case; `quantity` an `int`; `price` a `float`.
+  - `rejected` is a list of `(row_number, reason)` tuples, counting data rows from 1 (the header is not a
+    row). A row is rejected when its ticker is empty, its quantity is not a whole number above zero, its
+    price is not a number above zero, or its currency is not one of `USD`, `GBP`, `EUR`, `ZAR`. The reason
+    names the field at fault.
+  - The custodian writes large quantities with thousands separators, as `"1,500"`. That is 1,500 shares,
+    not a bad row.
+
+  **`write_positions(positions, path)`** writes the clean positions as CSV, with the header
+  `account,ticker,quantity,price,currency` in exactly that order.
+
+  **`write_rejects(rejected, path)`** writes the rejected rows as CSV with the header `row,reason`.
+
+  Both writers produce a file with a header even when there is nothing to put under it, and both must
+  cope with whatever text a value contains: a reason can have commas and quotation marks in it.
+
+  Give each function a docstring that says what it returns or writes, and what it raises.
+
+  The scratch area names this week's two files. The questions after you pass are about what you find in
+  them.
+acceptance:
+  - "`load_export` returns typed, cleaned positions, read by column name, with `\"1,500\"` understood as 1500"
+  - "Each rejected row appears as `(row_number, reason)` with the field named, and accepted plus rejected equals the rows in the file"
+  - "A missing required column raises `ValueError` naming it; a missing file raises `FileNotFoundError`"
+  - "`write_positions` and `write_rejects` produce CSV files that the `csv` module reads back exactly, header included"
+hints:
+  - "Three different things can be wrong here: the file, its header, or one row. Which of them should produce a reason in a list, and which should stop the load?"
+  - "`csv.DictReader` and its `fieldnames` for reading and for the header test, `enumerate(reader, start=1)` for row numbers, `try` and `except ValueError as error` inside the loop for the row rules, and `csv.DictWriter` with `writeheader()` and `writerow()` for both output files."
+  - "`load_export`: open the file and make a `DictReader`. Before reading any row, build the list of required columns that are not in `reader.fieldnames`, and raise `ValueError` naming them if the list is not empty. Then loop over the reader with row numbers. Put the rules for one row in a function of their own that returns a clean dict or raises `ValueError` naming the field, as in A1.6; remove the commas from the quantity text before `int()`. In the loop, append the clean dict to `positions`, or the row number and `str(error)` to `rejected`. The writers each open their path with `\"w\"`, `encoding=\"utf-8\"` and `newline=\"\"`, create a `DictWriter` with the right `fieldnames`, write the header, then one row per item."
+  - |
+    ```
+    load_export:
+        with the file open (utf-8, newline=""):
+            reader = a DictReader on it
+            missing = the required columns that are not among the reader's fieldnames
+            if any are missing: raise ValueError naming them
+            for each row number and row, counting from 1:
+                try:    add the cleaned row to positions
+                except ValueError as error:   add (row number, message) to rejected
+        give back positions and rejected
+
+    write_rejects:
+        with the path open for writing (utf-8, newline=""):
+            writer = a DictWriter with fieldnames row, reason
+            write the header
+            for each (row number, reason): write the row {"row": row number, "reason": reason}
+    ```
+  - |
+    ```python
+    def write_positions(positions, path):
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=["account", "ticker", "quantity", "price", "currency"])
+            writer.writeheader()
+            for position in positions:
+                writer.writerow(position)
+    ```
+    `write_rejects` is the same with two columns. In `load_export`, the header test goes after the
+    `DictReader` is created and before the loop: `[name for name in required if name not in reader.fieldnames]`.
+understanding:
+  - id: u1
+    type: numeric
+    concept: py.csv_json
+    prompt: "Load `custodian/positions_2026-01-14.csv` with your function. How many of its rows are rejected?"
+    answer: 5
+    explain: >-
+      Five of the nine: row 4 (a quantity of `n/a`), row 5 (a price of zero), row 7 (no ticker), row 8 (a
+      currency the firm does not hold) and row 9 (a negative quantity). Row 3, with its quantity of
+      `"1,500"`, is accepted: the quotes kept the comma inside one value, and removing the separator before
+      converting turned it into 1500. Four accepted and five rejected make nine, which is the number of
+      rows the custodian sent.
+  - id: u2
+    type: mcq
+    concept: py.files
+    prompt: "Dev suggests saving the clean rows back over the custodian's own file, \"to keep the folder tidy\". What is the best reason not to?"
+    options:
+      - "Python cannot write to a file it has just read"
+      - "The custodian's file is the evidence of what was received. Once it is overwritten nobody can show what was rejected or re-run the load after a rule is corrected, and because \"w\" empties a file as it opens, a failure half way through the write leaves neither version"
+      - "CSV files can only be written once"
+      - "The clean file is larger than the original, so it will not fit"
+    answer: 1
+    explain: >-
+      Raw inputs are kept exactly as they arrived, and everything derived from them goes somewhere else.
+      That way any figure can be traced back to the file it came from, a dispute with the custodian can be
+      settled by looking, and a mistake in your own cleaning rule is repaired by running the load again.
+      Overwriting the source trades all of that for a tidier folder.
+debrief: >-
+  Open `custodian/positions_2026-01-15.csv` in the scratch area and your loader refuses it with one
+  sentence naming `quantity` and `currency`. Dev's spreadsheet would have loaded the same file and shown a
+  column of blanks. Notice which failures you turned into rows in a file and which you allowed to stop the
+  run: a bad row is the custodian's mistake about one position, a missing column is a change to the whole
+  file, and a file that is not there at all is `open`'s own `FileNotFoundError`, which you were right to
+  leave alone.

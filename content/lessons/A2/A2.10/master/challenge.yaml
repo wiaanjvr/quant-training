@@ -1,0 +1,111 @@
+id: A2.10.master
+title: "Assessment: the look-through report"
+type: production
+brief_mode: specified
+npc: ingrid
+concepts: [py.profiling, py.complexity, py.optimisation]
+revisits: [py.caching, py.sets, py.dicts, py.memory_model]
+brief: |
+  Ingrid Solberg, Head of Risk, needs each client's **look-through** exposure every morning: what the client
+  really owns once every fund has been opened up, and how much of that is on the restricted list. Her note:
+
+  > The report at the top of your file was written when a fund held shares. Our feeder funds now hold funds
+  > that hold funds, the same building blocks turn up underneath every one of them, and this morning's
+  > report was still running when the risk meeting began.
+  >
+  > I need the same numbers, sooner. Three functions, with the inputs and outputs of the three they replace:
+  >
+  > **`look_through(holdings, funds)`**: `holdings` maps an instrument to the pounds a client has in it.
+  > `funds` maps a fund to its constituents, a dict of instrument to weight as a decimal. An instrument
+  > that is not a key of `funds` is a share. Return a dict of share to the pounds of the client's money
+  > ultimately invested in it.
+  >
+  > **`restricted_exposure(exposures, restricted)`**: the total of the amounts in `exposures` whose share
+  > is on `restricted`. Compliance sends that as whatever they have to hand: a list, a tuple or a stream
+  > that can be read only once, possibly thousands of names long and with repeats. Today's function is
+  > only right for a list or a tuple; yours must be right for all three.
+  >
+  > **`morning_report(book, funds, restricted)`**: `book` maps client to holdings. Return a dict of client
+  > to restricted exposure in pounds, for every client.
+  >
+  > Acceptance, and I will hold you to it:
+  >
+  > 1. Every figure agrees with today's report to within one part in a billion.
+  > 2. `morning_report` is at least **25 times faster** than `morning_report_legacy` on a morning shaped
+  >    like `sample_morning()`: 60 clients, seven layers of funds, about 1,500 restricted names.
+  > 3. It is right every time it is called, with whatever it is handed. Fund compositions change daily,
+  >    so nothing may be carried over from one call to the next.
+  > 4. Nothing passed in is modified.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Leave the
+  legacy functions in your file: they are your reference for correctness and your baseline for timing.
+acceptance:
+  - "`look_through` opens funds of funds to any depth and adds up every route to the same share"
+  - "`restricted_exposure` and `morning_report` agree with the legacy report to within one part in a billion"
+  - "`morning_report` is at least 25 times faster than `morning_report_legacy` on a morning shaped like `sample_morning()`"
+  - "Every call is correct for the arguments it is given, including a call that follows one with different fund compositions"
+  - "The book, the funds and the restricted list are not modified"
+hints:
+  - "Profile `morning_report_legacy(*sample_morning())` before you change anything. Which function has the own time, how many times is it called, and how many *different* funds exist for it to open?"
+  - "The same fund is opened again along every route that reaches it, and again for every client. What a fund breaks down into, per pound invested, depends only on the fund: a pure function, whose answers can be remembered for as long as the fund compositions they came from are the ones in use. Membership of a long list is a scan; membership of a set is not."
+  - "Write a helper that returns, for one fund, its breakdown per pound: a dict of share to fraction, built from the breakdowns of its constituents and stored in a dict the first time it is asked for. Create that store inside the call that uses it (a closure does this neatly), so that the next call starts empty. A client's exposure is then each holding's amount multiplied through its breakdown. In `morning_report`, create the store and a set of the restricted names once, before the loop over clients. After every change, compare your report with the legacy one, time both, and profile your own version to see what is at the top now."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.profiling
+    prompt: "On your machine the new report ran about 200 times faster than the legacy report on `sample_morning()`. Ingrid asks what she may tell the risk committee. Which statement is supported by what you measured?"
+    options:
+      - "The morning report will now always finish 200 times sooner"
+      - "On a book of that shape, the new code produced the same figures in roughly one two-hundredth of the time. The ratio depends on how many routes lead to the same funds, so on a different structure it will be a different number"
+      - "The new code is 200 times more efficient, so the firm needs 200 times less computing power"
+      - "Nothing can be said, because timings vary from run to run"
+    answer: 1
+    explain: >-
+      A speed-up is a measurement of two programs on one input on one machine. The legacy report's cost
+      grows with the number of routes through the fund structure, and the new report's with the number of
+      distinct funds, so their ratio is a property of the structure as much as of the code: with shallow
+      funds the two would be close, and with one more layer the ratio would roughly triple. Report what
+      was measured and the input it was measured on. Run-to-run noise is a reason to repeat a timing and
+      take the best, not a reason to say nothing.
+  - id: u2
+    type: mcq
+    concept: py.optimisation
+    prompt: "A colleague suggests a simpler design: put `@lru_cache` on a module-level `breakdown(fund_id)` that reads the fund compositions from a global variable. It passes a first test and is just as fast. Why did Ingrid's third condition rule it out?"
+    options:
+      - "Because `lru_cache` cannot be applied to a function that returns a dict"
+      - "Because the cache is keyed by the fund's id alone, while the answer also depends on the compositions. When they change, the cache goes on returning the breakdown computed from the old ones, and it keeps every old breakdown alive in memory as well"
+      - "Because a module-level function is slower to call than a nested one"
+      - "Because global variables cannot be read from inside a cached function"
+    answer: 1
+    explain: >-
+      A cache is correct only while the result depends on nothing but the key. Here the result depends on
+      `funds`, which is not part of the key, so tomorrow's report would be computed from today's
+      structure with no error and no warning. A store created inside the call cannot go stale: it is
+      built from that call's arguments and, because nothing refers to it once the call returns, it is
+      freed with them. Choosing how long a cache lives is part of choosing to have one.
+  - id: u3
+    type: mcq
+    concept: py.optimisation
+    prompt: "The report now runs in well under a second, once a day. A profile of the new code shows that most of what remains is the loop that scales each client's holdings. A colleague offers to rewrite that loop with a much cleverer data structure that might halve it. What is the right call?"
+    options:
+      - "Accept: any measured hot spot should be optimised"
+      - "Accept, but only if the rewrite also uses `__slots__`"
+      - "Decline. The requirement was a report that is ready before the risk meeting, and it now is, with a wide margin. Halving a fraction of a second buys nothing the firm can use and costs code that is harder to check against the legacy figures"
+      - "Decline, because profiles of fast code are meaningless"
+    answer: 2
+    explain: >-
+      There is always a hot spot: something must be at the top of every profile. Optimisation is finished
+      when the requirement is met, not when the profile is flat. The first two fixes changed how the work
+      grows and bought two orders of magnitude; a further factor of two on a sub-second daily job would be
+      paid for in clarity and in the risk of a wrong number. Knowing when to stop is the part of this
+      lesson that is hardest to automate.
+debrief: >-
+  Three decisions made this report fast, and only one of them was about speed. Remembering each fund's
+  breakdown turned a cost that tripled with every layer into one that grows with the number of funds.
+  Storing the breakdown per pound, not per client's amount, is what made one remembered answer valid for
+  every route and every client. And giving the store the lifetime of a single report is what made it safe:
+  it cannot outlive the compositions it was computed from. Compare the profile of your version with the
+  legacy one. The legacy profile is a single recursive function called hundreds of thousands of times; yours
+  has no entry that matters. That shape, not the stopwatch figure, is what tells you the growth has gone.

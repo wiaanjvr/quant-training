@@ -1,0 +1,168 @@
+id: A3.2
+title: Vectorisation and broadcasting
+npc: tobias
+location: research
+estimated_minutes: 85
+
+ticket:
+  subject: Tea while the notebook thinks
+  summary: >-
+    Tobias re-runs his drawdown screen every time he moves a threshold, and his notebook works through the
+    price history one number at a time. Make the analytics run on whole arrays, line up weights against
+    returns correctly, and give risk simulations that anyone can reproduce.
+  dialog:
+    - who: tobias
+      text: "Your price screen is good. My drawdown notebook is not. I change a limit, run it, and go and make tea."
+    - who: tobias
+      text: "I wrote it the way I was taught: one price at a time, a loop inside a loop. Dev tells me that is the whole problem."
+    - who: player
+      text: "A Python loop pays for every number it touches. NumPy pays once for the whole array."
+    - who: tobias
+      text: "Then I would like the answer before the kettle boils. Naledi also wants her model portfolios run on the price history, weights against returns and compounded properly, not added up."
+    - who: tobias
+      text: "And Ingrid has asked for simulations she can check: same inputs, same answer, every time. My notebook is attached to the ticket. Be kind about it."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.numpy_broadcasting
+    prompt: "Equal weights against a matrix of daily returns (782 days, 60 tickers). What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      returns = np.zeros((782, 60))
+      weights = np.full(60, 1 / 60)
+      print((returns * weights).shape, (returns * weights).sum(axis=1).shape)
+    answer: "(782, 60) (782,)"
+    explain: >-
+      Lined up from the right, `(782, 60)` and `(60,)` agree on the last size, and the missing first size
+      counts as 1, so the weights are reused for every day: one weight per column. The product keeps the
+      matrix's shape. Summing across the tickers, `axis=1`, leaves one number per day, which is the
+      portfolio's daily return.
+  - id: q2
+    type: mcq
+    concept: ds.numpy_broadcasting
+    prompt: "`returns` has shape `(782, 60)`. Tobias wants each return minus that day's average across the 60 tickers, and writes `returns - returns.mean(axis=1)`. What happens?"
+    options:
+      - "It works: NumPy subtracts each day's average from that day's row"
+      - "It raises a ValueError: `(782,)` lined up from the right meets 60, and 782 and 60 are neither equal nor 1"
+      - "It subtracts each ticker's average instead of each day's"
+      - "It returns a single number"
+    answer: 1
+    explain: >-
+      `returns.mean(axis=1)` has shape `(782,)`. Broadcasting compares shapes from the right, so its 782
+      is matched against the 60 tickers, and the operation is refused. The fix is to make the per-day
+      average a column: `returns.mean(axis=1, keepdims=True)` or `returns.mean(axis=1)[:, None]`, shape
+      `(782, 1)`, which is then reused across the tickers.
+  - id: q3
+    type: predict
+    concept: ds.numpy_broadcasting
+    prompt: "Two days of returns for two tickers, in basis points: a square matrix. Each day's average is subtracted twice, once without and once with `keepdims`. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      r = np.array([[10, 30], [20, 60]])
+      wrong = r - r.mean(axis=1)
+      right = r - r.mean(axis=1, keepdims=True)
+      print(wrong[0, 1], right[0, 1])
+    answer: "-10.0 10.0"
+    explain: >-
+      The daily averages are 20 and 40. With `keepdims=True` they form a column, so row 0 has 20
+      subtracted: 30 - 20 = 10. Without it, the `(2,)` array lines up with the columns instead, so column
+      1 has the second day's average, 40, subtracted: 30 - 40 = -10. Because the matrix is square, the
+      wrong version runs without a complaint. This is why a per-day value should always be given an
+      explicit column shape.
+  - id: q4
+    type: predict
+    concept: fin.compounding
+    prompt: "A fund returns +50% and then -50%. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      r = np.array([0.5, -0.5])
+      print(np.cumsum(r)[-1], np.cumprod(1 + r)[-1] - 1)
+    answer: "0.0 -0.25"
+    explain: >-
+      Adding returns says the fund is back where it started. Compounding growth factors, 1.5 x 0.5 = 0.75,
+      says it has lost a quarter of its value, which is what happened to the money. A value path is a
+      running product of `1 + r`, so the vectorised accumulator for compounding is `np.cumprod`, not
+      `np.cumsum`.
+  - id: q5
+    type: predict
+    concept: ds.numpy_random
+    prompt: "Three generators, two with the same seed. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      a = np.random.default_rng(7).normal(0, 0.01, size=3)
+      b = np.random.default_rng(7).normal(0, 0.01, size=3)
+      c = np.random.default_rng(8).normal(0, 0.01, size=3)
+      print((a == b).all(), (a == c).all())
+    answer: "True False"
+    explain: >-
+      A Generator created with a seed produces the same sequence every time, so `a` and `b` are identical
+      to the last digit, and anyone re-running the code gets them too. A different seed starts a different
+      sequence. That is the audit trail: the seed recorded beside a simulated figure lets a reviewer
+      reproduce it exactly.
+  - id: q6
+    type: mcq
+    concept: fin.portfolio_weights
+    prompt: "Naledi computes her model portfolio's daily returns as `(returns * weights).sum(axis=1)`, with the same `weights` on every day, and compounds them. What has she assumed about the portfolio?"
+    options:
+      - "That it is bought on the first day and never traded"
+      - "That it is rebalanced back to the target weights at every close, so each day starts with exactly those weights"
+      - "That every share has the same price"
+      - "Nothing: weights are a property of the model, not of the trading"
+    answer: 1
+    explain: >-
+      A portfolio left alone drifts: the winners become a larger share of it and the losers a smaller one.
+      Applying the same weights to every day's returns describes a portfolio that sells some of its
+      winners and buys some of its losers every evening to get back to target. Neither is wrong, but they
+      are different portfolios with different results, and a report should say which one it shows.
+
+explore:
+  datasets: [v1/market/prices.csv]
+  intro: |
+    **The firm's price matrix is loaded for you**, and the code below times a loop from Tobias's notebook:
+    the growth of 100 of every ticker since the first day, computed one price at a time. Nothing here is
+    graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Compute the same thing on the whole array: `growth = 100 * closes / closes[0]`. Time it the way the loop is timed, into a variable called `vector_seconds`, and print both timings."
+      insight: >-
+        The same matrix, many times faster, from one line with no indexes in it. `closes[0]` has shape
+        `(60,)`, and broadcasting reuses it for every one of the 783 rows. The loop pays Python's cost for
+        every one of the 46,980 divisions; the array expression pays it once.
+    - id: e2
+      prompt: "Subtract each day's average return from every ticker's return that day: `relative = returns - returns.mean(axis=1)`. Run it and read the error."
+      insight: >-
+        `operands could not be broadcast together with shapes (782,60) (782,)`. Lined up from the right,
+        the 782 daily averages meet the 60 tickers. NumPy refused, which is the lucky case: had the matrix
+        been square, it would have subtracted the wrong averages without a word.
+    - id: e3
+      prompt: "Make the daily average a column: `relative = returns - returns.mean(axis=1, keepdims=True)`. Print `relative.shape` and the average of each row of `relative`."
+      insight: >-
+        `(782, 60)`, and every row now averages to zero, give or take a float's last digits. With
+        `keepdims=True` the average has shape `(782, 1)`, so the size of 1 is reused across the 60
+        tickers. `returns.mean(axis=1)[:, None]` does the same.
+    - id: e4
+      prompt: "Draw from two generators with the same seed: `first = np.random.default_rng(42).normal(0, 0.01, size=5)` and `second` the same, and a `third` with seed 43. Print all three."
+      insight: >-
+        `first` and `second` are identical; `third` is not. The seed fixes the whole sequence, which is
+        what lets a reviewer reproduce a simulated figure exactly. Change the size of one draw and watch
+        the numbers that come after it in the stream move as well.
+
+capability:
+  id: vectorised_analytics
+  name: Vectorised analytics
+  description: >-
+    Drawdowns, growth paths and portfolio returns for the whole universe computed as whole-array
+    operations in a fraction of the time, and risk simulations that reproduce exactly from a recorded seed.
+
+debrief:
+  - who: tobias
+    text: "I moved the drawdown limit eleven times this morning. I did not make a single cup of tea. I am not sure this is an improvement in my quality of life, but it is an improvement in my research."
+  - who: tobias
+    text: "Naledi has both lines for her committee, held and rebalanced, and the difference between them started a better argument than the one she had planned."
+  - who: tobias
+    text: "Ingrid re-ran your simulation from the seed in the footnote and got the same number to the last digit. She seemed almost disappointed."

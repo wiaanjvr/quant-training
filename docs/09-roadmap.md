@@ -68,6 +68,21 @@ flowchart LR
 | **Verification** | Standing checks; SQL checks verified against hand-computed result sets; efficiency budgets measured on the reference solution with a safety factor of at least 5. |
 | **Main risk** | pandas and SQL taught as API tours. Mitigation: every lesson is a reconciliation, clean-up or query that Dev or Tobias needs, on data with realistic defects. |
 
+**Status (December 2026): complete.** 49 Milestone 2 items were authored: A1.6 to A1.8 and A1.B2, all of A2,
+all of A3, A4.1 to A4.3 and all of A5. Together with Milestone 1, that makes 55 lessons, 165 graded
+challenges and 88 drills. The Screener was rebuilt in pandas (A3.P1) and in SQL (the final part of A5.B1).
+
+Engine work shipped:
+- SQL challenges (result-set assessment, true SQLite transactions, `setup.sql`, re-runs on changed data).
+- Multi-file workspaces, Plotly capture, and the data library set.
+- Process-based concurrency on request, and assessment of tests the player writes.
+- Fast-track placement, interleaving credit, and the Data Engineering room.
+
+Deferred: the Docker executor (still optional) and Master resits (unnecessary, because every lesson ships a drill).
+
+Known continuity note: A5.P1's constructed delivery week renames LDR to LFG on 2026-10-30, while `firm.db`
+(and A5.B1) still show LDR on that date. Each exercise is self-consistent; align them if a player reports it.
+
 ### Milestone 3: Mathematics and finance
 
 | | |

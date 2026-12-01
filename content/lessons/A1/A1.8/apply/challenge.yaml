@@ -1,0 +1,89 @@
+id: A1.8.apply
+title: "A module of your own: vh/risk.py"
+type: programming_puzzle
+brief_mode: scaffolded
+npc: naledi
+concepts: [py.modules, py.packages]
+revisits: [py.scope, py.functions]
+brief: |
+  Naledi Dube runs the client portfolios, and every week she emails Dev for "the drawdown script". There
+  are now four copies of it in four inboxes, and one of them reports drawdown as a positive number. She
+  has asked for something simpler:
+
+  > I want to write `from vh.risk import max_drawdown` at the top of my own file and never ask again.
+  > While you are there: the period returns and a one-line summary for my Monday note, please.
+  >
+  > Naledi
+
+  **Your file is the new module.** When you press **Submit**, the workstation saves your file into the
+  package as `vh/risk.py` and imports it exactly as Naledi's code will. When you press **Run**, the file is
+  executed directly, as a script. The same text has to behave well both ways.
+
+  The module must provide:
+
+  - a **module docstring**: the first line of the file, saying what the module is for;
+  - **`period_returns(prices)`**: the simple return between each pair of consecutive prices, as a list of
+    decimals. Four prices give three returns; fewer than two prices give an empty list. The firm already
+    has a definition of simple return in `vh.returns`. Use it;
+  - **`max_drawdown(prices)`**: the worst fall from a running peak, as a negative decimal, or `0.0` if the
+    price never fell (you wrote this in A1.4);
+  - **`risk_line(label, prices)`**: `"<label>: max drawdown <percentage>"`, with the percentage produced by
+    `as_percent` from `vh.formatting`: `"Okafor Family Trust: max drawdown -27.50%"`;
+  - a block guarded by `if __name__ == "__main__":` that prints
+    `risk_line("Sample", [100.0, 120.0, 90.0, 110.0, 80.0])`, so that running the file directly shows it
+    working.
+
+  Importing the module must print nothing at all, and no function may change the prices it is given.
+acceptance:
+  - "The file imports cleanly as `vh.risk`, with a module docstring"
+  - "`period_returns` calls `vh.returns.simple_return`; `risk_line` formats with `vh.formatting.as_percent`"
+  - "`max_drawdown` is negative or `0.0`, and works for a single price"
+  - "Run directly, the file prints the sample line; imported, it prints nothing"
+hints:
+  - "A colleague who imports your module gets everything that happens at the top level of the file, whether they wanted it or not. Which lines of yours should happen for them, and which only for you?"
+  - "Inside a package, import a neighbouring module by its full name: `from vh.returns import simple_return`. `zip(prices, prices[1:])` pairs each price with the next one. `__name__` is `'__main__'` only in the file that was run directly."
+  - "Start the file with a docstring, then the two imports from `vh.returns` and `vh.formatting`. `period_returns` is a comprehension that calls `simple_return` on each consecutive pair. `max_drawdown` is the running-peak loop from A1.4. `risk_line` is one f-string that passes `max_drawdown(prices)` to `as_percent`. Put the sample print under `if __name__ == \"__main__\":` and nothing else that prints anywhere in the file."
+  - |
+    ```
+    """one line saying what this module is for"""
+
+    import simple_return from vh.returns
+    import as_percent from vh.formatting
+
+    period_returns:
+        for each price paired with the one after it:
+            collect simple_return(earlier, later)
+
+    max_drawdown:
+        peak = first price, worst = 0.0
+        for each price: raise the peak if needed,
+            drawdown = price / peak - 1, keep the lowest
+
+    risk_line:
+        give back label, ": max drawdown ", as_percent of max_drawdown
+
+    only when this file is the one being run:
+        print risk_line for the sample prices
+    ```
+  - |
+    ```python
+    """Risk measures shared across Vale & Harrow."""
+
+    from vh.returns import simple_return
+
+
+    def period_returns(prices):
+        return [simple_return(earlier, later) for earlier, later in zip(prices, prices[1:])]
+
+
+    if __name__ == "__main__":
+        print(period_returns([100.0, 120.0, 90.0]))
+    ```
+    The other two functions follow the same pattern: import what the package already has, and keep
+    every `print` under the guard.
+debrief: >-
+  The check that mattered most never called one of your functions. It imported your file and listened: a
+  module that prints, reads a file or starts a calculation at import time does those things to everyone
+  who uses it, every time. Top-level code in a module should define things and nothing else. Note also the
+  direction of the dependencies: `vh.risk` leans on `vh.returns`, and `vh.returns` knows nothing about
+  risk. Keeping that arrow pointing one way is most of what "project layout" means.

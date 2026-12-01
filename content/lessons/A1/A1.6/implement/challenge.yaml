@@ -1,0 +1,85 @@
+id: A1.6.implement
+title: A return that refuses a zero price
+type: programming_puzzle
+brief_mode: guided
+npc: tobias
+concepts: [py.exceptions, py.validation]
+revisits: [fin.simple_return, py.functions, py.conditionals]
+quality: {docstrings: true}
+brief: |
+  The weekly price update computes each company's return from last Monday's price to this Monday's. It
+  died on a price of zero, and the "fix" made it die quietly. Tobias wants it rebuilt from three small
+  functions, each of which either does its job or says precisely why it cannot.
+
+  **`checked_return(start_price, end_price)`**
+  The simple return as a decimal, exactly as in A1.1, except that it refuses prices that cannot be real.
+  Before calculating anything:
+  - if `start_price` is zero or negative, raise a `ValueError`;
+  - if `end_price` is negative, raise a `ValueError`. An end price of exactly zero is allowed: the share
+    became worthless, and the return is `-1.0`.
+
+  The message must say which price was wrong and include the value you were given, for example
+  `start price must be positive, got 0.0`.
+
+  **`parse_price(text)`**
+  The vendor sends prices as text. Return the price as a `float`. Spaces around the text and thousands
+  separators inside it are fine: `" 1,250.50 "` is `1250.5`. If the text is not a number (`"n/a"`, `""`,
+  `"12.5p"`), catch the `ValueError` that `float()` raises and raise your own in its place, with a message
+  that contains the word `price` and the text you were given, for example `price is not a number: 'n/a'`.
+  This function only converts. Whether the number is a sensible price is `checked_return`'s business.
+
+  **`weekly_returns(feed)`**
+  `feed` is a list of `(ticker, start_text, end_text)` tuples. For each row, parse both prices with
+  `parse_price` and compute the return with `checked_return`. Return a tuple of two things,
+  `(returns, rejected)`:
+  - `returns`: a dict of ticker to weekly return, for every row that could be computed;
+  - `rejected`: a list of `(ticker, reason)` tuples, in feed order, for every row that could not, where
+    `reason` is the message of the `ValueError` that stopped it: `str(error)`.
+
+  One bad row must never end the loop, so the `try` belongs inside it. Catch `ValueError` and nothing else:
+  any other exception means the code is wrong, not the data, and it should stop the run.
+
+  Use **Run** to try your functions with your own rows, and **Submit** when you want them assessed.
+acceptance:
+  - "`checked_return(100.0, 110.0)` returns `0.10`; a start price of zero or below, or a negative end price, raises `ValueError` with the value in the message"
+  - "`parse_price(\" 1,250.50 \")` returns `1250.5`; text that is not a number raises a `ValueError` that names the text"
+  - "`weekly_returns` returns `(returns, rejected)`: every row is in exactly one of the two"
+  - "A bad row costs one row, never the rest of the feed, and only `ValueError` is caught"
+hints:
+  - "Each function has one way of saying no. Which inputs would make `checked_return` produce a number that looks fine and means nothing, without any error at all?"
+  - "Guard clauses with `raise ValueError(...)` for `checked_return`. A `try` around `float()` with `except ValueError` for `parse_price`. A `try` and `except ValueError as error` inside the `for` loop for `weekly_returns`."
+  - "`checked_return`: test the start price, then the end price, and raise before the division is ever reached. `parse_price`: strip the text and remove the commas, then try to convert it; if `float()` raises `ValueError`, raise a new `ValueError` whose message quotes the original text. `weekly_returns`: inside the loop, try to parse both prices and compute the return; if any of those three steps raises `ValueError`, append the ticker and `str(error)` to `rejected` instead."
+  - |
+    ```
+    checked_return:
+        if the start price is zero or below: raise ValueError saying so, with the value
+        if the end price is below zero:      raise ValueError saying so, with the value
+        give back (end - start) / start
+
+    weekly_returns:
+        returns = {}, rejected = []
+        for each (ticker, start text, end text) in the feed:
+            try:
+                parse the start text, parse the end text
+                returns[ticker] = the checked return of the two
+            except ValueError, calling it error:
+                add (ticker, the message of error) to rejected
+        give back returns and rejected
+    ```
+  - |
+    ```python
+    def parse_price(text):
+        cleaned = text.strip().replace(",", "")
+        try:
+            return float(cleaned)
+        except ValueError as error:
+            raise ValueError(f"price is not a number: '{text}'") from error
+    ```
+    `weekly_returns` uses the same `try` and `except ValueError as error`, but inside its loop, and its
+    handler appends to `rejected` instead of raising.
+debrief: >-
+  Look at what `weekly_returns` does not contain: a single rule about prices. It knows only that its two
+  helpers either succeed or raise `ValueError` with a reason, and that contract is enough to account for
+  every row. Notice too that the negative price was the dangerous one. The zero crashed, so somebody
+  eventually looked. A negative price divides without complaint, and the only thing standing between it and
+  Tobias's list is the guard clause you wrote.

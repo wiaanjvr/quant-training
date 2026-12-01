@@ -1,0 +1,110 @@
+id: A2.5.master
+title: "Assessment: the screen table"
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [py.closures, py.higher_order, py.pure_functions]
+revisits: [py.lambda, py.scope, py.comprehensions, py.sorting_keys]
+brief: |
+  The building blocks worked, so Tobias has moved the goalposts. His analysts are not going to write
+  `all_of([...])`. They are going to edit a table, and they are going to ask why a company was rejected.
+
+  > Research will keep each screen as a table of criteria, one row each:
+  > `{"field": "roe", "test": "at_least", "limit": 0.12}`. The test is `"at_least"` or `"at_most"`, and
+  > the limit itself passes. Three functions.
+  >
+  > **`build_screen(criteria)`** takes the table, a list of rows, and returns a screen: a function that
+  > takes one company and returns the list of fields on which it **fails**, one entry for each criterion
+  > failed, in table order. An empty list means the company passes. A field that is `None`, or absent
+  > from the company altogether, fails: unknown is not a pass. A row whose test is neither of the two
+  > words is a mistake in the table, and I want `ValueError` when the screen is built, not at two in the
+  > morning when it is first used. A screen belongs to the table as it stood when the screen was built.
+  > Analysts will go on editing the table; screens already built must not move.
+  >
+  > **`with_tally(screen)`** tells me which criterion is doing the work. It returns two functions,
+  > `(counting_screen, tally)`. `counting_screen` behaves exactly as `screen` does. `tally()` returns
+  > `{"seen": ..., "passed": ..., "failed_on": {...}}`: how many companies have been put through
+  > `counting_screen` so far, how many of them passed, and for each field the number that failed on it.
+  > Every call of `with_tally` starts its own count at zero.
+  >
+  > **`shortlist(companies, screen, rank_by, top=None)`** returns the tickers of the companies that pass
+  > `screen`, best first. `rank_by` is a function of one company that returns a number, and higher is
+  > better; companies that tie stay in the order given. With `top` set, return at most that many. `screen`
+  > is anything that takes a company and returns a list of failures: one of yours, a counting one, or one
+  > I have written myself. The list of companies is not to be changed.
+  >
+  > Docstrings on all three, saying what comes back.
+  >
+  > T.H.
+
+  A company is a dict such as
+  `{"ticker": "FNM", "pe": 14.2, "roe": 0.1437, "debt_to_equity": 0.57, "dividend_yield": 0.0094}`.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "`build_screen` returns a function giving the failed fields in table order; `[]` means the company passes"
+  - "`None` or a missing field fails; the limit itself passes; an unknown test raises `ValueError` when the screen is built"
+  - "A screen is unaffected by edits made to the table after it was built"
+  - "`with_tally` returns `(counting_screen, tally)`; counts accumulate across calls and each tally is separate"
+  - "`shortlist` ranks the passing companies with `rank_by`, highest first, keeps ties in order, honours `top`, and has a docstring like the other two"
+hints:
+  - "Each function hands back, or is handed, another function. For each one ask: what must the returned function remember, when is that decided, and who else can change it afterwards?"
+  - "`build_screen` is a factory: do the reading and the validating of the table once, while building, and let the returned closure use only what you prepared. A helper factory that turns one row into one test avoids the late-binding trap. `with_tally` needs counters that survive between calls, which means `nonlocal` for numbers. `shortlist` is a comprehension with a condition, then `sorted` with `key=rank_by` and `reverse=True`, then a slice."
+  - "`build_screen`: loop over the rows once, raise `ValueError` for an unknown test, and store for each row its field together with a function that tests one value; build that function in a small factory so that each keeps its own limit. The screen you return collects the field of every stored test that the company's value fails, using `company.get(field)` so that an absent field arrives as `None`. `with_tally`: keep `seen`, `passed` and a dict of failures in the enclosing function; the counting screen calls the real screen once, updates all three and returns the same list; `tally` returns them in a new dict. `shortlist`: keep the companies for which `screen(company)` is empty, calling the screen once per company, sort them by `rank_by` with `reverse=True`, slice to `top`, and return the tickers."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.higher_order
+    prompt: "The tally for a three-criterion screen run over 60 companies reads: seen 60, passed 14, failed on `pe` 41, `roe` 12, `debt_to_equity` 9. Tobias asks whether dropping the P/E criterion would add 41 companies to the shortlist. What is the right answer?"
+    options:
+      - "Yes: 41 companies failed on P/E, so 41 more would pass without it"
+      - "No. 46 companies failed but there are 62 failure marks, so some failed on more than one criterion. The only way to know what dropping P/E does is to build the screen without it and count"
+      - "No: it would add 41 minus 14, which is 27"
+      - "It cannot be known without next year's returns"
+    answer: 1
+    explain: >-
+      60 seen less 14 passed leaves 46 that failed, yet 41 + 12 + 9 = 62. At least some companies were
+      marked on two or three fields, and a company that fails P/E and leverage still fails when P/E is
+      removed. The tally says which criterion rejects most often; it does not say what each criterion
+      contributes on its own. Because screens are now built from a table, the honest answer costs one
+      line: build the screen without the row and run it. Next year's returns are irrelevant to the
+      question asked, which is about who passes today.
+  - id: u2
+    type: mcq
+    concept: py.pure_functions
+    prompt: "An analyst runs `shortlist(universe, counting_screen, by_roe)` twice in the same session and reports that `tally()` now shows `seen` as 120 for a universe of 60. What has happened?"
+    options:
+      - "A bug: `shortlist` must be calling the screen twice for each company"
+      - "The universe list was modified by the first run"
+      - "Nothing is wrong. `counting_screen` is deliberately not pure: it remembers every company it has been asked about. Two runs through the same tally are 120 screenings; a fresh question needs a fresh `with_tally`"
+      - "The screen has changed because the criteria table was edited between the runs"
+    answer: 2
+    explain: >-
+      The two shortlists are identical, because the verdict on each company depends only on the company
+      and the screen. The tally differs, because it depends on history. That is the price of state: the
+      number is only meaningful if you know what has been run through it. Had `shortlist` called the
+      screen twice per company, one run would already have shown 120. Keeping the stateful wrapper
+      separate from the pure screen means the analyst can choose when to count and when not to.
+  - id: u3
+    type: mcq
+    concept: py.closures
+    prompt: "A company with no reported debt figure fails the row `debt_to_equity at_most 1.0`. A colleague suggests passing such companies instead, since 'we have no evidence they are indebted'. What is the strongest objection?"
+    options:
+      - "Passing unknowns would let a company onto a low-leverage shortlist precisely because nothing is known about its leverage. The failure list already tells the analyst the field was the problem, and they can then find out why the figure is missing"
+      - "Python cannot compare `None` with a number, so there is no alternative"
+      - "Missing values are always zero, and zero is below 1.0, so the company should pass"
+      - "It would make the screen slower"
+    answer: 0
+    explain: >-
+      The technical point is real but not the reason: code can be made to do either. The reason is what
+      the shortlist claims. A screen for modest leverage that admits companies with unknown leverage is
+      claiming something it has not checked, and missing data is often missing for a reason. Treating a
+      missing figure as zero would be worse still, since it would rank the unknown as the safest company
+      in the universe. Failing visibly, with the field named, keeps the decision with a person.
+debrief: >-
+  Three ideas from the lesson had to hold at once. The screen is a closure over tests prepared at build
+  time, so a bad table fails early and a later edit cannot move it. Each row needed its own limit, which
+  a loop of lambdas would not have given it. And the tally is state kept in a closure, isolated per call
+  of `with_tally`, wrapped around a screen that remains pure. Compare your `build_screen` with the
+  reference: the table is read exactly once, and the function returned never touches it again.

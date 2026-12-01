@@ -1,0 +1,208 @@
+id: A5.7
+title: Transactions
+npc: dev
+location: data_eng
+estimated_minutes: 85
+
+ticket:
+  subject: Two million rand, gone before breakfast
+  summary: >-
+    The trade loader died between taking the cash out of the Nkosi Family Trust's account and putting the
+    shares in. For one morning the trust appeared to have lost two million rand. Make every trade one unit
+    that either happens completely or not at all, and make the loads safe to run again.
+  dialog:
+    - who: dev
+      text: "Have you seen the Nkosi trust's statement this morning? Cash down two million rand. No shares. No trade in the log."
+    - who: player
+      text: "Did they lose it?"
+    - who: dev
+      text: "No. The loader took the cash out at 06:52 and then fell over before it put the Kelso Gas shares in. Each step saved itself as it went, so half a trade sat in the book until I found it at nine."
+    - who: dev
+      text: "Naledi had the client's office on the phone by half past. And my first instinct was to run the loader again, which would have taken the cash out twice."
+    - who: player
+      text: "Then a trade has to be one unit. The cash, the shares and the log entry go in together or not at all, and running it twice has to be harmless."
+    - who: dev
+      text: "That is the whole wish list. The ticket is on your terminal. Start with Friday's trade: I restored last night's backup, so it still needs booking."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: sql.acid
+    prompt: >-
+      The old loader runs these three statements with no `BEGIN`. The second one fails with `FOREIGN KEY
+      constraint failed`, because the ticker was mistyped. What does the database hold afterwards?
+    code: |
+      UPDATE cash_balances SET balance = balance - 1021100.00 WHERE account_id = 'ACC0057';
+      INSERT INTO positions (account_id, ticker, quantity) VALUES ('ACC0057', 'WRX', 10000);
+      INSERT INTO trade_log (trade_id, account_id, ticker, side, quantity, price, amount, trade_date)
+      VALUES ('TRD-0415', 'ACC0057', 'WRX', 'BUY', 10000, 102.11, -1021100.00, '2026-10-30');
+    options:
+      - "Nothing has changed: the failure undid the whole script"
+      - "The cash has been debited and committed; there is no position and no trade log entry"
+      - "The cash has been debited but not committed, so another connection still sees the old balance"
+      - "The cash has been debited and the trade logged, but the position is missing"
+    answer: 1
+    explain: >-
+      Outside a transaction every statement commits the moment it finishes. The debit was on disk before
+      the INSERT was attempted, the failed INSERT was undone on its own, and a script that stops at the
+      error never reaches the trade log. That is exactly the Nkosi morning: money gone, nothing to show
+      for it, and no record of why.
+  - id: q2
+    type: mcq
+    concept: sql.acid
+    prompt: >-
+      The same three statements now sit between `BEGIN;` and `COMMIT;`, and the second fails again. In
+      SQLite, what is the state immediately after the failed statement?
+    options:
+      - "SQLite has rolled back the whole transaction automatically"
+      - "The failed INSERT has been undone; the debit is still pending inside a transaction that is still open, and something must now issue ROLLBACK"
+      - "The debit has been committed, because a failure ends the transaction"
+      - "The transaction is marked failed and will refuse every further statement, as in PostgreSQL"
+    answer: 1
+    explain: >-
+      SQLite's default reaction to a constraint failure undoes that one statement and leaves the
+      transaction open with everything before it. If the script carried on to its `COMMIT`, as the sqlite3
+      shell does without `-bail`, the half trade would be committed after all. A script must stop at the
+      first error, and a program must ROLLBACK. Only PostgreSQL marks the whole transaction as failed.
+  - id: q3
+    type: mcq
+    concept: sql.acid
+    prompt: "This Python moves 150 from account A to account B. What does it print?"
+    code: |
+      import sqlite3
+
+      db = sqlite3.connect(":memory:", isolation_level=None)
+      db.execute("CREATE TABLE cash (account TEXT PRIMARY KEY, balance REAL CHECK (balance >= 0))")
+      db.execute("INSERT INTO cash VALUES ('A', 100), ('B', 0)")
+      try:
+          db.execute("BEGIN")
+          db.execute("UPDATE cash SET balance = balance + 150 WHERE account = 'B'")
+          db.execute("UPDATE cash SET balance = balance - 150 WHERE account = 'A'")
+          db.execute("COMMIT")
+      except sqlite3.IntegrityError:
+          pass
+      print(db.execute("SELECT balance FROM cash WHERE account = 'B'").fetchone()[0], db.in_transaction)
+    options:
+      - "0.0 False"
+      - "150.0 True"
+      - "150.0 False"
+      - "0.0 True"
+    answer: 1
+    explain: >-
+      The second UPDATE breaks `balance >= 0` and raises; COMMIT never runs. The `except` swallows the
+      error without rolling back, so the transaction is still open and this connection still sees its own
+      uncommitted credit of 150. Nothing is lost yet, but the next COMMIT anywhere on this connection would
+      commit money that never left A. Catching the exception is not handling it: the handler must ROLLBACK.
+  - id: q4
+    type: numeric
+    concept: sql.upserts
+    prompt: >-
+      A reload adds each line's quantity to the position. It runs once, fails afterwards, and is run again.
+      What quantity does this print?
+    code: |
+      import sqlite3
+
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE positions (account TEXT, ticker TEXT, quantity INTEGER, PRIMARY KEY (account, ticker))")
+      db.execute("INSERT INTO positions VALUES ('ACC0035', 'DNP', 24400)")
+      load = """INSERT INTO positions VALUES ('ACC0035', 'DNP', 2000)
+                ON CONFLICT (account, ticker) DO UPDATE SET quantity = quantity + excluded.quantity"""
+      db.execute(load)
+      db.execute(load)
+      print(db.execute("SELECT quantity FROM positions").fetchone()[0])
+    answer: 28400
+    tolerance: 0
+    explain: >-
+      24,400 + 2,000 + 2,000 = 28,400. The upsert never fails, which feels safe, but it applies a change
+      every time it runs. With `SET quantity = excluded.quantity` it would state the position, and any
+      number of reruns would leave 2,000. An upsert makes a reload idempotent only when the row carries a
+      state; changes such as trades need their own key recorded, so that a rerun can see they are done.
+  - id: q5
+    type: mcq
+    concept: sql.upserts
+    prompt: >-
+      `positions` has a `restricted` column that compliance sets by hand; the custodian's file does not
+      contain it. Why reload the file with `ON CONFLICT (account_id, ticker) DO UPDATE SET quantity =
+      excluded.quantity` rather than `INSERT OR REPLACE`?
+    options:
+      - "INSERT OR REPLACE is slower"
+      - "INSERT OR REPLACE deletes the existing row and inserts a new one, so `restricted` goes back to its default and the restriction is lost; DO UPDATE changes only the columns it names"
+      - "INSERT OR REPLACE is not valid SQLite"
+      - "DO UPDATE also deletes positions that are missing from the file"
+    answer: 1
+    explain: >-
+      REPLACE resolves a conflict by deleting the conflicting row first. The new row has only what the
+      file supplied, so every other column takes its default, and any foreign key pointing at the old row
+      sees a delete. DO UPDATE edits the row in place and touches only the columns in its SET. Neither one
+      removes positions the file no longer lists: that is a separate DELETE.
+  - id: q6
+    type: mcq
+    concept: sql.acid
+    prompt: >-
+      The loader has run `BEGIN` and both UPDATEs of a trade but not yet `COMMIT`. At that moment an
+      adviser's screen, on another connection, reads the trust's cash. What does it show?
+    options:
+      - "The new balance, because the UPDATE has run"
+      - "An error, because the table is being written"
+      - "The balance as last committed, before this trade: isolation keeps uncommitted work invisible"
+      - "Whichever value was written to disk last"
+    answer: 2
+    explain: >-
+      Other connections see only committed data. Until COMMIT, the trade exists for the loader's own
+      connection and for nobody else; after it, everyone sees all of it at once. That is what stops a
+      statement from ever being printed in the gap between the debit and the credit.
+
+explore:
+  language: sql
+  datasets: [v1/firm.db]
+  intro: |
+    **The loader's working tables are in your copy of `firm.db`:** `cash_balances`, `positions` and
+    `trade_log`, as they stood after Friday's close. The script below books a trade for the Pillay Family
+    Trust the way the old loader did. Every run starts from a fresh copy, so you can break things freely.
+
+    Some experiments ask you to make the script fail. When a statement fails, the run stops there, as
+    `sqlite3 -bail` would, and the experiment checks look at what had been committed by then. Nothing
+    here is graded.
+  experiments:
+    - id: e1
+      prompt: "Make the third statement fail the way the loader did: change the ticker in the `INSERT INTO trade_log` to `'WRX'`, a security that does not exist, and run."
+      insight: >-
+        The script stopped at the INSERT with a FOREIGN KEY failure, but the two UPDATEs before it had
+        committed the moment each one finished: the trust's balance is now 6,344,160.07 and it holds
+        132,800 shares, and the trade log has no row explaining either. Autocommit turned one trade into
+        three independent facts.
+    - id: e2
+      prompt: "Keep the bad ticker. Put `BEGIN;` on the line before the first UPDATE and `COMMIT;` after the INSERT, and run again."
+      insight: >-
+        Same error, different outcome. A second connection still sees 7,365,260.07: nothing after BEGIN
+        was committed. Notice what SQLite did, though: it undid the failed INSERT only, and left the
+        transaction open with both UPDATEs pending. The run stopped before COMMIT, so they will be rolled
+        back when the connection closes. A shell that carried on to the COMMIT would have committed them.
+    - id: e3
+      prompt: "Fix the ticker. Keep `BEGIN;`, replace `COMMIT;` with `ROLLBACK;`, and put a copy of the final SELECT just before the ROLLBACK as well as after it. Run and compare the two results."
+      insight: >-
+        Inside the transaction your own connection sees its changes: the lower balance and 132,800 shares.
+        After ROLLBACK they have gone, as if the trade had never been attempted. ROLLBACK is the decision
+        a program makes when it finds something wrong before it commits.
+    - id: e4
+      prompt: "Make the trade log safe to load twice: duplicate the `INSERT INTO trade_log` statement and run (it fails on the primary key). Then add `ON CONFLICT (trade_id) DO NOTHING` to both copies and run again."
+      insight: >-
+        The second INSERT now does nothing instead of failing, and TRD-0415 is logged once. But look at
+        what would happen if you reran the whole script: the two UPDATEs would debit the cash and add the
+        shares again. One idempotent statement does not make a script idempotent. The trade's key has to
+        decide whether any of it runs, which is the loader you will write.
+
+capability:
+  id: atomic_trade_loader
+  name: Atomic trade loader
+  description: >-
+    Trades are booked as single transactions, with the cash, the position and the trade log moving
+    together or not at all, and reloads of trades and custodian positions are safe to run twice.
+
+debrief:
+  - who: dev
+    text: "This morning the loader hit a trade for a ticker nobody had heard of. It rolled that one back, wrote down why, and booked the other two hundred."
+  - who: dev
+    text: "Then I ran it again, on purpose, to see what would happen. Nothing happened. Every trade was already in the log, so it skipped them all."
+  - who: dev
+    text: "Naledi says the Nkosi trust's office sent a thank-you note. To me. I am keeping it."

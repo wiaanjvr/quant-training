@@ -1,0 +1,177 @@
+id: A2.5
+title: Closures and functional tools
+npc: tobias
+location: research
+estimated_minutes: 85
+
+ticket:
+  subject: Forty-three screening functions, and two more this morning
+  summary: >-
+    Research has a separate function for every screening rule, every threshold and every combination of
+    the two. Tobias wants rules that are built to order with their thresholds inside them, and combined
+    like building blocks.
+  dialog:
+    - who: tobias
+      text: "Open the research screens module and scroll. cheap_under_12. cheap_under_15. quality_and_cheap. quality_and_cheap_not_indebted. Forty-three functions, and an analyst added two more this morning."
+    - who: player
+      text: "They are all the same comparison, with a different field and a different number."
+    - who: tobias
+      text: "Precisely. So when I ask for quality and cheap but not indebted, with the leverage limit at 0.8 instead of 1.0, somebody writes function forty-six. I am asking a question, not commissioning software."
+    - who: tobias
+      text: "I want rules made to order, each one carrying its own threshold, and I want to bolt them together without a new function for every combination. Building blocks."
+    - who: tobias
+      text: "One warning. Last month a loop built me three screens with three different limits, and all three applied the last one. Nobody here could tell me why. You will be able to. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.closures
+    prompt: "One factory, two fee calculators, each with its own terms. What does this print? Type the output exactly."
+    code: |
+      def fee_schedule(rate, minimum):
+          def fee(value):
+              return max(value * rate, minimum)
+          return fee
+
+      standard = fee_schedule(0.01, 500.0)
+      family = fee_schedule(0.0075, 2_000.0)
+      print(standard(200_000), family(200_000), family(400_000))
+    answer: "2000.0 2000.0 3000.0"
+    explain: >-
+      Each call of `fee_schedule` creates its own `rate` and `minimum`, and the `fee` function it returns
+      keeps hold of them: that pairing is a closure. `standard` charges 1% of 200,000, which is 2000.0.
+      `family` charges 0.75% of 200,000, which is 1,500, below its own minimum, so 2000.0; and 0.75% of
+      400,000 is 3000.0. Building `family` did not disturb the terms `standard` remembers.
+  - id: q2
+    type: mcq
+    concept: py.closures
+    prompt: "Three P/E screens are built in a loop, with limits of 10, 15 and 20. The first screen is asked about a P/E of 12. What does this print?"
+    code: |
+      screens = []
+      for limit in [10, 15, 20]:
+          screens.append(lambda pe: pe <= limit)
+
+      print(screens[0](12))
+    options:
+      - "False, because 12 is above the first screen's limit of 10"
+      - "True, because every lambda looks up `limit` when it is called, and by then the loop has left it at 20"
+      - "It raises a NameError, because `limit` no longer exists after the loop"
+      - "True, because a lambda defined in a loop is called once straight away with the current value"
+    answer: 1
+    explain: >-
+      There is one variable called `limit`, and all three lambdas refer to it. None of them took a copy of
+      its value. The loop finished with `limit` at 20, so all three screens now test `pe <= 20`. This is
+      the late-binding trap, and it is how Tobias came to own three identical screens. A factory call such
+      as `at_most_pe(limit)` gives each function a variable of its own.
+  - id: q3
+    type: predict
+    concept: py.higher_order
+    prompt: "`filter` selects, `map` transforms, `reduce` folds. What does this print? Type the output exactly."
+    code: |
+      from functools import reduce
+
+      returns = [0.10, -0.05, 0.20]
+      gains = list(filter(lambda r: r > 0, returns))
+      factors = list(map(lambda r: 1 + r, returns))
+      growth = reduce(lambda total, factor: total * factor, factors, 1.0)
+      print(len(gains), round(growth - 1, 4))
+    answer: "2 0.254"
+    explain: >-
+      `filter` keeps the two positive returns. `map` turns every return into a growth factor: 1.10, 0.95
+      and 1.20. `reduce` starts from 1.0 and multiplies the factors in one at a time, giving 1.254, so the
+      compounded return is 0.254. Adding the three returns would have given 0.25: close, and wrong, because
+      returns compound (A1.1).
+  - id: q4
+    type: numeric
+    concept: py.higher_order
+    prompt: "`partial` fixes two of the three arguments in advance. What number does this print?"
+    code: |
+      from functools import partial
+
+      def management_fee(value, rate, minimum):
+          return max(value * rate, minimum)
+
+      family_fee = partial(management_fee, rate=0.0075, minimum=2_000.0)
+      print(family_fee(1_000_000))
+    answer: 7500
+    tolerance: 0.01
+    explain: >-
+      `partial` returns a new function that calls `management_fee` with `rate=0.0075` and `minimum=2_000.0`
+      already supplied. The one remaining argument is the value: 0.75% of 1,000,000 is 7,500, which is
+      above the minimum, so 7500.0 is printed. `partial` stores the values it was given at that moment, so
+      a loop that builds one per client cannot fall into the late-binding trap.
+  - id: q5
+    type: mcq
+    concept: py.pure_functions
+    prompt: "What does this print, and is `average` a pure function?"
+    code: |
+      def make_averager():
+          total = 0.0
+          count = 0
+
+          def add(value):
+              nonlocal total, count
+              total += value
+              count += 1
+              return total / count
+
+          return add
+
+      average = make_averager()
+      average(10.0)
+      print(average(20.0))
+    options:
+      - "20.0, and it is pure: the result uses only the argument"
+      - "15.0, and it is not pure: the result depends on the calls that came before, so the same argument can give different answers"
+      - "15.0, and it is pure: it changes nothing outside `make_averager`"
+      - "It raises UnboundLocalError: a nested function cannot assign to an enclosing variable"
+    answer: 1
+    explain: >-
+      `nonlocal` lets `add` assign to the `total` and `count` of the enclosing call, so they survive from
+      one call to the next: 10.0, then (10.0 + 20.0) / 2 = 15.0. Without the `nonlocal` line the
+      assignment would raise UnboundLocalError. A pure function gives the same result for the same
+      arguments every time; `average(20.0)` would give 20.0 on a fresh averager and 15.0 here. That is
+      useful, deliberate, and harder to test, which is why state of this kind should be rare and obvious.
+
+explore:
+  intro: |
+    **A closure remembers a variable, not a value.** The playground builds three P/E screens in a loop and
+    prints the companies that pass each one. Run it before you change anything and look at the three lists.
+
+    Below that are a small factory with memory and six monthly returns. Nothing here is graded. Three
+    experiments are waiting; each is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Run the starter: all three screens print the same list. Rebuild `screens` so that each one keeps its own limit (the `at_most_pe` factory will do it) and run again."
+      insight: >-
+        Three different lists. The lambdas in the loop all read one shared `limit`, which the loop had
+        left at 20. Each call of `at_most_pe` creates a new `limit` that belongs to one rule only. When a
+        function is built in a loop, ask which variable it will read when it is finally called.
+    - id: e2
+      prompt: "Predict first: build two tallies with `make_tally()`, called `fees` and `taxes`. Add 1200 and then 800 to `fees`, and 300 to `taxes`. Store what the last call on each returned in `fees_total` and `taxes_total`. Will `taxes_total` be 300 or 2300?"
+      insight: >-
+        300. Every call of `make_tally` starts a fresh `total`, and each `add` function is tied to the one
+        it was created with. Two closures from the same factory share code, never state. The `nonlocal`
+        line is what lets `add` update its `total` instead of creating a new local variable and failing.
+    - id: e3
+      prompt: "Compound `monthly_returns` into a single return with `functools.reduce`, store it in `compounded`, and compare it with the sum the starter prints."
+      insight: >-
+        The sum says 0.053; the compounded return is about 0.0523. `reduce` folds a list into one value
+        using any two-argument function you give it, here multiplying growth factors. `sum` is the same
+        idea with addition built in. When a built-in fold exists (`sum`, `max`, `any`, `all`), use it;
+        keep `reduce` for the folds that have no name.
+
+capability:
+  id: rule_factory
+  name: Rule factory
+  description: >-
+    Screening rules and fee calculators are now built to order, each carrying its own settings, and
+    combined without new code. Research can ask a new screening question without commissioning a function.
+
+debrief:
+  - who: tobias
+    text: "I deleted forty-three functions this morning. It was the most productive hour Research has had this quarter."
+  - who: tobias
+    text: "An analyst asked for quality and cheap but not indebted with the leverage limit at 0.8. It took her one line, and she wrote it herself. I also saw that your screen reports which criterion each company failed. That is the part I will actually use."
+  - who: tobias
+    text: "A word of caution, since screens are now free. Forty screens tried until one flatters last year's winners is not research. I will be asking which ones you threw away."

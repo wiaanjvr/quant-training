@@ -32,14 +32,19 @@ cd frontend && npm run build   # type-check and build; FastAPI serves frontend/d
 
 ## Status
 
-Milestone 1 (playable foundation) is built: lessons A1.1 to A1.5, boss A1.B1, 14 review drills, the office
-world, the workstation, progression, spaced repetition, saves. The curriculum map covers all 38 modules
-(406 lessons, 1,062 concepts, 12 capstones) and renders on the skill tree; everything beyond A1.B1 is
-planned content. Next is Milestone 2 (rest of A1, A2, A3, A5): see `docs/09-roadmap.md`.
+Milestones 1 and 2 are built. 55 lessons are authored and playable: A1 (10), A2 (13), A3 (15, including
+project A3.P1), A4.1 to A4.3, and A5 (14, including project A5.P1). That is 165 graded challenges and 88
+review drills, on frozen datasets under `content/datasets/v1/`, whose hashes are pinned by
+`tests/test_datasets.py`. The rest of the curriculum map (406 lessons) renders on the skill tree as planned.
+Next is Milestone 3 (B1 to B4, C1 to C3; the market simulator): see `docs/09-roadmap.md`.
 
 ## Working notes
 
 - Authoring content: follow `docs/content-authoring.md`; `content/lessons/A1/A1.1/` is the reference lesson.
+  Parallel authoring by subagents works well with a shared brief, prefixed drill names, a scratch folder per
+  author, and at most about five authors at a time (eight at once hit the usage limit twice).
+- `tools/playthrough.py` masters every authored lesson through the live API; run it after content changes.
+  The running server caches content: `POST /api/debug/reload-content` (debug mode) or restart it.
   With the server in debug mode, `POST /api/debug/reload-content` re-reads `content/` without a restart.
 - In development builds the client exposes `window.__quantum` (the Zustand store), `window.__scene` (the
   Phaser scene) and `window.__editor` (the active Monaco editor) for testing.

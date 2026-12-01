@@ -1,0 +1,100 @@
+id: A3.8.master
+title: "Assessment: the quarter that would not reconcile"
+type: debugging
+brief_mode: specified
+npc: tobias
+concepts: [se.debugging, se.unit_tests, ds.testing_helpers]
+revisits: [py.exceptions, py.functions, se.assertions, ds.pandas_dataframe, py.float_precision]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+limits: {check_s: 6}
+brief: |
+  The quarterly report that produced Northgate's -46.5% is in your editor, as it stands today. Dev patched
+  the split adjustment in a hurry, and Tobias has written down what happened next.
+
+  > Three things are wrong with this code, and I know only the symptoms.
+  >
+  > First, it dies on the first run with a `KeyError`. Dev says the traceback means nothing to him.
+  >
+  > Second, Dev got it running by hand and compared the figures with the custodian's statements. Every
+  > quarter is a little out: Quillon's third quarter is -15.19% in our report and -15.68% on the statement.
+  > And the first quarter in the data, which has no quarter before it, shows a return when it should show
+  > nothing.
+  >
+  > Third, he ran the report twice on the same table of closes for the Okafor review, and Northgate's second
+  > quarter came out differently the second time.
+  >
+  > The docstrings are the specification, and they are right. Find the three defects and correct them,
+  > keeping the five functions, their names and their arguments. Then give me the suite this code should have
+  > had from the start: for each defect a test that fails on the code as it was and passes on yours, and
+  > tests for the other promises the docstrings make. Build your tables by hand. I shall run your tests
+  > against your corrected code, where every one must pass, and against broken versions of my own, some of
+  > which I do not intend to describe.
+  >
+  > T.H.
+
+  The feed is in your workspace as `prices_feed_with_gaps.csv` and the calendar as `corporate_actions.csv`.
+  Write your tests as plain functions whose names start with `test_` and which take no arguments. This is an
+  independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The report runs on the feed and gives each quarter's return from the previous quarter's last close, with the first quarter blank"
+  - "Running the report twice on the same table gives the same answer and leaves the table unchanged"
+  - "Your tests pass on your corrected code and fail on each of the three defects"
+  - "Hidden broken versions break other promises in the docstrings; your tests must notice them too"
+hints:
+  - "Three symptoms, three different methods. A crash tells you where to look. A wrong number needs a case small enough that you know the right one. A fault that appears only the second time is about something that outlives the first run."
+  - "Read the `KeyError` from the bottom: which key, asked of which table, on which line of yours? For the numbers, build a table of five or six closes across two quarter ends and check `quarter_returns` against a hand calculation. For the second run, keep a `.copy()` of the closes, run the report, and compare with `pd.testing.assert_frame_equal`."
+  - "The calendar's columns are `ticker`, `effective_date` and `ratio`; print `splits.columns`. `quarter_returns` must divide each quarter's last close by the previous quarter's last close, which is the same resampled table shifted down one row. `adjust_splits` promises a copy and works on the caller's table instead. Write one test per defect from a hand-made table, then tests for the other promises: closes in date order, the split-date close untouched, the fill limit, the first quarter blank and every quarter labelled with its last day. `resample` gives its index a frequency label, so compare quarterly tables with `check_freq=False`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.unit_tests
+    prompt: "Your suite is green on the corrected code. Tobias asks whether the quarterly report is now right. What can you honestly tell him?"
+    options:
+      - "Yes: every function is tested, so every figure it produces is right"
+      - "That every case in the suite gives the answer worked out by hand, and that the suite would catch the faults it was built to catch. A case nobody wrote, such as a 3-for-2 split or a quarter that ends on a missing day, is not covered by a green result"
+      - "Nothing: tests on hand-made tables say nothing about real data"
+      - "Yes, provided the suite has more tests than the code has functions"
+    answer: 1
+    explain: >-
+      A passing suite is evidence about the cases in it and about the faults those cases would expose. It is
+      not proof about anything else. That is why the useful question about a suite is which broken versions
+      it would catch, and why a new kind of input, a new kind of split or a new market, deserves a new test
+      before it is trusted.
+  - id: u2
+    type: mcq
+    concept: se.debugging
+    prompt: "Why did the third defect show itself only on the second run of the report?"
+    options:
+      - "Because pandas caches results between calls"
+      - "Because `adjust_splits` divided the caller's own table. The first run's figures were computed correctly, but the table it was given now held halved prices, so the second run halved them again"
+      - "Because the feed changed between the two runs"
+      - "Because `resample` gives different answers on repeated calls"
+    answer: 1
+    explain: >-
+      A function that modifies its input leaves the damage behind it, where it waits for the next caller. The
+      first answer looks fine, which is what makes this kind of fault so expensive to find. The test that
+      catches it does what Dev did by accident, deliberately: keep a copy, call the function, and compare the
+      original with the copy; or run the whole thing twice on the same object.
+  - id: u3
+    type: mcq
+    concept: se.unit_tests
+    prompt: "To save time, a colleague suggests filling in the expected values of your tests by running the corrected report and pasting in what it prints. What is wrong with that?"
+    options:
+      - "Nothing, now that the code is corrected"
+      - "The tests would then assert whatever the code does today. They could notice that it changes, but they could never show that it is right, and any fault still in it would be written into the tests as the expected answer"
+      - "The printed values are rounded, so the tests would fail"
+      - "Tests are not allowed to use output produced by code"
+    answer: 1
+    explain: >-
+      An expected value is only evidence if it comes from an authority independent of the code: the
+      definition, worked out by hand, or the custodian's statement. Northgate's -46.5% would have passed a test
+      written that way. Tests of that kind have a modest use, noticing unintended change, but they are not
+      what Tobias asked for.
+debrief: >-
+  Three defects, three methods. The `KeyError` was found by reading: the last frame in your own code said
+  which key was asked of which table. The quarter that started a day late was found by a calculation small
+  enough to do in your head, compared with the function's answer. The figure that changed on the second run
+  was found by asking what the first run left behind. Each now has a regression test built on a table of a
+  few rows, and each test would have failed on the code as it was. Notice also which hidden faults your suite
+  caught without being told about them: those are the tests that came from reading the docstrings as
+  promises rather than from fixing the symptoms you were given.

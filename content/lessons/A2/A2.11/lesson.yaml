@@ -1,0 +1,195 @@
+id: A2.11
+title: "Concurrency: threads, processes and the GIL"
+npc: dev
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: One core working, seven watching
+  summary: >-
+    Ingrid's overnight scenario run keeps one of the new workstation's eight cores busy for five hours,
+    after twenty minutes of waiting on the custodian one client at a time. Make the waits overlap and put
+    the other seven cores to work, without losing a single number on the way.
+  dialog:
+    - who: dev
+      text: "Come and look at the new workstation. Eight cores. Facilities carried it up the stairs like a wedding cake."
+    - who: dev
+      text: "Ingrid's scenario run started on it at six last night. Here is the monitor graph: one core flat out for five hours, and seven doing nothing at all."
+    - who: player
+      text: "So the run only ever does one thing at a time."
+    - who: dev
+      text: "It is worse than that. Before it computes anything it spends twenty minutes asking the custodian for positions, one client at a time, and the whole machine idles while it waits."
+    - who: dev
+      text: "I put everything on threads last week. The waiting got quicker, the computing did not move at all, and my control total came out different every night. So I took it out again."
+    - who: dev
+      text: "Ingrid wants her numbers before the risk meeting, not after it. Waiting and computing seem to need different cures. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: py.thread_pools
+    prompt: >-
+      Six calls to the custodian each spend 0.5 seconds waiting for a reply. They are run on a
+      `ThreadPoolExecutor(max_workers=3)`. Roughly how many seconds does the whole batch take?
+    answer: 1.0
+    tolerance: 0.15
+    explain: >-
+      Three calls wait at the same time, so the six go through in two waves of 0.5 seconds: about 1.0
+      second, against 3.0 seconds one after another. The pool did not make any single call faster. It
+      stopped the program from waiting for one reply before asking for the next, and `max_workers` set how
+      many replies it would wait for at once.
+  - id: q2
+    type: predict
+    concept: py.thread_pools
+    prompt: "The second call finishes first and the first call finishes last. What does this print? Type the output exactly."
+    code: |
+      import time
+      from concurrent.futures import ThreadPoolExecutor
+
+      def fetch(delay):
+          time.sleep(delay)
+          return delay
+
+      with ThreadPoolExecutor(max_workers=3) as pool:
+          print(list(pool.map(fetch, [0.3, 0.1, 0.2])))
+    answer: "[0.3, 0.1, 0.2]"
+    explain: >-
+      `pool.map` returns results in the order of the inputs, not in the order the calls finish. The
+      0.1-second call was ready first, but its result still sits in second place. That is what lets you
+      pair each result with the client it belongs to without any bookkeeping of your own.
+  - id: q3
+    type: mcq
+    concept: py.gil
+    prompt: >-
+      A scenario calculation written in plain Python takes 2 seconds for one portfolio and never waits on
+      anything. You run it for four portfolios on four threads, on a machine with eight idle cores. About
+      how long does it take?
+    options:
+      - "About 0.5 seconds: four threads share the work of each portfolio"
+      - "About 2 seconds: the four calculations run side by side on four cores"
+      - "About 8 seconds: only one thread can execute Python code at a time, so the four take turns"
+      - "About 32 seconds: every thread slows every other thread down by a factor of four"
+    answer: 2
+    explain: >-
+      CPython's global interpreter lock lets one thread execute Python bytecode at a time, whatever the
+      number of cores. A calculation that never waits never gives the lock up for long, so four threads
+      take turns on one core and the total is the same 8 seconds as a plain loop, give or take a little
+      switching overhead. Threads shorten waiting. They do not shorten computing.
+  - id: q4
+    type: mcq
+    concept: py.gil
+    prompt: "Fifty threads each deposit 1 into the same ledger. What does this print?"
+    code: |
+      import time
+      from concurrent.futures import ThreadPoolExecutor
+
+      class Ledger:
+          def __init__(self):
+              self.total = 0
+
+          def add(self, amount):
+              current = self.total
+              time.sleep(0.001)              # a line written to the audit log
+              self.total = current + amount
+
+      ledger = Ledger()
+      with ThreadPoolExecutor(max_workers=50) as pool:
+          for _ in range(50):
+              pool.submit(ledger.add, 1)
+      print(ledger.total)
+    options:
+      - "50, because the GIL lets only one thread run Python code at a time"
+      - "A small number, far below 50, that depends on how the threads happen to interleave"
+      - "0, because each thread works on its own copy of the ledger"
+      - "It raises an error, because threads may not share an object"
+    answer: 1
+    explain: >-
+      Threads share the one ledger, and sharing is allowed. Each thread reads the total, then waits, and
+      while it waits the GIL is released and the other threads read the same stale total. Every one of them
+      then writes "what I read, plus 1", overwriting the others, so the result is often just 1. The GIL
+      protects the interpreter's own internals; it does not make your read-then-write a single step. A
+      `threading.Lock` held around both lines does.
+  - id: q5
+    type: mcq
+    concept: py.multiprocessing
+    prompt: "A worker process appends to the list it was given. What does this print?"
+    code: |
+      import multiprocessing
+      from concurrent.futures import ProcessPoolExecutor
+
+      def mark(book):
+          book.append("DONE")
+          return len(book)
+
+      book = ["HLX", "ORB"]
+      fork = multiprocessing.get_context("fork")
+      with ProcessPoolExecutor(max_workers=2, mp_context=fork) as pool:
+          size = pool.submit(mark, book).result()
+      print(size, len(book))
+    options:
+      - "3 3"
+      - "3 2"
+      - "2 2"
+      - "It raises an error, because a list cannot be sent to another process"
+    answer: 1
+    explain: >-
+      The argument was pickled, sent to the worker and rebuilt there as a separate list. The worker
+      appended to its copy and returned its length, 3. The list in the parent process was never touched
+      and still has 2 items. Between processes nothing is shared: the only thing that comes back is the
+      return value. Compare A2.9, where two names in one process referred to the same list.
+
+explore:
+  intro: |
+    **Two kinds of slow.** The playground times the same work several ways. The custodian calls spend
+    their time waiting; the simulation spends its time computing. Run the file once before changing
+    anything and read the timings: putting the simulation on four threads bought nothing, and the last
+    line shows why, because every result was computed by the same process.
+
+    The second half holds a ledger that works perfectly as long as only one thread uses it. Nothing here
+    is graded. Three experiments are waiting; each is detected automatically when you run code that
+    completes it.
+  sandbox: {processes: true}
+  experiments:
+    - id: e1
+      prompt: >-
+        Overlap the waits. Fetch the eight client values on a pool of eight threads with
+        `timed("eight threads", lambda: on_threads(fetch_value, clients, 8))` and store the seconds it
+        returns in `io_threaded`.
+      insight: >-
+        About 0.05 seconds instead of 0.40. Nothing computed any faster: eight calls simply waited at the
+        same time instead of in a queue. While a thread waits it gives up the GIL, which is why threads
+        suit work that is mostly waiting.
+    - id: e2
+      prompt: >-
+        Now the simulation. Run `simulate` over `seeds` on a
+        `ProcessPoolExecutor(max_workers=4, mp_context=multiprocessing.get_context("fork"))`, inside
+        `timed`, and store the list of results in `process_results`. Print the process ids in them.
+      insight: >-
+        Several process ids, none of them this program's own, and a time well below the sequential one on
+        any machine with spare cores. Each process has its own interpreter and its own GIL. The price is
+        that every worker had to be started and every argument and result was pickled and copied across.
+    - id: e3
+      prompt: >-
+        Make the ledger lose money. Create a fresh `Ledger`, call its `add(1)` 200 times through
+        `on_threads` with 8 workers, and store its `total` in `raced_total`.
+      insight: >-
+        Fewer than 200, and a different number on most runs. Each thread read the total, waited, and
+        wrote back a figure that was already out of date. Now give `Ledger` a `threading.Lock` created in
+        `__init__` and hold it with `with self.lock:` around the read and the write: the total returns to
+        200 every time, at the cost of the deposits queueing for the lock.
+
+capability:
+  id: parallel_risk_runs
+  name: Parallel risk runs
+  description: >-
+    Loaders that overlap their waits on a thread pool, shared totals that stay exact under contention, and
+    scenario runs that spread across every core of the workstation. Ingrid's overnight run now finishes
+    before the risk meeting instead of after it.
+
+debrief:
+  - who: dev
+    text: "All eight cores lit up at once. I took a photograph of the monitor graph. I am not ashamed of that."
+  - who: dev
+    text: "The control total has matched the custodian four nights running. On my threads it never managed two in a row."
+  - who: dev
+    text: "Ingrid had her numbers at seven and asked what we changed. I said we stopped waiting in single file and stopped computing in one. She wrote it down."

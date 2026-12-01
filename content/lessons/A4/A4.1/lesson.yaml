@@ -1,0 +1,169 @@
+id: A4.1
+title: "Clean code: writing for the next reader"
+npc: tobias
+location: research
+estimated_minutes: 90
+
+ticket:
+  subject: Two pages of review notes
+  summary: >-
+    Tobias has reviewed Screener v0 and returned two pages. None of it says the code is wrong. Nearly all of
+    it says he cannot tell what the code intends. Make the firm's code readable, and prove that making it
+    readable changed nothing it does.
+  dialog:
+    - who: tobias
+      text: "Sit down. I have reviewed your screener. Two pages. Before you read them: I did not find a single wrong answer."
+    - who: player
+      text: "Two pages, and nothing is wrong?"
+    - who: tobias
+      text: "Nothing is wrong that I could find. That is the trouble. A function called chk takes something called d and compares it with fifteen, five conditions deep. I spent an hour working out what it believes about a company. Research depends on this every Monday, and I could not tell you what it intends."
+    - who: tobias
+      text: "Dev's fee run is worse, and Ingrid's concentration report is worse again. They all work. Nobody dares touch them, so they never improve, and one day someone will have to change one in a hurry."
+    - who: player
+      text: "You want them rewritten."
+    - who: tobias
+      text: "I want them readable, and I want proof that they do exactly what they did yesterday, including the parts I would not have written. Rewrite without that proof and you have only given me new code I cannot trust. Start with the screen. The notes are on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: se.clean_code
+    prompt: "The firm's single-position limit is 20%. The risk committee raises it to 25%, and a colleague in a hurry edits the first function only. What happens?"
+    code: |
+      def is_overweight(weight):
+          return weight > 0.2
+
+      def excess_weight(weight):
+          if weight > 0.2:
+              return weight - 0.2
+          return 0.0
+    options:
+      - "Python raises an error, because the two functions now disagree"
+      - "Nothing goes wrong: each function is still correct on its own"
+      - "A position at 23% is now reported as within the limit by one function and 3 points over it by the other, and nothing warns anyone"
+      - "Both functions pick up the new limit, because 0.2 is the same number in each"
+    answer: 2
+    explain: >-
+      The number 0.2 is written three times but is one piece of knowledge: the limit. Edit one copy and the
+      code now holds two limits at once. Nothing fails, because each function is internally consistent; the
+      contradiction only shows when a 23% position is called fine in one report and 3 points over in
+      another. A constant such as `MAX_POSITION_WEIGHT = 0.20`, used in all three places, leaves exactly one
+      line to change.
+  - id: q2
+    type: predict
+    concept: se.refactoring
+    prompt: "A colleague 'tidied' the first function into the second and says nothing changed. What does this print? Type the output exactly."
+    code: |
+      def is_large(value):
+          if value >= 1_000_000:
+              return True
+          else:
+              return False
+
+      def is_large_tidy(value):
+          return value > 1_000_000
+
+      print(is_large(1_000_000), is_large_tidy(1_000_000), is_large(2_500_000) == is_large_tidy(2_500_000))
+    answer: "True False True"
+    explain: >-
+      The tidy version is shorter and reads well, and it changed `>=` into `>`. For 2,500,000 the two agree,
+      as they do for almost every value anyone would think to try. They disagree only at exactly 1,000,000.
+      That is why a safety net for a refactoring must include a case sitting on every boundary: it is the
+      one place where a rewritten condition and the original can differ while everything else looks fine.
+  - id: q3
+    type: mcq
+    concept: se.clean_code
+    prompt: "Which of these comments earns its place in the code?"
+    options:
+      - "`total = total + fee  # add the fee to the total`"
+      - "`for account in accounts:  # loop over the accounts`"
+      - "`days += 1  # the custodian counts the trade date as day one, so settlement is inclusive`"
+      - "`return fee  # return the fee`"
+    answer: 2
+    explain: >-
+      Three of the comments say what the line does, which the line already says; they add reading without
+      adding information, and they go stale the day the code changes. The third records why: a fact about
+      the custodian that no amount of staring at `days += 1` would reveal, and without which the next
+      reader would 'fix' an apparent off-by-one error. Comments are for decisions and reasons. What the
+      code does belongs in names.
+  - id: q4
+    type: mcq
+    concept: se.linting
+    prompt: "Which of these problems would a linter NOT report?"
+    options:
+      - "`import math` at the top of a file that never uses `math`"
+      - "`if price == None:`"
+      - "A function named `process` that loads a file, converts currencies and writes a report"
+      - "A parameter named `list`"
+    answer: 2
+    explain: >-
+      A linter reads the code without running it and recognises patterns: a name imported and never used, a
+      comparison with None written with `==`, a parameter that hides a built-in. It has no idea what a
+      function is for, so it cannot tell that `process` is a name that says nothing, or that the function
+      has three jobs. Those are judgements about intent, and they are what a human reviewer is for. The
+      linter's value is that the reviewer no longer has to spend attention on the other three.
+  - id: q5
+    type: mcq
+    concept: se.refactoring
+    prompt: "You are asked to restructure `month_end_fees`. It has no tests, and you suspect it mishandles accounts opened part-way through a quarter. What do you do first?"
+    options:
+      - "Fix the part-quarter handling, since it is probably wrong, then restructure"
+      - "Restructure carefully, reading each line twice, and compare a few outputs by eye afterwards"
+      - "Record what the function returns today for a chosen set of accounts, including a part-quarter one, as tests; then restructure with those tests passing; then raise the suspected defect separately"
+      - "Rewrite the function from the fee policy document, so that it is correct by construction"
+    answer: 2
+    explain: >-
+      A refactoring promises that behaviour is unchanged, and the only way to keep a promise is to be able
+      to check it. So the first act is to pin the present behaviour, suspect part included: a
+      characterisation test says what the code does, not what it should do. With the net in place the
+      restructuring is safe. The suspected defect is then a separate change, with its own test and its own
+      conversation, because invoices have been issued on the present behaviour. Fixing first, or rewriting
+      from the policy, changes behaviour and structure together, and afterwards nobody can say which
+      differences were intended.
+
+explore:
+  intro: |
+    **Three pieces of the firm's code, exactly as Tobias found them.** Each one works, and each one has a
+    fault of a different kind: a limit written three times, a tidy-up that passed its checks and was wrong,
+    and a function a linter has plenty to say about.
+
+    `houselint` is a small linter in your workspace: `lint(source_text)` returns its findings as a list.
+    Nothing here is graded. Three experiments are waiting; each is detected automatically when you run code
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: "The limit 0.2 is written three times in section 1. Create a constant `MAX_POSITION_WEIGHT`, use it in both functions in place of the number, then change the limit to 0.25 and run."
+      insight: >-
+        One edit moved both rules. With three copies of 0.2, the day the limit changes is the day one copy
+        is missed, and `is_overweight` and `excess_weight` quietly start to disagree about the same
+        position.
+    - id: e2
+      prompt: "In section 2, add the two boundary values, 1_000_000 and 5_000_000, to `CASES` and run. Read the error. Then repair `fee_rate_tidy`, without touching the original, until every case passes."
+      insight: >-
+        The tidy version passed five cases and was wrong at exactly two values: the ones where `>=` had
+        become `>`. A client with precisely five million would have been charged the higher rate. A
+        refactoring is only as safe as the cases that pin the behaviour, and conditions fail at their
+        boundaries first.
+    - id: e3
+      prompt: "Section 3 prints what the linter finds in `tot`. Fix the function until `findings` is empty (keep the name `tot`, and rename its parameters as you see fit). Then ask what the linter never mentioned."
+      insight: >-
+        The linter caught the hidden built-ins, the unused import, `== None`, the one-letter name and the
+        bare `except`. It was silent about the name `tot`, and it would have been just as content with a
+        function that added the wrong numbers. Linters clear the mechanical faults out of the way; what the
+        code means is still yours and the reviewer's to judge.
+
+capability:
+  id: house_style
+  name: House style
+  description: >-
+    A reviewed standard for the firm's code: names that state intent, limits held in one named place,
+    small functions, and a safety net of recorded behaviour before anything is restructured. Tobias can
+    now review a change in one reading.
+
+debrief:
+  - who: tobias
+    text: "I read the screen, the fee run and the concentration report this morning. All three, before my coffee went cold. That has not happened before."
+  - who: tobias
+    text: "Ingrid has your note about the franc holdings that are valued at nothing. She was not pleased to learn of it and she was very pleased to be told. That is the right order."
+  - who: tobias
+    text: "Understand what has changed. The numbers are the same as last week, to the cent. What is different is that the next person can change them on purpose. Git next: I want to know which version of each file produced which report."

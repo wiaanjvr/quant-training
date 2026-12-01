@@ -1,0 +1,191 @@
+id: A5.3
+title: Aggregations
+npc: dev
+location: data_eng
+estimated_minutes: 90
+
+ticket:
+  subject: Three spreadsheets, three totals
+  summary: >-
+    Eleanor wants assets under management by adviser, by currency and by account type for the partners'
+    meeting, and Dev's three spreadsheets give three different totals for the same holdings book. Build every
+    breakdown in SQL from one base so that they cannot disagree, and find out why the spreadsheets did.
+  dialog:
+    - who: dev
+      text: "Eleanor wants assets under management for Thursday's partners' meeting. By adviser, by currency, by account type. Easy, I said."
+    - who: dev
+      text: "I have three spreadsheets. The currency one says the firm runs 1.22 billion. The adviser one says 1.47 billion. The account-type one says 492 million."
+    - who: player
+      text: "Same holdings book in all three?"
+    - who: dev
+      text: "Same book, same close, thirtieth of October. Eleanor asked which one is right and I said the middle one, because it was in the middle."
+    - who: eleanor
+      text: "I am told the firm manages somewhere between half a billion and one and a half. I would like that range narrowed before I tell the partners."
+    - who: dev
+      text: "The holdings are in the database now. Can you give me one number that every breakdown adds up to, and tell me what went wrong with the other two?"
+
+questions:
+  - id: q1
+    type: mcq
+    concept: sql.group_by
+    prompt: "A three-row extract. What does this query return?"
+    code: |
+      -- extract:
+      -- account_id | ticker | price
+      -- ACC0001    | ALD    | 41.20
+      -- ACC0001    | BWS    | NULL
+      -- ACC0002    | ALD    | 41.20
+      SELECT COUNT(*), COUNT(price), COUNT(DISTINCT account_id), COUNT(DISTINCT ticker)
+      FROM extract;
+    options:
+      - "3, 2, 2, 2"
+      - "3, 3, 2, 2"
+      - "3, 2, 3, 3"
+      - "2, 2, 2, 2"
+    answer: 0
+    explain: >-
+      `COUNT(*)` counts rows, whatever they hold: 3. `COUNT(price)` counts rows where price is not NULL: 2.
+      `COUNT(DISTINCT ...)` counts different values: two accounts and two tickers. After a join, the same
+      three functions answer three different questions, which is why "how many families" and "how many
+      positions" need different counts.
+  - id: q2
+    type: mcq
+    concept: sql.group_by
+    prompt: "A table of fee rates in basis points holds 100, 70, NULL and 55. What do the two expressions give?"
+    code: |
+      SELECT AVG(fee_bps),
+             SUM(fee_bps) * 1.0 / COUNT(*)
+      FROM fee_rates;
+    options:
+      - "75.0 and 56.25"
+      - "56.25 and 56.25"
+      - "75.0 and 75.0"
+      - "NULL and NULL: one NULL makes any aggregate NULL"
+    answer: 0
+    explain: >-
+      `AVG` skips the NULL and divides 225 by the 3 values it kept: 75.0. The second expression divides the
+      same 225 by all 4 rows: 56.25. Neither is wrong in itself. If the NULL means "rate not yet agreed",
+      75.0 is the average of the known rates; if it means "no fee", it should have been stored as 0, and
+      then AVG would give 56.25 too. Aggregates do not know what your NULLs mean, so you have to.
+  - id: q3
+    type: mcq
+    concept: sql.having
+    prompt: >-
+      Eleanor wants the advisers whose discretionary accounts hold more than USD 50 million in total.
+      `usd_value` is each holding's value in US dollars, and every option starts `SELECT c.adviser,
+      SUM(usd_value) FROM` the same joined holdings. Which ending is right?
+    options:
+      - "`WHERE a.account_type = 'discretionary' GROUP BY c.adviser HAVING SUM(usd_value) > 50000000`"
+      - "`GROUP BY c.adviser HAVING SUM(usd_value) > 50000000 AND a.account_type = 'discretionary'`"
+      - "`WHERE a.account_type = 'discretionary' AND SUM(usd_value) > 50000000 GROUP BY c.adviser`"
+      - "`GROUP BY c.adviser HAVING SUM(usd_value) > 50000000`"
+    answer: 0
+    explain: >-
+      The account type is a property of each row, so it is filtered in `WHERE`, before grouping, and the
+      sums then cover discretionary holdings only. The total is a property of the group, so it is tested in
+      `HAVING`. The third option puts an aggregate in `WHERE` and SQLite stops with "misuse of aggregate".
+      The second runs in SQLite but tests the account type of one arbitrary row per adviser (PostgreSQL
+      rejects it), and the fourth sums every account type.
+  - id: q4
+    type: numeric
+    concept: sql.join_cardinality
+    prompt: >-
+      An account holds 9 positions and paid 3 fees in 2026. A query joins its holdings to its 2026 fee
+      transactions on `account_id` and sums `market_value`. By what factor does it overstate the account's
+      value?
+    answer: 3
+    tolerance: 0
+    explain: >-
+      Each of the 9 holdings meets each of the 3 fee rows, so the join has 27 rows and every market value
+      appears 3 times. The fees are overstated too, by a factor of 9, because each fee appears once per
+      holding. That is how the adviser spreadsheet reached 1.47 billion: two different "many" tables joined
+      to the same account multiply each other, and no error is raised.
+  - id: q5
+    type: mcq
+    concept: sql.conditional_aggregation
+    prompt: "Henrik Aasen looks after no rand accounts. On his row of a grouped query, what do the three expressions give?"
+    code: |
+      SUM(CASE WHEN a.currency = 'ZAR' THEN usd_value END)          -- (1)
+      SUM(CASE WHEN a.currency = 'ZAR' THEN usd_value ELSE 0 END)   -- (2)
+      COUNT(*) FILTER (WHERE a.currency = 'ZAR')                      -- (3)
+    options:
+      - "0, 0 and 0"
+      - "NULL, 0 and 0"
+      - "NULL, NULL and NULL"
+      - "NULL, 0 and NULL"
+    answer: 1
+    explain: >-
+      In (1) every row's `CASE` has no matching branch and no `ELSE`, so each is NULL, and `SUM` of nothing
+      but NULLs is NULL. In (2) every row contributes 0, so the sum is 0. `COUNT` never returns NULL, so (3)
+      is 0. A pack that shows a blank where it means zero invites the question "missing or none?", so state
+      the zero with `ELSE 0`, or `COALESCE` the sum.
+  - id: q6
+    type: mcq
+    concept: ds.pandas_groupby
+    prompt: >-
+      Three holdings belong to a client whose adviser has not been recorded: NULL in the database, NaN in
+      pandas. Dev compares `book.groupby("adviser")["usd_value"].sum()` with `SELECT adviser,
+      SUM(usd_value) FROM book GROUP BY adviser`. What happens to those three holdings?
+    options:
+      - "Both leave them out"
+      - "pandas leaves them out unless you pass `dropna=False`; SQL keeps them in one group whose adviser is NULL, so only the SQL totals add up to the firm"
+      - "SQL leaves them out; pandas keeps a NaN group"
+      - "Both raise an error"
+    answer: 1
+    explain: >-
+      pandas drops missing keys from `groupby` by default, so the pandas totals silently fall short of the
+      firm. SQL treats all NULL keys as one group and shows it as a row with a NULL adviser. The SQL result
+      is the more honest one here, because the gap is visible, but a report that prints that row as a blank
+      name still needs someone to ask who those clients belong to.
+
+explore:
+  language: sql
+  datasets: [v1/firm.db]
+  intro: |
+    **The firm's database is in your workspace.** The query below is Dev's currency spreadsheet: the holdings
+    book grouped by the currency of each account, with the number of positions and their market value. Every
+    figure in it is correct, in its own currency.
+
+    The experiments rebuild the three spreadsheet totals and then filter groups. Nothing here is graded; each
+    experiment is detected automatically when you run a query that completes it. The rows of your last query
+    appear in the Result tab.
+  experiments:
+    - id: e1
+      prompt: "Rebuild the bottom line of Dev's spreadsheet: remove `a.currency` from the SELECT list, delete the GROUP BY and ORDER BY lines, and run. One row, one total."
+      insight: >-
+        1,222,728,145.15, and every input to it was correct. The sum adds 795.8 million rand to 277.4 million
+        dollars, 92.7 million euros and 56.8 million pounds as if they were one unit. A grand total across
+        currencies is not a number about anything.
+    - id: e2
+      prompt: "Convert each holding before adding: join `fx_rates AS fx` with `LEFT JOIN ... ON fx.currency = a.currency AND fx.date = '2026-10-30'`, and sum `h.market_value * CASE WHEN a.currency = 'USD' THEN 1.0 ELSE fx.usd_per_unit END`. Group by currency or not, as you like."
+      insight: >-
+        491,670,604.90 US dollars, the account-type spreadsheet's figure. Try moving the date condition from
+        `ON` into a `WHERE` clause: the US-dollar holdings find no rate row, the WHERE condition is never true
+        for them, and the total falls to 214 million.
+    - id: e3
+      prompt: "Provoke the adviser spreadsheet's mistake: add `JOIN transactions AS t ON t.account_id = h.account_id AND t.type = 'FEE' AND t.date >= '2026-01-01'` to your converted query and run it again."
+      insight: >-
+        About 1.47 billion. Each holding met every 2026 fee its account paid, usually three, so most market
+        values were added three times. Add `COUNT(*)` to see the row count jump from 607 to 1,798. A join that
+        multiplies rows multiplies every SUM over them.
+    - id: e4
+      prompt: "Filter groups. List the families whose holdings sit in more than one currency: group by `c.client_id` (join `clients AS c`) and keep groups with `HAVING COUNT(DISTINCT a.currency) > 1`. If you try the condition in WHERE first, read the error."
+      insight: >-
+        23 of the 41 families hold accounts in more than one currency, which is why no single family's view
+        can be added up without exchange rates. In WHERE the same condition is "misuse of aggregate": WHERE
+        runs before the rows are grouped, so there is nothing yet to count.
+
+capability:
+  id: aum_breakdown_pack
+  name: Assets under management pack
+  description: >-
+    Assets under management by adviser, currency and account type, all in US dollars at one day's rates and
+    all built from one base, so that every breakdown adds up to the same firm total.
+
+debrief:
+  - who: dev
+    text: "Four hundred and ninety-one million, six hundred and seventy thousand, six hundred and four dollars and ninety cents. Every page of the pack adds up to it. I added them myself, twice."
+  - who: dev
+    text: "Eleanor asked the partners why two spreadsheets that agreed with each other were both wrong. Nobody volunteered. I did not either."
+  - who: eleanor
+    text: "One base, one rate date, and the fees on a separate page. That is how the pack is built from now on."

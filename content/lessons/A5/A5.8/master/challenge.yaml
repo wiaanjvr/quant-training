@@ -1,0 +1,101 @@
+id: A5.8.master
+title: "Assessment: the month-end exposure query"
+type: data
+brief_mode: specified
+npc: eleanor
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.indexes, sql.query_plans, sql.sargability]
+revisits: [sql.subqueries, sql.inner_outer_joins, ds.benchmarking]
+limits: {check_s: 4}
+brief: |
+  Eleanor Vale reads the month-end exposure report before every partners' meeting. On the production
+  database it now takes eleven minutes, and the advisers cannot save anything while it runs. Your copy of
+  `firm.db` is a sample, so the query takes under a second here; the plan, not the stopwatch, is what will
+  carry to production. Your starter script is the query exactly as it runs today.
+
+  > Make it fast without changing a single figure.
+  >
+  > 1. Your script may create indexes, at most two, and none that repeats the leading columns of another
+  >    index. It must not change any data. It ends with the rewritten query itself.
+  > 2. The query returns exactly what today's query returns: `client_id`, `currency`, `exposure_usd`, one
+  >    row per client and currency, in the same order, to the cent.
+  > 3. That includes securities with no close on the month end itself. Tarn Steel was suspended from 21
+  >    September, and others will be: each position is valued at its security's last close on or before
+  >    the month end. Positions in US dollar securities convert at 1.0, as today.
+  > 4. In the plan, every step that reads `prices` or `fx_rates` is a SEARCH, and every lookup of a
+  >    security's price narrows by the security and the date (`ticker=?` and `date` in the parentheses),
+  >    so that its cost grows neither with the number of securities nor with the length of the history.
+  > 5. The query does at most a twentieth of the work of today's. The checks count the steps SQLite's
+  >    engine executes, which measures work without a stopwatch.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Same rows, columns, order and cents as today's query, suspended securities included"
+  - "No SCAN of `prices` or `fx_rates`; every price lookup searches by ticker and date"
+  - "At most two new indexes, none redundant; no data changed"
+  - "At most a twentieth of today's work"
+  - "The script ends with the query, not with EXPLAIN"
+hints:
+  - "Run `EXPLAIN QUERY PLAN` on today's query and find the steps that read a whole table inside a subquery that runs once per position. For each one, ask why the index that exists cannot be used, and what index the lookup would need."
+  - "Two kinds of fix: predicates that wrap a column in a function (`date()`, `strftime()`, `substr()`) and so cannot search, including an ORDER BY on such an expression; and a lookup whose only usable index is sorted the wrong way round for it. Read the parentheses after USING INDEX."
+  - "Compare each date as it is stored, in the WHERE clauses and in the ORDER BY. The price lookup asks for one ticker's latest date up to the month end, so it needs an index on prices that starts with ticker and continues with date; with close as well, the lookup never touches the table. fx_rates already has an index on (date, currency) that a plain `fx.date = '2026-09-30'` in the join can search. Keep the date test on fx in the LEFT JOIN's ON, not in WHERE: dollar positions have no fixing, and a WHERE on `fx` would drop them."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.query_plans
+    prompt: >-
+      Your rewrite runs in a few milliseconds instead of most of a second, and every lookup in its plan is a
+      SEARCH. Dev says the report must now be right. What has your work actually shown?
+    options:
+      - "That the report is right, because a query that uses indexes cannot return wrong figures"
+      - "That it returns the same rows as today's query while doing a small fraction of the work. Whether today's figures are right, for example whether the last close is the price the firm should value a suspended share at, is a separate question that speed cannot answer"
+      - "That the report is right, because it was tested on real data"
+      - "Nothing, until it has been timed on production"
+    answer: 1
+    explain: >-
+      An index never changes a result, but a rewrite can, which is why the checks compared your rows with
+      today's. That comparison proves equivalence, not correctness: if the current method is wrong, your
+      faster query is wrong in exactly the same way. Valuing Tarn Steel at a close three weeks old is a
+      policy decision the report inherits; a fast query is not a right query, only a cheaper one.
+  - id: u2
+    type: mcq
+    concept: sql.query_plans
+    prompt: "Your plan still says `SCAN transactions` for the positions subquery. Should you add an index to remove it?"
+    options:
+      - "Yes: the acceptance criteria forbid any SCAN"
+      - "No: the subquery needs almost every trade up to the month end, so reading the table straight through is the cheapest way, and an index would cost a write on every trade booked"
+      - "Yes, on (account_id, ticker), because the subquery groups by them"
+      - "No, because SQLite cannot index the transactions table"
+    answer: 1
+    explain: >-
+      The criteria name prices and fx_rates, where one row is wanted per position and a scan per position
+      multiplies. The positions subquery runs once and needs about 98% of the trades; jumping from an
+      index to the table for each of them would be slower than reading straight through. A SCAN is a
+      problem when a query reads a great deal to keep a little, not when it keeps nearly everything.
+  - id: u3
+    type: mcq
+    concept: ds.benchmarking
+    prompt: >-
+      To report the improvement, someone times today's query once and the rewrite once, on a laptop, and
+      writes "180 times faster" in the pack. What is wrong with that?
+    options:
+      - "Nothing: a stopwatch is the most direct evidence"
+      - "One run each on a sample says little about production, and is not a fair comparison: the first run pays for reading the file into memory, and a single timing includes whatever else the machine was doing. Check the rows are equal, warm up, repeat, compare medians, and treat the plan and the work counted as the evidence that scales"
+      - "The rewrite should have been timed first"
+      - "Timings in SQLite are always identical, so one run is enough"
+    answer: 1
+    explain: >-
+      A fair benchmark times the same work under the same conditions, several times, and reports a robust
+      summary, as in lesson A3.12. Even done fairly, a ratio measured on three years of 60 companies does
+      not transfer to twenty years of 2,000: the scans grow with the data and the searches barely do. The
+      plan explains why the rewrite is faster, which is the claim worth putting in front of Eleanor.
+debrief: >-
+  You added one index and changed a handful of comparisons, and the work fell by a factor of several
+  hundred. Look at where the factor came from: removing the functions from the date comparisons did most of
+  it, because they turned one lookup per position into one pass over every price per position. The index
+  then fixed what remained, a search that still walked back through every security's prices day by day.
+  Neither change altered a figure, and the checks had to prove it by comparing rows, including for a
+  suspension you were never shown.

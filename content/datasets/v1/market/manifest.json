@@ -1,0 +1,1551 @@
+{
+  "dataset": "market",
+  "version": "v1",
+  "description": "Three years of daily prices, fundamentals, exchange rates, clients, accounts, transactions and holdings for Vale & Harrow Private Wealth, clean and as exported, consistent with the v1 universe snapshot.",
+  "generator": "content/datasets/generators/build_market.py",
+  "seed": 20260214,
+  "universe": {
+    "file": "../universe.csv",
+    "sha256": "da87a6babca2e41ab440d8b9fff3101595a446dd90a338912c4218d7e6407a92"
+  },
+  "period": {
+    "start": "2023-11-01",
+    "end": "2026-10-30",
+    "business_days": 783,
+    "calendar": "Every Monday to Friday; no public holidays.",
+    "one_year_anchor": "2025-10-30",
+    "one_year_returns": 261
+  },
+  "notes": [
+    "Synthetic data. Companies, clients and advisers are fictional. Nothing here is evidence about real markets or future returns.",
+    "Daily log returns: alpha + beta x market factor + loading x sector factor + stock-specific noise. All shocks are Student-t (5, 6 and 4 degrees of freedom).",
+    "The market factor follows a four-state Markov chain; regime_model and transition_matrix give its parameters (annualised drift and volatility of the factor).",
+    "The regime path is drawn from the chain and the market is drawn on it. Draws that fail acceptance_rules are skipped in a fixed order: regime path 8187 (the 85th acceptable path), market draw 10 on it, was the first to pass.",
+    "Final close (2026-10-30) equals the universe price. The close on 2025-10-30 is round(price / (1 + one_year_return), 2), so the one-year return matches the universe as closely as whole cents allow (see summary.universe_consistency). This is achieved by a constant shift of each stock's daily log return over the final year (drift only; volatility is untouched).",
+    "Volume: a stock-specific share of the float, scaled by (close / average close)^-0.8, raised on large absolute returns and in stressed regimes, with persistent noise.",
+    "Index: level = 1000 x sum(shares_m x close x usd_per_unit) / the same sum on the first day, using FY2025 shares_m for every day and usd_per_unit = 1 for USD.",
+    "Fundamentals: fiscal years end 31 December. FY2025 reproduces the universe exactly: round(net_income_m / shares_m, 2) = eps, round(net_income_m / total_equity_m, 4) = roe, round(total_debt_m / total_equity_m, 2) = debt_to_equity, round(price x shares_m, 1) = market_cap_m, round(dividend_per_share / price, 4) = dividend_yield. Price to book agrees with the universe within 3% (the universe rounds EPS to cents).",
+    "Fundamentals identities: total_assets_m = total_equity_m + total_debt_m + other liabilities (> 0); ebitda_m = pre-tax income + interest + D&A + impairments; equity changes by net income less dividends less net buy-backs, and net buy-backs move shares_m. For Financials, ebitda_m and free_cash_flow_m are approximations.",
+    "Each account holds one currency and trades only securities listed in that currency; a client's multi-currency exposure is the set of its accounts.",
+    "Transactions start when an account opens at the current custodian (accounts.opened). Accounts of clients who joined before the data begins open in November 2023.",
+    "BUY and SELL are at that day's close: amount = -quantity x price for BUY, +quantity x price for SELL. DIVIDEND: amount = round(quantity x price, 2), where price is the dividend per share and quantity the holding at the previous close. Cash (the running sum of amount in transaction_id order) is never negative.",
+    "Dividends: the dividend for fiscal year Y is paid once, in Y+1, on the first business day on or after the company's payment day (dividend_calendar, MM-DD).",
+    "Fees: on the last business day of each calendar quarter, amount = -round(value x annual rate / 4 x active days / days in quarter, 2), where value is cash plus holdings at that day's close before the fee, the annual rate is fee_schedule_bps[segment][account_type] / 10000, and active days (capped at the quarter) counts calendar days from the later of the opening date and the quarter's first day to the fee date, inclusive.",
+    "Holdings are rebuilt by replaying transactions.csv: quantity is buys less sells; average_cost is the weighted average purchase price (a sale leaves it unchanged; it restarts when a position is closed); market_value = quantity x close on the last day.",
+    "Parquet files hold the same rows as their CSV twins with typed columns (date32, int64, float64, string) and zstd compression."
+  ],
+  "acceptance_rules": [
+    "Regime path: all four regimes occur, each on at least 5% of days; bull and calm together cover at least two thirds of the period.",
+    "Regime path: between 7 and 14 spells, none shorter than 10 business days; the data begins and ends in a bull or calm regime.",
+    "Regime path: one or two bear spells, one of at least 40 business days; one to three high-volatility spells, one of at least 20.",
+    "Regime path: the market drift the regimes imply for the final year is between -6% and +12%, in keeping with the universe's one-year returns.",
+    "Market: the drift adjustment that pins the final year to the universe is small on average: within 5% over the year, both as a simple average of the 60 shares and weighted by market value.",
+    "Market: the average pairwise correlation of the shares' daily log returns is between 0.24 and 0.36.",
+    "Market: the index's largest peak-to-trough fall is between 16% and 28%, most of that window is the bear regime, and its trough is at least 60 business days before the end, so the recovery is in the data.",
+    "Market: index returns by regime are ordered as the labels say: bull at least +12% a year and the best regime, bear at most -25% a year, calm not negative; index volatility rises from calm to bull to bear to high_volatility.",
+    "Market: the index ends between 1000 and 1700, and no share closes below 1.50."
+  ],
+  "search": {
+    "regime_path": 8187,
+    "acceptable_paths_tried": 85,
+    "market_draw": 10,
+    "draws_per_path": 15,
+    "markets_rejected": {
+      "average correlation outside 0.24-0.36": 18,
+      "final year incompatible with the universe's returns": 1220,
+      "index drawdown outside 16-28%": 20,
+      "index returns by regime do not match the labels": 3,
+      "largest drawdown is not the bear market, or too late": 9
+    }
+  },
+  "regime_model": {
+    "bull": {
+      "drift": 0.22,
+      "vol": 0.12,
+      "sector_scale": 0.95,
+      "stock_scale": 0.95
+    },
+    "bear": {
+      "drift": -0.55,
+      "vol": 0.22,
+      "sector_scale": 1.25,
+      "stock_scale": 1.2
+    },
+    "high_volatility": {
+      "drift": -0.05,
+      "vol": 0.31,
+      "sector_scale": 1.5,
+      "stock_scale": 1.45
+    },
+    "calm": {
+      "drift": 0.08,
+      "vol": 0.085,
+      "sector_scale": 0.8,
+      "stock_scale": 0.85
+    }
+  },
+  "transition_matrix": {
+    "order": [
+      "bull",
+      "bear",
+      "high_volatility",
+      "calm"
+    ],
+    "daily": [
+      [
+        0.992,
+        0.0025,
+        0.0025,
+        0.003
+      ],
+      [
+        0.009,
+        0.985,
+        0.0045,
+        0.0015
+      ],
+      [
+        0.014,
+        0.007,
+        0.965,
+        0.014
+      ],
+      [
+        0.006,
+        0.0015,
+        0.0025,
+        0.99
+      ]
+    ]
+  },
+  "regimes": [
+    {
+      "regime": "calm",
+      "start": "2023-11-01",
+      "end": "2023-11-17",
+      "business_days": 13
+    },
+    {
+      "regime": "bull",
+      "start": "2023-11-20",
+      "end": "2024-01-23",
+      "business_days": 47
+    },
+    {
+      "regime": "bear",
+      "start": "2024-01-24",
+      "end": "2024-05-21",
+      "business_days": 85
+    },
+    {
+      "regime": "bull",
+      "start": "2024-05-22",
+      "end": "2025-04-23",
+      "business_days": 241
+    },
+    {
+      "regime": "bear",
+      "start": "2025-04-24",
+      "end": "2025-05-22",
+      "business_days": 21
+    },
+    {
+      "regime": "bull",
+      "start": "2025-05-23",
+      "end": "2025-07-10",
+      "business_days": 35
+    },
+    {
+      "regime": "calm",
+      "start": "2025-07-11",
+      "end": "2025-10-10",
+      "business_days": 66
+    },
+    {
+      "regime": "high_volatility",
+      "start": "2025-10-13",
+      "end": "2025-12-11",
+      "business_days": 44
+    },
+    {
+      "regime": "calm",
+      "start": "2025-12-12",
+      "end": "2026-05-28",
+      "business_days": 120
+    },
+    {
+      "regime": "high_volatility",
+      "start": "2026-05-29",
+      "end": "2026-06-16",
+      "business_days": 13
+    },
+    {
+      "regime": "calm",
+      "start": "2026-06-17",
+      "end": "2026-10-30",
+      "business_days": 98
+    }
+  ],
+  "fee_schedule_bps": {
+    "HNW": {
+      "discretionary": 100,
+      "advisory": 65,
+      "trust": 80
+    },
+    "UHNW": {
+      "discretionary": 70,
+      "advisory": 45,
+      "trust": 55
+    }
+  },
+  "dividend_calendar": {
+    "ABE": "05-20",
+    "ALD": "06-05",
+    "AMM": "05-22",
+    "ARDM": "05-21",
+    "ASE": "03-14",
+    "AVP": "03-07",
+    "BKL": "05-19",
+    "BMH": "04-11",
+    "BRE": "04-06",
+    "BSA": "03-07",
+    "BWS": "05-06",
+    "CDG": "06-23",
+    "CFA": "04-15",
+    "CGP": "03-08",
+    "CPM": "05-22",
+    "CRA": "03-17",
+    "CSM": "04-13",
+    "DNP": "04-12",
+    "DVR": "03-20",
+    "ELB": "03-05",
+    "EMW": "04-16",
+    "FEL": "04-16",
+    "FLM": "05-24",
+    "FNM": "03-24",
+    "GRB": "04-14",
+    "GWC": "03-22",
+    "HBR": "03-05",
+    "HLD": "03-13",
+    "HRL": "06-22",
+    "HVU": "05-21",
+    "HXR": "05-13",
+    "IRA": "05-24",
+    "JNF": "03-12",
+    "KGN": "05-07",
+    "KMP": "04-12",
+    "KSC": "04-05",
+    "LDR": "05-22",
+    "LKD": "04-18",
+    "LWO": "04-12",
+    "MDO": "04-23",
+    "MMU": "03-15",
+    "MSG": "05-14",
+    "NGB": "04-06",
+    "OKG": "04-21",
+    "PNF": "04-22",
+    "QLN": "04-20",
+    "QWL": "06-19",
+    "RVD": "05-25",
+    "SBT": "06-05",
+    "SLH": "05-20",
+    "SLP": "05-15",
+    "SRR": "05-13",
+    "STC": "04-16",
+    "THB": "04-10",
+    "TMH": "05-25",
+    "TRS": "05-05",
+    "VRC": "06-10",
+    "WRH": "03-05",
+    "WRW": "05-09",
+    "YRP": "04-18"
+  },
+  "advisers": [
+    "Camille Laurent",
+    "Henrik Aasen",
+    "Lerato Mabuza",
+    "Priya Nair",
+    "Sophie Bramwell",
+    "Thomas Ellery"
+  ],
+  "files": {
+    "accounts.csv": {
+      "rows": 72,
+      "bytes": 2815,
+      "sha256": "b5c0af810bf0ed39f09a440491186343e58e0f8b73bb6f35d77e9590173d17fc",
+      "columns": {
+        "account_id": "Account identifier, ACC0001 onwards in order of opening. Primary key.",
+        "client_id": "Owner, see clients.csv.",
+        "account_type": "discretionary, advisory or trust.",
+        "currency": "The account's single currency. It holds cash in it and only securities listed in it.",
+        "opened": "Date the account opened at the current custodian (the date of its first deposit), ISO YYYY-MM-DD."
+      }
+    },
+    "clients.csv": {
+      "rows": 41,
+      "bytes": 2810,
+      "sha256": "2a9a33f6021563e848a7f0710c4fc08c16e5d973980c6603496fde575c5ca20c",
+      "columns": {
+        "client_id": "Client identifier, C001 onwards in order of onboarding. Primary key.",
+        "name": "Household, trust or foundation (fictional).",
+        "segment": "HNW (high net worth) or UHNW (ultra high net worth).",
+        "base_currency": "Currency the client's consolidated reports are stated in.",
+        "risk_profile": "conservative, balanced or growth.",
+        "onboarded": "Date the client joined the firm, ISO YYYY-MM-DD.",
+        "adviser": "Relationship adviser (fictional)."
+      }
+    },
+    "exports/custodian_positions_2026-10-31.csv": {
+      "rows": 611,
+      "bytes": 46978,
+      "sha256": "326df12b882a3829e6aaad14de23c377b64ee30a5b7bfb7fb9e28205fa474057",
+      "columns": {
+        "Account": "Account identifier.",
+        "Ticker": "Security ticker; mixed case and padded with spaces on six rows.",
+        "Security Name": "Company name.",
+        "Currency": "Listing currency.",
+        "Quantity": "Shares held, written as text with thousands separators.",
+        "Average Cost": "Weighted average purchase price, listing currency.",
+        "Price": "Close on the price date, listing currency; 'n/a' on four rows.",
+        "Market Value": "Quantity x price, listing currency; 'n/a' where the price is.",
+        "Price Date": "Valuation date as DD/MM/YYYY."
+      },
+      "rows_note": "rows counts data lines after the header: positions, three duplicates and the TOTAL footer"
+    },
+    "exports/prices_feed_with_gaps.csv": {
+      "rows": 2985,
+      "bytes": 84916,
+      "sha256": "8a9d9016a69be9b0e533f569d83f2976672558ca61ccb594b684e2c5da3453de",
+      "columns": {
+        "date": "Business day (Mon-Fri, no holidays), ISO YYYY-MM-DD.",
+        "ticker": "Security, see securities.csv.",
+        "close": "Closing price; empty on ten rows, wrong on the rows listed under defects.",
+        "volume": "Shares traded that day (whole number)."
+      }
+    },
+    "exports/transactions_export.csv": {
+      "rows": 154,
+      "bytes": 10096,
+      "sha256": "fc450321d42e8c584614256b157b4f4fdaca1bdeaed14adb6bdf625ac5bcdfef",
+      "columns": {
+        "transaction_id": "Identifier, T000001 onwards in chronological order. Primary key.",
+        "account_id": "Account, see accounts.csv.",
+        "timestamp": "Transaction time, ISO 8601 with a 'Z' suffix (UTC). Replaces the date column.",
+        "type": "DEPOSIT, WITHDRAWAL, BUY, SELL, DIVIDEND or FEE.",
+        "ticker": "Security for BUY, SELL and DIVIDEND; empty otherwise.",
+        "quantity": "Shares bought or sold, or shares held at the previous close for a DIVIDEND; empty otherwise.",
+        "price": "Close on that date for BUY and SELL (2 dp); dividend per share for DIVIDEND (4 dp); empty otherwise.",
+        "amount": "Cash movement: a number, or text with a currency code prefix on some rows; FEE rows have inconsistent signs.",
+        "currency": "Account currency, which is also the security's currency."
+      }
+    },
+    "fundamentals.csv": {
+      "rows": 300,
+      "bytes": 23476,
+      "sha256": "405b842adc580920d0edc879c2c774715733cd0a4842c91e1f064fb6531097b8",
+      "columns": {
+        "ticker": "Security, see securities.csv.",
+        "fiscal_year": "Fiscal year, ending 31 December (2021 to 2025). FY2025 is the year behind the universe snapshot.",
+        "revenue_m": "Revenue, millions of the listing currency.",
+        "ebitda_m": "Earnings before interest, tax, depreciation and amortisation (and impairments), millions.",
+        "net_income_m": "Net income after tax, millions. Negative for a loss.",
+        "total_assets_m": "Total assets, millions. Equals equity plus debt plus other liabilities.",
+        "total_equity_m": "Shareholders' equity at year end, millions.",
+        "total_debt_m": "Interest-bearing debt at year end, millions.",
+        "free_cash_flow_m": "Net income plus non-cash charges less capital expenditure and working-capital growth, millions.",
+        "shares_m": "Shares in issue at year end, millions.",
+        "dividend_per_share": "Dividend declared for the fiscal year, per share, in the listing currency. Paid once, the following year."
+      }
+    },
+    "fx_rates.csv": {
+      "rows": 2349,
+      "bytes": 56403,
+      "sha256": "7249d8fada726a350786f46548226726a533e1b387c6c7f420f102dcea67a120",
+      "columns": {
+        "date": "Business day, ISO YYYY-MM-DD.",
+        "currency": "EUR, GBP or ZAR. USD is not listed: one US dollar is always 1.",
+        "usd_per_unit": "US dollars per one unit of the currency, 6 decimal places."
+      }
+    },
+    "holdings.csv": {
+      "rows": 607,
+      "bytes": 21826,
+      "sha256": "21b8cb6b27e720564669d742f03652a899c6b1b89423eca7f07c6febba0e3816",
+      "columns": {
+        "account_id": "Account, see accounts.csv.",
+        "ticker": "Security held.",
+        "quantity": "Shares held at the close of 2026-10-30 (whole number, always positive).",
+        "average_cost": "Weighted average purchase price of the shares held, listing currency, 4 decimal places.",
+        "market_value": "quantity x close on 2026-10-30, listing currency, 2 decimal places."
+      }
+    },
+    "index.csv": {
+      "rows": 783,
+      "bytes": 14570,
+      "sha256": "1d66af254eec1ea8bb4898e09ad416ba3ed7d07a280cae1959eb3d4cefc3e3d7",
+      "columns": {
+        "date": "Business day, ISO YYYY-MM-DD.",
+        "level": "Market-cap-weighted index of the 60 names in USD, 1000 on the first day, 2 decimal places."
+      }
+    },
+    "prices.csv": {
+      "rows": 46980,
+      "bytes": 1317185,
+      "sha256": "a228230aa9058a0d6af5a0ea5bf2c7c283855649d12f8534ad0f1ccc95320e2a",
+      "columns": {
+        "date": "Business day (Mon-Fri, no holidays), ISO YYYY-MM-DD.",
+        "ticker": "Security, see securities.csv.",
+        "close": "Closing price in the listing currency, 2 decimal places. Split-adjusted; no ex-dividend drop is modelled.",
+        "volume": "Shares traded that day (whole number)."
+      }
+    },
+    "prices.parquet": {
+      "rows": 46980,
+      "bytes": 386666,
+      "sha256": "12a1a6da66da86faca900bb40d53c026dd6311620cb54ee13fb61dba616ab6e3",
+      "columns": {
+        "date": "Business day as a date32 value.",
+        "ticker": "Security, see securities.csv.",
+        "close": "Closing price in the listing currency, 2 decimal places. Split-adjusted; no ex-dividend drop is modelled.",
+        "volume": "Shares traded that day (whole number)."
+      }
+    },
+    "regimes.csv": {
+      "rows": 783,
+      "bytes": 13167,
+      "sha256": "b5b4188e81c98a738086d533b29bf890f2e957ec055de001d58d00ef518b0d60",
+      "columns": {
+        "date": "Business day, ISO YYYY-MM-DD.",
+        "regime": "Market regime in force: bull, bear, high_volatility or calm."
+      }
+    },
+    "securities.csv": {
+      "rows": 60,
+      "bytes": 3223,
+      "sha256": "3079a098a7dec44f21bc01a1071f84ab72390ae46b90651b46378308849a443a",
+      "columns": {
+        "ticker": "Exchange ticker, 3 or 4 capital letters. Primary key.",
+        "name": "Company name (fictional).",
+        "sector": "One of ten sectors.",
+        "currency": "Listing currency: USD, GBP, EUR or ZAR. Prices, dividends and statements are in this currency.",
+        "listed": "Date the share was first listed, ISO YYYY-MM-DD. Always before the first price date.",
+        "beta": "Loading on the simulated market factor (dimensionless). A regression on index.csv estimates it with noise."
+      }
+    },
+    "transactions.csv": {
+      "rows": 6166,
+      "bytes": 364641,
+      "sha256": "36aaf4e816389ea5f0e183012792ac10997ce8b1272eb79c366a40919d31cd22",
+      "columns": {
+        "transaction_id": "Identifier, T000001 onwards in chronological order. Primary key.",
+        "account_id": "Account, see accounts.csv.",
+        "date": "Business day, ISO YYYY-MM-DD.",
+        "type": "DEPOSIT, WITHDRAWAL, BUY, SELL, DIVIDEND or FEE.",
+        "ticker": "Security for BUY, SELL and DIVIDEND; empty otherwise.",
+        "quantity": "Shares bought or sold, or shares held at the previous close for a DIVIDEND; empty otherwise.",
+        "price": "Close on that date for BUY and SELL (2 dp); dividend per share for DIVIDEND (4 dp); empty otherwise.",
+        "amount": "Cash movement in the account currency, signed from the account's point of view: positive adds cash.",
+        "currency": "Account currency, which is also the security's currency."
+      }
+    },
+    "transactions.parquet": {
+      "rows": 6166,
+      "bytes": 95704,
+      "sha256": "9923d0276657d8a50abd3003a726f813becd2d37e100f3676f6cd57cc5a5d82f",
+      "columns": {
+        "transaction_id": "Identifier, T000001 onwards in chronological order. Primary key.",
+        "account_id": "Account, see accounts.csv.",
+        "date": "Business day as a date32 value.",
+        "type": "DEPOSIT, WITHDRAWAL, BUY, SELL, DIVIDEND or FEE.",
+        "ticker": "Security for BUY, SELL and DIVIDEND; null otherwise.",
+        "quantity": "Shares (int64); null for cash movements.",
+        "price": "Unit price or dividend per share (float64); null for cash movements.",
+        "amount": "Cash movement in the account currency, signed from the account's point of view: positive adds cash.",
+        "currency": "Account currency, which is also the security's currency."
+      }
+    }
+  },
+  "database": {
+    "file": "../firm.db",
+    "bytes": 3432448,
+    "sha256": "a1f287cabffb1793e422a5f00c0d9575ee29a5bfb1b9ebd715d1d5fc1b64e281",
+    "note": "The clean tables with primary and foreign keys. Dates are ISO text. There are no secondary indexes: lessons on indexing add them.",
+    "tables": {
+      "securities": {
+        "rows": 60,
+        "columns": [
+          "ticker",
+          "name",
+          "sector",
+          "currency",
+          "listed",
+          "beta"
+        ]
+      },
+      "prices": {
+        "rows": 46980,
+        "columns": [
+          "date",
+          "ticker",
+          "close",
+          "volume"
+        ]
+      },
+      "fundamentals": {
+        "rows": 300,
+        "columns": [
+          "ticker",
+          "fiscal_year",
+          "revenue_m",
+          "ebitda_m",
+          "net_income_m",
+          "total_assets_m",
+          "total_equity_m",
+          "total_debt_m",
+          "free_cash_flow_m",
+          "shares_m",
+          "dividend_per_share"
+        ]
+      },
+      "fx_rates": {
+        "rows": 2349,
+        "columns": [
+          "date",
+          "currency",
+          "usd_per_unit"
+        ]
+      },
+      "clients": {
+        "rows": 41,
+        "columns": [
+          "client_id",
+          "name",
+          "segment",
+          "base_currency",
+          "risk_profile",
+          "onboarded",
+          "adviser"
+        ]
+      },
+      "accounts": {
+        "rows": 72,
+        "columns": [
+          "account_id",
+          "client_id",
+          "account_type",
+          "currency",
+          "opened"
+        ]
+      },
+      "transactions": {
+        "rows": 6166,
+        "columns": [
+          "transaction_id",
+          "account_id",
+          "date",
+          "type",
+          "ticker",
+          "quantity",
+          "price",
+          "amount",
+          "currency"
+        ]
+      },
+      "holdings": {
+        "rows": 607,
+        "columns": [
+          "account_id",
+          "ticker",
+          "quantity",
+          "average_cost",
+          "market_value"
+        ]
+      }
+    },
+    "primary_keys": {
+      "securities": [
+        "ticker"
+      ],
+      "prices": [
+        "date",
+        "ticker"
+      ],
+      "fundamentals": [
+        "ticker",
+        "fiscal_year"
+      ],
+      "fx_rates": [
+        "date",
+        "currency"
+      ],
+      "clients": [
+        "client_id"
+      ],
+      "accounts": [
+        "account_id"
+      ],
+      "transactions": [
+        "transaction_id"
+      ],
+      "holdings": [
+        "account_id",
+        "ticker"
+      ]
+    },
+    "foreign_keys": [
+      "prices.ticker -> securities.ticker",
+      "fundamentals.ticker -> securities.ticker",
+      "accounts.client_id -> clients.client_id",
+      "transactions.account_id -> accounts.account_id",
+      "transactions.ticker -> securities.ticker (null for cash movements)",
+      "holdings.account_id -> accounts.account_id",
+      "holdings.ticker -> securities.ticker"
+    ]
+  },
+  "defects": {
+    "custodian_positions": {
+      "file": "exports/custodian_positions_2026-10-31.csv",
+      "line_numbering": "1-based lines of the file as written",
+      "preamble_lines": [
+        1,
+        2
+      ],
+      "header_line": 3,
+      "first_data_line": 4,
+      "total_line": 614,
+      "total_row": "Last line. Quantity is the control total over the clean positions (duplicates not counted); no other column is totalled because the currencies are mixed.",
+      "total_quantity": 19002059,
+      "clean_positions": 607,
+      "quantity_format": "Text with thousands separators (quoted when it contains a comma). Applies to every row.",
+      "date_format": "Price Date is DD/MM/YYYY on every row; the correct ISO value is 2026-10-30.",
+      "messy_tickers": [
+        {
+          "line": 293,
+          "account": "ACC0034",
+          "as_written": "bmh",
+          "correct": "BMH"
+        },
+        {
+          "line": 421,
+          "account": "ACC0048",
+          "as_written": " YRP",
+          "correct": "YRP"
+        },
+        {
+          "line": 484,
+          "account": "ACC0057",
+          "as_written": "YRP ",
+          "correct": "YRP"
+        },
+        {
+          "line": 505,
+          "account": "ACC0061",
+          "as_written": "Cgp",
+          "correct": "CGP"
+        },
+        {
+          "line": 533,
+          "account": "ACC0063",
+          "as_written": "  mmu ",
+          "correct": "MMU"
+        },
+        {
+          "line": 587,
+          "account": "ACC0070",
+          "as_written": " Hrl",
+          "correct": "HRL"
+        }
+      ],
+      "missing_prices": [
+        {
+          "line": 10,
+          "account": "ACC0001",
+          "ticker": "HXR",
+          "as_written": "n/a",
+          "correct_price": 68.92,
+          "correct_market_value": 1503834.4
+        },
+        {
+          "line": 56,
+          "account": "ACC0008",
+          "ticker": "CGP",
+          "as_written": "n/a",
+          "correct_price": 42.32,
+          "correct_market_value": 190440.0
+        },
+        {
+          "line": 135,
+          "account": "ACC0016",
+          "ticker": "FEL",
+          "as_written": "n/a",
+          "correct_price": 83.91,
+          "correct_market_value": 260121.0
+        },
+        {
+          "line": 576,
+          "account": "ACC0069",
+          "ticker": "DNP",
+          "as_written": "n/a",
+          "correct_price": 134.35,
+          "correct_market_value": 2821350.0
+        }
+      ],
+      "missing_prices_note": "Price is 'n/a' on these four rows; Market Value is 'n/a' too, because it cannot be computed without a price.",
+      "duplicate_rows": [
+        {
+          "line": 15,
+          "duplicate_of_line": 14,
+          "account": "ACC0002",
+          "ticker": "FEL"
+        },
+        {
+          "line": 59,
+          "duplicate_of_line": 45,
+          "account": "ACC0006",
+          "ticker": "DNP"
+        },
+        {
+          "line": 353,
+          "duplicate_of_line": 318,
+          "account": "ACC0036",
+          "ticker": "RVD"
+        }
+      ]
+    },
+    "prices_feed": {
+      "file": "exports/prices_feed_with_gaps.csv",
+      "tickers": [
+        "ALD",
+        "AMM",
+        "CFA",
+        "GRB",
+        "HVU",
+        "JNF",
+        "NGB",
+        "PNF",
+        "QLN",
+        "QWL",
+        "RVD",
+        "SBT"
+      ],
+      "first_date": "2025-11-17",
+      "last_date": "2026-10-30",
+      "missing_rows": [
+        {
+          "date": "2025-11-21",
+          "ticker": "PNF",
+          "correct_close": 35.25,
+          "correct_volume": 25043207
+        },
+        {
+          "date": "2025-11-28",
+          "ticker": "CFA",
+          "correct_close": 7.37,
+          "correct_volume": 6041282
+        },
+        {
+          "date": "2025-12-04",
+          "ticker": "QWL",
+          "correct_close": 5.31,
+          "correct_volume": 61618695
+        },
+        {
+          "date": "2025-12-26",
+          "ticker": "QLN",
+          "correct_close": 96.63,
+          "correct_volume": 15375
+        },
+        {
+          "date": "2026-01-15",
+          "ticker": "PNF",
+          "correct_close": 35.59,
+          "correct_volume": 2433456
+        },
+        {
+          "date": "2026-01-21",
+          "ticker": "AMM",
+          "correct_close": 178.03,
+          "correct_volume": 208809
+        },
+        {
+          "date": "2026-03-18",
+          "ticker": "PNF",
+          "correct_close": 38.46,
+          "correct_volume": 5090839
+        },
+        {
+          "date": "2026-03-23",
+          "ticker": "SBT",
+          "correct_close": 76.23,
+          "correct_volume": 2705858
+        },
+        {
+          "date": "2026-04-17",
+          "ticker": "PNF",
+          "correct_close": 41.1,
+          "correct_volume": 5691568
+        },
+        {
+          "date": "2026-05-28",
+          "ticker": "SBT",
+          "correct_close": 69.57,
+          "correct_volume": 1140362
+        },
+        {
+          "date": "2026-06-19",
+          "ticker": "AMM",
+          "correct_close": 259.11,
+          "correct_volume": 199558
+        },
+        {
+          "date": "2026-07-07",
+          "ticker": "JNF",
+          "correct_close": 113.7,
+          "correct_volume": 23673
+        },
+        {
+          "date": "2026-09-08",
+          "ticker": "CFA",
+          "correct_close": 10.33,
+          "correct_volume": 1104494
+        },
+        {
+          "date": "2026-09-21",
+          "ticker": "ALD",
+          "correct_close": 68.27,
+          "correct_volume": 122253
+        },
+        {
+          "date": "2026-09-24",
+          "ticker": "QLN",
+          "correct_close": 116.8,
+          "correct_volume": 13428
+        }
+      ],
+      "empty_close_cells": [
+        {
+          "date": "2026-01-07",
+          "ticker": "GRB",
+          "correct_close": 14.1
+        },
+        {
+          "date": "2026-02-05",
+          "ticker": "CFA",
+          "correct_close": 6.82
+        },
+        {
+          "date": "2026-03-03",
+          "ticker": "JNF",
+          "correct_close": 94.39
+        },
+        {
+          "date": "2026-04-08",
+          "ticker": "CFA",
+          "correct_close": 7.79
+        },
+        {
+          "date": "2026-06-22",
+          "ticker": "CFA",
+          "correct_close": 8.58
+        },
+        {
+          "date": "2026-07-06",
+          "ticker": "GRB",
+          "correct_close": 13.1
+        },
+        {
+          "date": "2026-07-21",
+          "ticker": "QLN",
+          "correct_close": 130.73
+        },
+        {
+          "date": "2026-08-12",
+          "ticker": "AMM",
+          "correct_close": 260.41
+        },
+        {
+          "date": "2026-08-24",
+          "ticker": "RVD",
+          "correct_close": 23.97
+        },
+        {
+          "date": "2026-10-15",
+          "ticker": "JNF",
+          "correct_close": 133.7
+        }
+      ],
+      "stale_run": {
+        "ticker": "HVU",
+        "dates": [
+          "2026-06-25",
+          "2026-06-26",
+          "2026-06-29",
+          "2026-06-30",
+          "2026-07-01",
+          "2026-07-02"
+        ],
+        "repeated_close": 337.07,
+        "note": "The first date carries its true close; the five that follow repeat it. Volume is unaffected.",
+        "correct_closes": {
+          "2026-06-25": 337.07,
+          "2026-06-26": 338.61,
+          "2026-06-29": 337.3,
+          "2026-06-30": 334.92,
+          "2026-07-01": 336.33,
+          "2026-07-02": 333.86
+        },
+        "longest_run_elsewhere": {
+          "days": 3,
+          "ticker": "QWL",
+          "note": "Longest run of identical closes in the clean prices of the feed's tickers over this window (genuine unchanged closes)."
+        }
+      },
+      "fat_finger_outliers": [
+        {
+          "date": "2026-03-18",
+          "ticker": "AMM",
+          "as_written": 1817.3,
+          "correct": 181.73,
+          "error": "multiplied by 10"
+        },
+        {
+          "date": "2026-10-08",
+          "ticker": "PNF",
+          "as_written": 4.38,
+          "correct": 43.8,
+          "error": "divided by 10"
+        },
+        {
+          "date": "2025-12-11",
+          "ticker": "SBT",
+          "as_written": 677.9,
+          "correct": 67.79,
+          "error": "multiplied by 10"
+        }
+      ],
+      "unadjusted_split": {
+        "ticker": "NGB",
+        "split_date": "2026-05-18",
+        "ratio": "2-for-1",
+        "affected_dates": {
+          "first": "2025-11-17",
+          "last": "2026-05-15",
+          "rows": 130
+        },
+        "note": "Rows before the split date show the pre-split share: close is twice the adjusted close in prices.csv and volume is half. From the split date the feed agrees with prices.csv. To adjust: divide earlier closes by 2 and multiply earlier volumes by 2.",
+        "close_before_split_as_written": 437.14,
+        "close_on_split_date": 218.2,
+        "true_return_on_split_date": -0.001693
+      }
+    },
+    "transactions_export": {
+      "file": "exports/transactions_export.csv",
+      "month": "2026-09",
+      "line_numbering": "1-based lines of the file as written; line 1 is the header",
+      "clean_rows": 149,
+      "timestamps": "The date column is replaced by 'timestamp': ISO 8601 with a time and a 'Z' suffix (UTC), on every row. Times fall between 08:00 and 16:30 UTC, so the calendar date is the transaction date; within a day they follow transaction_id order.",
+      "fee_sign": {
+        "note": "FEE amounts should be negative (cash leaves the account). On these rows the fee is written as a positive number.",
+        "fee_rows": 72,
+        "rows": [
+          {
+            "line": 84,
+            "transaction_id": "T005966",
+            "as_written": "1605.02",
+            "correct": -1605.02
+          },
+          {
+            "line": 85,
+            "transaction_id": "T005967",
+            "as_written": "6786.42",
+            "correct": -6786.42
+          },
+          {
+            "line": 86,
+            "transaction_id": "T005968",
+            "as_written": "EUR 3,160.62",
+            "correct": -3160.62
+          },
+          {
+            "line": 87,
+            "transaction_id": "T005969",
+            "as_written": "169140.75",
+            "correct": -169140.75
+          },
+          {
+            "line": 88,
+            "transaction_id": "T005970",
+            "as_written": "11464.81",
+            "correct": -11464.81
+          },
+          {
+            "line": 89,
+            "transaction_id": "T005971",
+            "as_written": "7068.34",
+            "correct": -7068.34
+          },
+          {
+            "line": 93,
+            "transaction_id": "T005975",
+            "as_written": "3593.43",
+            "correct": -3593.43
+          },
+          {
+            "line": 94,
+            "transaction_id": "T005976",
+            "as_written": "USD 31,961.97",
+            "correct": -31961.97
+          },
+          {
+            "line": 97,
+            "transaction_id": "T005979",
+            "as_written": "15720.60",
+            "correct": -15720.6
+          },
+          {
+            "line": 100,
+            "transaction_id": "T005982",
+            "as_written": "9498.13",
+            "correct": -9498.13
+          },
+          {
+            "line": 101,
+            "transaction_id": "T005983",
+            "as_written": "43458.12",
+            "correct": -43458.12
+          },
+          {
+            "line": 103,
+            "transaction_id": "T005985",
+            "as_written": "5841.00",
+            "correct": -5841.0
+          },
+          {
+            "line": 106,
+            "transaction_id": "T005988",
+            "as_written": "USD 8,554.78",
+            "correct": -8554.78
+          },
+          {
+            "line": 108,
+            "transaction_id": "T005990",
+            "as_written": "11315.67",
+            "correct": -11315.67
+          },
+          {
+            "line": 110,
+            "transaction_id": "T005992",
+            "as_written": "18409.64",
+            "correct": -18409.64
+          },
+          {
+            "line": 112,
+            "transaction_id": "T005994",
+            "as_written": "USD 15,609.30",
+            "correct": -15609.3
+          },
+          {
+            "line": 113,
+            "transaction_id": "T005995",
+            "as_written": "GBP 6,507.62",
+            "correct": -6507.62
+          },
+          {
+            "line": 114,
+            "transaction_id": "T005996",
+            "as_written": "5685.93",
+            "correct": -5685.93
+          },
+          {
+            "line": 115,
+            "transaction_id": "T005997",
+            "as_written": "4604.72",
+            "correct": -4604.72
+          },
+          {
+            "line": 119,
+            "transaction_id": "T006001",
+            "as_written": "3205.43",
+            "correct": -3205.43
+          },
+          {
+            "line": 120,
+            "transaction_id": "T006002",
+            "as_written": "1382.37",
+            "correct": -1382.37
+          },
+          {
+            "line": 121,
+            "transaction_id": "T006003",
+            "as_written": "7455.93",
+            "correct": -7455.93
+          },
+          {
+            "line": 122,
+            "transaction_id": "T006004",
+            "as_written": "11194.21",
+            "correct": -11194.21
+          },
+          {
+            "line": 123,
+            "transaction_id": "T006005",
+            "as_written": "4726.59",
+            "correct": -4726.59
+          },
+          {
+            "line": 124,
+            "transaction_id": "T006006",
+            "as_written": "34600.55",
+            "correct": -34600.55
+          },
+          {
+            "line": 128,
+            "transaction_id": "T006010",
+            "as_written": "4363.74",
+            "correct": -4363.74
+          },
+          {
+            "line": 129,
+            "transaction_id": "T006011",
+            "as_written": "10834.45",
+            "correct": -10834.45
+          },
+          {
+            "line": 131,
+            "transaction_id": "T006013",
+            "as_written": "62926.47",
+            "correct": -62926.47
+          },
+          {
+            "line": 134,
+            "transaction_id": "T006016",
+            "as_written": "EUR 13,875.55",
+            "correct": -13875.55
+          },
+          {
+            "line": 136,
+            "transaction_id": "T006018",
+            "as_written": "34716.62",
+            "correct": -34716.62
+          },
+          {
+            "line": 140,
+            "transaction_id": "T006022",
+            "as_written": "ZAR 226,918.49",
+            "correct": -226918.49
+          },
+          {
+            "line": 145,
+            "transaction_id": "T006027",
+            "as_written": "16336.71",
+            "correct": -16336.71
+          },
+          {
+            "line": 147,
+            "transaction_id": "T006029",
+            "as_written": "14279.70",
+            "correct": -14279.7
+          },
+          {
+            "line": 148,
+            "transaction_id": "T006030",
+            "as_written": "6329.85",
+            "correct": -6329.85
+          },
+          {
+            "line": 154,
+            "transaction_id": "T006036",
+            "as_written": "USD 3,849.99",
+            "correct": -3849.99
+          },
+          {
+            "line": 155,
+            "transaction_id": "T006037",
+            "as_written": "1754.63",
+            "correct": -1754.63
+          }
+        ]
+      },
+      "duplicated_transaction_ids": [
+        {
+          "transaction_id": "T005896",
+          "line": 9,
+          "duplicate_line": 16
+        },
+        {
+          "transaction_id": "T005898",
+          "line": 11,
+          "duplicate_line": 15
+        },
+        {
+          "transaction_id": "T005928",
+          "line": 43,
+          "duplicate_line": 50
+        },
+        {
+          "transaction_id": "T005943",
+          "line": 59,
+          "duplicate_line": 68
+        },
+        {
+          "transaction_id": "T005947",
+          "line": 63,
+          "duplicate_line": 72
+        }
+      ],
+      "duplicated_note": "Each of these five rows appears twice, identical in every column; the second copy sits a few lines below the first.",
+      "currency_prefixed_amounts": {
+        "note": "Amount is written as text with the currency code, a space and thousands separators, for example 'USD -12,500.00' (the format of the custodian amounts parsed in lesson A1.2). The sign is kept.",
+        "rows": [
+          {
+            "line": 6,
+            "transaction_id": "T005893",
+            "as_written": "USD 79,317.80",
+            "correct": 79317.8
+          },
+          {
+            "line": 19,
+            "transaction_id": "T005904",
+            "as_written": "USD -37,000.00",
+            "correct": -37000.0
+          },
+          {
+            "line": 22,
+            "transaction_id": "T005907",
+            "as_written": "ZAR -12,540,380.00",
+            "correct": -12540380.0
+          },
+          {
+            "line": 26,
+            "transaction_id": "T005911",
+            "as_written": "GBP -4,600.00",
+            "correct": -4600.0
+          },
+          {
+            "line": 29,
+            "transaction_id": "T005914",
+            "as_written": "USD 87,479.70",
+            "correct": 87479.7
+          },
+          {
+            "line": 31,
+            "transaction_id": "T005916",
+            "as_written": "EUR 1,650,608.00",
+            "correct": 1650608.0
+          },
+          {
+            "line": 32,
+            "transaction_id": "T005917",
+            "as_written": "EUR -1,885,000.00",
+            "correct": -1885000.0
+          },
+          {
+            "line": 33,
+            "transaction_id": "T005918",
+            "as_written": "EUR 46,000.00",
+            "correct": 46000.0
+          },
+          {
+            "line": 41,
+            "transaction_id": "T005926",
+            "as_written": "GBP -142,830.00",
+            "correct": -142830.0
+          },
+          {
+            "line": 44,
+            "transaction_id": "T005929",
+            "as_written": "USD 65,000.00",
+            "correct": 65000.0
+          },
+          {
+            "line": 45,
+            "transaction_id": "T005930",
+            "as_written": "EUR 660,526.00",
+            "correct": 660526.0
+          },
+          {
+            "line": 46,
+            "transaction_id": "T005931",
+            "as_written": "EUR -601,344.00",
+            "correct": -601344.0
+          },
+          {
+            "line": 55,
+            "transaction_id": "T005939",
+            "as_written": "GBP -18,000.00",
+            "correct": -18000.0
+          },
+          {
+            "line": 56,
+            "transaction_id": "T005940",
+            "as_written": "EUR -9,900.00",
+            "correct": -9900.0
+          },
+          {
+            "line": 69,
+            "transaction_id": "T005952",
+            "as_written": "USD 18,072.60",
+            "correct": 18072.6
+          },
+          {
+            "line": 70,
+            "transaction_id": "T005953",
+            "as_written": "USD -7,887.33",
+            "correct": -7887.33
+          },
+          {
+            "line": 71,
+            "transaction_id": "T005954",
+            "as_written": "USD -7,839.72",
+            "correct": -7839.72
+          },
+          {
+            "line": 76,
+            "transaction_id": "T005958",
+            "as_written": "USD -61,000.00",
+            "correct": -61000.0
+          },
+          {
+            "line": 79,
+            "transaction_id": "T005961",
+            "as_written": "GBP -9,503.80",
+            "correct": -9503.8
+          },
+          {
+            "line": 81,
+            "transaction_id": "T005963",
+            "as_written": "ZAR 1,200,000.00",
+            "correct": 1200000.0
+          },
+          {
+            "line": 83,
+            "transaction_id": "T005965",
+            "as_written": "USD -6,469.64",
+            "correct": -6469.64
+          },
+          {
+            "line": 86,
+            "transaction_id": "T005968",
+            "as_written": "EUR 3,160.62",
+            "correct": -3160.62
+          },
+          {
+            "line": 91,
+            "transaction_id": "T005973",
+            "as_written": "GBP -14,624.03",
+            "correct": -14624.03
+          },
+          {
+            "line": 94,
+            "transaction_id": "T005976",
+            "as_written": "USD 31,961.97",
+            "correct": -31961.97
+          },
+          {
+            "line": 95,
+            "transaction_id": "T005977",
+            "as_written": "USD -12,417.39",
+            "correct": -12417.39
+          },
+          {
+            "line": 106,
+            "transaction_id": "T005988",
+            "as_written": "USD 8,554.78",
+            "correct": -8554.78
+          },
+          {
+            "line": 111,
+            "transaction_id": "T005993",
+            "as_written": "USD -8,696.33",
+            "correct": -8696.33
+          },
+          {
+            "line": 112,
+            "transaction_id": "T005994",
+            "as_written": "USD 15,609.30",
+            "correct": -15609.3
+          },
+          {
+            "line": 113,
+            "transaction_id": "T005995",
+            "as_written": "GBP 6,507.62",
+            "correct": -6507.62
+          },
+          {
+            "line": 134,
+            "transaction_id": "T006016",
+            "as_written": "EUR 13,875.55",
+            "correct": -13875.55
+          },
+          {
+            "line": 135,
+            "transaction_id": "T006017",
+            "as_written": "GBP -9,182.31",
+            "correct": -9182.31
+          },
+          {
+            "line": 139,
+            "transaction_id": "T006021",
+            "as_written": "GBP -3,226.62",
+            "correct": -3226.62
+          },
+          {
+            "line": 140,
+            "transaction_id": "T006022",
+            "as_written": "ZAR 226,918.49",
+            "correct": -226918.49
+          },
+          {
+            "line": 142,
+            "transaction_id": "T006024",
+            "as_written": "USD -40,445.66",
+            "correct": -40445.66
+          },
+          {
+            "line": 150,
+            "transaction_id": "T006032",
+            "as_written": "USD -2,959.93",
+            "correct": -2959.93
+          },
+          {
+            "line": 153,
+            "transaction_id": "T006035",
+            "as_written": "EUR -3,210.81",
+            "correct": -3210.81
+          },
+          {
+            "line": 154,
+            "transaction_id": "T006036",
+            "as_written": "USD 3,849.99",
+            "correct": -3849.99
+          }
+        ]
+      }
+    }
+  },
+  "summary": {
+    "volatility_annualised": {
+      "min": 0.16,
+      "median": 0.2844,
+      "max": 0.4379,
+      "lowest": "NGB",
+      "highest": "HLD"
+    },
+    "correlation": {
+      "average_pairwise": 0.2518,
+      "within_sector": 0.3886,
+      "across_sectors": 0.2391
+    },
+    "tails": {
+      "median_excess_kurtosis": 2.92,
+      "average_autocorrelation_of_absolute_returns": 0.1
+    },
+    "index": {
+      "first": 1000.0,
+      "last": 1139.57,
+      "max_drawdown": 0.2239,
+      "peak_date": "2024-01-02",
+      "trough_date": "2024-05-10",
+      "volatility_annualised": 0.166,
+      "one_year_return": -0.0596
+    },
+    "by_regime": {
+      "bull": {
+        "days": 323,
+        "index_return_annualised": 0.2365,
+        "index_volatility_annualised": 0.1282
+      },
+      "bear": {
+        "days": 106,
+        "index_return_annualised": -0.7768,
+        "index_volatility_annualised": 0.2052
+      },
+      "high_volatility": {
+        "days": 57,
+        "index_return_annualised": -0.0927,
+        "index_volatility_annualised": 0.3742
+      },
+      "calm": {
+        "days": 297,
+        "index_return_annualised": 0.1492,
+        "index_volatility_annualised": 0.111
+      }
+    },
+    "volume": {
+      "average_correlation_log_volume_with_absolute_return": 0.4939,
+      "average_correlation_log_volume_with_log_close": -0.2929
+    },
+    "fx": {
+      "EUR": {
+        "first": 1.057,
+        "last": 1.067683,
+        "low": 0.990355,
+        "high": 1.178769,
+        "volatility_annualised": 0.0732
+      },
+      "GBP": {
+        "first": 1.215,
+        "last": 1.230671,
+        "low": 1.147058,
+        "high": 1.335706,
+        "volatility_annualised": 0.0812
+      },
+      "ZAR": {
+        "first": 0.0536,
+        "last": 0.057047,
+        "low": 0.04546,
+        "high": 0.067838,
+        "volatility_annualised": 0.1472
+      }
+    },
+    "universe_consistency": {
+      "final_close_equals_price": 60,
+      "one_year_return_exact_to_4dp": 34,
+      "one_year_return_within_0_0005": 57,
+      "one_year_return_max_abs_error": 0.001137,
+      "one_year_return_worst_ticker": "QWL",
+      "note": "Closes are whole cents, so a low-priced share cannot reproduce a 4-decimal return exactly; every anchor close is the nearest cent."
+    },
+    "fundamentals_fy2025_matches_out_of_60": {
+      "eps": 60,
+      "roe": 60,
+      "debt_to_equity": 60,
+      "market_cap": 60,
+      "dividend_yield": 60,
+      "price_to_book_max_error": 0.0127
+    },
+    "transactions": {
+      "rows": 6166,
+      "by_type": {
+        "BUY": 2257,
+        "DEPOSIT": 367,
+        "DIVIDEND": 1385,
+        "FEE": 797,
+        "SELL": 869,
+        "WITHDRAWAL": 491
+      },
+      "minimum_cash_balance": 0.26,
+      "fees_recomputed": 797,
+      "fee_mismatches": 0
+    },
+    "holdings": {
+      "positions": 607,
+      "quantity_mismatches_against_replay": 0,
+      "average_cost_checked_on_never_sold_positions": 268,
+      "accounts_with_positions": 72,
+      "tickers_held": 60
+    },
+    "clients": {
+      "clients": 41,
+      "accounts": 72,
+      "accounts_by_currency": {
+        "EUR": 16,
+        "GBP": 18,
+        "USD": 31,
+        "ZAR": 7
+      },
+      "assets_usd_m": 509.72,
+      "okafor_family_trust_usd_m": 40.08
+    }
+  }
+}

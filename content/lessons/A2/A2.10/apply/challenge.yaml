@@ -1,0 +1,120 @@
+id: A2.10.apply
+title: The nightly valuation
+type: production
+brief_mode: specified
+npc: tobias
+concepts: [py.profiling, py.complexity, py.optimisation]
+revisits: [py.dicts, py.caching, py.lazy_pipelines, py.slots]
+brief: |
+  The nightly valuation is at the top of your file, as Dev wrote it three years ago for thirty portfolios.
+  It now values three hundred and takes four hours. Tobias has written the terms of the repair:
+
+  > Dev says the time goes on reading the custodian's lines. Naledi says it is the currency conversion.
+  > I say nobody knows. Find out, then fix what the measurement tells you to fix.
+  >
+  > **`nightly_valuation(position_lines, price_rows, rate_rows)`** replaces
+  > `nightly_valuation_legacy` and takes the same three inputs:
+  >
+  > - `position_lines`: any iterable of lines `"client,ticker,quantity,currency"`, possibly a stream that
+  >   can be read only once. Blank lines are ignored.
+  > - `price_rows`: a list of `(ticker, price)` tuples, each ticker once, the price in the position's
+  >   currency.
+  > - `rate_rows`: a list of `(day, currency, rate)` tuples in date order, where `rate` converts that
+  >   currency into pounds. The rate to use is the last one listed for the currency.
+  >
+  > Acceptance:
+  > 1. It returns exactly what the legacy job returns: a dict of client to total value in pounds, with
+  >    the clients in alphabetical order, and a `KeyError` for a ticker with no price or a currency with
+  >    no rate.
+  > 2. On a night the size of `sample_night()` (2,000 positions, 6,000 prices, 252 days of rates) it is
+  >    at least **20 times faster** than `nightly_valuation_legacy`.
+  > 3. It is right every time it is called, with whatever that night's files contain.
+  > 4. Set **`HOT_SPOT`** to the name, as a string, of the legacy function in which the legacy job spends
+  >    the most time in its own lines. I want it on the record which theory was right.
+  >
+  > T.H.
+
+  `sample_night()` in your file builds one night's inputs at about the real size. Profile the legacy job on
+  it before you change anything, and profile your own version after every change.
+acceptance:
+  - "`nightly_valuation` returns the same dict as `nightly_valuation_legacy`, clients in alphabetical order, to within rounding"
+  - "The last rate listed for each currency is used; blank lines are ignored; an unknown ticker or currency raises `KeyError`"
+  - "`position_lines` may be a generator that can be read only once, and nothing passed in is modified"
+  - "At least 20 times faster than the legacy job on a night the size of `sample_night()`"
+  - "`HOT_SPOT` names the legacy function with the largest own time"
+hints:
+  - "Do not start with the code. Start with a profile of `nightly_valuation_legacy(*sample_night())`, sorted by own time. Which function is at the top, how many times is it called, and what does each call do?"
+  - "Two functions each walk a list once for every position. A dict built once answers the same question without walking: `dict(price_rows)` for prices, and a dict filled from `rate_rows` in order, in which a later row simply replaces an earlier one, for the latest rates."
+  - "Fixing the function at the top of the profile will not reach 20 times on its own: it was about two thirds of the run, so removing it entirely leaves the job about three times faster. Profile your new version and the second problem is now at the top. In `nightly_valuation`, build both dicts before the loop, then keep the legacy loop as it is with two dict lookups in place of the two function calls, and sort the totals by client at the end as the legacy job does."
+  - |
+    ```
+    nightly_valuation:
+        price_of = dict of ticker -> price, built once from price_rows
+        rate_of  = empty dict
+        for each (day, currency, rate) in rate_rows:
+            rate_of[currency] = rate            (later rows overwrite earlier ones)
+        totals = empty dict
+        for each line in position_lines:        (one pass only)
+            skip it if it is blank
+            client, ticker, quantity, currency = parse_position(line)
+            add quantity * price_of[ticker] * rate_of[currency] to totals[client]
+        give back totals as a dict sorted by client
+    ```
+  - |
+    ```python
+    price_of = dict(price_rows)
+    rate_of = {currency: rate for _, currency, rate in rate_rows}
+    ```
+    These two lines, placed before the loop, are the whole optimisation. Inside the loop, `price_of[ticker]`
+    and `rate_of[currency]` raise `KeyError` for anything missing, exactly as the legacy functions do.
+understanding:
+  - id: u1
+    type: numeric
+    concept: py.optimisation
+    prompt: "In the profile of the legacy job, `lookup_price` accounts for about two thirds of the run time. Suppose you had made `lookup_price` cost nothing at all and changed nothing else. How many times faster would the whole job have been?"
+    answer: 3
+    tolerance: 0.1
+    explain: >-
+      If two thirds of the time disappears, one third remains, so the job is three times faster and no
+      more: 1 / (1 - 2/3) = 3. That is why Tobias's figure of 20 could not be reached by fixing the first
+      hot spot alone, however well. The remaining third was dominated by `latest_rate`, which the first
+      profile showed in second place and the second profile showed at the top.
+  - id: u2
+    type: mcq
+    concept: py.profiling
+    prompt: "Dev was certain the time went on reading and splitting the custodian's lines. `parse_position` is called 2,000 times a night, as often as any function in the job. What did the profile show, and what follows?"
+    options:
+      - "Dev was right: a function called 2,000 times must be a hot spot"
+      - "`parse_position` took about one per cent of the run. The number of calls says little about cost; the time in each call does, and no rewrite of the parsing could have helped. A theory about performance is a hypothesis until it has been measured"
+      - "The profile cannot measure string handling, so Dev's theory is still open"
+      - "Dev was wrong, so the parsing code should be deleted"
+    answer: 1
+    explain: >-
+      `lookup_price` and `latest_rate` were called exactly as often as `parse_position`. What differed was
+      the work inside each call: one split of a short string, against a walk down thousands of rows. Dev's
+      theory was reasonable and wrong, and a week spent on a faster parser would have saved a hundredth of
+      the run. Naledi's theory was half right, and only became visible after the first fix. Neither could
+      have been settled by argument.
+  - id: u3
+    type: mcq
+    concept: py.slots
+    prompt: "Before anything had been profiled, Dev proposed turning every parsed position into an object with `__slots__`, on the grounds that slotted objects are leaner and so the job would run faster. Now that you have measured, what is the right assessment of that proposal?"
+    options:
+      - "He was right: slotted objects would have removed most of the four hours"
+      - "`__slots__` is a lever on memory: it removes each instance's `__dict__`. The profile shows the time going on two walks down a list, which no change to how a position is stored would touch. It would be worth looking at only if memory, measured with `tracemalloc`, turned out to be the constraint"
+      - "`__slots__` always makes code slower, so it should never be considered"
+      - "It cannot be judged without rewriting the job both ways and timing them"
+    answer: 1
+    explain: >-
+      A2.9 showed what `__slots__` buys: fewer bytes per instance. This job was not short of memory; it was
+      doing 2,000 searches of 6,000 rows. An optimisation aimed at a cost the measurements do not show is
+      effort spent, risk taken and nothing gained, however sound the technique is elsewhere. You did not
+      need to build it to know that, because the profile had already said where the time was. Match the
+      lever to the measured problem: time to `cProfile`, memory to `tracemalloc`.
+debrief: >-
+  Two lines did the work, and both replaced a walk down a list with a lookup. What made this an engineering
+  job and not a lucky guess was the order of events: a profile, one change, the same totals, a second profile
+  that looked nothing like the first, a second change, the same totals again. Notice what you left alone.
+  `parse_position` is not elegant and the final `sorted` looks wasteful, and between them they cost about a
+  hundredth of the original run. Leaving working code untouched when a measurement says it does not matter
+  is as much a part of optimisation as the fix.

@@ -1,0 +1,127 @@
+id: A3.13.master
+title: "Assessment: a chart the committee can have again"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [se.reproducibility, ds.jupyter]
+revisits: [ds.numpy_random, py.modules, py.venv, ds.matplotlib_basics]
+datasets: [v1/market/prices.csv]
+limits: {run_s: 10, check_s: 8, cpu_s: 40, wall_s: 60}
+brief: |
+  Eleanor has made it a rule: every chart that goes to the investment committee ships with what is needed
+  to make it again. Tobias has written the specification.
+
+  > Two functions. The analysis is the outcomes panel: the model portfolio's range of one-year returns.
+  >
+  > **`record_run(prices_path, params, output_dir)`** runs the analysis and writes three files into
+  > `output_dir`, creating the folder if it does not exist. `params` is a dict with the keys `weights`
+  > (ticker to weight), `start` and `end` (dates as text), `n_paths`, `days` and `seed`.
+  >
+  > 1. From the price file, the daily returns between `start` and `end` of a portfolio rebalanced every
+  >    day to `weights` (the first date has no return).
+  > 2. The committee's bootstrap recipe: a generator from `seed`, one draw of shape `(n_paths, days)`
+  >    from those returns with replacement, each row compounded into a one-year return.
+  > 3. `outcomes.csv`: the columns `percentile` and `one_year_return`, three rows for the 5th, 50th and
+  >    95th percentiles of the simulated returns (linear interpolation), as decimals rounded to six
+  >    places, with no index column.
+  > 4. `outcomes.png`: a histogram of the simulated one-year returns with a vertical line at each of the
+  >    three percentiles, the axis labelled with its unit, and a title.
+  > 5. `manifest.json`, written last, a JSON object with exactly four keys: `inputs`, mapping `prices` to
+  >    the SHA-256 of the price file's bytes; `parameters`, the `params` dict exactly as given; `versions`,
+  >    mapping `python`, `numpy`, `pandas` and `matplotlib` to the versions in use, as text; and
+  >    `outputs`, mapping `outcomes.csv` and `outcomes.png` to the SHA-256 of each file as written.
+  >
+  > It returns the manifest, as a dict. Two runs with the same input and parameters must write
+  > byte-identical files: no timestamps, nothing whose order can vary, and no figure left open for the
+  > next run to draw on.
+  >
+  > **`reproduce(manifest_path, prices_path, output_dir)`** makes a recorded run again. If the price
+  > file's fingerprint is not the recorded one, it raises `ValueError` naming the file and giving both
+  > fingerprints, and writes nothing at all. Otherwise it runs the analysis with the recorded parameters
+  > into `output_dir` and returns a list of text lines, one for each difference between the record and
+  > the new run: each version that differs (naming the library, or `python`) and each output whose
+  > fingerprint differs (naming the file). An exact reproduction returns an empty list.
+  >
+  > This quarter's parameters are below. Next quarter, someone other than me will run `reproduce`.
+  >
+  > T.H.
+
+  ```python
+  PARAMS = {
+      "weights": {"ALD": 0.30, "NGB": 0.25, "FEL": 0.25, "KSC": 0.20},
+      "start": "2025-09-30", "end": "2026-09-30",
+      "n_paths": 2000, "days": 252, "seed": 20260930,
+  }
+  ```
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab, in this lesson's earlier stages and in lessons A1.7 (files and JSON)
+  and A1.8 (versions).
+acceptance:
+  - "`record_run` writes outcomes.csv, outcomes.png and manifest.json, and returns the manifest it wrote"
+  - "The manifest records the input's fingerprint, the parameters exactly, the versions and the outputs' fingerprints"
+  - "Two identical runs write byte-identical files and leave no figure open"
+  - "`reproduce` refuses a changed input before writing anything, reruns from the manifest alone, and lists every difference"
+hints:
+  - "List what a stranger would need next quarter to make this chart again, and what could silently differ between your run and theirs. Every item on the first list goes into the manifest; every item on the second is something `reproduce` must compare."
+  - "`hashlib.sha256` on bytes, `platform.python_version()` and `importlib.metadata.version(name)` for the environment, `json.dump(..., sort_keys=True)` for a stable file, `Path(output_dir).mkdir(parents=True, exist_ok=True)`, `plt.subplots()`, `ax.hist`, `ax.axvline`, `fig.savefig` and `plt.close(fig)`. The analysis itself is this lesson's Implement and Apply stages put together."
+  - "Write the analysis as small pure functions, then `record_run` as: create the folder; read the prices; daily portfolio returns; bootstrap with the recipe; write outcomes.csv; draw, save and close the chart; fingerprint both outputs; build the manifest dict, write it, return it. `reproduce`: load the manifest; fingerprint the given price file and raise before anything else if it differs; call `record_run` with the recorded parameters; then compare the recorded and new `versions` key by key and `outputs` file by file, appending one line per difference."
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.reproducibility
+    prompt: "Dev runs `reproduce` on his own machine next quarter and it returns `[]`. Eleanor asks whether that means the committee chart was right. What is the honest answer?"
+    options:
+      - "Yes: an exact reproduction on a second machine is independent confirmation"
+      - "No. It shows that the same inputs, parameters and code give the same numbers. If the recipe, the weights or the price file were wrong, they were reproduced exactly too. What `[]` buys is the ability to check: Dev can now change one thing and see what moves"
+      - "Yes, as long as the versions in the manifest were the latest available"
+      - "No, because a seeded bootstrap is not really random"
+    answer: 1
+    explain: >-
+      Reproducibility is a property of the process, correctness a property of the answer. A pipeline that
+      used unadjusted prices or the wrong window would reproduce its error faithfully on every machine.
+      Being able to rerun an analysis exactly is what makes auditing it possible: a reviewer can vary one
+      input, one parameter or one step and attribute every change in the output. It does not do the
+      reviewing.
+  - id: u2
+    type: mcq
+    concept: ds.numpy_random
+    prompt: "With seed 20260930 the 5th percentile is about -0.225. Tobias tries seed 1 and gets about -0.207, and asks which number the committee should see. What do you tell him?"
+    options:
+      - "-0.207: it is less alarming and equally valid"
+      - "-0.225: the recorded seed is the official one, so the other result can be ignored"
+      - "Neither seed is more correct. The gap is simulation noise: report the recorded run, say how much the percentile moves between seeds, and if that matters, raise `n_paths` until it does not. Choosing a seed for its answer would defeat the purpose of fixing it"
+      - "Average the two seeds and report -0.216 as the exact figure"
+    answer: 2
+    explain: >-
+      A seed makes one draw repeatable; it does not make that draw the truth. The spread between seeds
+      measures how much the percentile depends on the luck of the draw, which shrinks as the number of
+      paths grows. Fixing the seed in advance and recording it is what stops anyone, including Tobias, from
+      trying seeds until a pleasant number appears. And the bootstrap itself only resamples one past year:
+      even an infinitely precise percentile would describe that year, not forecast the next.
+  - id: u3
+    type: mcq
+    concept: py.venv
+    prompt: "Camille runs `reproduce` on her laptop. It returns `[\"numpy: recorded 2.2.6, now 2.3.1\", \"outcomes.csv: differs from the recorded output\"]`. What should happen next?"
+    options:
+      - "Accept her numbers: the newer numpy is more accurate"
+      - "Edit the manifest to say 2.3.1 so that the warning goes away"
+      - "Treat the record as not yet reproduced. Rebuild the recorded environment, a virtual environment with the manifest's versions pinned, and run again; if the outputs then match, the difference came from the library upgrade, which is worth knowing before anyone upgrades for real"
+      - "Conclude the input file must have changed"
+    answer: 2
+    explain: >-
+      The input was checked and matched, so the remaining suspect is the environment, and the manifest says
+      exactly what it was. A virtual environment with the recorded versions pinned (lesson A1.8) recreates
+      it; if the output then matches, the upgrade changed the numbers, perhaps in how random draws or
+      percentiles are computed. Editing the record to match the new run destroys the evidence, and newer is
+      not the same as more correct.
+debrief: >-
+  Look at what the manifest made possible: Dev, Camille or anyone else can now make the committee chart
+  again, find out at once when they cannot, and see why. None of it needed a new library. A fingerprint,
+  a seed, four version strings and a refusal to run on the wrong file are enough. Compare your
+  `reproduce` with the reference and notice the order inside it: check the input, then run, then compare.
+  The refusal comes first so that nothing is ever written that looks like a reproduction and is not one.
+  And remember why the percentiles are rounded: a manifest written with sorted keys gives the weights back
+  in alphabetical order, and adding the same weighted returns in a different order can change the last
+  binary digit of every sum. Reproducible means the same to a stated precision, and the precision has to be
+  stated.

@@ -1,0 +1,116 @@
+id: A3.11.master
+title: "Assessment: every family's own return"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fin.money_weighted_return, ds.scipy_optimize]
+revisits: [fin.compounding, py.lambda, ds.numpy_vectorisation]
+datasets: [v1/market/transactions.csv, v1/market/holdings.csv]
+limits: {check_s: 6, wall_s: 40, cpu_s: 40, run_s: 10}
+brief: |
+  Review season. Tobias Harrow wants a money-weighted return for every account, computed from the ledger
+  itself. `transactions.csv` and `holdings.csv` are in your workspace; the holdings are valued at the close
+  on 30 October 2026.
+
+  > Two functions. I will run them on the firm's ledger and on ledgers I have built to be awkward.
+  >
+  > **`account_mwr(transactions, holdings, account_id, valuation_date)`**
+  > The annualised money-weighted return of one account, as a decimal, from its first external flow to
+  > `valuation_date`.
+  >
+  > - `transactions` and `holdings` have the columns of the two files. Dates may be text or dates.
+  > - The family's flows are the account's `DEPOSIT` and `WITHDRAWAL` rows. The ledger signs `amount` from
+  >   the account's side: a deposit is positive there, and it is money the family paid in.
+  > - The closing value is the account's cash, which is the sum of every `amount` in its transactions, plus
+  >   the `market_value` of its holdings. An account with no holdings is all cash. The family receives the
+  >   closing value on `valuation_date`.
+  > - Every flow counts, including two on the same day and one on `valuation_date` itself. Time is calendar
+  >   days from the first flow, over 365.
+  > - Search for the rate between -0.9999 and 1,000,000, as decimals: from -99.99% to +100,000,000% a year.
+  >   A few days' holding annualises to absurd figures, and that is a reporting question, not a reason to
+  >   fail.
+  > - If the account has no external flows, or no rate in that range solves it, raise `ValueError`.
+  >
+  > **`mwr_table(transactions, holdings, valuation_date)`**
+  > One row per account with at least one external flow, indexed by `account_id` in ascending order, with
+  > exactly these columns:
+  >
+  > | Column | |
+  > |---|---|
+  > | `first_flow` | date of the first external flow |
+  > | `days` | calendar days from `first_flow` to `valuation_date` |
+  > | `flows` | number of external flows |
+  > | `closing_value` | cash plus holdings, account currency |
+  > | `mwr` | `account_mwr`, or `NaN` where it raises |
+  > | `reported` | the figure for the client pack: `mwr` when `days` is at least 365, otherwise the return over the days actually held; `NaN` where `mwr` is |
+  >
+  > Change neither table. T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`account_mwr` turns the ledger's signs into the family's, values the account at cash plus holdings, and solves for the annual rate"
+  - "Single deposits, same-day flows, flows on the valuation date, all-cash accounts and very short holdings all work"
+  - "No external flows, or no solution in the range, raises `ValueError`; the table shows `NaN` for that account and carries on"
+  - "`mwr_table` has one row per account with the six columns, and does not annualise a holding shorter than a year"
+hints:
+  - "Before any SciPy, write down one account's flows as the family sees them, with dates, ending in the closing value. Which ledger rows are flows, which only move money inside the account, and which sign does each flow carry?"
+  - "Filter the account's rows and the `DEPOSIT`/`WITHDRAWAL` types; negate their amounts; the closing value is `amount.sum()` plus the account's `market_value.sum()`. Year fractions from `pd.to_datetime`; a vectorised NPV wrapped in a lambda; `brentq` on the bracket the specification gives, after checking the signs at both ends. In the table, catch `ValueError` and record `NaN`."
+  - "`account_mwr`: convert dates, select the account, select its flows (raise if there are none), build `dates = flow dates + [valuation_date]` and `amounts = -flow amounts + [closing value]`, compute times from the first date, evaluate the NPV at -0.9999 and 1e6 and raise if the signs agree, else return `brentq`. `mwr_table`: for each account id in sorted order that has a flow, compute the five figures, put `float('nan')` where `account_mwr` raises, build the frame with `pd.DataFrame(rows).set_index(\"account_id\")`, and derive `reported` with `(1 + mwr) ** (days / 365) - 1` where `days < 365`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.money_weighted_return
+    prompt: >-
+      The Balogun Family Trust (`ACC0056`) shows a money-weighted return of -1.15% a year. Its time-weighted
+      return over the same period is -0.62% a year. Naledi asks whether the portfolio manager cost the
+      family the difference. What is the right answer?
+    options:
+      - "Yes: the money-weighted return is the family's real experience, so the manager owes them 0.53% a year"
+      - "No: the time-weighted return, -0.62% a year, is the manager's result. The extra shortfall comes from when and how much the family paid in and took out, which the manager did not choose"
+      - "Neither number can be trusted, because they disagree"
+      - "The money-weighted return should be reported to the board as the manager's performance"
+    answer: 1
+    explain: >-
+      The time-weighted return strips out the family's flows, so it is the measure of the portfolio and of
+      the person running it. The money-weighted return adds the effect of the family's own timing: money
+      taken out before a rise or paid in before a fall lowers it without any decision by the manager. Both
+      belong in a client conversation; only one belongs in an assessment of the manager.
+  - id: u2
+    type: mcq
+    concept: fin.compounding
+    prompt: >-
+      The Prescott Family's account (`ACC0071`) opened on 31 March 2026. Its `mwr` is 0.2485 and its
+      `reported` figure is 0.1383. Camille would prefer the bigger number in the pack. What do you tell her?
+    options:
+      - "Use 0.2485: it is the more precise figure"
+      - "Use 0.1383: it is what the family's money actually earned over the seven months. 0.2485 assumes those seven months repeat for a full year, which has not happened and may not"
+      - "Average the two"
+      - "Use 0.2485 but call it an estimate"
+    answer: 1
+    explain: >-
+      Annualising a short period multiplies one stretch of results into a year that has not happened. Seven
+      good months become a 25% year on paper. The convention in performance reporting is not to
+      annualise periods shorter than a year, and the reason is exactly this: a correct calculation that
+      reads as a forecast.
+  - id: u3
+    type: mcq
+    concept: ds.scipy_optimize
+    prompt: "One account's row shows `NaN` in `mwr`. What should Dev do with it?"
+    options:
+      - "Report a return of zero for that account"
+      - "Widen the bracket until brentq finds something"
+      - "Treat it as a data problem: no rate balances the flows, which usually means a missing deposit or a flipped sign, so check the account's ledger before anything is reported"
+      - "Drop the account from the review"
+    answer: 2
+    explain: >-
+      With a range from -99.99% to a hundred million per cent a year, failing to find a rate means the flows themselves
+      cannot balance: everything the family did points the same way. A ledger whose opening deposit is
+      missing, or whose withdrawals were booked as deposits, looks exactly like that. A clean-looking zero, or
+      a root forced out of a wider bracket, would hide the fault; `NaN` keeps it visible.
+debrief: >-
+  Most of this assessment was not about root finding. It was about deciding, from a ledger, what the
+  family's flows are, what sign they carry and what the account was worth at the end. The hidden ledgers were
+  the ordinary awkwardness of real accounts: a single deposit, two movements on one day, a withdrawal on the
+  valuation date, an account with no securities, an account a week old, and one whose history was cut off.
+  A function that refuses the last with a clear error is more useful than one that returns a plausible
+  number.

@@ -1,0 +1,122 @@
+id: A2.5.apply
+title: The fee run that changed its answer
+type: data
+brief_mode: specified
+npc: dev
+concepts: [py.closures, py.higher_order, py.pure_functions]
+revisits: [py.comprehensions, py.sorting_keys, py.scope]
+brief: |
+  Quarter end. Dev ran the annual fee script twice to be sure, and the second total was double the first.
+  Then Camille found that the Lindqvist Estate's letter had been priced at the Marchetti rate.
+
+  > The script keeps the rate in a variable at the top that I edit between clients. It writes each fee
+  > back into the portfolio records and adds it to a running total that nothing ever resets. So the answer
+  > depends on what I ran before and in what order. I would like fee code whose answer depends on what I
+  > give it and on nothing else. One calculator per mandate, built from that mandate's terms. Dev
+
+  **The data.** Each mandate has terms, `{"rate": 0.0085, "minimum": 20_000.0}`: an annual rate as a
+  decimal, and a minimum annual fee in the mandate's reporting currency. A portfolio is
+  `{"client": "Hartwell Family Office", "value": 2_400_000.0}`, valued in that same currency.
+
+  **What Dev needs.**
+
+  **`management_fee(value, rate, minimum=0.0)`** returns the annual fee, in the currency of `value`:
+  `value` times `rate`, but never less than `minimum`.
+
+  **`build_calculators(terms)`** takes a dict of client name to terms and returns a dict of client name
+  to **calculator**: a function of one argument, the portfolio value, that returns that client's annual
+  fee. A calculator is fixed on the day it is built. If the terms table is edited afterwards, calculators
+  that already exist go on charging what they were built to charge.
+
+  **`fee_run(portfolios, calculators)`** takes a list of portfolios and a dict of calculators and returns
+  a **new** list of **new** records, `{"client": ..., "value": ..., "fee": ...}`, largest fee first, with
+  equal fees left in the order given. A calculator may be any function of one argument. A portfolio whose
+  client has no calculator must raise `KeyError`: nobody is billed nothing by omission.
+
+  Nothing you are given may be changed, and running anything twice must give the same answer twice.
+
+  The scratch area holds this quarter's four mandates. When your functions work, run the fees for them:
+  the questions after you pass are about what you find.
+acceptance:
+  - "`management_fee` applies the rate and the minimum; `minimum` defaults to `0.0`"
+  - "`build_calculators` returns one calculator per client, and each applies its own client's rate and minimum"
+  - "Editing the terms table after the calculators are built does not change what they charge"
+  - "`fee_run` returns new records sorted by fee, largest first; inputs are untouched and a second run gives the same result"
+  - "Any function of one argument works as a calculator; a client without one raises `KeyError`"
+hints:
+  - "A calculator has to remember two numbers that belong to one client and will not be passed in again. Which tools from this lesson produce a function that remembers settings, and what exactly does each one remember: a value, or a variable?"
+  - "`functools.partial(management_fee, rate=..., minimum=...)` returns a function with those two values stored inside it. A factory function that returns a closure does the same. A `lambda` written inside a loop does not: it reads the loop variable when it is called. For `fee_run`, a comprehension builds the new records and `sorted` with `key=` and `reverse=True` orders them."
+  - "`build_calculators`: go through `terms.items()` and, for each client, build one calculator from the numbers in that client's terms, taking the numbers out of the table at that moment. Collect the calculators in a new dict. `fee_run`: for each portfolio build a new dict holding its client, its value and the fee, which is that client's calculator called with the value; index the calculators with square brackets so that a missing client raises `KeyError`. Sort the new list by fee."
+  - |
+    ```
+    build_calculators(terms):
+        give back {client: a function with this client's rate and minimum stored in it,
+                   for each client and its terms in the table}
+        (store the two numbers, not the table and not the loop variable)
+
+    fee_run(portfolios, calculators):
+        records = [a new dict of client, value and fee,
+                   where fee = calculators[client](value),
+                   for each portfolio]
+        give back records sorted by fee, largest first
+    ```
+  - |
+    ```python
+    from functools import partial
+
+    def build_calculators(terms):
+        return {
+            client: partial(management_fee, rate=mandate["rate"], minimum=mandate["minimum"])
+            for client, mandate in terms.items()
+        }
+    ```
+    `partial` stores the two values as each calculator is created. `fee_run` is a list comprehension of
+    new dicts followed by one call to `sorted`.
+understanding:
+  - id: u1
+    type: numeric
+    concept: py.higher_order
+    prompt: "Using your functions on the four mandates in the scratch area: what is the total annual fee across them, in US dollars?"
+    answer: 376575
+    tolerance: 1
+    explain: >-
+      Okafor pays 0.75% of 6,930,000 = 51,975. Marchetti pays 0.60% of 48,200,000 = 289,200. Hartwell
+      pays 0.85% of 2,400,000 = 20,400. Lindqvist's 1.00% of 1,150,000 is 11,500, below its minimum, so it
+      pays 15,000. The total is 376,575. The four can be added only because all four report in US
+      dollars: a total across currencies is not a number until every amount has been converted.
+  - id: u2
+    type: mcq
+    concept: py.pure_functions
+    prompt: "The Lindqvist Estate's mandate says 1.00% a year. Its fee is 15,000 on a portfolio of 1,150,000. What should Camille's letter say?"
+    options:
+      - "That the fee is 1.00% of the portfolio, as the mandate states"
+      - "That the minimum annual fee of 15,000 applies this year, which is about 1.30% of the portfolio's current value"
+      - "Nothing about the rate: the amount is correct, so the percentage is not the client's concern"
+      - "That the fee is 11,500, because the minimum should be waived for small portfolios"
+    answer: 1
+    explain: >-
+      15,000 / 1,150,000 is 1.30%. The calculation is correct, and quoting only the headline rate would
+      still mislead: the client is paying more than 1.00% of their assets because the minimum binds. A
+      correct number presented without the fact that explains it is not full disclosure. Waiving the
+      minimum is a commercial decision for the partners, not something code or a letter decides.
+  - id: u3
+    type: mcq
+    concept: py.pure_functions
+    prompt: "Dev's old script gave a total twice as large on its second run. Which property of your `fee_run` makes that impossible?"
+    options:
+      - "It is faster, so there is no time for the total to change"
+      - "It uses a comprehension instead of a loop"
+      - "Its result is built only from its arguments, and it changes nothing that outlives the call: there is no running total or edited record for a second run to find"
+      - "It sorts the records, which resets them"
+    answer: 2
+    explain: >-
+      The old script's answer depended on hidden state: a module-level rate, a total that was never reset,
+      and fees written back into the caller's records. A pure function has nowhere to keep such state.
+      Called twice with the same arguments it must return the same result, which is also why one assertion
+      is enough to test it. Speed and comprehensions have nothing to do with it.
+debrief: >-
+  The natural first attempt at `build_calculators` is a loop that appends a `lambda`, and it produces
+  exactly the bug Camille found: every client billed on the last mandate's terms. `partial` and a factory
+  call both avoid it for the same reason: each stores its own values at the moment it is made. The other
+  half of the brief was purity. `fee_run` builds new records and returns them, so the second run of the
+  day has nothing left over from the first to trip on.

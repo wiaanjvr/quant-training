@@ -1,0 +1,93 @@
+id: A3.13.implement
+title: From cells to functions
+type: data
+brief_mode: guided
+npc: tobias
+concepts: [ds.jupyter, se.reproducibility]
+datasets: [v1/market/prices.csv]
+brief: |
+  This is the notebook behind last quarter's committee chart, cell by cell, down the page, with its
+  execution counts:
+
+  ```python
+  # In [1]:
+  import pandas as pd
+  prices = pd.read_csv("prices.csv", parse_dates=["date"])
+
+  # In [7]:
+  closes = prices[prices["ticker"].isin(WEIGHTS)].pivot(index="date", columns="ticker", values="close")
+  closes = closes.loc["2026-06-30":"2026-09-30"]
+
+  # In [6]:
+  returns = closes.pct_change()
+  returns = returns.iloc[1:]           # the first date has no previous close
+
+  # In [9]:
+  for ticker in WEIGHTS:
+      returns[ticker] = returns[ticker] * WEIGHTS[ticker]
+  portfolio = returns.sum(axis=1)
+
+  # In [12]:
+  growth = 100 * (1 + portfolio).cumprod()
+  growth.plot(title="Model portfolio, Q3 2026: growth of 100")
+
+  # In [3]:
+  WEIGHTS = {"ALD": 0.30, "NGB": 0.25, "FEL": 0.25, "KSC": 0.20}
+  ```
+
+  Three things in it cannot be trusted. `WEIGHTS` is defined in the last cell and used in the second: it
+  worked only because the kernel remembered an earlier run. `In [6]` came before `In [7]`, so `returns` was
+  computed from whatever `closes` held at the time, and each run of that cell drops another row. And
+  `In [9]` multiplies `returns` in place, so every re-run applies the weights again; the count jumped from 9
+  to 12, so it may well have run more than once.
+
+  Rebuild the analysis as five functions. Each must depend only on its arguments, change none of them, and
+  return something new. The signatures and docstrings are in your editor.
+
+  **`window_closes(prices, tickers, start, end)`**: from the long table (one row per date and ticker), the
+  closes for `tickers` from `start` to `end` inclusive, one row per date, oldest first, one column per
+  ticker in the order given.
+
+  **`daily_returns(closes)`**: simple daily returns of each column, as decimals, with the first date
+  (which has no previous close) dropped.
+
+  **`portfolio_returns(returns, weights)`**: the daily return of a portfolio rebalanced every day to
+  `weights` (a dict of ticker to weight): each day, the weighted sum of the tickers' returns.
+
+  **`growth_of_100(portfolio)`**: the value of 100 invested at the start, after each day's return:
+  100 × (1 + r₁) × (1 + r₂) × ... up to that day.
+
+  **`committee_chart_data(prices, weights, start, end)`**: the four steps, in order.
+
+  Q3 2026 starts from the close on 30 June, so pass `start="2026-06-30"`: the first return is 1 July's.
+acceptance:
+  - "`window_closes` returns dates oldest first, from `start` to `end` inclusive, with the columns in the order asked for"
+  - "`daily_returns`, `portfolio_returns` and `growth_of_100` return new objects and change nothing they are given"
+  - "`committee_chart_data(prices, WEIGHTS, \"2026-06-30\", \"2026-09-30\")` gives 66 daily values ending near 104.75"
+  - "Running it twice gives the same answer, and it uses only its arguments, never a global"
+hints:
+  - "Each cell in the notebook becomes one function. Ask of each: what does it need to know (those are its parameters), and what does it hand back (that is its return value)? Anything it reads that is not a parameter is hidden state."
+  - "The notebook's own pandas calls are the right ones: a boolean filter with `isin`, `pivot`, `.loc[start:end]`, `pct_change`, `.iloc[1:]`, `cumprod`. What changes is that nothing is assigned back into an argument: `returns[ticker] = ...` changes the caller's frame, while `returns[list(weights)] * pd.Series(weights)` builds a new one."
+  - "`window_closes`: filter the rows to the tickers, pivot to one column per ticker, `sort_index()`, then `.loc[start:end, tickers]`. `daily_returns`: `pct_change()` and drop the first row. `portfolio_returns`: multiply the weights' columns by a Series of the weights, which lines up by column name, and sum across each row. `growth_of_100`: 100 times the cumulative product of one plus the returns. The last function calls the other four in order."
+  - |
+    ```
+    committee_chart_data(prices, weights, start, end):
+        closes    = window_closes(prices, the tickers of weights, start, end)
+        returns   = daily_returns(closes)
+        portfolio = portfolio_returns(returns, weights)
+        give back growth_of_100(portfolio)
+    ```
+  - |
+    ```python
+    def portfolio_returns(returns, weights):
+        return (returns[list(weights)] * pd.Series(weights)).sum(axis=1)
+    ```
+    `pd.Series(weights)` is indexed by ticker, so the multiplication lines each weight up with its own
+    column, and the result is a new frame: `returns` is untouched however many times this runs.
+debrief: >-
+  Run `committee_chart_data` a hundred times and you get the same 66 numbers a hundred times, which no
+  version of the notebook could promise. Notice how little code changed. The pandas calls are the
+  notebook's own; what changed is where the values come from (parameters, not whatever the kernel happens to
+  hold) and where they go (return values, not variables rewritten in place). And the bug in cell 9 is now
+  impossible rather than merely avoided: a function that never assigns into its arguments cannot apply the
+  weights twice.

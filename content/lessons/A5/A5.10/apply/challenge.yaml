@@ -1,0 +1,113 @@
+id: A5.10.apply
+title: Our book against the custodian's
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [sql.reconciliation]
+revisits: [sql.anti_joins, ds.data_cleaning, sql.idempotent_batches, sql.quality_checks]
+datasets: [v1/market/exports/custodian_positions_2026-10-31.csv, v1/market/holdings.csv]
+limits: {run_s: 10, check_s: 6, cpu_s: 40, wall_s: 60}
+brief: |
+  Every month end the custodian sends a statement of what it holds for each of the firm's accounts, and
+  the firm's own book says what we think the clients own. They are supposed to agree. Nobody has ever
+  checked, because the custodian's statement does not open cleanly in a spreadsheet. Naledi wants that
+  fixed before the quarter's reports go out.
+
+  > Two files are in your workspace: the custodian's statement, `custodian_positions_2026-10-31.csv`,
+  > and our book as the portfolio system exported it, `book_2026-10-30.csv` (`account_id,ticker,quantity`).
+  >
+  > **`reconcile(custodian_path, book_path, db_path)`** compares them by quantity, position by position,
+  > and returns a tuple `(totals, breaks)`.
+  >
+  > - Stage both sides in the SQLite database at `db_path`, in tables `custodian_positions` and
+  >   `book_positions` with columns `account_id, ticker, quantity`, replacing whatever an earlier run
+  >   left there, so that anyone can re-run the comparison or query it.
+  > - The statement is the custodian's format, not ours. Its header is the line beginning `Account,`,
+  >   with preamble above it. Its last line, `TOTAL`, carries in the `Quantity` column the custodian's
+  >   own total of the shares it holds for us: the control total. Quantities are written with thousands
+  >   separators. Tickers are sometimes padded with spaces or in lower case. Now and then it sends the
+  >   same position twice, identical in every column; count it once.
+  > - `totals` is a dict with five integers: `custodian_positions` and `custodian_quantity` (the
+  >   statement's positions after cleaning, and their total quantity), `stated_quantity` (the TOTAL
+  >   line), `book_positions` and `book_quantity`.
+  > - `breaks` is a DataFrame with the columns `account_id, ticker, book_quantity,
+  >   custodian_quantity, difference, kind`: one row for every position whose quantities differ, a side
+  >   that does not hold it counting as 0. `difference` is custodian minus book. `kind` is
+  >   `missing from book`, `missing at custodian` or `quantity`. Sort by account, then ticker.
+  >
+  > Prices are not part of this: four of the custodian's are `n/a` anyway.
+  >
+  > N.D.
+
+  The checks run your function on the month-end files, on a book that agrees with the custodian, and
+  on books and statements they have altered.
+acceptance:
+  - "The statement cleans to 607 positions holding 19,002,059 shares, equal to its TOTAL line; the book holds 18,999,859"
+  - "Six breaks, all in ACC0034, whose differences add up to the 2,200 shares between the totals"
+  - "A book that agrees with the custodian gives no breaks at all"
+  - "Running it twice on the same database gives the same answer from staged tables of the same size"
+hints:
+  - "Before comparing two sources, ask what has to be true of each for a difference to mean something. And then: a position held on only one side is also a break. What kind of join keeps rows that have no partner?"
+  - "`csv.reader` (the statement's quoted quantities contain commas) with `.strip().upper()` and `.replace(\",\", \"\")`; a dict or set keyed on (account, ticker) to drop repeats; `executemany` into the two staging tables; then one query with `FULL OUTER JOIN` (SQLite 3.39 and later, as in PostgreSQL) and `coalesce(quantity, 0)`, read with `pd.read_sql_query`."
+  - "Read the statement line by line: skip until the line whose first field is `Account` and use it as the header; for each following line, if the first field is `TOTAL` take its quantity as the stated total and stop; otherwise clean the account, ticker and quantity and store them in a dict keyed by (account, ticker). Drop and recreate the two tables, insert both sides, and take `COUNT(*)` and `SUM(quantity)` of each for the totals. Join the two tables on account and ticker with a full outer join, keep the rows where the coalesced quantities differ, and label the kind by which side's key is NULL."
+  - |
+    ```
+    reconcile(custodian, book, db):
+        custodian positions, stated total = read the statement (from the header to TOTAL, cleaned, repeats once)
+        book positions = read the book
+        replace the two staging tables with the two lists
+        totals = count and sum of each table, and the stated total
+        breaks = book FULL OUTER JOIN custodian ON account and ticker
+                 where coalesce(custodian qty, 0) <> coalesce(book qty, 0)
+                 with difference = custodian - book, and kind from which side is missing
+        give back totals, breaks
+    ```
+  - |
+    ```sql
+    SELECT coalesce(b.account_id, c.account_id) AS account_id,
+           coalesce(b.ticker, c.ticker)         AS ticker,
+           coalesce(b.quantity, 0)              AS book_quantity,
+           coalesce(c.quantity, 0)              AS custodian_quantity
+    FROM book_positions AS b
+    FULL OUTER JOIN custodian_positions AS c
+        ON c.account_id = b.account_id AND c.ticker = b.ticker
+    ```
+    Add the difference and the kind, keep only the rows that differ, and sort.
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.reconciliation
+    prompt: "All six breaks are in ACC0034 (the Whitlock Family Trust), three are sales and three purchases, and none is in any other account. What is the most likely single cause?"
+    options:
+      - "The custodian has made six independent errors in one account"
+      - "Trades in that account on the last day were settled at the custodian but not booked in our book: the breaks are those trades, and our book is a day behind for one account"
+      - "The book double-counts every holding in ACC0034"
+      - "Rounding in the quantities"
+    answer: 1
+    explain: >-
+      Breaks that cluster in one account, in both directions, with differences the size of trades, point
+      to a set of trades missing on one side. The order system confirms it: ACC0034 sold EMW, BSA and LDR
+      and bought TMH, NGB and FEL on 30 October. Grouping breaks by account and date before chasing them
+      one by one turns six investigations into one.
+  - id: u2
+    type: mcq
+    concept: sql.reconciliation
+    prompt: "Next month both quantity totals come to exactly the same number. Does that mean the book agrees with the custodian?"
+    options:
+      - "Yes: equal control totals prove that every position agrees"
+      - "No. Equal totals are necessary, not sufficient: 1,000 shares too many in one position and 1,000 too few in another cancel out. Only the position-level comparison shows whether every position agrees"
+      - "No: control totals are never useful"
+      - "Yes, provided the number of positions is also equal"
+    answer: 1
+    explain: >-
+      A control total is a cheap first test that catches a missing file, a duplicated batch or a lost
+      page, because those move the total. Offsetting errors, a quantity booked to the wrong account, or a
+      position swapped between two tickers, leave it unchanged, and so does an equal count of positions.
+      That is why the reconciliation goes down to each position after the totals.
+debrief: >-
+  Look at how much of the work was making the two sources comparable at all. Run your comparison before
+  cleaning the statement and you would have had six genuine breaks buried among twelve invented ones from
+  padded tickers and three more from repeated lines, and the control total would have disagreed by the
+  repeats. Reconciliation is only as good as the agreement about what a position is. Notice also which
+  side you trusted for the definition of "right": neither. A break says the two records disagree; finding
+  out which one is wrong is a conversation with the order system and, sometimes, the custodian.

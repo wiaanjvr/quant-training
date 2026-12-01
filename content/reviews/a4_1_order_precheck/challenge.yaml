@@ -1,0 +1,38 @@
+id: R.a4_1_order_precheck
+title: The pre-trade check
+type: review
+brief_mode: specified
+npc: naledi
+quality: {docstrings: true, required: true}
+concepts: [se.clean_code, se.refactoring]
+brief: |
+  > Compliance want to raise the size at which an order needs my approval, and I opened the pre-trade
+  > check to change the number. I closed it again. I could not say with confidence which of the five
+  > `return` statements I would be affecting.
+  >
+  > Tidy it for me, and do not change a single decision it makes.
+  >
+  > - Call it **`may_send(order, restricted)`**. `ok` goes.
+  > - The approval threshold becomes a constant, **`MAX_UNAPPROVED_VALUE`**, in US dollars. The number does
+  >   not appear inside the function.
+  > - Guard clauses: no `if` inside another `if`.
+  > - A docstring, type hints, and nothing for the review to pick up.
+  >
+  > An order is a dict with `ticker`, `quantity`, `price` (in US dollars) and `approved` (a bool);
+  > `restricted` is a set of tickers. Today an order worth exactly 250,000 goes through without approval,
+  > and a restricted ticker is refused even when the order is approved. Both must still be true.
+  >
+  > Naledi
+acceptance:
+  - "`may_send(order, restricted)` makes the same decision as `ok` for every order; `ok` no longer exists"
+  - "`MAX_UNAPPROVED_VALUE` is 250,000 and the function does not contain the number"
+  - "No `if` is nested inside another; the function has a docstring and type hints, and the review raises no notes"
+hints:
+  - "List the reasons this function says no, in the order it checks them. Each reason is one condition. Which of them, when inverted, has a boundary you could get wrong?"
+  - "A guard clause is an early `return` for one reason to stop. Inverting `>` gives `<=`, and inverting `not in` gives `in`. A module-level constant in capitals names the threshold, and `order[\"approved\"]` is already a bool, so it needs no comparison."
+  - "Rename the function and its parameters. Put `MAX_UNAPPROVED_VALUE = 250_000` above it. Then write three guards in the original order: return False if the quantity is not above zero; return False if the ticker is restricted; return True if quantity times price is at most the constant. What is left is the large order, which may go only if it is approved: return that flag. Add the docstring and the hints, and try an order worth exactly 250,000."
+debrief: >-
+  Compliance can now change one line, and Naledi can see which decision it changes. Notice that the order
+  of the guards is part of the behaviour: checking approval before the restricted list would have let an
+  approved order in a restricted share through. Restructuring keeps the sequence of questions as well as
+  the answers.

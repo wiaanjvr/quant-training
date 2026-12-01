@@ -1,0 +1,172 @@
+id: A2.4
+title: "Pydantic: validating data at the boundary"
+npc: dev
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: The custodian changed the feed and told nobody
+  summary: >-
+    The custodian's new position feed arrives with negative quantities, currencies in lower case and dates
+    in two formats. Build the gate that every row must pass, so that nothing unvalidated enters the firm's
+    systems and everything inside can trust its data.
+  dialog:
+    - who: dev
+      text: "The custodian switched to a new feed over the weekend. Nobody told me. I found out when the Lindqvist valuation came out negative."
+    - who: player
+      text: "Negative. A quantity?"
+    - who: dev
+      text: "Minus four thousand shares of something we have never been short of in our lives. Also 'zar' in lower case with a space after it, and dates that say 2026-03-13 on one row and 13/03/2026 on the next."
+    - who: dev
+      text: "Your records from last week would have stored the lot. Every value in a CSV is text, and a hint is only a hint. I checked."
+    - who: dev
+      text: "Tobias says there is a library where you describe a valid row once, and it refuses everything else and tells you exactly why. One gate, at the door. Whatever gets past it, the rest of the firm can trust without checking again. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.pydantic_models
+    prompt: "Every value in this row is text, as a CSV reader delivers it. What does this print? Type the output exactly."
+    code: |
+      from pydantic import BaseModel
+
+      class Position(BaseModel):
+          ticker: str
+          quantity: int
+          price: float
+
+      row = {"ticker": "HLX", "quantity": "250", "price": "41.50"}
+      position = Position.model_validate(row)
+      print(position.quantity + 1, position.price * 2)
+    answer: "251 83.0"
+    explain: >-
+      A Pydantic model enforces its hints. In the default, lax, mode it also converts where nothing is
+      lost: the text "250" becomes the int 250 and "41.50" becomes the float 41.5. So the arithmetic is
+      arithmetic on numbers, 251 and 83.0. A dataclass with the same annotations would have stored two
+      strings, and `position.quantity + 1` would have raised a TypeError.
+  - id: q2
+    type: mcq
+    concept: py.pydantic_models
+    prompt: "A model declares `quantity: int` and validates in the default, lax, mode. Which of these values for `quantity` is refused?"
+    options:
+      - "`\"250\"`, the text"
+      - "`250.0`, a float"
+      - "`250.5`, a float"
+      - "None of them: lax mode turns anything into an int"
+    answer: 2
+    explain: >-
+      Lax mode converts only when no information is lost. The text "250" and the float 250.0 are both
+      exactly the integer 250, so they are accepted. 250.5 is not a whole number, and Pydantic refuses it.
+      Python's own `int(250.5)` would have discarded half a share without a word, which is exactly the
+      kind of silent repair a boundary must not make.
+  - id: q3
+    type: numeric
+    concept: py.pydantic_validators
+    prompt: "One row, one `ValidationError`. How many faults does it report? Give the number this prints."
+    code: |
+      from pydantic import BaseModel, Field, ValidationError
+
+      class Position(BaseModel):
+          ticker: str
+          quantity: int = Field(gt=0)
+          price: float = Field(gt=0)
+          currency: str = "USD"
+
+      row = {"ticker": "HLX", "quantity": "250", "price": "-41.50", "note": "late"}
+      try:
+          Position.model_validate(row)
+      except ValidationError as error:
+          print(len(error.errors()))
+    answer: 1
+    explain: >-
+      One. The text "250" converts cleanly to an int, so the quantity is sound. The text "-41.50" converts
+      to a float and then fails `gt=0`: a constraint is applied to the converted value. `currency` is
+      absent but has a default, and the unknown `note` is ignored unless the model forbids extra fields.
+      Had the row held three faults, the one error would have carried all three, because Pydantic checks
+      every field before it raises.
+  - id: q4
+    type: mcq
+    concept: py.pydantic_validators
+    prompt: "`currency` is declared as `Literal[\"USD\", \"GBP\", \"EUR\", \"ZAR\"]` and the feed sends `\"zar \"`. You write a field validator that returns `value.strip().upper()`. Which mode must it use?"
+    options:
+      - "`mode=\"before\"`, because it has to run ahead of the `Literal` check. In after mode the check has already refused `\"zar \"`, so the validator never runs"
+      - "`mode=\"after\"`, because cleaning belongs after the value is known to be valid"
+      - "Either: the two modes differ only in name"
+      - "Neither: a `Literal` field cannot have a validator"
+    answer: 0
+    explain: >-
+      A before-validator receives the raw input, ahead of Pydantic's own type check, so it can turn
+      "zar " into "ZAR" in time for the `Literal` to accept it. An after-validator receives a value that
+      has already passed the type check, and "zar " never passes. Normalise before; apply rules about
+      valid values after.
+  - id: q5
+    type: mcq
+    concept: py.pydantic_models
+    prompt: "Twelve functions at the firm use positions: valuation, weights, reports. Where should the custodian's rows be validated?"
+    options:
+      - "In each of the twelve functions, so that none has to trust another"
+      - "Once, where the rows enter the system. The functions accept `Position` objects, which cannot exist unless they are valid, and do not check again"
+      - "In the report, just before a figure reaches a client"
+      - "Nowhere: the type hints on the twelve functions already guarantee the types"
+    answer: 1
+    explain: >-
+      Validation at the boundary turns "data" into "data that is known to be well formed", and the type
+      `Position` carries that knowledge to every function that receives one. Checking in twelve places
+      means twelve copies of the rules, which drift apart. Checking at the end means every calculation
+      before it ran on bad data. And hints, as the last lesson showed, guarantee nothing at runtime.
+
+explore:
+  intro: |
+    **One model, one gate.** The playground holds a `Position` model and a row exactly as a CSV reader
+    delivers it: every value is text. Run it and look at what came out the other side, then find out what
+    the model refuses, how it tells you, and how to teach it a rule of your own.
+
+    Nothing here is graded. Three experiments are waiting; each is detected automatically when you run code
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: >-
+        Feed the model a bad row. Inside `try` and `except ValidationError as error`, validate
+        `{"ticker": "ORB", "quantity": -40, "price": "n/a"}`. In the `except` block, store
+        `error.errors()` in `problems` and print the `loc` and `msg` of each item.
+      insight: >-
+        Two entries, one per fault. Each has a `loc` (where: the field name), a `msg` (what is wrong) and
+        the `input` that caused it. Pydantic checked every field before it complained, so a single pass
+        over a bad row finds everything wrong with it. That list is the raw material of a rejects report.
+    - id: e2
+      prompt: >-
+        The starter row is all text, and the model accepted it. Ask for strictness: inside `try` and
+        `except ValidationError as error`, call `Position.model_validate(row, strict=True)` and store
+        `error.error_count()` in `strict_errors`.
+      insight: >-
+        Two errors. In strict mode text is not a number, however much it looks like one. Lax mode is right
+        for a CSV, where everything arrives as text. Strict mode is right where a real number is expected,
+        such as JSON from another system: a number that arrives there as text is a sign that something
+        upstream has changed, and it is better to hear about it than to guess.
+    - id: e3
+      prompt: >-
+        Teach the model to tidy currencies. Give `Position` a `field_validator` for `currency` with
+        `mode="before"` that strips spaces and converts text to upper case. Then create
+        `tidy = Position.model_validate({"ticker": "KDR", "quantity": 10, "price": 7.5, "currency": " zar "})`
+        and print it.
+      insight: >-
+        `ZAR`. The validator ran on the raw input, ahead of everything else, and returned the value to
+        keep. Harmless variation is repaired once, at the door, and every later comparison such as
+        `currency == "ZAR"` can be exact. Notice the difference in kind: tidying case is harmless, whereas
+        guessing at a negative quantity would not be. A boundary normalises the first and refuses the second.
+
+capability:
+  id: validated_feed_models
+  name: Validated feed models
+  description: >-
+    Validated models at the edge of the firm's systems. Custodian rows, broker confirmations and cash
+    instructions are checked once, on arrival, and refused with reasons; everything further in works with
+    data it can trust.
+
+debrief:
+  - who: dev
+    text: "This morning's feed had eleven bad rows. I know that because your gate handed me a list: which row, which field, what was wrong with it. I forwarded it to the custodian before nine."
+  - who: dev
+    text: "And the valuation code got shorter. Naledi deleted every 'if quantity is negative' she had ever written, because a position that reaches her can no longer be negative."
+  - who: dev
+    text: "Ingrid did point out that a row can pass every rule and still be wrong. Well formed is not the same as true. So I am keeping my reconciliation, thank you. But I am keeping it for the right reason now."

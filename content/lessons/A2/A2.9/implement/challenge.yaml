@@ -1,0 +1,79 @@
+id: A2.9.implement
+title: Four clients, one list
+type: programming_puzzle
+brief_mode: scaffolded
+npc: naledi
+concepts: [py.references]
+revisits: [py.lists, py.dicts]
+brief: |
+  Naledi Dube trimmed HLX in the Okafor portfolio and found the same trim in three other families'
+  portfolios. Dev had "copied" the Balanced model with `okafor = balanced`. Her note is short:
+
+  > Three things before I touch another portfolio. Tell me which clients are tangled together right now.
+  > Give me a way to start a client from a model that cannot leak back into the model. And untangle the
+  > book I already have.
+  >
+  > N.D.
+
+  A **portfolio** is a dict such as
+
+  `{"model": "Balanced", "holdings": [{"ticker": "HLX", "weight": 0.40}, {"ticker": "ORB", "weight": 0.35}]}`
+
+  and a **book** is a dict of client name to portfolio.
+
+  **`aliased_clients(book)`** returns a sorted list of the clients whose `"holdings"` list is *the very same
+  object* as another client's. Two clients whose lists merely have equal contents are not tangled.
+
+  **`assign_model(model, client)`** returns a new portfolio for `client`: everything in `model`, plus a
+  `"client"` key holding the client's name. `model` must not be modified, and nothing the caller later does
+  to the result, at any depth, may reach it.
+
+  **`untangle(book)`** returns a new book with the same clients and the same contents, in which no two
+  clients share a portfolio, a holdings list or a holding. The book you are given must be left exactly as
+  it was, tangles included.
+
+  The interface is fixed. How you get there is up to you.
+acceptance:
+  - "`aliased_clients` reports the clients that share one list object, sorted, and ignores lists that are only equal"
+  - "`assign_model` returns the model's contents plus `\"client\"`, and shares no list or dict with the model"
+  - "Editing a weight inside an assigned portfolio leaves the model untouched"
+  - "`untangle` returns an equal book in which nobody shares anything, and does not modify the book it was given"
+hints:
+  - "There are two different questions here: do these two lists have the same contents, and are they the same list? Which operator asks which, and which of the two explains what happened to Naledi?"
+  - "`is` tests identity, and `id(obj)` gives a number that is the same for two names exactly when they refer to one object. `copy.deepcopy(x)` copies an object and everything inside it; `dict(x)` and `list(x)` copy one level only."
+  - "`aliased_clients`: group the client names by the identity of their holdings list, using a dict whose keys are `id(portfolio[\"holdings\"])` and whose values are lists of names; then collect the names from every group that has more than one, and sort them. `assign_model`: deep-copy the model and add the key to the copy, never to the model. `untangle`: deep-copy each client's portfolio separately. A single deep copy of the whole book would reproduce, faithfully, the sharing inside it."
+  - |
+    ```
+    aliased_clients:
+        owners = empty dict
+        for each client, portfolio in the book:
+            key = identity of the portfolio's holdings list
+            add client to the list stored under key (create the list if needed)
+        tangled = the names from every list in owners that holds more than one
+        give back tangled, sorted
+
+    untangle:
+        new book = empty dict
+        for each client, portfolio in the book:
+            new book[client] = a deep copy of this one portfolio
+        give back the new book
+    ```
+  - |
+    ```python
+    import copy
+
+
+    def assign_model(model, client):
+        portfolio = copy.deepcopy(model)
+        portfolio["client"] = client
+        return portfolio
+    ```
+    `untangle` makes the same call to `copy.deepcopy`, once for each client, inside a loop or a dict
+    comprehension. `aliased_clients` needs no copying at all, only `id`.
+debrief: >-
+  The instructive function is `untangle`. `copy.deepcopy(book)` looks like the obvious one-line answer, and
+  it produces a book that is equal to the original and independent of it. It is also still tangled:
+  deepcopy keeps track of what it has already copied, so three clients who shared a list in the original
+  share one new list in the copy. Copying each portfolio in its own call is what separates them. An equality
+  test would never have found the difference, which is why `aliased_clients` asks about identity. When a bug
+  is about sharing, `==` is the wrong instrument.

@@ -1,0 +1,104 @@
+id: A3.4.apply
+title: Every family in its own currency
+type: data
+brief_mode: scaffolded
+npc: eleanor
+concepts: [ds.pandas_merge, ds.pandas_groupby, ds.pandas_filtering, ds.pandas_sorting]
+revisits: [fin.portfolio_weights, py.comprehensions, ds.pandas_series]
+datasets: [v1/market/holdings.csv, v1/market/securities.csv, v1/market/accounts.csv, v1/market/clients.csv, v1/market/fx_rates.csv]
+limits: {check_s: 5}
+brief: |
+  Eleanor's first question is about currency. Each family reports in one base currency (in
+  `clients.csv`), but many hold accounts in several. She wants each family's currency exposure as shares
+  of the family's wealth in its base currency, valued with the exchange rates of **30 October 2026**, the
+  date of the holdings book. All five files are in your workspace; read them with plain `pd.read_csv`.
+
+  `fx_rates.csv` gives `usd_per_unit`, the US dollars that one unit of EUR, GBP or ZAR bought on each
+  date. USD is not listed: one dollar is always one dollar. A holding worth `market_value` in currency
+  `c`, for a family whose base currency is `b`, is worth `market_value x rate[c] / rate[b]` in `b`.
+
+  **`rates_as_at(fx_rates, date)`** returns a dict of currency to US dollars per unit on `date` (ISO
+  text), including `"USD": 1.0`. If the file holds no rates for that date, raise a `ValueError` naming
+  the date.
+
+  **`family_book(holdings, securities, accounts, clients, rates)`** returns one row per holding, in the
+  holdings' order, with exactly the columns `account_id`, `client_id`, `ticker`, `sector`, `currency`
+  (the listing currency), `base_currency`, `market_value` and `value_base`. Every join must keep one row
+  per holding, and must raise rather than duplicate one.
+
+  **`currency_exposure(book)`** returns one row per family and currency, with the columns `client_id`,
+  `currency`, `value_base` and `weight` (the share of the family's value in that currency). Sort by
+  `client_id`, then by weight from largest to smallest, and number the rows afresh.
+
+  **`outside_base(book, clients)`** returns one row per family in `book`, with the columns `client_id`,
+  `name`, `base_currency` and `outside_weight`: the share of the family's value held in currencies other
+  than its base. A family with everything in its base currency has `0.0`, not a missing value. Sort with
+  the largest share first, ties by `client_id`, rows numbered afresh.
+
+  None of the functions may change the tables it is given. The questions after you pass are about what
+  the result shows.
+acceptance:
+  - "`rates_as_at` gives the four rates on a date, USD included, and refuses a date with no rates"
+  - "`family_book` has 607 rows, one per holding, each converted to its family's base currency"
+  - "`currency_exposure` gives weights that sum to one within each family, sorted by family and weight"
+  - "`outside_base` covers every family, with 0.0 for those wholly in their base currency, largest first"
+hints:
+  - "Which of these joins can multiply rows, and which tables can quietly lose a holding? Write down, before each merge, how many rows you expect to come out."
+  - "A boolean mask on the `date` column for the rates, then a dict comprehension; `merge(..., how=\"left\", validate=\"many_to_one\")` three times for the book; `Series.map(rates)` for each holding's two rates; `groupby` with `transform(\"sum\")` for weights; `sort_values` with `ascending=[...]`."
+  - "`rates_as_at`: keep the rows for the date, raise if there are none, build `{currency: rate}` with a comprehension over the two columns, and add USD. `family_book`: merge the holdings with the master's `ticker`, `sector` and `currency`, then with the accounts' `account_id` and `client_id`, then with the clients' `client_id` and `base_currency`; select the columns in order; `value_base` is `market_value * currency.map(rates) / base_currency.map(rates)`. `outside_base`: a boolean Series `book[\"currency\"] != book[\"base_currency\"]` times `value_base` is each holding's value outside base (zero otherwise); group it by family, divide by the family total, then merge with the clients' names."
+  - |
+    ```
+    rates_as_at:
+        day = the rows of fx_rates whose date is date
+        if day has no rows: raise ValueError naming the date
+        rates = {currency: usd_per_unit for each row of day}, plus "USD": 1.0
+
+    outside_base:
+        outside = value_base where the currency differs from the base currency, else 0
+        per family: total of outside, total of value_base
+        outside_weight = the first divided by the second
+        add name and base_currency from clients (one row per family), sort, number afresh
+    ```
+  - |
+    ```python
+    def rates_as_at(fx_rates, date):
+        day = fx_rates.loc[fx_rates["date"] == date]
+        if len(day) == 0:
+            raise ValueError(f"no exchange rates for {date}")
+        rates = {currency: rate for currency, rate in zip(day["currency"], day["usd_per_unit"])}
+        ...
+    ```
+    `family_book` is three merges, a column selection and one line of arithmetic.
+understanding:
+  - id: u1
+    type: numeric
+    concept: fin.portfolio_weights
+    prompt: "Which family holds the largest share of its wealth outside its base currency, and what is that share? Give the share as a decimal to three places."
+    answer: 0.896
+    tolerance: 0.0006
+    explain: >-
+      The Pemberton-Hale Family, whose base currency is sterling: 58.1% of its wealth is in US-dollar
+      holdings and 31.5% in euro holdings, leaving 10.4% in pounds, so 0.896 is outside its base. Eighteen
+      families have nothing outside their base currency at all.
+  - id: u2
+    type: mcq
+    concept: fin.portfolio_weights
+    prompt: "The Kruger Family's exposure is 100% ZAR: every holding is listed in Johannesburg. Can Eleanor conclude that the family has no exposure to foreign currencies?"
+    options:
+      - "Yes: a family whose holdings are all priced in rand has no currency risk"
+      - "No. The report measures the currency each share is listed and priced in. A Johannesburg-listed company may earn much of its revenue in dollars or pounds, so the family's economic exposure to other currencies can be large even when every price is in rand"
+      - "No, because the exchange rates used are from a single date"
+      - "Yes, provided the rand does not move against the dollar"
+    answer: 1
+    explain: >-
+      Listing currency is what the report can measure from these files, and it is what drives the
+      statement in rand. It is not the same as economic exposure: a rand-listed miner that sells metal in
+      dollars rises and falls with the dollar. The number is correct for what it measures; reading it as a
+      statement about all currency risk would be saying more than it does.
+debrief: >-
+  Every join you wrote kept 607 rows, and every family's weights sum to one, but look at how close the
+  conversion came to failing silently. The rates file has no dollar row, so without `"USD": 1.0` in your
+  dict, `map` would have given every US holding a `NaN` value and `sum` would have skipped them without a
+  word, and an inner merge would have dropped them outright. The other detail worth keeping: you converted
+  each holding to its own family's base currency, so the weights are shares of that family's wealth as the
+  family sees it. A firm-wide total would need every family in one currency, which is a different report.

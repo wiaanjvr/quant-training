@@ -1,0 +1,116 @@
+id: A3.6.master
+title: "Assessment: two volatilities for one portfolio"
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [ds.missing_data, ds.imputation, se.assertions]
+revisits: [ds.pandas_io, py.validation, ds.pandas_pct_change]
+limits: {check_s: 6}
+brief: |
+  Ingrid Solberg has two numbers on her desk and has asked you to settle them.
+
+  > The Lindqvist Foundation's euro equity sleeve holds five shares at fixed weights: ASE 0.29, HLD 0.16,
+  > HRL 0.12, SBT 0.17, SLH 0.26. Treat it as rebalanced daily, so the sleeve's daily return is the
+  > weighted sum of the five shares' daily returns.
+  >
+  > Sable Therapeutics (SBT) was suspended from 13 November to 3 December 2025 while the market waited for
+  > a trial result. The feed has no SBT rows on those fifteen days; trading resumed on 4 December. Over
+  > September 2025 to February 2026 one analyst reports the sleeve's annualised volatility as about 25%;
+  > another reports about 34%. Same prices, same weights. I want the difference reproduced, explained, and
+  > a figure I can defend, with a record of every price we made up.
+  >
+  > **`portfolio_volatility(feed, weights, method)`**: annualised volatility of the sleeve's daily returns,
+  > as a decimal: the sample standard deviation times the square root of 252.
+  > - `method="fill"`: each share's missing closes are its last close carried forward. Never backwards: a
+  >   share with no close yet has none to carry.
+  > - `method="drop"`: every date on which any holding has no close is removed, and returns are computed
+  >   from the dates that remain.
+  > - Either way, the sleeve has a return only on a date on which every holding has one.
+  > - Any other `method` is a `ValueError`.
+  > - Two data contracts, each an `assert` with a message: the weights add up to 1 (within 1e-9), and every
+  >   holding in `weights` has at least one close in the feed.
+  >
+  > **`fill_audit(feed)`**: one row for every close the fill method would make up, with exactly the columns
+  > `date`, `ticker`, `close` (the value carried) and `carried_from` (the date of the real close it was
+  > carried from), sorted by date and then ticker, with a fresh index.
+  >
+  > **`volatility_gap(feed, weights)`**: a dict with the keys `"fill"`, `"drop"` and
+  > `"relative_difference"` (the drop figure divided by the fill figure, minus one).
+  >
+  > I.S.
+
+  The feed is in your workspace as `lindqvist_sleeve_prices.csv`: long format, with the columns `date`,
+  `ticker` and `close`. The functions receive it as `pd.read_csv` gives it (dates may be text) and
+  `weights` as a dict of ticker to weight; neither may be changed. A date belongs to the feed's calendar if
+  any share has a row on it.
+
+  This is an independent assessment: hints stop at level 3 and there is no solution to reveal. The
+  questions after you pass ask which figure Ingrid should use, and why.
+acceptance:
+  - "`portfolio_volatility` reproduces both analysts' figures from the feed, with sample standard deviation and the square root of 252"
+  - "The fill method never fills backwards, and the sleeve has a return only where every holding has one"
+  - "`fill_audit` lists the fifteen made-up SBT closes with the date each was carried from"
+  - "Weights that do not add up to 1, or that name a share the feed lacks, fail an `assert` with a message; an unknown method is a `ValueError`"
+  - "Hidden cases use other weights (in any order), other gaps, text dates and shuffled rows"
+hints:
+  - "Both analysts did the same arithmetic on different tables. Build each table, then ask what a single row of daily returns means in each: one day, or several?"
+  - "Pivot the long feed to one column per share. `ffill()` for one table and `dropna()` for the other, then `pct_change(fill_method=None)`, then drop any date on which a holding has no return. Match weights to columns by ticker: a pandas Series of weights lines up with the columns by label. For the audit, carry the dates of the real closes forward the same way you carry the closes."
+  - "Volatility: weighted sum across each row of returns (`returns.mul(weight_series).sum(axis=1)` after dropping incomplete rows, or `returns @ weight_series`), sample `std()`, times `np.sqrt(252)`. Audit: a table of dates that is `NaT` where the close is missing, forward-filled, kept only where the closes table was missing and the filled one is not, then stacked beside the filled closes."
+understanding:
+  - id: u1
+    type: numeric
+    runnable: false
+    concept: ds.imputation
+    prompt: "Using `volatility_gap`: by what fraction does the drop figure exceed the fill figure? Give a decimal to two places."
+    code: |
+      feed = pd.read_csv("lindqvist_sleeve_prices.csv")
+      weights = {"ASE": 0.29, "HLD": 0.16, "HRL": 0.12, "SBT": 0.17, "SLH": 0.26}
+      print(round(volatility_gap(feed, weights)["relative_difference"], 2))
+    answer: 0.33
+    tolerance: 0.006
+    explain: >-
+      About 0.33: 0.3355 against 0.2522, a third higher, from the same prices and weights. The whole difference
+      comes from how fifteen empty cells in one column of five were treated. A choice about missing data is a
+      modelling decision with consequences as large as any other, which is why it has to be stated beside the
+      number.
+  - id: u2
+    type: mcq
+    concept: ds.imputation
+    prompt: "Which figure should Ingrid report for the sleeve, and why?"
+    options:
+      - "The drop figure, because it uses only real prices and invents nothing"
+      - "The fill figure, with the audit attached and a note that SBT's risk during the suspension is understated: the other four shares really traded on those fifteen days, SBT really was worth its last price to anyone who could not sell it, and its fall on resumption is kept on the day it happened"
+      - "The average of the two, since the truth lies somewhere in between"
+      - "Neither: the sleeve's volatility cannot be estimated for any period containing a suspension"
+    answer: 1
+    explain: >-
+      Dropping the dates throws away fifteen days of genuine prices for four shares that traded normally, then
+      enters the sixteen days from 12 November to 4 December as if they were one daily return: a multi-week
+      move counted as one day's move inflates the estimate. Filling keeps every real observation and values
+      SBT the way the custodian did, at its last traded price. Its weakness is real but smaller and
+      disclosed: fifteen returns of exactly zero make SBT look calm when it was merely unpriced. Averaging two
+      figures does not average away a wrong method.
+  - id: u3
+    type: mcq
+    concept: ds.missing_data
+    prompt: >-
+      A colleague reads the fill figure and says: "So SBT was calm during its suspension; that is good news for
+      the sleeve's risk." What is wrong with that?
+    options:
+      - "Nothing: fifteen returns of zero are fifteen calm days"
+      - "The zeros are not observations of calm; they are the absence of any observation. SBT's risk did not pause, it was unmeasured, and it arrived in full as an 11.5% fall on the day trading resumed"
+      - "The suspension made SBT less risky, but only because the exchange guaranteed its price"
+      - "Zero returns cannot occur in real data, so the figure is invalid"
+    answer: 1
+    explain: >-
+      A carried-forward price is a placeholder, and a return computed from two placeholders measures nothing.
+      Stale or suspended prices always make a holding look smoother than it is. The clean, plausible 25% is a
+      better estimate than 34%, not a correct one: it is the right number to report precisely because the
+      audit says what it assumed and the note says which way it errs.
+debrief: >-
+  You reproduced both analysts and showed that the third between them is a decision about fifteen empty
+  cells, not a disagreement about the market. The hidden cases put the weights in a different order from the
+  columns, started one share late, and shuffled the feed: code that lines weights up by ticker and refuses to
+  fill backwards did not notice. The audit is what turns a fill from an assumption into a disclosure. And
+  the two asserts are the cheapest checks in the file: a sleeve whose weights add up to 0.99 produces a
+  perfectly reasonable-looking volatility, which is exactly why something has to stop it.

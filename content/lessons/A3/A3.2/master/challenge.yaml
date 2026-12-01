@@ -1,0 +1,104 @@
+id: A3.2.master
+title: "Assessment: the model portfolio, held and rebalanced"
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [ds.numpy_vectorisation, ds.numpy_broadcasting]
+revisits: [fin.portfolio_weights, fin.compounding, ds.numpy_arrays, py.accumulators]
+datasets: [v1/market/prices.csv]
+brief: |
+  Naledi Dube is taking a model portfolio to the investment committee, and wants to show it on the firm's
+  price history in two ways. Tobias has agreed the specification with her.
+
+  > The committee will ask what the model would have been worth, and the honest answer depends on what we
+  > would have done with it. I want both answers from one function, and I will be running it on models of
+  > every size, including some odd ones.
+  >
+  > **`model_portfolio(closes, weights, start_value)`**
+  >
+  > `closes` is a float array of shape `(T, n)`: the daily closes of the model's candidate names, one row
+  > per day, all in one currency. `weights` holds the `n` target weights, as a list or an array.
+  > `start_value` is the amount invested at the first close.
+  >
+  > Return a dict with two arrays of shape `(T,)`, the portfolio's value at every close, each beginning
+  > at `start_value` on the first day:
+  >
+  > - `"buy_and_hold"`: `start_value` divided between the names by the weights at the first close, and
+  >   never traded again.
+  > - `"rebalanced"`: brought back to the target weights at every close, so that each day's return is the
+  >   weighted return of the names, compounded. Assume no costs and no taxes; we know it is an idealisation.
+  >
+  > Rules. The weights must be non-negative, one for each column, and sum to one within 1e-9; anything
+  > else raises `ValueError`. A name with a weight of zero is not held: its closes may be missing or
+  > nonsense and must not affect either line. Every name that is held needs a close above zero on every
+  > day; if one does not, raise `ValueError` rather than hand me a value path with a hole in it. And do
+  > not change the `closes` or the `weights` you are given.
+  >
+  > N.D.
+
+  The firm's loader is in `pricebook.py`: `from pricebook import load_prices`. Naledi's model is six US
+  names: ALD 25%, BSA 10%, EMW 15%, IRA 20%, JNF 15% and LKD 15%, from 1,000,000 USD. This is an
+  independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Both lines have one value per close and start at `start_value`"
+  - "`\"buy_and_hold\"` grows each starting allocation with its own price; `\"rebalanced\"` compounds the weighted daily return"
+  - "Weights that are negative, the wrong length, or do not sum to one raise `ValueError`, as does a held name without a close above zero"
+  - "Names with zero weight are ignored completely, and the inputs are unchanged"
+hints:
+  - "Write down both lines as formulas before writing code. One uses each name's growth since the first day; the other uses each day's return. Then ask what shape every array in each formula has, and which axis each sum runs along."
+  - "`closes / closes[0]` is every name's growth since the first close. `(returns * w).sum(axis=1)` is a weighted daily return. `np.cumprod` compounds and `np.concatenate` puts the starting value in front. `np.asarray(weights)` turns a list into an array; a mask of `weights > 0` selects the held columns, and `0 * nan` is still `nan`."
+  - "Convert the weights to an array and test them first: their count against the number of columns, any negative value, and their sum with `np.isclose`. Select the held columns with a mask on the weights and stop if any of their closes is not above zero. Buy and hold: the start value times the weighted sum, across the names, of each name's close over its first close. Rebalanced: the weighted sum of each day's simple returns gives the portfolio's daily return; compound it with a running product and put `start_value` in front, so that both lines have `T` values."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.compounding
+    prompt: "From 1,000,000 USD over the three years, your rebalanced line ends at about 1,550,665 and the buy-and-hold line at about 1,483,059. A committee member says this proves the firm should rebalance its models daily. What is the right response?"
+    options:
+      - "Agreed: rebalancing added about 67,600 USD and would do so again"
+      - "One three-year history of six shares is a single outcome. Rebalancing gains when prices swing back and forth and loses when trends run on; this result says which happened here, not which will happen next"
+      - "The difference is a rounding error and can be ignored"
+      - "Buy and hold is always better over long periods, so the result must be wrong"
+    answer: 1
+    explain: >-
+      Rebalancing sells some of whatever has risen and buys some of whatever has fallen. If prices then
+      revert, that helps; if the winners keep winning, holding them would have done better. A single
+      backtest on one path of history cannot tell those worlds apart, and it is not a forecast. It also
+      ignores the costs the specification assumed away. The honest use of the two lines is to show the
+      committee that the choice matters, not to claim which choice is right.
+  - id: u2
+    type: numeric
+    concept: fin.portfolio_weights
+    prompt: "Naledi's model starts with JNF at 15%. In the buy-and-hold portfolio, what weight does JNF have at the last close? Give a decimal to four places."
+    answer: 0.2322
+    tolerance: 0.0006
+    explain: >-
+      JNF's allocation grew by its own price, a factor of about 2.296, while the whole portfolio grew by
+      about 1.483. Its weight is 0.15 x 2.296 / 1.483, about 0.232: half as large again as its target. A
+      portfolio that is never traded drifts towards whatever has risen most, which is why a "15% position"
+      in a client's account is a statement about the day it was bought, not about today. Rebalancing is
+      the decision to pull it back.
+  - id: u3
+    type: mcq
+    concept: fin.portfolio_weights
+    prompt: "The rebalanced line trades every name every evening at the closing price, for free. For a private client holding the model in a taxable account, how does the line compare with what rebalancing would really have delivered?"
+    options:
+      - "It is exactly what the client would have received"
+      - "It understates the result, because real trading happens during the day at better prices"
+      - "It overstates the result: every rebalance pays spreads and commissions, and trimming a winner realises a gain on which the client may owe capital gains tax, none of which the line deducts"
+      - "Costs and taxes affect buy and hold equally, so the comparison is unaffected"
+    answer: 2
+    explain: >-
+      Buy and hold trades once; daily rebalancing trades every name every day. Each trade costs a spread
+      and usually a commission, and for a private client each sale of a position that has risen can
+      crystallise a taxable gain. The specification assumed all of this away, which makes the rebalanced
+      line an upper bound on what the strategy could deliver. In practice firms rebalance monthly or
+      quarterly, or only when a weight strays beyond a band, precisely because of these costs.
+debrief: >-
+  The two lines differ in one place: where the weights are applied. Buy and hold applies them once, to
+  each name's growth since the first day, and lets the money drift; rebalanced applies them every day, to
+  that day's returns, and compounds. The hidden cases were the odd models a portfolio manager actually
+  builds: a single holding, a model with one day of history, a candidate name with no prices at all at a
+  weight of zero, and a model with as many names as days. That last one is where summing along the wrong
+  axis gives an answer of the right shape and the wrong value. The zero-weight name is the subtle one:
+  `0 * nan` is `nan`, so a name the portfolio does not own can still destroy every value unless it is
+  removed before the arithmetic, not after.

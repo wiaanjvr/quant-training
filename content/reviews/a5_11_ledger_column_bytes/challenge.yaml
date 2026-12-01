@@ -1,0 +1,29 @@
+id: R.a5_11_ledger_column_bytes
+title: What the fee report reads
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [sql.parquet]
+datasets: [v1/market/transactions.parquet]
+brief: |
+  > Camille's fee report is moving to the hosted engine, and the quote bills by bytes read. Her query only
+  > uses four columns of the ledger (`account_id`, `date`, `type`, `amount`), but the IT people want to bill
+  > us for the whole file. Can you give me the number they should be billing? D.R.
+
+  Write **`columns_bytes(path, columns)`**: the compressed bytes a reader fetches to read the named
+  `columns` of every row of the Parquet file at `path`, as an `int`, from the file's metadata alone. A column
+  named twice is read once. A name that is not a column of the file raises `KeyError` naming it.
+  `transactions.parquet` is in your workspace; the checks also use a file with several row groups.
+acceptance:
+  - "Camille's four columns of `transactions.parquet` cost the sum of their compressed chunks, not the file size"
+  - "Every row group is counted; a repeated name is counted once"
+  - "An unknown column raises `KeyError` naming it"
+hints:
+  - "A Parquet footer records how many compressed bytes each column occupies in each row group. Which part of `pq.read_metadata(path)` is that?"
+  - "`meta.row_group(i).column(j)` has `path_in_schema` and `total_compressed_size`; `meta.schema.names` lists the columns; a `set` removes repeated names."
+  - "Check every requested name against `meta.schema.names` first and raise `KeyError(name)` for one that is missing. Then, for every row group `i` in `range(meta.num_row_groups)` and every column `j`, add `total_compressed_size` when `path_in_schema` is in the set of requested names."
+debrief: >-
+  48,295 bytes of a 96-kilobyte file: Camille's report skips the transaction ids, quantities, prices and
+  currencies entirely. That is what "billed by bytes read" means for a columnar file, and why the cost of a
+  query depends on the columns it names far more than on the rows it returns. A CSV of the same ledger would
+  be billed in full for every question.

@@ -1,0 +1,94 @@
+id: A3.6.apply
+title: The vendor's feed, with its gaps on the record
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [ds.missing_data, ds.imputation, ds.data_cleaning]
+revisits: [ds.pandas_io, py.validation, ds.pandas_reshape]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+limits: {check_s: 5}
+brief: |
+  The research desk buys a cheaper daily price feed for twelve companies, and it arrives in your workspace as
+  `prices_feed_with_gaps.csv` (`date`, `ticker`, `close`, `volume`, one row per company per business day).
+  Dev has been patching it by hand before the risk system reads it.
+
+  > Some days a company's row is simply not there. Some days the row is there and the close is empty. And
+  > in the summer the feed sent Highveld Utilities' price six days running without a single change, which
+  > the exchange says did not happen. And Northgate Brewing split two-for-one on 18 May 2026: every close
+  > the feed sent before that date is the price of an old share, worth two of today's, so on the risk
+  > system it looks as if the company halved overnight. I want the split put right, the gaps found, the
+  > short ones filled, and a list of every cell we filled, so that when Ingrid asks where a number came
+  > from I can tell her. D.R.
+
+  The feed also has three mistyped prices. Telling a mistyped price from a genuine shock is next week's
+  ticket, so nothing here computes returns across the whole table. The functions are yours to design inside
+  these interfaces; none of them may change the table it is given.
+
+  **`price_table(feed)`**: closes with one row for **every business day** from the feed's first date to its
+  last (`pd.bdate_range`), whether or not any row arrived for it, and one column per ticker in alphabetical
+  order. The index is a `DatetimeIndex` named `date`. If the feed has no `date`, `ticker` or `close`
+  column, raise a `ValueError` that names the missing column.
+
+  **`adjust_split(table, ticker, split_date, ratio)`**: a copy of `table` in which `ticker`'s closes on
+  dates **before** `split_date` (text such as `"2026-05-18"`) are divided by `ratio` (2 for a two-for-one
+  split), so that every close is the price of the same share. The close on the split date and after it,
+  and every other ticker, are unchanged; a missing close stays missing.
+
+  **`missing_summary(table)`**: one row per ticker (alphabetical) with two integer columns: `missing`, the
+  number of missing closes, and `longest_gap`, the longest run of consecutive missing business days
+  (`0` when nothing is missing).
+
+  **`stale_to_missing(table, min_repeats=3)`**: a copy of `table` in which a close that merely repeats the
+  previous close, as part of a run of at least `min_repeats` such repeats in a row, is replaced by `NaN`.
+  The real close that the run repeats is kept. A share can genuinely close unchanged two days running;
+  three repeats or more is the feed, not the market.
+
+  **`fill_gaps(table, limit=2)`** returns a tuple `(filled, audit)`. `filled` carries the last real close
+  forward into missing cells, at most `limit` consecutive days after a real close: in a longer gap the
+  first `limit` days are filled and the rest stay missing, which is exactly what pandas' `limit` does.
+  Nothing is ever filled backwards. `audit` has one row per filled cell, with exactly the columns `date`,
+  `ticker` and `close` (the value written into the cell), sorted by date and then ticker, with a fresh
+  index.
+
+  The scratch area runs the five in the order Dev would.
+acceptance:
+  - "`price_table` gives 250 business days by 12 companies with 25 missing closes, keeps a business day that no row arrived for, and names a missing column"
+  - "`adjust_split` puts Northgate's earlier closes on today's basis: its return on the split date is about -0.2%, not -50%"
+  - "`missing_summary` counts each ticker's missing closes and its longest gap"
+  - "`stale_to_missing` turns Highveld's five repeated closes into gaps and leaves genuine unchanged closes alone"
+  - "`fill_gaps` fills at most `limit` days after a real close, never backwards, and lists every filled cell"
+hints:
+  - "A missing row and an empty cell are two kinds of gap, and only one of them shows up as NaN in the long file. Which operation makes the other kind visible? And what makes a run of repeats, or a run of gaps, different from a single one?"
+  - "`pivot` then `reindex(pd.bdate_range(...))` for the calendar; `.loc` with a boolean mask on the index for the split; `isna()` and `sum()` for counts; `eq(table.shift())` to find a close equal to the day before; `ffill(limit=...)` to fill; and a boolean mask of the cells that were NaN before and are not NaN after, `stack`ed into rows, for the audit."
+  - "Runs: within one column, flag the cells of interest (missing, or equal to the day before), give every run its own number with `(~flag).cumsum()`, and group the flags by that number: the sum in each group is the run's length. `transform(\"sum\")` gives every cell its run's length, which is what `stale_to_missing` needs; `max()` of the group sums is the longest gap. `apply` runs a function on every column of a table. The split is one assignment on a copy: the rows whose date is before the split date, in the ticker's column, divided by the ratio."
+  - |
+    ```
+    run lengths for one column (flag is True on the cells you care about):
+        run_id = cumulative sum of (not flag)          # a new number every time the flag is off
+        length = flag grouped by run_id, summed, given back to every cell (transform)
+        longest = largest length (0 if no flag is set)
+
+    fill_gaps:
+        filled = table carried forward, limit days
+        was_filled = table is missing and filled is not
+        audit = filled where was_filled, stacked into (date, ticker, close) rows, sorted
+    ```
+  - |
+    ```python
+    def stale_flags(column, min_repeats):
+        repeat = column.eq(column.shift())
+        run_id = (~repeat).cumsum()
+        length = repeat.groupby(run_id).transform("sum")
+        return repeat & (length >= min_repeats)
+    ```
+    `stale_to_missing` applies this to every column (`table.apply(...)`) and passes the result to
+    `table.mask(...)`.
+debrief: >-
+  Northgate's return on 18 May is now -0.17% instead of -50%: one corporate action, ignored, would have
+  been the largest loss in the risk sheet. Then count the gaps you found. In the long file only 10 closes are visibly empty; the table shows 25 gaps, because
+  15 rows never arrived at all, and a missing row cannot be counted until something expects it to exist.
+  Then there were five more that did not look missing: Highveld's repeated price was the vendor's own
+  forward fill, done silently, and every statistic computed on it would have treated five invented days as
+  five calm ones. You filled 27 cells and left three empty on purpose, and the audit lists every one with
+  the value used. That list is what makes the fill defensible: anyone can see what was assumed, and undo
+  it.

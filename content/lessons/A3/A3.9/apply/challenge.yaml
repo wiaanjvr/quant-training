@@ -1,0 +1,113 @@
+id: A3.9.apply
+title: The Okafor review, year by year
+type: data
+brief_mode: scaffolded
+npc: camille
+concepts: [ds.matplotlib_basics, ds.chart_design]
+revisits: [ds.pandas_resample, ds.pandas_pct_change]
+quality: {docstrings: true}
+datasets: [v1/market/prices.csv, v1/market/index.csv]
+limits: {check_s: 4}
+brief: |
+  Camille Laurent is preparing the **Okafor Family Trust's** annual review. The trust's equity sleeve follows
+  the Core Equity model, and the family always asks the same question: how did each year go, against the
+  market? She wants one bar chart she can put in front of them.
+
+  > Calendar years, please, the model and the index side by side. The data starts on 1 November 2023 and
+  > ends on 30 October 2026, so the first and last years are not whole years. Show them, but mark them, so
+  > nobody compares two months with twelve. And no false precision: one decimal place, as in our letters.
+  >
+  > C.L.
+
+  **`calendar_returns(levels)`**
+  `levels` is a DataFrame of daily levels (dates as the index, one column per series). Return a new DataFrame
+  of calendar-year returns as **decimals**: one row per year, indexed by the year as an `int`, with the same
+  columns. Each year runs from the last close of the year before to the last close of the year; the first
+  year starts at the first close in the data, and the last year ends at the last close. Do not change
+  `levels`.
+
+  **`returns_bar_chart(returns, part_years=())`**
+  `returns` is a table like the one `calendar_returns` gives. Return a Figure with one group of bars per
+  year and one bar per column, side by side, so that:
+
+  - each column's bars come from their own `ax.bar` call, labelled with the column name, with a legend;
+  - bar heights are the returns **in percent**, standing on zero, with a line at zero and a y label in percent;
+  - every bar is labelled with its value to **one decimal place**, and no text on the chart shows more;
+  - the x tick labels are the years, with an asterisk after each year in `part_years` (`"2023*"`), and a
+    note on the figure starting with `"*"` explains what the asterisk means;
+  - the chart has a title.
+
+  Three tools the Understand tab only mentions in passing: to put bars side by side, give year `i` the x
+  position `i` and shift each column's bars by a fraction of the bar width (two columns of width 0.4 sit at
+  `i - 0.2` and `i + 0.2`); `ax.set_xticks(positions, labels)` puts a label under each group; and
+  `fig.text(x, y, note)` writes a note anywhere on the figure, with `x` and `y` running from 0 to 1 across it.
+
+  The scratch area builds `levels` for you: the model's growth of 100 beside the index. Use it to draw
+  Camille's chart with `part_years=(2023, 2026)` and look at it in the Plots tab.
+acceptance:
+  - "`calendar_returns` gives decimal returns per calendar year, indexed by year, with the first and last part years included"
+  - "Each year starts from the previous year's last close, so no day's move is lost between years"
+  - "`returns_bar_chart` draws grouped bars in percent, from a zero baseline, with a legend"
+  - "Every bar carries its value to one decimal place; part years are marked with an asterisk and explained"
+hints:
+  - "A calendar-year return needs two closes per year: where the year started and where it ended. Which close is the start of 2024, and which is the start of the very first year in the data?"
+  - "`levels.resample(\"YE\").last()` gives each year's last close, indexed by year-end dates, and `.index.year` turns those dates into years. For the chart: `ax.bar(x, heights, width, label=...)`, `ax.bar_label(bars, fmt=\"%.1f\")`, `ax.axhline(0)`, `ax.set_xticks` with `ax.set_xticklabels`, and `fig.text` for the note."
+  - "Build the starting values by putting the first row of `levels` in front of every year-end except the last one; dividing the year-ends by those starts and subtracting one gives every year's return, the first part year included. For the chart, give bar group `i` the x position `i`, and shift each column's bars by a fraction of the width so they sit side by side; draw `returns[column] * 100` and label the bars each time you call `bar`."
+  - |
+    ```
+    calendar_returns(levels):
+        ends   = each year's last close
+        starts = the first close, followed by every year-end except the last
+        returns = ends / starts - 1, as a table indexed by year (int)
+
+    returns_bar_chart(returns, part_years):
+        for each column, number k:
+            bars = draw returns[column] * 100 at positions + offset k, labelled column
+            label the bars with one decimal place
+        draw a line at zero; set ticks at the positions with year labels, "*" on part years
+        y label, title, legend, and a "* ..." note when there are part years
+    ```
+  - |
+    ```python
+    year_ends = levels.resample("YE").last()
+    starts = pd.concat([levels.iloc[[0]], year_ends.iloc[:-1]])
+    ```
+    Divide `year_ends.to_numpy()` by `starts.to_numpy()` (their dates differ, so compare them by position,
+    not by label), subtract one, and wrap the result in a DataFrame indexed by `year_ends.index.year`.
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.chart_design
+    prompt: "The chart shows the model at +12.4% in 2026* and the index at +6.3%. What should Camille say to the family about 2026?"
+    options:
+      - "The model is on course to beat the index by about six points this year"
+      - "From January to the end of October the model returned 12.4% and the index 6.3%; the year is not finished, and ten months of returns say nothing about November and December"
+      - "The model has beaten the index by six points over the whole period"
+      - "The model's annual return is about 15%, once the ten months are scaled up to twelve"
+    answer: 1
+    explain: >-
+      The asterisk is there for exactly this sentence. A part-year return is a fact about the months it covers;
+      scaling it up to a year assumes the rest of the year behaves the same, which is a forecast. And one good
+      year is not the whole record: over the full three years the model is 2.0% behind the index, because
+      2025 went the other way.
+  - id: u2
+    type: mcq
+    concept: ds.chart_design
+    prompt: "In 2024 the model fell 7.1% and the index 17.7%; in 2025 the model fell 1.5% while the index rose 17.8%. Why might the family find the calendar-year chart a rougher ride than the growth-of-100 chart suggested?"
+    options:
+      - "Because the bar chart is drawn wrongly"
+      - "Because calendar years are arbitrary cut points: the same three years can look steady as one line and erratic as four bars, and the bars show differences against the index that the growth lines hide where they cross"
+      - "Because bars exaggerate negative returns"
+      - "Because the calendar-year returns do not compound to the total return"
+    answer: 1
+    explain: >-
+      Both charts are drawn from the same levels and both are correct; the year returns do compound to the
+      three-year total. They answer different questions. A line of growth of 100 shows where the money got
+      to; bars by calendar year show how each year compared, and yearly differences against the index of ten
+      or more points are invisible on a line that ends only 2.3 points apart.
+debrief: >-
+  Look at how much of the work was not drawing. The first year had to be measured from the first close
+  rather than dropped, which is what `pct_change` on year-ends does by default; each year had to start from
+  the previous year's last close, not its own first; and the part years had to be marked. Every one of those
+  is a decision about what the family is entitled to compare. The bars themselves came out of four calls:
+  `bar`, `bar_label`, `axhline` and `set_xticklabels`.

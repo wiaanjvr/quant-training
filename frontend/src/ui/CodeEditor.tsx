@@ -14,10 +14,11 @@ interface Props {
   notes?: ReviewNote[]
   readOnly?: boolean
   path?: string
+  language?: 'python' | 'sql'
 }
 
 /** The Python editor. Ctrl/Cmd+Enter runs; Ctrl/Cmd+Shift+Enter submits. */
-export function CodeEditor({ value, onChange, onRun, onSubmit, errorLine, notes, readOnly, path }: Props) {
+export function CodeEditor({ value, onChange, onRun, onSubmit, errorLine, notes, readOnly, path, language = 'python' }: Props) {
   const editorRef = useRef<MonacoEditor | null>(null)
   const decorations = useRef<ReturnType<MonacoEditor['createDecorationsCollection']> | null>(null)
   const handlers = useRef({ onRun, onSubmit })
@@ -68,7 +69,7 @@ export function CodeEditor({ value, onChange, onRun, onSubmit, errorLine, notes,
   return (
     <Editor
       path={path}
-      language="python"
+      language={language}
       theme="lamplight"
       value={value}
       onChange={(next) => onChange?.(next ?? '')}
@@ -84,7 +85,7 @@ export function CodeEditor({ value, onChange, onRun, onSubmit, errorLine, notes,
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
         padding: { top: 14, bottom: 14 },
-        tabSize: 4,
+        tabSize: language === 'sql' ? 2 : 4,
         insertSpaces: true,
         automaticLayout: true,
         renderLineHighlight: 'line',

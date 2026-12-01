@@ -1,0 +1,127 @@
+id: A3.P1.part3
+title: "Part 3: The screen"
+type: data
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/market/securities.csv, v1/market/fundamentals.csv, v1/market/prices.csv]
+concepts: [ds.pandas_filtering, ds.pandas_sorting, ds.numpy_vectorisation, ds.chart_design, py.default_args]
+revisits: [ds.pandas_groupby, ds.winsorisation, ds.missing_data]
+limits: {run_s: 10, check_s: 8, cpu_s: 40, wall_s: 60}
+brief: |
+  Now the analysts can ask their questions. Tobias's specification for the last part:
+
+  > **`screen(universe, rank_by, *, max_pe=None, max_pb=None, max_ev_ebitda=None, max_debt_to_equity=None,
+  > min_fcf_yield=None, min_dividend_yield=None, min_roe=None, sectors=None, top=None, limits=(0.05, 0.95))`**
+  >
+  > `rank_by` is a list or tuple naming one or more of the seven metrics. Anything else in it, or nothing
+  > at all, raises `ValueError`.
+  >
+  > | Better when lower | Better when higher |
+  > |---|---|
+  > | `pe`, `pb`, `ev_ebitda`, `debt_to_equity` | `fcf_yield`, `dividend_yield`, `roe` |
+  >
+  > **Score.** A company's score is the average, over the metrics in `rank_by`, of its sector z-score
+  > (part 2, with `limits`) signed so that better is positive: minus the z-score for a lower-is-better
+  > metric, the z-score itself otherwise. A company whose z-score is undefined for any metric in `rank_by`
+  > has no score. Scores are computed on the whole universe **before** any criterion is applied: a
+  > company's standing in its sector must not depend on which other companies a screen happens to keep.
+  >
+  > **Criteria.** Each `max_` keeps the companies whose value is defined and at most the limit; each
+  > `min_` keeps those whose value is defined and at least the limit; `sectors` keeps the companies in
+  > one of the sectors named (a list, tuple or set). A criterion left as `None` is not applied; any other
+  > value is, including 0 and an empty collection.
+  >
+  > **Result.** A new DataFrame indexed by `ticker`, with the columns `name`, `sector`, the metrics of
+  > `rank_by` in the order given (their values from the universe), and `score`. Its rows are the companies
+  > that pass every criterion: highest score first, equal scores in ticker order, then the companies with
+  > no score, in ticker order. If `top` is given, only the first `top` rows. The universe is not changed.
+  >
+  > **Speed.** The v0 approach, extended to this specification, is in your workspace as
+  > `screener_v0_loops.py`: lists of dicts and loops, correct and slow. On an invented universe of 50,000
+  > companies your screen must give the same ranking, in under a second and in at most half the time the
+  > loops take.
+  >
+  > **`plot_scores(result, title)`** returns a matplotlib Figure for the Screener terminal: one horizontal
+  > bar per company in `result` that has a score, in the result's order with the best at the top, labelled
+  > by ticker, each bar running from zero to the score. A score is a distance from the sector average, so
+  > zero is marked with a vertical line and must be on the axis. The x-axis is labelled with the unit
+  > (standard deviations from the sector average) and the chart carries the title given.
+  >
+  > T.H.
+
+  The starter includes the reference solutions to parts 1 and 2. To compare with the loops yourself:
+  `from screener_v0_loops import to_records, screen_loops`, then `screen_loops(to_records(universe),
+  ["pe"])` returns `(ticker, score)` pairs in ranked order.
+acceptance:
+  - "`screen` returns `name`, `sector`, the `rank_by` metrics and `score`, indexed by ticker, best first, ties by ticker, unscored last"
+  - "Scores are signed sector z-scores averaged over `rank_by`, computed on the whole universe before any criterion"
+  - "Undefined values fail every criterion; 0 and empty collections are criteria; unknown or empty `rank_by` raises ValueError"
+  - "It agrees with `screener_v0_loops.py` and is at least twice as fast on 50,000 companies"
+  - "`plot_scores` draws one bar per scored company from zero, best at the top, with zero marked, the unit on the axis and the title"
+hints:
+  - "Separate three questions: what is each company's score, which companies pass, and in what order do they appear? The first is answered for the whole universe before the second is asked. For the chart, ask what zero means for a score."
+  - "Multiply part 2's z-scores by a Series of +1 and -1 per metric and take `mean(axis=1, skipna=False)`, so that one undefined metric leaves no score. Build the criteria as one boolean Series, starting all True and combined with `&=`; comparisons with NaN are False. `sort_values` accepts the index name `ticker` in `by`, a list for `ascending`, and `na_position`. For the chart: `ax.barh`, `ax.invert_yaxis`, `ax.axvline(0)`."
+  - "Check `rank_by` first and raise if it is empty or names anything outside the seven. Compute the signed z-scores for the whole universe and average them across the row, keeping NaN. Start a mask of True; for every criterion that is not None, `&=` the comparison of its column with the limit, and for `sectors` use `isin(list(sectors))`. Select the passing rows and the columns, add the score, sort by score descending and ticker ascending with NaN last, and take `head(top)` if `top` is given. For the chart, drop the NaN scores, draw `barh` with the tickers and scores, invert the y-axis so the first row is at the top, add `axvline(0)`, an x-label naming standard deviations from the sector average, and the title."
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.pandas_sorting
+    prompt: "A screen on P/E, EV/EBITDA and free-cash-flow yield, with debt-to-equity at most 1.0, puts Corran Apparel (CRA) at the top. Naledi asks whether she can add it to client portfolios. What is the right answer?"
+    options:
+      - "Yes: it is the cheapest company in the universe on three measures at once, and modestly borrowed"
+      - "No. The score says that on last year's accounts and one day's price, CRA's multiples are low compared with the other consumer discretionary companies. It says nothing about why: earnings about to fall, a business in decline, or a genuine opportunity. It tells an analyst where to start reading"
+      - "Only once the screen has been re-run every week for a quarter and CRA has stayed at the top"
+      - "No, because a score of 1.67 standard deviations is not statistically significant"
+    answer: 1
+    explain: >-
+      A screen is a filter for fundamental work, not a judgement. Low multiples are as often a warning as an
+      opportunity: the market may be pricing in a fall in earnings that last year's accounts cannot show.
+      The score also only compares CRA with a handful of companies in its own sector, on one snapshot. Re-running
+      it, or adding criteria, changes how narrow the list is, not what kind of list it is. Deciding whether
+      CRA belongs in a client's portfolio is the analysis the screen exists to focus.
+  - id: u2
+    type: mcq
+    concept: ds.missing_data
+    prompt: "Tobias wonders whether the value screen 'would have worked'. He proposes to run it on today's universe and compare the past year's price return of its top ten with the rest, using `prices.csv`. What is wrong with that test?"
+    options:
+      - "Nothing: the prices cover three years, so one year of returns is fully observed"
+      - "`securities.csv` holds the companies listed today, so any that failed or were taken over during the year are missing (survivorship), and the screen would be selecting on FY2025 accounts and today's prices, which nobody had a year ago (look-ahead)"
+      - "Ten companies are too few; the top twenty would make the test fair"
+      - "Price returns must be converted to a single currency first, and then the test is sound"
+    answer: 1
+    explain: >-
+      Two biases at once. The universe is today's constituents: companies that collapsed or were delisted
+      during the year are not in it, so every group drawn from it looks better than the opportunity set
+      really was. And the screen ranks on figures that did not exist at the start of the year: FY2025
+      accounts were published in 2026, and the multiples use today's price, which already contains the
+      return being "explained". An honest test needs the universe and the accounts as they stood at each
+      date, including the companies that later disappeared, which is work for module C8. Even then it
+      would be evidence about the past, not a forecast. Converting currencies is a real issue for a
+      sterling client, but it fixes neither bias.
+  - id: u3
+    type: mcq
+    concept: ds.pandas_groupby
+    prompt: "Castlegate Property (CGP) trades on 12.3 times earnings and Aldermoor Systems (ALD) on 18.0. Yet `screen(universe, [\"pe\"])` ranks ALD first of 54 and CGP 44th. Why, and what does the sector-relative view not tell you?"
+    options:
+      - "The screen has a bug: a lower P/E should always rank higher"
+      - "Each is compared with its own sector. ALD is the cheapest technology company by far (its peers trade at 30 to 37), while CGP is the dearest of the property companies (7 to 12). The view assumes sector multiples differ for structural reasons, so it cannot say whether a whole sector is cheap or dear: the cheapest technology share may still be expensive in absolute terms"
+      - "ALD has higher ROE, and the screen always includes ROE in the score"
+      - "Winsorisation clipped CGP's P/E upwards, which made it look expensive"
+    answer: 1
+    explain: >-
+      Sector-relative ranking asks "cheap for what it is". Property companies are valued on low earnings
+      multiples because their earnings are mostly rent on heavily borrowed assets; software companies grow
+      and need little capital, and have always been priced higher. Measuring each against its own sector
+      removes that structural difference, which is why ALD rises and CGP falls. The price is a blind spot:
+      if every technology share is overvalued, the cheapest of them is merely the least overvalued, and a
+      purely sector-relative screen will never notice. That is a reason to look at both views, not to
+      trust either alone.
+debrief: >-
+  You rebuilt v0 and proved the rebuild against it, position by position, on fifty thousand companies,
+  which is how a legacy system should be replaced: in parallel, reconciled, then switched. Notice what made
+  the pandas version both fast and right. Every rule is written once, over whole columns: one mask per
+  criterion, one signed average for the score, one sort with an explicit tie-break. The loops spell the same
+  rules out company by company, and a slip in any one branch would be invisible. And notice the order:
+  scored first, filtered second, so that asking a narrower question never changes the answer to the
+  broader one.

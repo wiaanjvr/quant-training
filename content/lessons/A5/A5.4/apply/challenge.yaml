@@ -1,0 +1,120 @@
+id: A5.4.apply
+title: The Okafor look-through
+type: data
+brief_mode: specified
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.recursive_ctes, sql.ctes]
+revisits: [sql.group_by]
+limits: {check_s: 4}
+brief: |
+  Camille Laurent is preparing the Okafor family's annual review, and the family has asked a simple
+  question: what is all of it worth?
+
+  > The client list will not tell you. The Okafors' money sits in two trusts. The trusts own companies,
+  > one company is owned by both trusts, some companies own other companies, and the family trust has a
+  > fifth of a venture partnership it shares with the Hartwells. Each company holds its own account with
+  > us. Client Advisory has typed the whole structure into a register. I need the household's share of
+  > every account it reaches, however many levels down. C.L.
+
+  The register is in your database alongside the firm's tables:
+
+  | Table | One row is |
+  |---|---|
+  | `entities` | a household, trust, foundation, estate, company or partnership: `entity_id`, `name`, `kind`, and `base_currency` for households |
+  | `ownership` | `owner_id` holds `percent` per cent of `owned_id` (a shareholding or a beneficial interest); 100 means all of it |
+  | `entity_accounts` | the legal holder (`entity_id`) of each account (`account_id`) |
+
+  The Okafor household is the entity `OKF`. Its base currency is the US dollar.
+
+  **Acceptance specification.** Return one row for every account whose holder the Okafor household
+  reaches through the register, with these columns, named exactly so and in this order:
+
+  | Column | Meaning |
+  |---|---|
+  | `account_id` | the account |
+  | `holder_id` | the entity that holds it |
+  | `effective_share` | the household's share of the holder: for each path of ownership from `OKF` down to the holder, multiply the percentages along it (as decimals: 75 per cent is 0.75), then add up the paths; rounded to 6 places |
+  | `value_usd` | the account's holdings plus its cash (all its transactions), in US dollars at the rates of 30 October 2026, rounded to cents; an account with no transactions has no cash |
+  | `attributable_usd` | `effective_share` times `value_usd`, both unrounded, then rounded to cents |
+
+  Sort by `account_id`. Column names, their order and the row order are part of the specification.
+  Camille expects more companies to be added below the existing ones, so the query must not depend on
+  how many levels the structure has today. A depth guard is sensible, provided it allows at least 30
+  levels.
+acceptance:
+  - "Every account the household reaches, at any depth, and no other, with the five columns as specified"
+  - "Shares multiply down each path and add across paths, so an entity owned through two routes gets both"
+  - "Account values include cash, with 0 cash for an account that has no transactions"
+  - "The rows add up to the household's attributable total; sorted by `account_id`"
+hints:
+  - "Write down, on paper, every route from OKF to each account holder and the percentages on it. Which holder can be reached by more than one route? What should happen to the shares along one route, and across two routes?"
+  - "A recursive CTE: an anchor that selects OKF's direct holdings, `UNION ALL`, and a step that joins the CTE to `ownership` to go one level down, multiplying the running share. Then a `GROUP BY` over the walk to add the routes up. The account values are the per-account steps from the Implement stage."
+  - "Carry three things in each row of the walk: the entity reached, the share along this route, and the depth (start at 1, add 1 per step, and stop the step at 30). Use `UNION ALL`, not `UNION`: two routes that arrive at the same entity with the same share and depth would otherwise look like one duplicated row and lose one of them. Group the walk by entity and `SUM` the shares, then join `entity_accounts` and the account values."
+  - |
+    ```
+    WITH RECURSIVE walk(entity_id, share, depth) AS (
+        anchor: owned_id, percent / 100.0, 1     from ownership where owner is OKF
+        UNION ALL
+        step:   child, share times percent / 100.0, depth + 1
+                from walk joined to ownership on owner = walk's entity
+                while depth is below 30
+    ),
+    effective AS (entity_id, sum of share, grouped by entity),
+    held, cash, valued AS (the account values, as in the Implement stage)
+    SELECT account, holder, effective share, value, share times value
+    FROM effective joined to entity_accounts joined to valued
+    ORDER BY account
+    ```
+  - |
+    ```sql
+    WITH RECURSIVE walk(entity_id, share, depth) AS (
+        SELECT owned_id, percent / 100.0, 1
+        FROM ownership
+        WHERE owner_id = 'OKF'
+        UNION ALL
+        SELECT o.owned_id, w.share * o.percent / 100.0, w.depth + 1
+        FROM walk AS w
+        JOIN ownership AS o ON o.owner_id = w.entity_id
+        WHERE w.depth < 30
+    ),
+    ...
+    ```
+    The rest is a `GROUP BY` over `walk` and the account values.
+understanding:
+  - id: u1
+    type: numeric
+    concept: sql.recursive_ctes
+    prompt: "What is the Okafor household's attributable total, the sum of your `attributable_usd` column? Give it to the nearest US dollar."
+    answer: 48508263
+    tolerance: 1
+    explain: >-
+      48,508,263.23 US dollars. The three accounts of the Okafor Family Trust's client record alone come to
+      40.1 million; the look-through adds Ikenga Capital's account in full (half through each trust),
+      45 per cent of the Ridgeway property company's rand account four levels down, and a fifth of Hartwell
+      Ventures' account, which belongs to a different client record altogether.
+  - id: u2
+    type: mcq
+    concept: sql.having
+    prompt: >-
+      Camille also wants the entities the household reaches by more than one route, because those are the
+      ones a client is most likely to ask about. Your walk has one row per route. Which ending lists them?
+    options:
+      - "`SELECT entity_id FROM walk WHERE COUNT(*) > 1`"
+      - "`SELECT entity_id FROM walk GROUP BY entity_id HAVING COUNT(*) > 1`"
+      - "`SELECT entity_id FROM walk GROUP BY entity_id HAVING SUM(share) > 1`"
+      - "`SELECT DISTINCT entity_id FROM walk`"
+    answer: 1
+    explain: >-
+      "More than one route" is a fact about a group of rows, so it is tested after grouping, in `HAVING`; an
+      aggregate in `WHERE` is an error. Testing the summed share instead finds nothing here, because Ikenga's
+      two routes add up to exactly 1.0, and a share can never exceed 1 in a sound register. `DISTINCT` lists
+      every entity once, whatever the number of routes.
+debrief: >-
+  Two things in your query did the real work. `UNION ALL` kept both routes to Ikenga Capital: each
+  arrives with a share of 0.5 at depth 2, so plain `UNION` would have seen one duplicated row and quietly
+  thrown half the company away. And aggregating after the recursion, not inside it, turned the routes into
+  one effective share per entity; SQLite does not allow an aggregate in the recursive step at all. Notice
+  also what the register did that the client list could not: one of the six accounts belongs to the
+  Hartwells' client record, and the Okafors still own a fifth of it.

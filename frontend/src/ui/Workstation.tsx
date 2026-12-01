@@ -30,7 +30,7 @@ function Scratchpad() {
       try { window.localStorage.setItem('quantum.scratch', source) } catch { /* private mode */ }
       const { execution: result } = await api.runScratch(pid, source)
       setExecution(result)
-      setTab(result.figures.length > 0 && !result.stdout ? 'plots' : 'output')
+      setTab(result.figures.length + (result.plotly?.length ?? 0) > 0 && !result.stdout ? 'plots' : 'output')
     } catch (error) {
       fail(error)
     } finally {
@@ -50,12 +50,12 @@ function Scratchpad() {
         <Tabs active={tab} onChange={setTab} tabs={[
           { id: 'output', label: 'Output', badge: execution?.error ? '!' : undefined, tone: 'bad' },
           { id: 'variables', label: 'Variables', badge: execution?.variables.length || undefined },
-          { id: 'plots', label: 'Plots', badge: execution?.figures.length || undefined },
+          { id: 'plots', label: 'Plots', badge: (execution?.figures.length ?? 0) + (execution?.plotly?.length ?? 0) || undefined },
         ]} />
         <div className="min-h-0 flex-1 overflow-y-auto">
           {tab === 'output' && <OutputView execution={execution} />}
           {tab === 'variables' && <VariablesView variables={execution?.variables ?? []} />}
-          {tab === 'plots' && <PlotsView figures={execution?.figures ?? []} />}
+          {tab === 'plots' && <PlotsView figures={execution?.figures ?? []} plotly={execution?.plotly ?? []} />}
         </div>
       </div>
     </div>
@@ -255,11 +255,23 @@ function Queue({ onOpenLesson, onOpenDrill }: { onOpenLesson: (id: string) => vo
         <section className="panel p-5">
           <h2 className="label mb-2">This workstation</h2>
           <p className="text-[12.5px] leading-relaxed text-paper-dim">
-            Python 3.12 in an isolated sandbox: no network, no access outside your workspace, time and memory limits.
-            Installed libraries: <span className="font-mono text-brass-bright">numpy pandas scipy matplotlib</span>.
+            Python 3.12 and SQLite in an isolated sandbox: no network, no access outside your workspace, time and
+            memory limits. Installed libraries: <span className="font-mono text-brass-bright">numpy pandas scipy
+            matplotlib seaborn plotly polars pyarrow pydantic pytest</span>.
           </p>
-          <Meter value={state.modules.A1 ? state.modules.A1.lessons_mastered / Math.max(1, state.modules.A1.lessons_total) : 0} className="mt-4" />
-          <p className="mt-1.5 font-mono text-[11px] text-paper-faint">Python Foundations: {state.modules.A1?.lessons_mastered ?? 0} of {state.modules.A1?.lessons_total ?? 0} lessons mastered</p>
+          {(() => {
+            // progress in the module the player is working on now, or the first not yet mastered
+            const activeModule = active[0]?.module_id ?? available[0]?.module_id
+              ?? Object.keys(state.modules).find((id) => state.modules[id].available && !state.modules[id].mastered) ?? 'A1'
+            const info = state.modules[activeModule]
+            const name = curriculum.tracks.flatMap((t) => t.modules).find((m) => m.id === activeModule)?.name ?? activeModule
+            return (
+              <>
+                <Meter value={info ? info.lessons_mastered / Math.max(1, info.lessons_total) : 0} className="mt-4" />
+                <p className="mt-1.5 font-mono text-[11px] text-paper-faint">{name}: {info?.lessons_mastered ?? 0} of {info?.lessons_total ?? 0} lessons mastered</p>
+              </>
+            )
+          })()}
         </section>
       </aside>
     </div>
@@ -280,7 +292,8 @@ export function Workstation() {
   const drillId = overlay.drillId
   const lesson = lessonId ? curriculum.lessons[lessonId] : null
   const track = lesson ? trackOf(curriculum, lesson.module_id) : null
-  const environment = lessonId || drillId ? track?.environment ?? 'programming' : 'markets'
+  const module = lesson ? track?.modules.find((m) => m.id === lesson.module_id) : null
+  const environment = lessonId || drillId ? module?.environment ?? track?.environment ?? 'programming' : 'markets'
   const toQueue = () => {
     void refresh()
     open({ kind: 'workstation' })

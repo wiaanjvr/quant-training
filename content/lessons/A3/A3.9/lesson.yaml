@@ -1,0 +1,160 @@
+id: A3.9
+title: "Matplotlib: charts an investment committee can read"
+npc: eleanor
+location: boardroom
+estimated_minutes: 85
+
+ticket:
+  subject: A two per cent lag drawn as a collapse
+  summary: >-
+    Eleanor rejected a performance chart whose truncated axis made a small lag look like a fall off a cliff.
+    She wants growth of 100 and drawdown on one page, drawn fairly, the same way every quarter.
+  dialog:
+    - who: eleanor
+      text: "Sit down. Do you know why I sent this chart back?"
+    - who: player
+      text: "The model's line drops from the top of the panel to the bottom."
+    - who: eleanor
+      text: "Over three years the model ended two per cent behind the index. Someone drew October on its own, on an axis from 110 to 117, and the committee spent twenty minutes on a collapse that never happened."
+    - who: eleanor
+      text: "I do not want prettier charts. I want fair ones. Growth of 100 from the day the model started, the drawdowns underneath, on one page, with axes that tell the truth about size."
+    - who: eleanor
+      text: "Build it so it comes out the same every quarter, whoever runs it. And put numbers on it only to the precision we actually have."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.subplots
+    prompt: "A grid of panels is made in one call. What does this print? Type the output exactly."
+    code: |
+      import matplotlib.pyplot as plt
+
+      fig, axes = plt.subplots(2, 3, sharex=True)
+      print(axes.shape, len(fig.axes))
+    answer: "(2, 3) 6"
+    explain: >-
+      `plt.subplots(2, 3)` returns one Figure and a two-dimensional array of Axes: two rows of three, so its
+      shape is `(2, 3)`. The Figure keeps a flat list of every Axes on it, six in all. Each Axes is a separate
+      panel with its own title and scales; `sharex=True` only ties their x scales together. With
+      `subplots(2, 1)` the array is one-dimensional, which is why `fig, (top, bottom) = plt.subplots(2, 1)`
+      unpacks cleanly.
+  - id: q2
+    type: predict
+    concept: fin.drawdown
+    prompt: "A price path is rebased and its drawdown measured. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      levels = pd.Series([80.0, 88.0, 72.0, 96.0])
+      growth = 100 * levels / levels.iloc[0]
+      drawdown = levels / levels.cummax() - 1
+      print(growth.iloc[-1], round(drawdown.min(), 4))
+    answer: "120.0 -0.1818"
+    explain: >-
+      Growth of 100 divides every level by the first one, 80, so 96 becomes 120.0: up 20% since the start.
+      The drawdown compares each level with the highest level so far. The peak before the fall is 88, not
+      the starting 80, so the worst point is 72 / 88 - 1 = -0.1818. Measuring the fall from the start (72 /
+      80 - 1 = -0.10) would understate it by almost half.
+  - id: q3
+    type: numeric
+    concept: fin.compounding
+    prompt: >-
+      A model holds 60% in share A and 40% in share B, bought at the same moment and held without
+      rebalancing. Since then A has risen 20% and B has fallen 10%. What is the model's growth of 100 today?
+    answer: 108
+    tolerance: 0.05
+    explain: >-
+      A basket bought once and held is worth the weighted sum of its holdings' growth of 100, using the
+      weights on the day it was bought: 0.6 x 120 + 0.4 x 90 = 72 + 36 = 108. Its weights are no longer 60/40
+      (A is now 72 / 108 = two thirds of it), which is exactly what "held without rebalancing" means.
+  - id: q4
+    type: mcq
+    concept: ds.chart_design
+    prompt: >-
+      A bar chart shows calendar-year returns of 4.1%, 5.0% and 3.9% on a y-axis that runs from 3.5% to 5.5%.
+      What is wrong with it?
+    options:
+      - "Nothing: fitting the axis to the data makes the differences easier to see"
+      - "Bars show a value by their length, so with the baseline at 3.5% the 5.0% bar is nearly four times as long as the 3.9% bar; a bar chart's axis must start at zero"
+      - "Returns should be drawn on a logarithmic axis"
+      - "Returns should be shown as decimals, not percentages"
+    answer: 1
+    explain: >-
+      The eye reads a bar by its length. From a 3.5% baseline the bars are 0.6, 1.5 and 0.4 long, so a year
+      that was 1.1 points better looks almost four times as good. Lines are read by position, so a line chart
+      may leave zero out; bars may not. If the differences between bars are too small to see from zero, that
+      is the honest message: they are small.
+  - id: q5
+    type: mcq
+    concept: ds.chart_design
+    prompt: "On a logarithmic y-axis, which two moves are drawn the same height?"
+    options:
+      - "100 to 120, and 1,000 to 1,020"
+      - "100 to 200, and 1,000 to 2,000"
+      - "100 to 200, and 1,000 to 1,100"
+      - "100 to 150, and 1,000 to 1,050"
+    answer: 1
+    explain: >-
+      A log axis spaces values by their ratio, so every doubling is the same height wherever it happens. On a
+      linear axis 1,000 to 2,000 would be ten times as tall as 100 to 200, although an investor in either
+      doubled their money. That is why long histories of growth belong on a log scale: equal heights mean
+      equal percentage changes, which is what a client actually experienced.
+  - id: q6
+    type: mcq
+    concept: ds.chart_design
+    prompt: "The model's growth of 100 at the end of October 2026 is 111.629676. Which label belongs on the committee's chart?"
+    options:
+      - "111.629676, because it is the exact value"
+      - "111.6, because the prices behind it are quoted to the cent and further digits are noise the committee would read as information"
+      - "112, because whole numbers are easier to read"
+      - "11.6%, because a level should always be converted to a return"
+    answer: 1
+    explain: >-
+      A number printed on a chart is a claim about how precisely it is known. The inputs are closing prices to
+      the cent, so a growth of 100 is good to about a tenth of a point; six decimals invite the reader to
+      compare digits that mean nothing. Rounding to 112 goes too far the other way: it would blur the 2.3
+      point gap the committee needs to see.
+
+explore:
+  intro: |
+    **The rejected chart is in the playground.** It draws the Core Equity model (ten US-listed shares, 10% each,
+    bought on 1 November 2023 and held) against the index for October 2026 on an axis from 110 to 117. Below
+    it is forty years of a fictional balanced mandate, drawn on an ordinary linear axis.
+
+    Run it and look at the Plots tab. Nothing here is graded. Each experiment is detected automatically when you
+    run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Show the committee the whole record: set `start` to `\"2023-11-01\"`, delete the `ax.set_ylim(110, 117)` line, and run. Where has the collapse gone?"
+      insight: >-
+        The two lines travel together through a bear market and a recovery, and October is a small step at the
+        far right. Nothing about the data changed: only the window and the axis did. Choosing a short window and
+        a tight axis is the commonest way to mislead with a perfectly accurate line.
+    - id: e2
+      prompt: "Measure the drawdown on month-end values: `monthly = model.resample(\"ME\").last()`, then `monthly_drawdown = monthly / monthly.cummax() - 1`. Print `monthly_drawdown.min()` beside the daily figure."
+      insight: >-
+        About -15.6% against -21.4% on daily closes. The worst day, 10 May 2024, fell in the middle of a month,
+        so the month-end values never see it. Sampling more coarsely can only hide falls, never add them: the
+        drawdown a client lived through is measured on the finest data you have.
+    - id: e3
+      prompt: "Put the forty-year chart on a logarithmic scale with `ax2.set_yscale(\"log\")`, run, and compare the late 1980s with the last decade."
+      insight: >-
+        On the linear axis the first fifteen years lie flat along the floor and every recent wobble looks
+        dramatic, only because the numbers are bigger. On the log axis equal heights are equal percentage moves,
+        so a bad year in 1990 and a bad year in 2020 look as bad as each other, which is how they felt.
+
+capability:
+  id: committee_chart_pack
+  name: Committee chart pack
+  description: >-
+    Growth of 100, relative performance and drawdown drawn to the firm's rules for honest axes and honest
+    precision, the same way every quarter, ready for the investment committee's papers.
+
+debrief:
+  - who: eleanor
+    text: "The committee read the page in two minutes and argued about the right thing for twenty: whether a two per cent lag over three years matters."
+  - who: eleanor
+    text: "Nobody asked why the line fell off a cliff, because it no longer does. That is the job."
+  - who: eleanor
+    text: "Tobias has a question about valuations that he says needs more than a line chart. I suspect he means dots."

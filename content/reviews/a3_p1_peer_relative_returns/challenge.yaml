@@ -1,0 +1,37 @@
+id: R.a3_p1_peer_relative_returns
+title: Unusual for a balanced client?
+type: review
+brief_mode: scaffolded
+npc: camille
+concepts: [ds.winsorisation, ds.pandas_groupby]
+brief: |
+  > Before the annual reviews I want to know which clients' returns were unusual for clients like them.
+  > A cautious client up 4% may be doing better, relative to the others, than an adventurous one up 9%.
+  > And one family's private-company sale should not set the scale for everybody.
+  >
+  > Write **`profile_zscores(clients)`**. `clients` is a DataFrame indexed by `client_id` with the
+  > columns `risk_profile` and `one_year_return` (a decimal; NaN for a client who joined during the
+  > year). Return a Series named `z`, with the same index in the same order:
+  >
+  > 1. winsorise the returns across all clients at their 5th and 95th percentiles (pandas' default
+  >    quantiles, over the defined returns);
+  > 2. z = (winsorised return − profile mean) / profile standard deviation, within each risk profile,
+  >    with the sample standard deviation (pandas' default).
+  >
+  > A missing return stays missing and counts towards nothing. A profile with fewer than two returns,
+  > or whose returns are all equal, gives NaN, never an infinity. Leave `clients` as it is.
+  >
+  > Camille
+acceptance:
+  - "`profile_zscores` returns a Series named `z` with the clients' index, in order"
+  - "Returns are clipped at the 5th and 95th percentiles of all clients, then standardised within each risk profile"
+  - "Missing returns stay NaN and move nobody; a profile with no spread gives NaN; `clients` is unchanged"
+hints:
+  - "Two steps with two different scopes: which step looks at every client at once, and which looks only at the clients of one risk profile?"
+  - "`Series.quantile` and `Series.clip` for the first step; `groupby(clients[\"risk_profile\"]).transform(\"mean\")` and `.transform(\"std\")` for the second, which line each client up with their own profile's figures. `Series.where(spread > 0)` blanks the profiles with no spread."
+  - "`returns = clients[\"one_year_return\"]`; `clipped = returns.clip(returns.quantile(0.05), returns.quantile(0.95))`; group `clipped` by the risk profile column; subtract the transformed mean, divide by the transformed std, keep it only where the std is above zero, and rename the Series to `z`."
+debrief: >-
+  The same two steps as the screener's sector scores, in a setting with nothing to do with valuation:
+  bound the extremes across everyone, then measure each person against their own peers. Notice what the
+  answer is not. A z-score of 2 for a cautious client says their return was unusual among cautious
+  clients this year. It does not say their portfolio is wrong, or that it will be unusual again.

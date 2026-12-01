@@ -1,0 +1,55 @@
+id: A5.2.apply
+title: The Blackwater that doubled
+type: debugging
+brief_mode: specified
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.join_cardinality, sql.inner_outer_joins]
+revisits: [se.assertions, sql.relational_model, ds.pandas_merge]
+brief: |
+  The firm's price vendor now delivers its feed **per exchange listing** instead of per company. Dev loaded
+  it into two new tables: `listings` (one row per security per exchange it trades on, with `is_primary` set
+  to 1 for the security's main listing) and `listing_prices` (one close per listing per day for October
+  2026). Camille Laurent's valuation report reads its prices from them, and its first run went out wrong.
+
+  > The Nkosi Family Trust's pack (client `C023`) valued the family's rand account at about R560.4 million.
+  > The holdings book, which reconciles with the custodian every night, says R495.5 million. The sterling
+  > and dollar accounts look right. Fix the report before Lerato sends the corrected pack. C.L.
+
+  The report is in your editor. It has **one defect**. Find it and fix it in the query, so that:
+
+  - it returns one row per position the family holds, each valued at the close of the security's
+    **primary** listing on 30 October 2026, with the same seven columns, in the same order, sorted by
+    `account_id` and then `ticker`;
+  - each account's `market_value` figures add up to the same total as `holdings.market_value`, to the cent;
+  - the vendor's data is left exactly as delivered: the second listing is a fact about the market, not a
+    mistake to delete;
+  - the report stays right next month, when the vendor adds secondary listings for more companies.
+
+  Your script may contain checking queries before the report; the rows of the last query are assessed.
+acceptance:
+  - "One row per position of the Nkosi family, each priced at its primary listing's close on 30 October 2026"
+  - "Each account's total agrees with `holdings` to the cent"
+  - "`listings` and `listing_prices` are unchanged"
+  - "The fix holds for any secondary listing, not only this one"
+hints:
+  - "Count first. How many positions does the family hold according to `holdings`, and how many rows does the report return? Which position appears more than once, and how do its copies differ?"
+  - "This is join cardinality. A join returns one row per matching pair: look at how many rows `listings` has for that ticker, at its key, and at the `is_primary` column."
+  - "The report should meet exactly one listing per security, the primary one. That is a condition on the join between `holdings` and `listings`. Deleting the vendor's row, dropping one exchange by name or using DISTINCT would hide this week's symptom, not fix the join."
+  - |
+    ```
+    JOIN listings l ON same ticker AND it is the primary listing
+    ```
+    Then compare each account's rows with `holdings` (a break query that returns the positions whose
+    report value differs from `holdings.market_value` by a cent or more should return nothing).
+  - |
+    ```sql
+    JOIN listings AS l ON l.ticker = h.ticker AND l.is_primary = 1
+    ```
+debrief: >-
+  `listings` is keyed by listing, not by security, so joining it on `ticker` alone is one-to-many for any
+  security with more than one listing. Nothing in the query was wrong for 59 of the 60 companies, which is
+  exactly why it passed every eyeball check until a dual-listed share met the one family that held it.
+  The condition `is_primary = 1` restores the relationship the report assumed: one price per security. The
+  reconciliation against `holdings` is what turns that assumption into something you have checked.

@@ -1,0 +1,36 @@
+id: R.a3_13_signed_off_delivery
+title: The files Compliance signed
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [se.reproducibility]
+brief: |
+  > Month-end statements go to the printer from a delivery folder, and Compliance signs off each file
+  > in it by its SHA-256 fingerprint. Twice this year a file was "just tidied" after sign-off. I would
+  > like the job to check before anything is printed.
+  >
+  > Write **`delivery_problems(folder, signed_off)`**. `signed_off` maps a file name to the fingerprint
+  > Compliance approved. Look at every file directly inside `folder` and return a list of problems, as
+  > text, sorted A to Z:
+  >
+  > - `"<name>: missing"` for a signed-off file that is not there;
+  > - `"<name>: changed"` for a file whose bytes no longer have the approved fingerprint;
+  > - `"<name>: not signed off"` for a file in the folder that Compliance never saw.
+  >
+  > An empty list means the delivery is exactly what was approved. Do not change any file.
+  >
+  > Dev
+acceptance:
+  - "A delivery that matches its sign-off gives `[]`"
+  - "Missing, changed and unexpected files are each reported in the specified words, sorted"
+  - "A file re-saved with Windows line endings counts as changed: the fingerprint is of bytes"
+hints:
+  - "Three questions, one per kind of problem: which approved names are absent, which present files have a different fingerprint, and which present files were never approved? Sets of names answer two of them."
+  - "`Path(folder).iterdir()` with `is_file()` lists what is there; `hashlib.sha256(path.read_bytes()).hexdigest()` fingerprints the bytes. Set differences between the names in the folder and the keys of `signed_off` find the missing and the unexpected."
+  - "Build `present = {path.name: path for path in Path(folder).iterdir() if path.is_file()}`. For each name in `signed_off`: `missing` if it is not in `present`, `changed` if its fingerprint differs. For each name in `present` that is not in `signed_off`: `not signed off`. Return the list sorted."
+debrief: >-
+  A sign-off by fingerprint is a promise about bytes, which is why a file "just tidied" in a spreadsheet,
+  or saved again with different line endings, shows up as changed even when every number in it is the
+  same. That strictness is the point: nobody has to argue about whether a change mattered, because any
+  change sends the file back for approval. The third kind of problem matters as much as the other two.
+  A file Compliance never saw is the easiest way for something unapproved to reach a client.

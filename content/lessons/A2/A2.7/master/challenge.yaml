@@ -1,0 +1,107 @@
+id: A2.7.master
+title: "Assessment: the drawdown monitor"
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [py.iterators, py.generators, py.lazy_pipelines]
+revisits: [py.accumulators, py.files, py.loops]
+brief: |
+  Ingrid Solberg, Head of Risk, has heard that the vendor's files can now be read without incident. Her
+  request arrives as a specification: what the pieces must do, and nothing about how.
+
+  > Risk needs a drawdown monitor for the firm's largest holdings. It will run first over ten years of
+  > daily closes and will then be attached to the live feed, which has no end. Nothing in it may wait for
+  > the last record, because there will not be one.
+  >
+  > We take closes from two vendors, and each drops days that the other has. For HLX they are in
+  > `closes_primary.csv` and `closes_backup.csv`: a header, then lines of `date,close`, oldest first.
+  > Dates are written like `2020-03-18`, so comparing two dates as text compares them in time.
+  >
+  > **`CloseHistory(path)`**: an object I can loop over as often as I like. Every loop starts at the
+  > first line of the file and yields `(date, close)` pairs, the date as text and the close as a float,
+  > reading the file as it goes. Two loops over the same object must not disturb each other.
+  >
+  > **`merge_closes(primary, backup)`**: each argument is an iterable of `(date, close)` pairs in date
+  > order. Yield one pair for every date that either of them has, in date order: the primary's pair when
+  > the primary has that date, otherwise the backup's. Read no further ahead than one pair from each.
+  >
+  > **`drawdowns(closes)`**: for each `(date, close)`, yield `(date, drawdown)`. The drawdown is the
+  > close relative to the highest close so far, as a decimal: `0.0` at a new high, `-0.25` when the close
+  > is a quarter below it.
+  >
+  > **`breaches(closes, limit)`**: `limit` is a positive decimal such as `0.20`. Yield the
+  > `(date, drawdown)` pairs of the days on which the close is `limit` or more below the highest close
+  > so far.
+  >
+  > The three functions take any iterable of pairs, a `CloseHistory` included, and give back iterators.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "`CloseHistory` can be looped over repeatedly, and by two loops at once, each reading the file lazily from the top"
+  - "`merge_closes` yields every date once, in order, preferring the primary, and holds at most one unread pair from each feed"
+  - "`drawdowns` yields a decimal at or below zero for every close, and `breaches` keeps the days at or beyond the limit"
+  - "Every piece works on a feed that never ends and on a feed that is empty"
+  - "Hidden cases include feeds that are generators, feeds of very different lengths, and a much longer history"
+hints:
+  - "Two different kinds of thing are being asked for. Three of the four pieces are stages of a pipeline: they are read once, from front to back. One is a source that must survive being read twice. Which kind of object hands out a fresh iterator every time `iter()` is called on it, and which kind hands out itself?"
+  - "A class whose `__iter__` method is a generator function is re-iterable: each loop gets a new generator. Merging two ordered streams cannot be done with a `for` loop over either of them: hold one pending pair from each, obtained with `next(iterator, None)`, and decide which to yield. `drawdowns` is the running-peak accumulator from A1.4 with a `yield` inside the loop, and `breaches` is a filter over `drawdowns`."
+  - "`CloseHistory`: store only the path in `__init__`. In `__iter__`, open the file, skip the header, and yield `(date, float(close))` for each line. `merge_closes`: call `iter()` on both arguments and take a first pair from each with `next(..., None)`. While at least one pending pair remains: if the backup has run out, or the primary's date is not later than the backup's, yield the primary's pair and fetch the primary's next one, first discarding the backup's pending pair if it has the same date; otherwise yield the backup's pair and fetch its next. `drawdowns`: keep the peak in a local variable, raise it whenever a close exceeds it, and yield `close / peak - 1`. `breaches`: loop over `drawdowns(closes)` and yield the pairs whose drawdown is `-limit` or lower."
+understanding:
+  - id: u1
+    type: numeric
+    concept: py.generators
+    prompt: "A colleague writes the risk report in three lines. `worst` comes out as -0.4026. What value does `alerts` hold?"
+    code: |
+      closes = merge_closes(CloseHistory("closes_primary.csv"), CloseHistory("closes_backup.csv"))
+      worst = min(drawdown for date, drawdown in drawdowns(closes))
+      alerts = sum(1 for pair in breaches(closes, 0.20))
+    answer: 0
+    tolerance: 0
+    explain: >-
+      Zero. `closes` is the generator that `merge_closes` returned, and computing `worst` read it to the
+      end. `breaches` then loops over an exhausted generator, finds no closes and therefore no breaches,
+      and the report states "0 days beyond the limit" directly beneath a 40% drawdown. Nothing raised an
+      error. This is why `CloseHistory` is an object that can be read again: build the pipeline a second
+      time from the two histories, or, since 2,580 pairs are small, keep the merged closes in a list.
+  - id: u2
+    type: mcq
+    concept: py.lazy_pipelines
+    prompt: "Over the merged history the monitor reports a worst drawdown for HLX of -40.3%, on 18 March 2020. Run on the primary vendor's file alone it reports -37.0%, on 23 March 2020. What should Risk conclude?"
+    options:
+      - "The true figure is -37.0%, because the primary vendor is the more reliable source"
+      - "-40.3% is the most that HLX can fall"
+      - "The primary feed was missing the days around the low, so on its own it understated the fall. -40.3% is the worst fall between daily closes in this history: prices were lower within those days, and neither figure limits what can happen next"
+      - "The two vendors disagree, so neither figure can be used"
+    answer: 2
+    explain: >-
+      The primary vendor's feed was down from 12 to 20 March 2020, which is when the low was set. Data is
+      seldom missing at random: feeds fail under stress, which is exactly when the missing days matter
+      most, and a drawdown computed across a gap is flattered by it. The merged figure is the better
+      description of what happened. It is still a description of one history measured at the close, not
+      a bound on the future.
+  - id: u3
+    type: mcq
+    concept: py.lazy_pipelines
+    prompt: "Tobias asks for the median daily return of the merged closes, from the same pipeline. What is the right response?"
+    options:
+      - "Add a `median` stage that yields the median lazily, in the same way that `drawdowns` yields drawdowns"
+      - "It cannot be computed: the data is a stream"
+      - "Collect the daily returns into a list and sort it. About 2,500 numbers fit in memory thousands of times over. Streaming was for the tick file. The same code attached to the endless live feed, however, would never return"
+      - "Use `groupby` to find the middle value in a single pass"
+    answer: 2
+    explain: >-
+      A running peak can be updated one value at a time, so a drawdown can be streamed. A median cannot:
+      the middle value is not known until every value has been seen and ordered. That is a property of the
+      question, not of the code. The professional habit is to stream what is too large to hold and to hold
+      what is small, and to know which of your stages can live on an endless feed and which silently
+      assume the data ends.
+debrief: >-
+  Compare your `merge_closes` with the reference. It is the one place in this lesson where a `for` loop
+  could not do the job, because a `for` loop owns its iterator and reads to the end, while a merge has to
+  hold two streams and advance whichever is behind. That is the iterator protocol used by hand. Look also
+  at what `CloseHistory` stores: a path, and nothing else. It is re-iterable because it remembers how to
+  start again, not because it remembers the data. The hidden checks ran your monitor on generators, on
+  feeds of unequal length and on a history twenty times longer, and measured its memory.

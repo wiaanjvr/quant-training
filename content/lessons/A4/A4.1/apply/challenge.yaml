@@ -1,0 +1,88 @@
+id: A4.1.apply
+title: Three fee functions that were one
+type: programming_puzzle
+brief_mode: specified
+npc: dev
+quality: {docstrings: true, required: true}
+concepts: [se.refactoring, se.clean_code, se.linting]
+revisits: [py.functions, py.type_hints, py.pure_functions, py.comprehensions]
+brief: |
+  Dev has read Tobias's review over your shoulder and has brought you something of his own.
+
+  > Camille's team is launching a fourth service level next quarter: **family office**, 0.45% a year with
+  > a minimum of 2,500 a quarter. The last time we added a level, somebody copied `fee_adv`, changed the
+  > rate, and forgot to change the minimum. Forty advisory clients were under-charged for two quarters
+  > before anyone noticed.
+  >
+  > I do not want a fourth copy. I want the fee sum written once, so that a new service level is one new
+  > line in a table and nothing else. And this code sends invoices, so I need to know the numbers have
+  > not moved by a cent.
+  >
+  > Dev
+
+  The starter is the code as it runs today. What Dev and Tobias will accept:
+
+  1. **One calculation.** `quarterly_fee(value, service)` returns the fee for one account for one quarter,
+     in the account's currency. `quarterly_fees(accounts)` replaces `fees` and returns the same dict of
+     account id to fee. `fee_disc`, `fee_adv`, `fee_exec` and `fees` are gone.
+  2. **The schedule is data.** `FEE_SCHEDULE` maps each of the three service levels to a pair,
+     `(annual_rate, minimum_quarterly_fee)`, and `QUARTERS_PER_YEAR` names the 4. No rate, minimum or
+     number of quarters is written inside a function. Adding an entry to `FEE_SCHEDULE` must be all it
+     takes for both functions to handle a new level.
+  3. **Same behaviour, proved.** Before you change anything, pin what `fees` does today with **at least
+     three test functions** named `test_...`, each calling the function with accounts you choose and using
+     `assert` on the exact result. After the rename they call `quarterly_fees`. They must pass against the
+     original and against your version, and they must be sharp enough to fail if the minimum were dropped
+     or if one service level were charged another's rate. Pin the function that existed before:
+     `quarterly_fee` is new, so the original has no behaviour to record for a service level it does not
+     know.
+  4. **Including the part you will not like.** An account whose service level is not in the schedule is
+     silently left out of the result. That is a defect, and it is not yours to fix today. Preserve it, say
+     so in a docstring, and tell Dev: a refactoring that also changes behaviour is no longer something
+     anyone can check.
+  5. **Readable and clean.** Docstrings that state the units, type hints on both functions, and no review
+     notes. Test functions need a docstring too: say what behaviour each one pins.
+acceptance:
+  - "`quarterly_fee(value, service)` and `quarterly_fees(accounts)` reproduce the original fees to the cent; the four old functions are gone"
+  - "`FEE_SCHEDULE` holds `(annual_rate, minimum_quarterly_fee)` per service level and `QUARTERS_PER_YEAR` holds 4; a new entry is all a new level needs"
+  - "At least three `test_` functions pass against both the original behaviour and yours, and fail when the minimum or a rate is wrong"
+  - "Accounts with an unknown service level are still left out; inputs are not changed"
+  - "Docstrings, type hints, and no review notes"
+hints:
+  - "Lay the three fee functions side by side and mark what differs between them. Whatever differs is data; whatever is the same is the one function you are looking for. Before that, ask what a test would have to contain for the forgotten-minimum mistake of two years ago to have been caught on the day."
+  - "A dict can map a service level to a tuple of its two numbers, and a tuple unpacks into two names in one line. `max(a, b)` expresses 'never less than'. A dict comprehension with a condition builds the result and decides which accounts take part. A test is a function whose name starts with `test_` and whose body is `assert actual == expected`."
+  - "First, with the code untouched, write the tests against `fees`: three accounts of the same value on the three service levels; accounts small enough to hit each minimum; one value whose fee needs rounding; one account with a service level that does not exist. Call them at the bottom of the file and run. Then build `FEE_SCHEDULE` and `QUARTERS_PER_YEAR`, write `quarterly_fee` to look up the pair for its service level and apply the one formula, point the three old functions' callers at it, and run. Then rewrite `fees` as `quarterly_fees` with a comprehension that includes an account only if its service level is in the schedule, rename it in the tests, delete the old functions, and run again."
+  - |
+    ```
+    FEE_SCHEDULE = { service level: (annual rate, minimum quarterly fee), ... }
+
+    quarterly_fee(value, service):
+        look up the rate and the minimum for this service level
+        fee = value times rate, divided by the quarters in a year
+        give back the larger of fee and minimum, rounded to the cent
+
+    quarterly_fees(accounts):
+        { account id: quarterly_fee(its value, its service level)
+          for each account whose service level is in the schedule }
+    ```
+  - |
+    ```python
+    def quarterly_fee(value: float, service: str) -> float:
+        """Fee for one quarter on a portfolio worth `value`, in the account's currency, to the cent."""
+        annual_rate, minimum_fee = FEE_SCHEDULE[service]
+        return round(max(value * annual_rate / QUARTERS_PER_YEAR, minimum_fee), 2)
+
+
+    def test_small_accounts_pay_the_minimum() -> None:
+        """250 a quarter for discretionary, 100 for execution only."""
+        accounts = [{"account": "A", "service": "discretionary", "value": 62_000.00}]
+        assert quarterly_fees(accounts) == {"A": 250}
+    ```
+    `quarterly_fees` and the other tests are yours.
+debrief: >-
+  The family-office level is now one line, and the mistake of two years ago can no longer be made: there is
+  no minimum left to forget to change. Look at what made the work safe, though. It was not care. It was
+  the tests you wrote before you started, against code you had not yet touched. And look at what you did
+  not do: you found a defect, a client on an unknown service level who is never invoiced, and you left it
+  exactly as it was, labelled. Fixing it is a decision about money and belongs to Dev and Camille, in a
+  change of its own that says what it does.

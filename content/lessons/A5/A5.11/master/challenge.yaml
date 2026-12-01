@@ -1,0 +1,123 @@
+id: A5.11.master
+title: "Assessment: what each question will cost"
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [sql.parquet, sql.lake_vs_warehouse, sql.star_schema]
+revisits: [ds.benchmarking]
+datasets: [v1/market/prices.csv, v1/market/prices.parquet, v1/market/securities.csv]
+limits: {run_s: 20, check_s: 15, cpu_s: 90, wall_s: 90}
+brief: |
+  Eleanor Vale has the hosting quote open and a pen in her hand.
+
+  > The quote charges by the byte a query reads. Before I sign I want a meter, and then a bill: our three
+  > standard questions about prices, under each way we might store them. Numbers I can check, please, not
+  > a stopwatch.
+  >
+  > **`bytes_scanned(source, columns, start=None, end=None, tickers=None)`** returns, as an `int`, the
+  > bytes a reader must fetch to answer a query that needs `columns` from the prices dated `start` to
+  > `end` inclusive (`datetime.date`; `None` means no limit on that side) for the shares in `tickers` (a
+  > list; `None` means every share). Work from file sizes and Parquet metadata only:
+  >
+  > - `source` ending in `.csv`: the whole file, whatever the query.
+  > - `source` a Parquet file: the compressed sizes of the column chunks the query needs, in every row
+  >   group that the statistics do not rule out. The query needs its `columns` and every column it filters
+  >   on: `date` when there is a `start` or an `end`, `ticker` when there are `tickers`. Count each column
+  >   once. A row group is ruled out when its dates lie wholly outside the window, or when none of the
+  >   requested tickers lies between its smallest and largest ticker. Without statistics, nothing is
+  >   ruled out.
+  > - `source` a folder: a lake partitioned Hive-style, with `key=value` folders of `year`, or of `year`
+  >   and then `month`, above the Parquet files. A file whose partition folders show that it cannot hold a
+  >   date in the window is not read at all; every other file is metered as above.
+  >
+  > **`sector_tickers(securities_path, sector)`** returns the sorted tickers of a sector, from the security
+  > dimension in `securities.csv`.
+  >
+  > **`price_bill(sources, securities_path, usd_per_tb)`** returns a pandas DataFrame with the columns
+  > `query`, `source`, `bytes`, `usd`: one row for each of our three questions on each source, questions in
+  > the order below and sources in the order given, `source` as given, and `usd` the bytes divided by
+  > 10^12 times the rate per terabyte.
+  >
+  > | `query` | Columns | Prices |
+  > |---|---|---|
+  > | `technology_q1_2026` | `date`, `ticker`, `close` | the Technology sector, 1 January to 31 March 2026 |
+  > | `all_closes_2025` | `date`, `ticker`, `close` | every share, 1 January to 31 December 2025 |
+  > | `ald_volume_history` | `date`, `volume` | Aldermoor (`ALD`), every date |
+  >
+  > E.V.
+
+  The checks build lakes of their own in several layouts, including ones you have not seen. To try your
+  meter on a lake, build one with your `write_lake` from the last ticket. This is an independent
+  assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "A CSV costs its whole size; a Parquet file costs the compressed chunks of the needed columns, filter columns included, in the row groups its statistics cannot rule out"
+  - "A partitioned folder skips the files its `year` (and `month`) folders rule out"
+  - "`sector_tickers` reads the sector from the security dimension"
+  - "`price_bill` gives nine rows of `query`, `source`, `bytes`, `usd` for three sources"
+hints:
+  - "Every number the meter needs is already written down: in the file system for a CSV, and in each Parquet file's footer for the rest. Which parts of `pq.read_metadata(path)` say how big a column chunk is, and what values it can hold?"
+  - "`row_group(i).column(j)` gives `total_compressed_size`, `path_in_schema` and `statistics` (`min`, `max`, `has_min_max`). For a folder, `Path(root).rglob(\"*.parquet\")` finds the files, and the `key=value` parts of `path.relative_to(root).parts` give the partition values. Two ranges overlap unless one ends before the other begins."
+  - "Turn a file's partition folders into the first and last date it can hold (a whole year, or a whole month) and skip the file when that range misses the window. For each remaining file, build the set of needed columns, then go through the row groups: skip one when its date statistics miss the window or when no requested ticker lies between its ticker statistics; otherwise add the compressed sizes of the needed chunks. `price_bill` loops over the three questions and the sources, finding the Technology tickers with `sector_tickers`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.parquet
+    prompt: >-
+      On a year lake with monthly row groups your meter says `technology_q1_2026` reads about 19,000 bytes,
+      against 137,494 for `prices.parquet`. Tobias writes in the committee note: "the lake makes the
+      Technology query seven times faster". What should the note say instead?
+    options:
+      - "Nothing: fewer bytes means proportionally less time"
+      - "That the lake reads about a seventh of the bytes for this question, which is what this quote bills. Time depends on more than bytes (files opened, fixed costs per query, the network), and at this size both finish in milliseconds. And the saving counts only once both layouts are shown to return the same rows"
+      - "That the lake is four times cheaper to store"
+      - "That the CSV should be kept, because it is the only format every tool can read"
+    answer: 1
+    explain: >-
+      Bytes read is a measurement you can trust because it does not vary between runs, which is why the meter
+      uses it. But it measures one thing: what this engine reads, and so what it bills. Opening four small
+      files can take longer than reading one larger one, and every query pays a fixed overhead. As in A3.12,
+      a comparison starts by showing that both sides return the same result; a cheap scan of the wrong rows is
+      not a saving.
+  - id: u2
+    type: mcq
+    concept: sql.lake_vs_warehouse
+    prompt: >-
+      Eleanor asks what the meter would say for a question about the broker PDFs, such as "every note that
+      mentions Aldermoor's dividend".
+    options:
+      - "Very little, because PDFs are compressed"
+      - "The same as for prices.parquet, once the PDFs are in the lake"
+      - "The whole of every document: files without columns or statistics give a reader nothing to skip, exactly like the CSV. Cheap questions about documents come from the warehouse's catalogue (ticker, date, broker) and from the figures extracted into tables, not from the files"
+      - "Nothing, because the lake stores PDFs for free"
+    answer: 2
+    explain: >-
+      Column pruning needs columns and pushdown needs statistics; a PDF has neither. Storing documents in the
+      lake is cheap; searching them by reading them is the most expensive query there is. That is why the
+      plan keeps a catalogue row for each document and loads the extracted, validated figures into the
+      warehouse: most questions are answered there, and the raw file is opened only to read the source.
+  - id: u3
+    type: mcq
+    concept: sql.star_schema
+    prompt: >-
+      Dev suggests adding a `sector` column to every price file, so that the Technology question can filter
+      on sector directly instead of looking up tickers first. What does that cost?
+    options:
+      - "Nothing; a repeated text column compresses to almost nothing"
+      - "Sector is an attribute of the security, not of a day's price. When a company is reclassified, every price file it appears in must be rewritten or will carry the old sector. Keeping it in the 60-row dimension means one change, and the lookup costs almost nothing"
+      - "It makes the lake impossible to partition by year"
+      - "Parquet cannot store text columns"
+    answer: 1
+    explain: >-
+      The star schema puts descriptive attributes in dimensions so that the large, append-only fact never has
+      to change when a description does. The dictionary-encoded column would indeed be small; the problem is
+      not bytes but truth. Ten years of files would each hold a copy of the sector as it was on the day they
+      were written. A lookup against a tiny dimension, then a filter on the fact's key, is how a star answers
+      "by sector" in a warehouse and in a lake alike.
+debrief: >-
+  Notice which numbers moved and which did not. The CSV cost the same for every question, because a file
+  without columns or statistics gives a reader nothing to skip. `prices.parquet` saved the unread columns but
+  never a single row, because its one row group spans the whole history. The year lake saved both, and the
+  ticker-sorted lake in the hidden checks showed the trade-off: sorting by ticker lets a ticker filter skip
+  most groups, and costs the date filter its statistics within each year. No layout is best for every
+  question; you choose one by knowing which questions are asked most, which is a business fact before it is
+  a technical one.

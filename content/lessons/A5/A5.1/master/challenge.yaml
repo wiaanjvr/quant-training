@@ -1,0 +1,106 @@
+id: A5.1.master
+title: "Assessment: the approved list"
+type: data
+brief_mode: specified
+npc: tobias
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.relational_model, sql.select, sql.null_semantics]
+revisits: [ds.missing_data, ds.pandas_filtering]
+brief: |
+  The research restricted list used to be one of Dev's fourteen spreadsheets. He has loaded it into the
+  database as `restricted_list`, blank cells and all, and Tobias Harrow wants the advisers' approved list
+  to come from it.
+
+  > **The approved list for 30 October 2026.** Every security in `securities` that advisers may recommend
+  > on that day, which means every security to which no restriction applies on that day.
+  >
+  > The rules of the list, which compliance will not relax:
+  >
+  > - A restriction applies from its `added` date, inclusive, up to but not including its `lifted` date.
+  > - A restriction whose `lifted` date is empty has not been lifted.
+  > - Some entries have no ticker: compliance withholds a company's name while it is confidential and
+  >   briefs the advisers in person. For this list, an entry with no ticker restricts no security.
+  > - A security may appear on the list more than once over the years. Only the entries in force on the
+  >   day matter.
+  >
+  > Columns `ticker`, `name`, `sector` and `currency`, sorted by `currency` and then by `ticker`.
+  >
+  > The list changes every week and this query will be re-run against it, so the **last statement of your
+  > script must be one SELECT** that reads `restricted_list` as it stands. A list of tickers typed into the
+  > query would be out of date by Monday, and I will be testing it against versions of the list you have
+  > not seen.
+  >
+  > T.H.
+
+  Column names, column order and row order are all part of the specification. This is an independent
+  assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Every security with no restriction in force on 30 October 2026, and none with one"
+  - "Open-ended restrictions apply; the `added` day is included and the `lifted` day is not"
+  - "Entries with no ticker restrict nothing, and do not empty the list"
+  - "Computed from `restricted_list` by one final SELECT, sorted by currency then ticker"
+hints:
+  - "Two questions in one: which tickers are restricted on the day, and which securities are not among them. Answer the first on its own and look at every row it returns, including the ones with an empty ticker."
+  - "A list produced by a query can be used with `NOT IN (SELECT ...)`. Inside it, the in-force test compares dates held as ISO text, and the `lifted` column is NULL for open restrictions: `lifted > '2026-10-30'` is not TRUE for them. Think about what a NULL ticker inside the list does to `NOT IN`."
+  - "In force on the day means added on or before it, and either never lifted or lifted after it. The inner query returns the tickers of those entries, leaving out the entries with no ticker; the outer query keeps the securities whose ticker is not in that list, and sorts them."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.null_semantics
+    prompt: >-
+      An adviser sees Oakhaven Grocers (OKG) on your approved list and asks whether it is definitely clear
+      to recommend today. What is the honest answer?
+    options:
+      - "Yes: it is on the approved list, and the list was computed from the database"
+      - "It is clear of every restriction the database names. One restriction in force names no company, so compliance has to confirm that OKG is not the withheld name"
+      - "No: nothing can be recommended while any name is withheld"
+      - "Yes, because NULL never equals a ticker, so the withheld entry cannot be OKG"
+    answer: 1
+    explain: >-
+      A NULL ticker means the name is unknown to the database, not that the restriction applies to nothing.
+      Your query followed the rule it was given (an entry with no ticker restricts no security), which is a
+      business decision about how to publish the list, not a fact about the world. A clean result is
+      complete only for what the database knows. The last option confuses SQL's comparison rule with
+      knowledge: `NULL = 'OKG'` is unknown, not false.
+  - id: u2
+    type: mcq
+    concept: sql.null_semantics
+    prompt: >-
+      A colleague's version uses `WHERE ticker NOT IN (SELECT ticker FROM restricted_list WHERE <in force>)`
+      without excluding the empty tickers, and returns no rows at all. What does that empty result mean?
+    options:
+      - "Every security is restricted on 30 October"
+      - "The query is broken: SQLite cannot compare text with NULL"
+      - "The in-force entries include one with a NULL ticker, so `ticker <> NULL` is unknown for every security and NOT IN is never TRUE. Read literally, it says no security can be proved unrestricted while one restricted name is unknown"
+      - "The dates are compared as text, which fails for October"
+    answer: 2
+    explain: >-
+      NOT IN expands to a chain of `<>` comparisons joined by AND, and one of them is with NULL. The result
+      is not a crash and not a statement that everything is restricted; it is three-valued logic being
+      consistent. There is even a cautious reading of it, which is exactly why Tobias stated the rule for
+      withheld names explicitly. The empty answer came from the data's gap, and only a person can decide
+      what that gap means.
+  - id: u3
+    type: mcq
+    concept: sql.null_semantics
+    prompt: >-
+      Tobias sorts `restricted_list` with `ORDER BY lifted` to review the restrictions. Where do the
+      open restrictions (empty `lifted`) appear?
+    options:
+      - "At the top in SQLite, and at the bottom in PostgreSQL. `ORDER BY lifted NULLS LAST` makes them sort the same way in both"
+      - "At the bottom in both, because NULL is larger than any date"
+      - "They are left out of a sorted result"
+      - "At the top in both, because NULL is smaller than any date"
+    answer: 0
+    explain: >-
+      NULL is not smaller or larger than a date; it has no position at all, so each database chooses one.
+      SQLite treats NULL as smaller than everything for sorting, PostgreSQL as larger. A review that looks
+      only at the top of the list sees the open restrictions in one database and misses them in the other.
+      State the choice with `NULLS FIRST` or `NULLS LAST` whenever a sorted column can be empty.
+debrief: >-
+  The query is short; the judgement in it is not. Every condition touched a column that can be empty, and
+  each needed a decision: an open restriction is in force, an unnamed one is set aside by an explicit
+  business rule, and a missing `lifted` date never compares as a date. The hidden versions of the list
+  checked that your query reads the table rather than remembering this week's tickers, which is the
+  difference between a list and a report about a list.

@@ -1,0 +1,92 @@
+id: A2.4.implement
+title: A row the firm can trust
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [py.pydantic_models, py.pydantic_validators]
+revisits: [py.type_hints, py.validation, py.exceptions]
+brief: |
+  The custodian's new feed is a CSV, so every value arrives as text. Dev has pulled out three rows from last
+  night: one sound, and the two that broke the Lindqvist valuation.
+
+  ```
+  account,ticker,quantity,price,currency,as_of
+  VH-1042,HLX,250,41.50,USD,2026-03-13
+  VH-1042, orb ,-4000,18.20,usd,13/03/2026
+  VH-2210,KDR,1200,n/a,zar ,2026-03-13
+  ```
+
+  Build the model that every row must pass before anything else at the firm sees it.
+
+  **`CustodianPosition`**: a Pydantic model.
+
+  | Field | Type | Rule |
+  |---|---|---|
+  | `account` | `str` | at least one character |
+  | `ticker` | `str` | stored without surrounding spaces and in upper case; at least one character |
+  | `quantity` | `int` | above zero. The firm's portfolios are long-only, so a negative holding is a fault in the feed |
+  | `price` | `float` | above zero; per share, in `currency` |
+  | `currency` | `"USD"`, `"GBP"`, `"EUR"` or `"ZAR"` | the feed is careless about case and spaces: `"zar "` means ZAR |
+  | `as_of` | `date` | arrives as `2026-03-13` or as `13/03/2026` (day first); both mean 13 March 2026 |
+
+  - A row that breaks a rule raises Pydantic's `ValidationError`, and never any other kind of error,
+    whatever the feed sends.
+  - **`market_value`** is a property: quantity times price, in the position's currency.
+
+  **`value_by_currency(positions: list[CustodianPosition]) -> dict[str, float]`**
+  The total market value per currency of positions that have already been validated. It needs no checks of
+  its own. That is the point of having a gate.
+
+  The scratch area holds Dev's three rows as a CSV reader would deliver them.
+acceptance:
+  - "A row of text is accepted and converted: `quantity` is an `int`, `price` a `float`, `as_of` a `date`"
+  - "A quantity or price that is zero, negative or not a number raises `ValidationError`"
+  - '`"usd"` and `"zar "` are stored as `"USD"` and `"ZAR"`, `" orb "` as `"ORB"`, and an unknown currency is refused'
+  - "`2026-03-13` and `13/03/2026` give the same date; an impossible date is refused"
+  - "Whatever the feed sends, a bad row raises `ValidationError` and nothing else; `value_by_currency` totals market value per currency"
+hints:
+  - "Sort the rules into two kinds. Some refuse a value: a quantity below zero, an unknown currency. Others repair a harmless variation before the value is judged: stray spaces, lower case, a second date format. Which has to happen first?"
+  - "`Field(gt=0)` and `Field(min_length=1)` state the refusals. `Literal[...]` lists the legal currencies. A `field_validator` with `mode=\"before\"` sees the raw text ahead of the type check and returns the value to keep. Pydantic turns `2026-03-13` into a `date` by itself."
+  - "Declare the six fields with their types and constraints. Add one before-validator for `ticker` and `currency` that strips and upper-cases the value if it is text and returns anything else untouched. Add another for `as_of`: if the value is text containing `/`, split it into day, month and year and return the text `year-month-day`; otherwise return it untouched and let Pydantic parse it. `market_value` is a property. `value_by_currency` is a running total in a dict."
+  - |
+    ```
+    model CustodianPosition:
+        account: text, at least 1 character
+        ticker: text, at least 1 character
+        quantity: int, greater than 0
+        price: float, greater than 0
+        currency: one of USD, GBP, EUR, ZAR
+        as_of: date
+
+        before-validator for ticker and currency:
+            if the value is text: give back the value stripped and upper-cased
+            otherwise: give back the value unchanged
+
+        before-validator for as_of:
+            if the value is text and contains "/":
+                split it on "/" into day, month, year
+                give back "year-month-day"
+            otherwise: give back the value unchanged
+
+        property market_value: quantity times price
+    ```
+  - |
+    ```python
+    @field_validator("ticker", "currency", mode="before")
+    @classmethod
+    def tidy_code(cls, value):
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+    ```
+    The validator for `as_of` has the same shape: an `isinstance` test, a rearrangement of the text, and
+    the untouched value handed back in every other case.
+debrief: >-
+  Look at `value_by_currency`: no `try`, no `if quantity > 0`, no `.upper()`. It can be that plain because
+  its parameter is a list of `CustodianPosition`, and one of those cannot exist unless every rule held.
+  Look also at the `isinstance` test in your before-validators. A before-validator sees whatever the feed
+  sends, which one day will be `None` or a number, and an error other than `ValueError` raised inside it
+  escapes as a crash and not as a tidy refusal. One convention you adopted deserves a second thought:
+  `04/03/2026` is read as 4 March because the custodian writes the day first. A feed from an American
+  source would mean 3 April by the same text, and no validator can tell the two apart. A format is an
+  agreement with the sender, and it belongs in writing.

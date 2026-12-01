@@ -1,0 +1,197 @@
+id: A5.2
+title: Joins
+npc: dev
+location: data_eng
+estimated_minutes: 90
+
+ticket:
+  subject: The share that counted twice
+  summary: >-
+    Camille's quarterly valuation showed one family's Blackwater Logistics position at twice its size. The
+    database stores every fact once; a join counted one of them twice. Learn how joins combine tables, how
+    they multiply rows, and how to find the rows that have no partner.
+  dialog:
+    - who: dev
+      text: "Camille's quarterly pack went to the Nkosi trustees with their Blackwater position at twice its real size. Sixty-five million rand that does not exist."
+    - who: player
+      text: "From the database? Every position is stored once."
+    - who: dev
+      text: "Stored once, yes. The report joins holdings to the price vendor's new feed, and somewhere in that join one row became two. No error, no warning. Lerato spotted it because she knows the family."
+    - who: player
+      text: "A join returns one row for every pair that matches. If anything on the other side matches twice, the row is there twice."
+    - who: dev
+      text: "Then I need to understand joins properly, because next week Eleanor wants our book checked line by line against the custodian's, and that is all joins."
+    - who: dev
+      text: "Start me with the Okafor family in dollars. Three accounts, three currencies, one table of rates, and no rate at all for the dollar."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: sql.inner_outer_joins
+    runnable: false
+    prompt: >-
+      The Pemberton-Hale family (C004) holds 28 positions: 9 in a sterling account, 11 in a dollar account
+      and 8 in a euro account. `fx_rates` has a row for EUR, GBP and ZAR on every business day, and none for
+      USD. How many rows does this query return?
+    code: |
+      SELECT h.account_id, h.ticker, f.usd_per_unit
+      FROM holdings AS h
+      JOIN accounts AS a ON a.account_id = h.account_id
+      JOIN fx_rates AS f ON f.currency = a.currency AND f.date = '2026-10-30'
+      WHERE a.client_id = 'C004';
+    answer: 17
+    tolerance: 0
+    explain: >-
+      An inner join keeps only rows that find a partner. The 11 dollar positions have no USD rate to meet,
+      so they vanish and 9 + 8 = 17 rows remain, with no error and no warning. A LEFT JOIN keeps all 28 and
+      leaves `usd_per_unit` NULL for the dollar rows, which `COALESCE(f.usd_per_unit, 1.0)` then fills with
+      the one rate that is true by definition.
+  - id: q2
+    type: mcq
+    concept: sql.join_cardinality
+    prompt: >-
+      In A3.4, `merge(..., validate="many_to_one")` raised a `MergeError` when the keys on the right-hand side
+      repeated. What does SQL do when you join `holdings` to a table in which a ticker appears twice?
+    options:
+      - "It raises an error, as pandas does"
+      - "It keeps the first matching row and ignores the second"
+      - "It returns one row for every matching pair, so each holding of that ticker appears twice, silently"
+      - "It refuses to run the query until the duplicate is removed"
+    answer: 2
+    explain: >-
+      A join returns every pair of rows that satisfies the ON condition. SQL has no `validate=`: a repeated
+      key on the side you expected to be unique multiplies rows and every total built on them, and the query
+      succeeds. The guard is yours to write: join on a full key, and check row counts and totals against the
+      table you started from.
+  - id: q3
+    type: numeric
+    concept: sql.join_cardinality
+    runnable: false
+    prompt: >-
+      `fx_rates` has 783 rows for GBP, one per business day. Someone forgets the date in the join condition.
+      How many rows does one sterling position produce?
+    code: |
+      SELECT h.account_id, h.ticker, h.market_value * f.usd_per_unit AS value_usd
+      FROM holdings AS h
+      JOIN accounts AS a ON a.account_id = h.account_id
+      JOIN fx_rates AS f ON f.currency = a.currency
+      WHERE h.account_id = 'ACC0027' AND h.ticker = 'BRE';
+    answer: 783
+    tolerance: 0
+    explain: >-
+      The position meets every GBP rate in the table: one row per business day, each valued at a different
+      rate. The key of `fx_rates` is `(date, currency)`, and joining on half of a key turns a lookup into a
+      fan-out. Join on the whole key, and the position meets exactly one rate.
+  - id: q4
+    type: mcq
+    concept: sql.inner_outer_joins
+    prompt: "This query was meant to keep the dollar positions with an empty rate. What does it return?"
+    code: |
+      SELECT h.account_id, h.ticker, f.usd_per_unit
+      FROM holdings AS h
+      JOIN accounts AS a ON a.account_id = h.account_id
+      LEFT JOIN fx_rates AS f ON f.currency = a.currency
+      WHERE f.date = '2026-10-30';
+    options:
+      - "Every position, with NULL rates for the dollar ones"
+      - "Only the positions in EUR, GBP and ZAR: the WHERE condition is NULL for the dollar rows, so they are dropped and the LEFT JOIN behaves like an inner join"
+      - "Every position 783 times"
+      - "An error, because WHERE cannot refer to the right-hand table of a LEFT JOIN"
+    answer: 1
+    explain: >-
+      The LEFT JOIN does keep the dollar rows, with every `f` column NULL. Then WHERE runs, and
+      `NULL = '2026-10-30'` is not TRUE, so they go. A condition on the right-hand table of an outer join
+      belongs in its ON clause, where it decides which rows match; in WHERE it decides which rows survive.
+  - id: q5
+    type: mcq
+    concept: sql.anti_joins
+    prompt: "Which USD-listed securities has the account ACC0041 never traded? A colleague writes the query below, and it returns no rows. Why?"
+    code: |
+      SELECT ticker
+      FROM securities
+      WHERE currency = 'USD'
+        AND ticker NOT IN (SELECT ticker FROM transactions WHERE account_id = 'ACC0041');
+    options:
+      - "ACC0041 has traded every USD security"
+      - "The account's deposits and fees have a NULL ticker, so the list contains NULL and NOT IN is never TRUE; `NOT EXISTS` or a LEFT JOIN with `IS NULL` returns the seven securities it has never traded"
+      - "NOT IN cannot be used with a subquery"
+      - "The subquery returns repeated tickers, and NOT IN fails on duplicates"
+    answer: 1
+    explain: >-
+      This is A5.1's trap, met where it usually happens: the list comes from a query, so you cannot see the
+      NULL in it. `NOT EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = 'ACC0041' AND
+      t.ticker = s.ticker)` asks a different question, "is there a matching row?", which is never unknown:
+      a cash movement simply does not match. Repeated values in the list are harmless.
+  - id: q6
+    type: mcq
+    concept: sql.anti_joins
+    prompt: >-
+      To find accounts with no trade since 1 July, Dev writes
+      `LEFT JOIN transactions AS t ON t.account_id = a.account_id AND t.type IN ('BUY', 'SELL') AND t.date >= '2026-07-01'`
+      and then a WHERE clause. Which WHERE clause finds the accounts with no such trade?
+    options:
+      - "`WHERE t.ticker IS NULL`, because a trade always has a ticker"
+      - "`WHERE t.transaction_id IS NULL`: the key of the right-hand table is NULL only when no row matched"
+      - "`WHERE t.amount = 0`"
+      - "`WHERE t.type NOT IN ('BUY', 'SELL')`"
+    answer: 1
+    explain: >-
+      After a LEFT JOIN, an unmatched row has NULL in every right-hand column. Test a column that can never
+      be NULL in a real row, and the primary key is exactly that. Here `t.ticker IS NULL` happens to work,
+      because the ON clause only lets trades match, but the habit of testing a nullable column breaks as soon
+      as the ON clause admits cash movements. The last option is never TRUE for an unmatched row at all.
+
+explore:
+  language: sql
+  datasets: [v1/firm.db]
+  intro: |
+    **Three tables, one answer.** The starter values the Pemberton-Hale family's positions in dollars: it
+    joins `holdings` to `accounts` for the family and the currency, and to `fx_rates` for the rate on 30
+    October 2026. Run it and look at the dollar account's rows.
+
+    Nothing here is graded. Four experiments are waiting; watch the row count in the run summary each
+    time, because a join's first symptom is nearly always the wrong number of rows.
+  experiments:
+    - id: e1
+      prompt: "Change `LEFT JOIN fx_rates` to `JOIN fx_rates` and run. How many rows now, and which currency has gone?"
+      insight: >-
+        17 rows instead of 28: every dollar position has vanished, because `fx_rates` has no USD row for it
+        to meet. An inner join keeps only rows with a partner. The family's largest account disappeared from
+        its own valuation without an error, which is why a valuation join to a lookup table is a LEFT JOIN
+        with an explicit decision about the gap.
+    - id: e2
+      prompt: "Put `LEFT` back, then delete `AND f.date = '2026-10-30'` from the join condition and run."
+      insight: >-
+        Thousands of rows from 28 positions: each sterling and euro position now meets every rate for its
+        currency, one per business day since November 2023. The key of `fx_rates` is the pair
+        `(date, currency)`; join on half of it and a lookup becomes a fan-out. Nothing failed, and every
+        total built on this result would be hundreds of times too large.
+    - id: e3
+      prompt: "Write an anti-join: the USD-listed securities that ACC0041 does not hold. Start `FROM securities AS s LEFT JOIN holdings AS h ON h.ticker = s.ticker AND h.account_id = 'ACC0041'`, keep the rows where `h.ticker IS NULL`, and restrict to `s.currency = 'USD'`."
+      insight: >-
+        13 securities: the USD universe less the 11 the account holds. The account condition sits in ON,
+        so it decides which holdings may match; move it to WHERE and it filters out exactly the unmatched
+        rows you were looking for, and the result is empty. An anti-join keeps the left rows whose match is
+        missing, so test a column that is never NULL in a real match.
+    - id: e4
+      prompt: "Now the securities ACC0041 has never traded at all. Try `WHERE s.currency = 'USD' AND s.ticker NOT IN (SELECT ticker FROM transactions WHERE account_id = 'ACC0041')`, then rewrite it with `NOT EXISTS (SELECT 1 FROM transactions AS t WHERE t.account_id = 'ACC0041' AND t.ticker = s.ticker)`."
+      insight: >-
+        NOT IN returns nothing, because the account's deposits and fees put NULL into the list. NOT EXISTS
+        returns seven securities: it asks whether a matching row exists, and a cash movement simply does not
+        match. For anti-joins, prefer NOT EXISTS or LEFT JOIN with IS NULL, which never meet the NULL trap.
+
+capability:
+  id: reconciled_joins
+  name: Reconciled joins
+  description: >-
+    Positions joined to securities, accounts, listings and exchange rates without losing or doubling a row,
+    checked against the holdings book, and the firm's positions reconciled line by line against the
+    custodian's.
+
+debrief:
+  - who: dev
+    text: "Camille reissued the Nkosi pack. Blackwater is its proper size, and the rand account agrees with the holdings book to the cent."
+  - who: dev
+    text: "I tried something. I joined holdings to fx_rates without the date, on purpose, to see it. Two hundred and twenty thousand rows from six hundred positions. I closed it very quickly."
+  - who: dev
+    text: "Eleanor has the custodian reconciliation on her desk. She read the breaks, then asked who decides what they mean. I said us. She said good."

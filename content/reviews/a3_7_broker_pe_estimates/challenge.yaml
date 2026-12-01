@@ -1,0 +1,35 @@
+id: R.a3_7_broker_pe_estimates
+title: An average that two companies cannot own
+type: review
+brief_mode: scaffolded
+npc: tobias
+concepts: [ds.winsorisation, ds.robust_summaries]
+brief: |
+  > A broker's note gives forward P/E estimates for twenty of the companies we follow. Two of them expect
+  > earnings of almost nothing next year, so their P/E is in the hundreds, and the plain average says the
+  > group trades at 74 times earnings. I want a typical figure for the research screen, labelled as
+  > winsorised, while I read the two notes properly. Their P/Es are real; they are simply not typical.
+  >
+  > **`winsorised_mean(values, lower=0.10, upper=0.90)`**: `values` is a Series of P/E ratios indexed by
+  > ticker, with `NaN` where the broker gave none. Pull every value below the `lower` quantile up to it and
+  > every value above the `upper` quantile down to it (quantiles from `values.quantile`, which skips missing
+  > values), then return the mean of the result as a float, ignoring missing values. Do not change the
+  > Series you are given.
+  >
+  > T.H.
+acceptance:
+  - "`winsorised_mean` clips at the given quantiles and averages, ignoring missing values"
+  - "With `lower=0` and `upper=1` nothing is clipped, and the result is the ordinary mean"
+  - "The broker's group gives a typical P/E in the twenties, not 76, and the Series given is unchanged"
+hints:
+  - "Winsorising is not deleting: the extreme companies stay in the average, pulled in to the edge of the bulk. Which two numbers mark that edge?"
+  - "`values.quantile(lower)` and `values.quantile(upper)` give the edges; `values.clip(lower=..., upper=...)` pulls the extremes in and leaves `NaN` alone; `.mean()` skips `NaN`."
+  - "Compute the two quantiles, clip the Series to them, and return `float(clipped.mean())`. `clip` returns a new Series, so the one you were given is untouched."
+debrief: >-
+  The plain mean let two companies speak for twenty. The winsorised mean keeps them in the calculation, at the
+  edge of the group, which is the defensible thing to do in a screen that compares typical valuations, as
+  long as the figure says what was done to it. What it must never become is a statement about those two
+  companies: their P/Es really are in the hundreds, and that is the most interesting fact in the note. Try
+  the 5th and 95th percentiles as well: with two extreme values in nineteen, more than 5% of the group is
+  extreme, the upper edge lands between 455 and 640, and the average barely moves. Winsorising only works
+  when the extremes are rarer than the share you clip.

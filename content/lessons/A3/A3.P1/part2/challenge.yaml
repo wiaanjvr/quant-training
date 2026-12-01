@@ -1,0 +1,58 @@
+id: A3.P1.part2
+title: "Part 2: Cheap for its sector"
+type: data
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/market/securities.csv, v1/market/fundamentals.csv, v1/market/prices.csv]
+concepts: [ds.pandas_groupby, ds.winsorisation, ds.missing_data, se.unit_tests]
+revisits: [ds.numpy_vectorisation]
+brief: |
+  A utility on 12 times earnings and a software company on 30 may be equally cheap for what they are: the
+  two businesses grow, borrow and pay out differently, and their sectors have always been priced apart.
+  Research wants every company measured against its own sector, with no single absurd multiple allowed to
+  set the scale. Tobias's specification:
+
+  > **`sector_zscores(universe, columns, limits=(0.05, 0.95))`** takes a universe table (any DataFrame
+  > with a `sector` column and the named metric columns) and returns a new DataFrame with the universe's
+  > index, in the universe's order, and one float column for each name in `columns`, in the order given.
+  > For each column:
+  >
+  > 1. **Winsorise across the whole universe.** A value below the column's `limits[0]` quantile becomes
+  >    that quantile; a value above its `limits[1]` quantile becomes that one. The quantiles are taken
+  >    over every defined value of the column in the universe, whatever its sector, by linear
+  >    interpolation (pandas' default).
+  > 2. **Standardise within the sector.** z = (winsorised value − sector mean) / sector standard
+  >    deviation, the mean and the sample standard deviation (pandas' default, `ddof=1`) taken over the
+  >    sector's winsorised, defined values.
+  >
+  > An undefined value stays undefined and takes no part in any quantile, mean or standard deviation. A
+  > sector with fewer than two defined values, or whose values are all equal, has no spread to measure
+  > against: its z-scores are `NaN`, never an infinity. The universe must not be changed.
+  >
+  > **And its tests.** Before anyone makes it faster, I want it pinned down. Write test functions in the
+  > same file: plain functions named `test_...` that take no arguments, on universes small enough to work
+  > out by hand. I shall run them against a correct `sector_zscores`, where they must all pass, and
+  > against three mistakes I have seen made: z-scores against the whole universe instead of the sector;
+  > no winsorisation; undefined values counted as zero. Between them, your tests must catch all three.
+  >
+  > T.H.
+
+  The starter includes the reference solution to part 1 and builds `universe` from the real files. A
+  test universe needs only a `sector` column and the metrics it tests, indexed by ticker.
+acceptance:
+  - "`sector_zscores` returns the universe's index in the universe's order, one float column per metric, in the order given"
+  - "Bounds are each column's quantiles across the whole universe; means and sample standard deviations are each sector's"
+  - "NaN stays NaN and moves nobody else's z-score; a sector with no spread gives NaN, never an infinity"
+  - "Your tests all pass on a correct implementation and catch the three mistakes"
+hints:
+  - "Write the two steps as two separate questions. Which figures belong to the whole universe, and which to one sector? Then ask of your tests: on what small universe would each of the three mistakes give a different answer from the correct function?"
+  - "`DataFrame.quantile(q)` gives each column's quantile, skipping NaN, and `clip(lower=..., upper=..., axis=1)` applies a different bound to each column. `groupby(universe[\"sector\"]).transform(\"mean\")` and `.transform(\"std\")` give each row its own sector's figures, aligned with the original rows. `Series.where(condition)` turns into NaN whatever fails the condition. For the tests: `pytest.approx` compares lists of floats, and `np.isnan` tests for NaN."
+  - "Select the columns as floats; clip them between their two quantiles; group the clipped values by the universe's sector column and transform to the sector mean and sector standard deviation; divide the difference from the mean by the standard deviation, keeping only rows whose standard deviation is above zero. For the tests: two sectors with P/Es 20, 30, 40 and 10, 20, 30 and `limits=(0.0, 1.0)` should both give -1, 0, 1; a sector of 21 values in which making the largest more extreme changes nothing; a sector containing one NaN whose other z-scores are those you would get without it."
+debrief: >-
+  Look at the order of the two steps. Winsorising within each sector of six would barely touch an outlier:
+  with six values the 95th percentile sits most of the way to the maximum, so the extreme mostly survives.
+  Across sixty companies the bound is a real company's multiple, and the outlier is pulled back to it.
+  Standardising within the sector then says how unusual each company is among businesses like it. Your
+  tests matter as much as the function: three small universes, each chosen so that a plausible mistake
+  gives a different number, now stand between this definition and whoever next makes it "faster".

@@ -1,0 +1,35 @@
+id: R.a5_10_dividend_income
+title: Did the dividends arrive?
+type: review
+brief_mode: scaffolded
+npc: camille
+concepts: [sql.reconciliation]
+datasets: [v1/firm.db]
+brief: |
+  > Clients' quarterly letters show the dividend income the firm booked. Twice this year a client has
+  > told me that a dividend in their letter never reached their account. I want our booked dividends
+  > checked against the custodian's statement of what it actually paid, every month.
+  >
+  > **`dividend_breaks(db_path, custodian_path, month)`**: the booked dividends are the `DIVIDEND`
+  > rows of `transactions` in `firm.db` dated in `month` (`"2026-06"`). The custodian's statement is a
+  > CSV with `account_id, ticker, paid_on, amount, currency`. Total each side by account and ticker,
+  > and return a list of `(account_id, ticker, booked, paid)` for every pair whose totals differ by half
+  > a cent or more, a side with nothing counting as `0.0`, sorted by account and ticker. Amounts to two
+  > decimal places.
+  >
+  > C.L.
+
+  The June statement is in your workspace as `custodian_dividends_2026-06.csv`.
+acceptance:
+  - "June gives three breaks: one paid short, one paid but never booked, one booked but never paid"
+  - "A statement that agrees gives an empty list"
+  - "Amounts are compared within half a cent"
+hints:
+  - "There are three ways a dividend can fail to agree. Which of them can a join that only keeps matching pairs never show you?"
+  - "Load the statement into a temporary table, `SUM` each side `GROUP BY account_id, ticker`, and join the two totals with `FULL OUTER JOIN` and `coalesce(amount, 0.0)`; keep the rows where `abs(booked - paid) >= 0.005`. Dates are text: `strftime('%Y-%m', date) = ?` picks the month."
+  - "In one query: a CTE of booked totals for the month from `transactions`, a CTE of paid totals from the statement's table, the full outer join of the two on account and ticker, a `WHERE` on the size of the difference, and `ORDER BY` account and ticker. Round both amounts to two places in the list you return."
+debrief: >-
+  The same shape as the custodian's positions, in money instead of shares: make both sides describe the
+  same thing (totals per account and ticker), compare in both directions, and allow for the noise in
+  floating-point sums. The three breaks need three different conversations: a short payment with the
+  custodian, an unbooked payment with operations, and a missing payment with the company's registrar.

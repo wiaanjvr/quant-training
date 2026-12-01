@@ -6,12 +6,12 @@ import { CodeEditor } from './CodeEditor'
 import { Button, Kbd, Spinner, Tag } from './kit'
 import { Inline, Markdown } from './Markdown'
 import { QuestionCard } from './QuestionCard'
-import { OutputView, PlotsView, Tabs, VariablesView } from './RunOutput'
+import { OutputView, PlotsView, ResultView, Tabs, VariablesView } from './RunOutput'
 import { WIDGETS } from './widgets'
 
 // ------------------------------------------------------------------------------------ Understand
 
-function UnderstandPanel({ lesson, onLesson, onNext }: { lesson: LessonData; onLesson: (lesson: LessonData) => void; onNext: () => void }) {
+function UnderstandPanel({ lesson, onLesson, onNext, onJump }: { lesson: LessonData; onLesson: (lesson: LessonData) => void; onNext: () => void; onJump?: (stageId: string) => void }) {
   const pid = useGame((s) => s.state!.profile.id)
   const applyState = useGame((s) => s.applyState)
   const fail = useGame((s) => s.fail)
@@ -24,6 +24,16 @@ function UnderstandPanel({ lesson, onLesson, onNext }: { lesson: LessonData; onL
     onLesson(response.lesson)
     applyState(response.state)
     return response
+  }
+  const fastTrack = async () => {
+    try {
+      const response = await api.fastTrack(pid, lesson.id)
+      onLesson(response.lesson)
+      applyState(response.state)
+      onJump?.('master')
+    } catch (error) {
+      fail(error)
+    }
   }
   const acknowledge = async () => {
     try {
@@ -70,7 +80,18 @@ function UnderstandPanel({ lesson, onLesson, onNext }: { lesson: LessonData; onL
         </div>
         <footer className="shrink-0 border-t border-ink-600 p-3">
           {done ? (
-            <Button variant="primary" className="w-full" onClick={onNext}>Continue</Button>
+            <div className="flex flex-col gap-2">
+              <Button variant="primary" className="w-full" onClick={onNext}>Continue</Button>
+              {lesson.fast_track.eligible && (
+                <>
+                  <Button className="w-full" onClick={() => void fastTrack()}>Fast-track to Master</Button>
+                  <p className="text-center text-[11.5px] leading-snug text-paper-faint">
+                    Every check right first time. You may skip Explore, Implement and Apply (no XP for them) and go
+                    straight to the independent assessment. Nothing skips Master.
+                  </p>
+                </>
+              )}
+            </div>
           ) : briefing ? (
             <Button variant="primary" className="w-full" onClick={() => void acknowledge()}>I have read the brief</Button>
           ) : (
@@ -93,7 +114,8 @@ function ExplorePanel({ lesson, onLesson, onNext }: { lesson: LessonData; onLess
   const [code, setCode] = useState(explore.code)
   const [execution, setExecution] = useState<Execution | null>(null)
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'output' | 'variables' | 'plots'>('output')
+  const sql = explore.language === 'sql'
+  const [tab, setTab] = useState<'output' | 'variables' | 'plots' | 'result'>('output')
   const done = lesson.stages.find((s) => s.id === 'explore')?.done ?? false
   const widget = explore.widget ? WIDGETS[explore.widget] : null
 
@@ -109,13 +131,14 @@ function ExplorePanel({ lesson, onLesson, onNext }: { lesson: LessonData; onLess
         const experiment = response.lesson.explore?.experiments.find((e) => e.id === id)
         if (experiment) toast('good', 'Experiment observed', experiment.prompt.replace(/`/g, ''))
       }
-      setTab(response.execution.figures.length > 0 && !response.execution.stdout ? 'plots' : 'output')
+      const charts = response.execution.figures.length + (response.execution.plotly?.length ?? 0)
+      setTab(sql ? (response.execution.error ? 'output' : 'result') : charts > 0 && !response.execution.stdout ? 'plots' : 'output')
     } catch (error) {
       fail(error)
     } finally {
       setBusy(false)
     }
-  }, [busy, pid, lesson.id, code, onLesson, applyState, toast, fail])
+  }, [busy, pid, lesson.id, code, sql, onLesson, applyState, toast, fail])
 
   const skip = async () => {
     try {
@@ -169,7 +192,7 @@ function ExplorePanel({ lesson, onLesson, onNext }: { lesson: LessonData; onLess
       <section className="grid min-h-0 grid-rows-[minmax(0,1.2fr)_minmax(0,1fr)] gap-3">
         <div className="panel flex min-h-0 flex-col overflow-hidden">
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-ink-600 pr-2 pl-3">
-            <span className="font-mono text-[12px] text-paper-dim">playground.py</span>
+            <span className="font-mono text-[12px] text-paper-dim">{sql ? 'playground.sql' : 'playground.py'}</span>
             <span className="font-mono text-[10.5px] text-paper-faint">not graded</span>
             <div className="ml-auto flex items-center gap-1.5">
               <Button size="sm" variant="quiet" onClick={() => setCode(explore.starter)}>Reset</Button>
@@ -177,19 +200,24 @@ function ExplorePanel({ lesson, onLesson, onNext }: { lesson: LessonData; onLess
             </div>
           </div>
           <div className="min-h-0 flex-1">
-            <CodeEditor path={`${lesson.id}.explore.py`} value={code} onChange={setCode} onRun={(source) => void run(source)} errorLine={execution?.error?.line ?? null} />
+            <CodeEditor path={`${lesson.id}.explore.${sql ? 'sql' : 'py'}`} language={explore.language} value={code} onChange={setCode} onRun={(source) => void run(source)} errorLine={execution?.error?.line ?? null} />
           </div>
         </div>
         <div className="panel flex min-h-0 flex-col overflow-hidden">
           <Tabs active={tab} onChange={setTab} tabs={[
             { id: 'output', label: 'Output', badge: execution?.error ? '!' : undefined, tone: 'bad' },
-            { id: 'variables', label: 'Variables', badge: execution?.variables.length || undefined },
-            { id: 'plots', label: 'Plots', badge: execution?.figures.length || undefined },
+            ...(sql
+              ? [{ id: 'result' as const, label: 'Result', badge: execution?.variables[0]?.shape?.[0] }]
+              : [
+                  { id: 'variables' as const, label: 'Variables', badge: execution?.variables.length || undefined },
+                  { id: 'plots' as const, label: 'Plots', badge: (execution?.figures.length ?? 0) + (execution?.plotly?.length ?? 0) || undefined },
+                ]),
           ]} />
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tab === 'output' && <OutputView execution={execution} />}
             {tab === 'variables' && <VariablesView variables={execution?.variables ?? []} />}
-            {tab === 'plots' && <PlotsView figures={execution?.figures ?? []} />}
+            {tab === 'plots' && <PlotsView figures={execution?.figures ?? []} plotly={execution?.plotly ?? []} />}
+            {tab === 'result' && <ResultView execution={execution} />}
           </div>
         </div>
       </section>
@@ -288,7 +316,7 @@ export function LessonView({ lessonId, onBack }: { lessonId: string; onBack: () 
       </header>
 
       <div className="min-h-0 flex-1">
-        {stage.kind === 'understand' && <UnderstandPanel lesson={lesson} onLesson={setLesson} onNext={goNext} />}
+        {stage.kind === 'understand' && <UnderstandPanel lesson={lesson} onLesson={setLesson} onNext={goNext} onJump={setStageId} />}
         {stage.kind === 'explore' && lesson.explore && <ExplorePanel key={lesson.id} lesson={lesson} onLesson={setLesson} onNext={goNext} />}
         {stage.kind === 'challenge' && lesson.challenges[stage.id] && (
           <ChallengePanel

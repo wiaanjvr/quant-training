@@ -1,0 +1,110 @@
+id: A2.8.master
+title: "Assessment: the stress test that leaves no trace"
+type: production
+brief_mode: specified
+npc: ingrid
+concepts: [py.context_managers, py.contextlib]
+revisits: [py.exceptions, py.generators, py.iterators]
+brief: |
+  Ingrid Solberg, Head of Risk, has a problem of the same family as Dev's lock, and has written it down
+  as a specification.
+
+  > Risk runs its stress tests against the **live price book**: one dict of ticker to price, in US
+  > dollars per share, shared by every desk in the firm. A stress test changes those prices on purpose.
+  > Last quarter one crashed half-way through, and Portfolio Management spent a morning valuing clients
+  > at prices 30% below the market before anybody noticed.
+  >
+  > **`shocked(prices, shocks)`**: a context manager. `shocks` maps tickers to returns as decimals:
+  > `{"HLX": -0.30}` is a fall of 30%. Inside the block, `prices` itself, the same dict changed in place,
+  > which is also what `as` receives, holds each shocked ticker's price multiplied by one plus its shock.
+  > When the block is left, by any route, `prices` holds exactly the keys and values it held on entry,
+  > whatever the block did to it in the meantime. If `shocks` names a ticker that `prices` does not have,
+  > entering raises `KeyError` and `prices` is left exactly as it was. Errors raised inside the block are
+  > not hidden.
+  >
+  > **`tolerating(error_type, failures, label)`**: a context manager for the one kind of failure a batch
+  > is allowed to survive. If the block raises an `error_type`, or a subclass of it, append
+  > `(label, name)` to the list `failures`, where `name` is the name of the exception's type, such as
+  > `"KeyError"`, and carry on after the block. Any other error passes through untouched. A block that
+  > succeeds records nothing.
+  >
+  > **`run_stress(prices, positions, scenarios)`**: `positions` maps tickers to the number of shares
+  > held. `scenarios` is an iterable of `(name, shocks)` pairs and may be a generator. Return
+  > `(values, failures)`. `values` maps each scenario's name to the value of the positions at that
+  > scenario's prices, in dollars: the sum of shares times shocked price. A scenario that fails with a
+  > `KeyError` is left out of `values`, recorded in `failures` as `(name, "KeyError")`, and does not stop
+  > the scenarios after it. Any other error is a defect in the run and must come out. Whatever happens,
+  > `prices` is as it was when `run_stress` returns or raises.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "Inside `with shocked(prices, shocks) as book:`, `book` is `prices` and carries the shocked prices; afterwards `prices` is exactly as it was, even if the block raised or altered it"
+  - "A scenario that names an unknown ticker raises `KeyError` on entry and leaves `prices` untouched"
+  - "`tolerating` swallows and records only the named kind of error, and records nothing for a block that succeeds"
+  - "`run_stress` returns `(values, failures)`, skips and records a scenario that fails with `KeyError`, lets any other error out, and always leaves `prices` unchanged"
+  - "Hidden cases nest the context managers inside one another and pass the scenarios as a generator"
+hints:
+  - "Each of the two context managers pairs an action with its undoing, and they differ in what the way out depends on. For which of them is the way out the same whatever happened in the block, and for which does it depend on the exception? And when two managers are entered by one `with` statement, which of them sees an error raised while entering the other?"
+  - "`shocked` suits a generator under `@contextmanager`: save the dict's contents before changing anything, `yield` inside `try`, restore in `finally`. `tolerating` turns on the return value of `__exit__`, true only when the exception's type is a subclass of `error_type` (the generator equivalent is an `except` around the `yield` that does not raise again). `run_stress` is a loop around a single `with` statement that enters both."
+  - "`shocked`: before touching anything, check that every ticker in `shocks` is in `prices`, and raise `KeyError` if one is not. Save the contents with `dict(prices)`. Inside `try`, multiply each shocked price by one plus its shock and `yield prices`. In `finally`, call `prices.clear()` and then `prices.update(saved)`, which puts the original contents back into the same dict instead of making a new one. `tolerating`: store the three arguments; in `__exit__`, when `exc_type` is not None and `issubclass(exc_type, error_type)`, append `(label, exc_type.__name__)` and return True; otherwise return False. `run_stress`: for each `(name, shocks)`, enter `tolerating(KeyError, failures, name)` and then `shocked(prices, shocks) as book` in one `with`, and inside it store the sum of shares times `book[ticker]` under `name`. The order matters: the manager entered first is the one that sees an error from entering the second."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.context_managers
+    prompt: "A colleague proposes passing `Exception` to `tolerating` inside `run_stress`, so that the nightly batch never stops. What would that cost?"
+    options:
+      - "Nothing: `failures` would still record what went wrong"
+      - "A TypeError from a corrupt position, or any other defect in the valuation, would be listed as one more failed scenario. The report would look complete, with scenarios missing for reasons nobody decided to tolerate, and the defect would survive into next quarter"
+      - "`prices` would no longer be restored after a failure"
+      - "The run would be slower, because more exceptions are caught"
+    answer: 1
+    explain: >-
+      Swallowing an exception is a decision that this particular failure is an expected outcome of the
+      job. A scenario that names a ticker we do not price is one. A bug is not. Catch broadly and the two
+      become indistinguishable: the run finishes, a tidy list of failures is produced, and nobody learns
+      that the valuation itself is broken. Tolerate by name, and let everything else stop the run loudly.
+      The price book is restored in both cases, because `shocked` does not depend on which error it was.
+  - id: u2
+    type: mcq
+    concept: py.contextlib
+    prompt: "`run_stress` values the book at 3,388,350 dollars under the scenario \"equities down 30%\", against 4,840,500 today. Ingrid's deputy writes that the portfolio \"would lose 1.45 million in a crash\". What should the sentence say?"
+    options:
+      - "Exactly that: it is what the stress test computed"
+      - "That the portfolio's maximum possible loss is 1.45 million"
+      - "That if every holding fell 30% at once, with the positions unchanged, the book would be valued about 1.45 million lower. The scenario is an assumption chosen by Risk. It is not a forecast of what a crash looks like and carries no statement of how likely it is"
+      - "That the portfolio has a 30% chance of losing 1.45 million"
+    answer: 2
+    explain: >-
+      A stress test is arithmetic on a hypothesis: these positions, at those prices. Its output is exactly
+      as realistic as its input. Real sell-offs do not move every holding by the same amount, positions
+      change while they happen, and some assets cannot be sold at the marked price at all. The number is
+      useful for comparing scenarios and for sizing positions. It becomes misleading the moment it is
+      described as what would happen, or as the most that could.
+  - id: u3
+    type: mcq
+    concept: py.context_managers
+    prompt: "The stress run is killed outright by the operating system while it is inside a `shocked` block. Which statement is correct?"
+    options:
+      - "`finally` still runs, so the price book is restored"
+      - "No clean-up code runs when a process is killed. The in-memory price book disappears with the process, so nothing stale survives there, but anything the block had already written to a file or a database stays as written. Durable state needs a rename or a transaction, not only a `finally`"
+      - "Python restores the dict automatically when the process is restarted"
+      - "`__exit__` is called with `exc_type` set to `KeyboardInterrupt`"
+    answer: 1
+    explain: >-
+      A context manager is code, and code runs only while the interpreter does. An exception, a `return`
+      or a `break` all pass through `__exit__`. A kill signal, a power cut or a crashed machine pass
+      through nothing. For memory that hardly matters, because the memory is gone as well. For anything
+      that outlives the process it is the whole problem, which is why `atomic_write` relied on a rename
+      and the ledger on a database transaction: both leave the old state in place until the new state is
+      complete.
+debrief: >-
+  Compare your `run_stress` with the reference: one `with` statement, two managers, and the order is the
+  design. `tolerating` is entered first, so it sees a `KeyError` raised while entering `shocked` as well as
+  one raised in the block. Reverse them and an unknown ticker stops the whole run. Notice also that the
+  reference restores the price book from a saved copy and does not divide the shocks back out: undoing
+  arithmetic with arithmetic leaves the prices a few binary digits away from where they started, which
+  is A1.1's lesson returning in a new place. The hidden checks nested one stress inside another and let
+  the block vandalise the dict. A restore that only undoes its own changes survives neither.

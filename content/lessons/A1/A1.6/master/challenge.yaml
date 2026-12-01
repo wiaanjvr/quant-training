@@ -1,0 +1,128 @@
+id: A1.6.master
+title: "Assessment: the order gate"
+type: programming_puzzle
+brief_mode: specified
+npc: naledi
+concepts: [py.exceptions, py.validation]
+revisits: [py.dicts, py.strings, py.conditionals, py.functions]
+quality: {docstrings: true}
+brief: |
+  Naledi Dube has heard that the vendor feed now accounts for every row. She has a list of her own that
+  she would like treated the same way, and she has written down what she wants.
+
+  > Dev keys my orders into the dealing sheet from my emails. Last month a sale of 4,000 shares went to
+  > the dealing desk against a holding of 400. The desk caught it. I would prefer not to depend on that.
+  >
+  > **`check_order(order, holdings, cash)`**
+  > `order` is one line of the sheet, a dict of text exactly as typed:
+  > `{"ticker": " ald ", "side": "sell", "quantity": "400", "price": "66.43"}`. Every line has those four
+  > fields; what is in them is another matter. `holdings` maps each ticker to the number of shares the
+  > account holds. `cash` is the cash available. Prices and cash are in the account's currency.
+  >
+  > If the order can go to the desk, return it clean:
+  > `{"ticker": "ALD", "side": "SELL", "quantity": 400, "price": 66.43}`, with the quantity an `int` and
+  > the price a `float`. If it cannot, raise a `ValueError` whose message says which rule was broken and
+  > includes the value that broke it. The rules:
+  >
+  > 1. The side is `BUY` or `SELL`. Capitals and stray spaces are Dev's typing, not errors, and the same
+  >    goes for the ticker.
+  > 2. The quantity is a whole number of shares, and at least 1.
+  > 3. The price is a number greater than zero.
+  > 4. A sale may not exceed the shares held. A ticker the account does not hold is a holding of zero:
+  >    this firm does not sell short.
+  > 5. A purchase may not cost more than the cash available. The cost is quantity times price; ignore
+  >    commission.
+  >
+  > Selling an entire holding is allowed, and so is spending the entire cash balance.
+  >
+  > **`run_orders(orders, holdings, cash)`**
+  > Checks a whole sheet, in order. Each order is checked against the account *as the accepted orders
+  > before it have left it*: a sale near the top of the sheet pays for a purchase further down. Return a
+  > dict with four keys:
+  >
+  > - `"accepted"`: the clean orders, in sheet order;
+  > - `"rejected"`: a list of `(line, reason)` tuples, lines counted from 1, the reason being the message
+  >   `check_order` raised;
+  > - `"holdings"`: the shares held once the accepted orders are done (a holding sold out completely may
+  >   stay in the dict at zero);
+  > - `"cash"`: the cash once they are done.
+  >
+  > A rejected order changes nothing. The `holdings` dict you are handed is the account's record: leave it
+  > exactly as you found it and return a new one.
+  >
+  > Two further points. If `cash` is negative before the first order, the account itself is wrong and
+  > nothing can sensibly be checked against it: raise a `ValueError` and check no orders at all. And only
+  > a broken rule is a rejection. If my sheet makes your code fall over in some way neither of us
+  > foresaw, let it fall over. I would rather read the error than a tidy list that hides it.
+  >
+  > N.D.
+
+  Tobias has added one line in pencil: a docstring on each function, saying what it returns and what it
+  raises.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "`check_order` returns a clean order, or raises `ValueError` naming the rule and the offending value"
+  - "Sales are limited by the shares held and purchases by the cash available; using all of either is allowed"
+  - "`run_orders` checks each order against the account as earlier accepted orders left it, and a rejected order changes nothing"
+  - "The result has `accepted`, `rejected` as `(line, reason)` from 1, `holdings` and `cash`; the `holdings` passed in is not modified"
+  - "Negative opening cash raises `ValueError`; only `ValueError` from `check_order` is treated as a rejection"
+hints:
+  - "There are three kinds of 'no' in this specification: one order is wrong, the whole account is wrong, and the code is wrong. Each deserves a different response. Which of them should end up in `rejected`?"
+  - "`check_order` is a run of guard clauses that `raise ValueError`, with `try` and `except ValueError` around `int()` and `float()` to replace their messages, and `holdings.get(ticker, 0)` for a ticker that is not held. `run_orders` needs a guard before its loop, a copy of the holdings (`dict(holdings)`), `enumerate(orders, start=1)`, and `try`, `except ValueError as error` and `else` inside the loop."
+  - "`check_order`: clean the ticker and the side; refuse a side that is neither BUY nor SELL; convert the quantity with `int()` and the price with `float()`, turning a failed conversion into a `ValueError` of your own; refuse a quantity below 1 and a price at or below zero; then, for a sale, compare the quantity with the shares held, and for a purchase, compare quantity times price with the cash. Return the clean dict. `run_orders`: refuse negative cash first. Work on a copy of the holdings. For each order, call `check_order` with the copy and the current cash. If it raises `ValueError`, record the line and the message and move on. Otherwise add the clean order to `accepted` and only then update the copy and the cash: shares down and cash up for a sale, the reverse for a purchase."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.validation
+    prompt: "`run_orders` accepts eleven of the twelve orders on Naledi's sheet. What has been established about the eleven?"
+    options:
+      - "That they are the orders Naledi intended to place"
+      - "That each one is possible: well formed, and within the shares and cash the account had at that point. Whether the quantity, the price or the trade itself is what she meant is not something the gate can see"
+      - "That they are suitable for the client and within the mandate"
+      - "That they will be filled at the prices on the sheet"
+    answer: 1
+    explain: >-
+      Validation catches the impossible, not the mistaken. Had the account held 4,000 shares, last month's
+      mistyped sale of 4,000 instead of 400 would have passed every rule. "Accepted" means that nothing on
+      the line contradicts the account. It says nothing about intention, suitability or execution, and
+      reporting eleven accepted orders as eleven correct orders would claim far more than the gate checked.
+  - id: u2
+    type: mcq
+    concept: py.exceptions
+    prompt: "A colleague proposes that `check_order` should return `None` for an order it cannot accept instead of raising, \"like the P/E of a loss-making company\". Why is raising the better contract here?"
+    options:
+      - "Because returning None from a function is bad style"
+      - "Because a refused order is not a normal fact about the world but a failure to do what was asked. None would discard the reason, and a caller that forgot to test for it would carry on with a missing order. An exception cannot be ignored by accident and carries its reason with it"
+      - "Because exceptions run faster than comparisons with None"
+      - "Because None cannot be stored in a list of orders"
+    answer: 1
+    explain: >-
+      A missing P/E describes the company: callers are meant to carry on and decide what absence means. A
+      refused order describes a problem that somebody has to fix, and the first thing they will ask is why.
+      With `None` the reason is lost and the default behaviour of a careless caller is to continue. With an
+      exception the default is to stop, and continuing takes a deliberate `except` that receives the
+      message. Choose the contract whose failure mode you can live with.
+  - id: u3
+    type: numeric
+    concept: py.validation
+    prompt: >-
+      An account holds 200 shares of ALD and 10,000 in cash. The sheet reads: line 1, BUY 100 QLN at 120;
+      line 2, SELL 50 ALD at 80; line 3, BUY 100 QLN at 120. How many of the three orders does `run_orders`
+      accept?
+    answer: 2
+    explain: >-
+      Two. Line 1 costs 12,000 against 10,000 in cash and is rejected, changing nothing. Line 2 raises
+      4,000, taking the cash to 14,000. Line 3 is word for word the order that was rejected at line 1, and
+      it is accepted, leaving 2,000. A rejection is a statement about the order and the account at that
+      moment, not about the order alone, which is why each reason should be read with its line number and
+      why the sequence of a sheet matters.
+debrief: >-
+  The specification contained three different refusals and you gave each its own treatment: a broken rule
+  became a line in `rejected`, a broken account stopped everything before the first order, and a fault in
+  the code was left to surface as itself. Compare your `run_orders` with the reference and look at where
+  the account is updated. It happens in the `else` branch, after `check_order` has returned, so an order
+  is either applied completely or not at all, and an error raised while updating can never be mistaken for
+  a rejected order. Checking everything before changing anything is the habit that keeps a half-applied
+  order out of a client's account.

@@ -1,0 +1,91 @@
+id: A5.6.implement
+title: One fact, one place
+type: architecture
+brief_mode: scaffolded
+npc: dev
+language: sql
+concepts: [sql.normal_forms, sql.constraints]
+revisits: [sql.relational_model, ds.data_cleaning, py.validation]
+limits: {check_s: 4, wall_s: 30}
+brief: |
+  Tobias's research sheet has been imported into your workspace database as one table, `research_sheet`:
+  one row per company per fiscal year, with the company's name, sector and currency, and its analyst's name
+  and email, repeated on every row. It shows every symptom in the Understand tab. Kimber Paper sits in two
+  sectors, Kwame Asante has two email addresses, and Windrush Water, covered since last month, is a row of
+  blanks because the sheet cannot hold a company without a year.
+
+  Dev wants it rebuilt as three tables. The columns are fixed, because other code will use them; the keys
+  and constraints are yours to choose, and the checks will test them by inserting rows that break the rules.
+
+  | Table | Columns |
+  |---|---|
+  | `analysts` | `analyst_id INTEGER`, `name TEXT`, `email TEXT` |
+  | `companies` | `ticker TEXT`, `name TEXT`, `sector TEXT`, `currency TEXT`, `analyst_id INTEGER` |
+  | `annual_results` | `ticker TEXT`, `fiscal_year INTEGER`, `revenue_m REAL`, `net_income_m REAL` |
+
+  **Rules the database itself must enforce**
+
+  - `analyst_id` identifies an analyst. Every analyst has a name and an email, and no two analysts share an
+    email.
+  - `ticker` identifies a company: never missing, never repeated. Every company has a name, a sector, a
+    currency (USD, GBP, EUR or ZAR) and an analyst who is on file.
+  - At most one result per company per fiscal year, and only for a company on file. Fiscal year, revenue and
+    net income are required; revenue is never negative, although net income may be. A figure must be a
+    number: the text `'n/a'` in a figure column is refused.
+  - A company that still has results cannot be deleted.
+
+  **Moving the data**
+
+  - Tickers are trimmed and in upper case.
+  - Where the sheet disagrees with itself, the row with the latest fiscal year is right: for a company's
+    name, sector, currency and analyst, and for an analyst's email.
+  - A row with no fiscal year records a company with no results yet: the company is kept, the row is not a
+    result.
+  - A result typed in twice is loaded once. Leave `research_sheet` exactly as it is.
+
+  **Finish** with a query listing every company with its `ticker`, `name`, `sector`, its analyst's name as
+  `analyst`, and the number of fiscal years it has results for as `years`, ordered by `ticker`. Column
+  names, their order and the row order are checked.
+acceptance:
+  - "Three tables with exactly the specified columns, holding 2 analysts, 6 companies and 15 results"
+  - "Each company's details and each analyst's email come from the latest fiscal year's row, with clean tickers"
+  - "Rows that break any of the rules are refused by the database; rows that keep them are accepted"
+  - "A company with results cannot be deleted; deleting its results leaves the company in place"
+  - "The final query lists all six companies, Windrush Water with 0 years"
+hints:
+  - "Ask of every column in the sheet: what does its value depend on? On the company alone, on the company and the year, or on something that is not part of the key at all? Each answer is a table."
+  - "`PRIMARY KEY`, `UNIQUE`, `NOT NULL`, `CHECK (...)` and `REFERENCES` express the rules; a `STRICT` table refuses text in a `REAL` column. To move the data, `INSERT INTO ... SELECT` from the sheet, with `ROW_NUMBER()` over each company (or analyst) by fiscal year, newest first, to pick the row that wins."
+  - "Create `analysts` first, then `companies` (which refers to it), then `annual_results` (which refers to `companies`), and load them in the same order. `analyst_id INTEGER PRIMARY KEY` numbers the analysts for you. For each table, `SELECT` from a subquery that numbers the sheet's rows newest first within each analyst or each cleaned ticker, and keep row 1; join to `analysts` by name to find each company's `analyst_id`. Results are `SELECT DISTINCT` cleaned ticker, year and figures, where the year is not NULL. The final query needs a `LEFT JOIN` and `COUNT` of a results column, or Windrush disappears."
+  - |
+    ```
+    create analysts       (id: integer primary key; name required, unique; email required, unique)
+    create companies      (ticker: required primary key; name, sector required;
+                           currency required, one of four; analyst_id required, references analysts)
+    create annual_results (ticker references companies; year, revenue, net income required;
+                           revenue >= 0; primary key on ticker and year)       -- all STRICT
+
+    insert analysts:  each analyst's newest row
+    insert companies: each cleaned ticker's newest row, joined to analysts by name
+    insert results:   distinct (cleaned ticker, year, revenue, net income) where year is not null
+    select ticker, name, sector, analyst, years ... left join ... group by ... order by ticker
+    ```
+  - |
+    ```sql
+    INSERT INTO companies (ticker, name, sector, currency, analyst_id)
+    SELECT latest.ticker, latest.company, latest.sector, latest.currency, a.analyst_id
+    FROM (
+        SELECT UPPER(TRIM(ticker)) AS ticker, company, sector, currency, analyst,
+               ROW_NUMBER() OVER (PARTITION BY UPPER(TRIM(ticker)) ORDER BY fiscal_year DESC) AS recency
+        FROM research_sheet
+    ) AS latest
+    JOIN analysts AS a ON a.name = latest.analyst
+    WHERE latest.recency = 1;
+    ```
+debrief: >-
+  Count what moved. Seventeen rows of sheet became two analysts, six companies and fifteen results, and each
+  fact now lives in exactly one row: reclassify Kimber and one row changes; give Kwame a new email and one
+  row changes; Windrush exists before it has a single figure. Notice also which rules you could not get from
+  `CHECK` alone in SQLite: a `REAL` column in an ordinary table would have stored `'n/a'` and let a `>= 0`
+  test pass it, because text sorts above every number. `STRICT` closed that gap. And notice what the
+  constraints do not do: they cannot know that 2472.85 is Kimber's revenue. They guarantee that the record
+  has the right shape, so that the people checking its content are checking the only copy.

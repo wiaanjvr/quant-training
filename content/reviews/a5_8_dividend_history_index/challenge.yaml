@@ -1,0 +1,33 @@
+id: R.a5_8_dividend_history_index
+title: The Okafor trust's dividends
+type: review
+brief_mode: scaffolded
+npc: tobias
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.indexes, sql.query_plans]
+brief: |
+  Tobias runs this for every family's tax pack, one account at a time, and wants it to stop reading the
+  whole of `transactions` each time:
+
+  ```sql
+  SELECT transaction_id, date, ticker, quantity, price, amount
+  FROM transactions
+  WHERE account_id = 'ACC0053' AND type = 'DIVIDEND' AND date >= '2026-01-01'
+  ORDER BY date, transaction_id;
+  ```
+
+  Create **one** index so that `EXPLAIN QUERY PLAN` shows `transactions` searched by every column the
+  query filters on, and end your script with the query above, unchanged.
+acceptance:
+  - "One new index on `transactions`"
+  - "The plan searches by account, type and date: `(account_id=? AND type=? AND date>?)`"
+  - "The script ends with the query, returning the Okafor trust's eight dividends of 2026"
+hints:
+  - "Two of the conditions are equalities and one is a range. In what order would a sorted list have to be kept for all three to be answered by jumping to one place?"
+  - "A composite index: the equality columns first, the range column last."
+  - "`CREATE INDEX idx_transactions_account_type_date ON transactions (...)` with account_id and type first, in either order, and date last. Then the query."
+debrief: >-
+  Put date first and the index could narrow by date only, reading every account's 2026 trades to keep the
+  Okafor trust's dividends. The order of the columns in an index is the order of the questions it can
+  answer.

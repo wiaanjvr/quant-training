@@ -51,7 +51,7 @@ export const ALWAYS_OPEN = new Set(['quant_lab', 'research', 'boardroom'])
 export type FurnitureKind =
   | 'desk' | 'desk_wide' | 'monitor' | 'monitor_dual' | 'chair' | 'plant' | 'bookshelf' | 'lamp' | 'rug'
   | 'table' | 'whiteboard' | 'cabinet' | 'printer' | 'rules_board' | 'screener' | 'sofa' | 'coffee'
-  | 'lectern' | 'papers' | 'sheet' | 'window'
+  | 'lectern' | 'papers' | 'sheet' | 'window' | 'rack' | 'console'
 
 export interface Furniture {
   kind: FurnitureKind
@@ -63,11 +63,14 @@ export interface Furniture {
   solid?: boolean
   capability?: string // appears only once this firm capability has been built
   until?: string // disappears once this capability has been built
+  room?: string // belongs to a room that opens later: shown only once that room is open
+  sealed?: string // dust sheet in a sealed room: shown only while that room is sealed
 }
 
 const Q = roomById('quant_lab')
 const R = roomById('research')
 const B = roomById('boardroom')
+const D = roomById('data_eng')
 
 export const FURNITURE: Furniture[] = [
   // ---- Quant Corner (the converted storeroom) ----
@@ -88,7 +91,8 @@ export const FURNITURE: Furniture[] = [
   { kind: 'rug', x: 1080, y: ATRIUM_Y + 196, w: 520, h: 120, tint: 0x33201f },
   { kind: 'desk', x: Q.x + 80, y: ATRIUM_Y + 150, solid: true }, // Dev's operations desk
   { kind: 'monitor_dual', x: Q.x + 80, y: ATRIUM_Y + 128 },
-  { kind: 'papers', x: Q.x + 128, y: ATRIUM_Y + 142 },
+  { kind: 'papers', x: Q.x + 128, y: ATRIUM_Y + 142, until: 'ingestion_script' },
+  { kind: 'console', x: Q.x + 126, y: ATRIUM_Y + 128, capability: 'ingestion_script' },
   { kind: 'lamp', x: Q.x + 22, y: ATRIUM_Y + 124 },
   { kind: 'coffee', x: 1010, y: ATRIUM_Y + 62, solid: true },
   { kind: 'sofa', x: 1380, y: ATRIUM_Y + 80, solid: true },
@@ -98,6 +102,19 @@ export const FURNITURE: Furniture[] = [
   { kind: 'plant', x: 1700, y: BOTTOM_Y - 26, solid: true },
   { kind: 'lamp', x: 1560, y: ATRIUM_Y + 76 },
   { kind: 'lamp', x: 600, y: BOTTOM_Y - 40 },
+
+  // ---- Data Engineering (opens when the first SQL work arrives) ----
+  { kind: 'rug', x: D.x + 190, y: D.y + 250, w: 240, h: 120, tint: 0x1b2f36, room: 'data_eng' },
+  { kind: 'desk_wide', x: D.x + 150, y: D.y + 150, solid: true, room: 'data_eng' },
+  { kind: 'monitor_dual', x: D.x + 150, y: D.y + 128, room: 'data_eng' },
+  { kind: 'chair', x: D.x + 150, y: D.y + 178, room: 'data_eng' },
+  { kind: 'desk', x: D.x + 110, y: D.y + 320, solid: true, room: 'data_eng' },
+  { kind: 'monitor', x: D.x + 110, y: D.y + 298, room: 'data_eng' },
+  { kind: 'rack', x: D.x + 356, y: D.y + 110, solid: true, room: 'data_eng' },
+  { kind: 'rack', x: D.x + 356, y: D.y + 190, solid: true, room: 'data_eng', capability: 'research_database' },
+  { kind: 'lamp', x: D.x + 60, y: D.y + 122, room: 'data_eng' },
+  { kind: 'plant', x: D.x + 372, y: D.y + 330, solid: true, room: 'data_eng' },
+  { kind: 'cabinet', x: D.x + 40, y: D.y + 236, solid: true, room: 'data_eng' },
 
   // ---- Investment Research ----
   { kind: 'rug', x: R.x + 208, y: R.y + 236, w: 270, h: 120, tint: 0x1b2a3d },
@@ -161,6 +178,7 @@ export const FIXED_INTERACTABLES: Interactable[] = [
   { kind: 'capability', id: 'analytics_library', capability: 'analytics_library', x: Q.x + 356, y: Q.y + 168, radius: 46, label: 'Inspect the analytics shelf' },
   { kind: 'capability', id: 'screening_rules', capability: 'screening_rules', x: R.x + 118, y: R.y + 84, radius: 50, label: 'Read the rules board' },
   { kind: 'capability', id: 'screener_v0', capability: 'screener_v0', x: R.x + 330, y: R.y + 340, radius: 56, label: 'Inspect the Screener terminal' },
+  { kind: 'capability', id: 'research_database', capability: 'research_database', x: D.x + 330, y: D.y + 210, radius: 54, label: 'Inspect the research database' },
 ]
 
 export interface CharacterLook { skin: number; hair: number; suit: number; accent: number }

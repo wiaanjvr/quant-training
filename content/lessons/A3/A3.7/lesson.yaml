@@ -1,0 +1,178 @@
+id: A3.7
+title: "Outliers: error or event?"
+npc: dev
+location: quant_lab
+estimated_minutes: 95
+
+ticket:
+  subject: Nine thousand nine hundred per cent
+  summary: >-
+    A keying slip turned Quillon Networks' 104.50 into 10,450 in the Brandt Family Trust's report, and Dev's
+    fix deleted Crestfall Aerospace's genuine 38% fall along with it. Teach the code to flag the strange
+    moves and to tell a data error from a market event.
+  dialog:
+    - who: dev
+      text: "Have you seen the Brandt report? Camille caught it at the proof stage. Quillon Networks, up nine thousand nine hundred per cent on Tuesday."
+    - who: player
+      text: "That is not a share price. That is a decimal point."
+    - who: dev
+      text: "104.50, typed as 10,450. So I fixed it. I deleted every move bigger than twenty per cent from the feed and ran the report again."
+    - who: dev
+      text: "Which also deleted Crestfall Aerospace on Thursday. Profit warning, down thirty-eight per cent, completely real. The report now says the Brandts lost nothing on Crestfall. They lost half a million pounds."
+    - who: player
+      text: "Quillon came back the next morning and Crestfall did not. That is the difference, and code can look for it."
+    - who: dev
+      text: "Then I want code that flags the strange moves and says which are ours to fix and which are the market's. The vendor's feed has a year of them. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: ds.outlier_rules
+    prompt: "Nine quiet days and one move of +500%. What z-score does the enormous move get? Give the number the code prints."
+    code: |
+      import pandas as pd
+
+      window = pd.Series([0.0] * 9 + [5.0])    # nine unchanged days, then +500%
+      z = (window - window.mean()) / window.std()
+      print(round(z.max(), 2))
+    answer: 2.85
+    tolerance: 0.006
+    explain: >-
+      2.85, and it would be 2.85 for a move of +5,000% too. The move drags the mean towards itself and
+      inflates the standard deviation it is divided by, so its score cannot grow. With n returns the largest
+      possible z-score is (n - 1) / sqrt(n): 9 / sqrt(10) = 2.85 for ten days. A rule of |z| > 3 on a
+      ten-day window can never flag anything, however wrong the price.
+  - id: q2
+    type: predict
+    concept: ds.robust_summaries
+    prompt: "Five daily returns, one of them from a mistyped price. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      returns = pd.Series([0.01, -0.02, 0.00, 99.0, -0.99])
+      print(round(returns.median(), 2), round(returns.mean(), 2))
+    answer: "0.0 19.6"
+    explain: >-
+      The median is the middle of the sorted values (-0.99, -0.02, 0.00, 0.01, 99.0), which is 0.00: it does
+      not care how far away the extremes are. The mean adds them up, 98.0 / 5 = 19.6, so one bad price claims
+      that the share earned 1,960% a day. Notice also that +9,900% and -99% do not cancel when averaged,
+      although the price went from 100 to 10,000 and back to 100.
+  - id: q3
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: >-
+      In the vendor feed SBT's 67.79 was keyed as 677.90, giving a return of +9.34 into the bad price and
+      -0.90 out of it the next day. Over SBT's year, a rule of |z| > 3 flags the first and not the second.
+      Why?
+    options:
+      - "Because -0.90 is smaller in size than 3"
+      - "Because +9.34 raised the standard deviation of SBT's returns to about 0.60, so a fall of 90% is only about 1.6 standard deviations from the mean"
+      - "Because z-scores only flag rises"
+      - "Because pandas leaves out negative returns when it computes a standard deviation"
+    answer: 1
+    explain: >-
+      The z-score measures every return with a yardstick that the outlier itself has bent. Without the bad
+      price SBT's daily standard deviation is about 1.6%; with it, 60%. Against 60%, a 90% fall looks
+      ordinary. This is masking: one outlier hides the next. The median absolute deviation hardly moves, and
+      the same fall scores -61 on the robust scale.
+  - id: q4
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: >-
+      Quillon (QLN) went 104.50, 10,450.00, 103.95 on Monday to Wednesday. Crestfall (CFA) went 10.41, 6.45,
+      6.21 on Wednesday to Friday. Both moves are flagged by every rule in the lesson. What tells you which one
+      is an error?
+    options:
+      - "The size: anything above 100% must be an error"
+      - "The next close: Quillon's returned to within 1% of where it was before the move, so 10,450 was a single bad print; Crestfall's stayed 40% lower, so the fall is real"
+      - "Neither can be told apart without the company's accounts"
+      - "Both are errors, because both are flagged"
+    answer: 1
+    explain: >-
+      A keyed price is one bad observation in an otherwise continuous series, so the next close comes back.
+      A real repricing persists. Size alone is not evidence: a takeover can double a price overnight, and a
+      decimal slip can be a factor of 10 rather than 100. A flag is a question; the following close is the
+      first piece of the answer.
+  - id: q5
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: >-
+      Northgate Brewing (NGB) split 2-for-1 on 2026-05-18. The vendor's feed shows 437.14 on the Friday and
+      218.20 on the Monday: a move of -50%. A family held 1,000 shares on the Friday. What happened to them?
+    options:
+      - "They lost about half their investment, 218,940 USD"
+      - "Nothing of substance: they now hold 2,000 shares at 218.20, worth 436,400 USD against 437,140 USD, a genuine fall of 0.17%. The feed's earlier prices need dividing by 2"
+      - "The feed made an error, so Monday's price should be set to missing"
+      - "The fall is an event and must be reported to the family as a 50% loss"
+    answer: 1
+    explain: >-
+      A split changes the number of shares and the price per share, not the value of the holding. Comparing
+      a pre-split price with a post-split one compares two different units. The fix is not to delete
+      anything: it is to restate the history in today's units, dividing every close before the split by 2,
+      after which the move on 18 May is the genuine -0.17%.
+  - id: q6
+    type: mcq
+    concept: ds.winsorisation
+    prompt: "When is winsorising daily returns at the 1st and 99th percentiles an acceptable thing to do?"
+    options:
+      - "Before producing a client's report, so that no client is alarmed by an extreme figure"
+      - "When estimating something typical across many observations that cannot all be inspected, such as comparing volatility across sixty shares for a research screen, and saying that it was done"
+      - "Before computing a portfolio's worst loss for the risk report"
+      - "Never, under any circumstances"
+    answer: 1
+    explain: >-
+      Winsorising limits the influence of a few extreme values on an estimate of typical behaviour. That is
+      useful when some of those values may be errors nobody has had time to examine. It is wrong wherever the
+      extreme value is the point: a client's return, a loss, a tail-risk figure. Clipping Crestfall's -38% to
+      the 5th percentile of its month turns it into a 7% fall.
+
+explore:
+  intro: |
+    **Two files are in your workspace.** `prices_feed_with_gaps.csv` is the vendor's feed for the past year:
+    twelve shares, with the keying errors and gaps of a real feed. `vendor_feed_2026-11.csv` is this
+    November's delivery, the one that reached the Brandt report.
+
+    The code below looks at Sable Therapeutics (SBT) in the feed and at the two November moves. Nothing here
+    is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+  experiments:
+    - id: e1
+      prompt: "Score SBT's returns as z-scores: `z = (sbt - sbt.mean()) / sbt.std()`. Print `z.loc[\"2025-12-11\"]` and `z.loc[\"2025-12-12\"]`, the move into the bad price and the move out of it. Would a rule of |z| > 3 flag the second?"
+      insight: >-
+        +15.5 and -1.56. The fall of 90% out of the bad price scores -1.56, which no z-score rule would flag.
+        The bad price raised SBT's standard deviation from about 1.6% to 60% a day, and every other return is
+        now measured against that. One outlier hides its neighbours: masking.
+    - id: e2
+      prompt: "Measure with a yardstick one price cannot bend. Set `centre = sbt.median()` and `mad = (sbt - centre).abs().median()`, then `robust = (sbt - centre) / (1.4826 * mad)`, and print the same two days."
+      insight: >-
+        +637 and -61. The median and the MAD of 245 returns barely notice one bad value, so both moves stand
+        out by a distance. 1.4826 times the MAD estimates the standard deviation of well-behaved data, which is
+        why the robust score reads on the same scale as a z-score.
+    - id: e3
+      prompt: "Look at the November table the code printed. Compute `qln_back = nov_closes.loc[\"2026-11-18\", \"QLN\"] / nov_closes.loc[\"2026-11-16\", \"QLN\"] - 1`, and `cfa_back` the same way for CFA from 2026-11-18 to 2026-11-20. Which move did the next close take back?"
+      insight: >-
+        Quillon's next close is 0.5% from where it was before the bad price: 10,450 was one bad print. Crestfall
+        is still 40% below where it was before the warning. Both moves are flagged by every rule; only the
+        next close tells you which is the market's.
+    - id: e4
+      prompt: "Winsorise Crestfall's November returns: `cfa = nov_closes[\"CFA\"] / nov_closes[\"CFA\"].shift(1) - 1`, then `clipped = cfa.clip(cfa.quantile(0.05), cfa.quantile(0.95))`. Print `clipped.loc[\"2026-11-19\"]`."
+      insight: >-
+        -0.0715. Clipped to the 5th percentile of its own month, a 38% fall becomes a 7% fall. On the Brandts'
+        130,000 shares that is the difference between losing 514,800 GBP and losing about 97,000. Winsorising
+        is for estimating what is typical, never for reporting what happened.
+
+capability:
+  id: price_outlier_review
+  name: Price outlier review
+  description: >-
+    The vendor's feed is checked every morning: moves that are extreme for their share are flagged with
+    robust, context-aware rules, and each flag gets a verdict (keying error, split, stale price or genuine
+    event) before anything is repaired.
+
+debrief:
+  - who: dev
+    text: "I ran the Brandt report again on the repaired feed. Quillon is flat on Tuesday, and Crestfall is down thirty-eight per cent, which is what happened. Camille has written to the family about Crestfall."
+  - who: dev
+    text: "The review also found Highveld sitting at 337.07 for six days in June. Nobody had noticed, because nothing about it looked strange."
+  - who: dev
+    text: "I have deleted my twenty-per-cent rule. I have not deleted the memory of it."

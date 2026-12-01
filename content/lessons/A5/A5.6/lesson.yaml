@@ -1,0 +1,168 @@
+id: A5.6
+title: Database design, normalisation and data modelling
+npc: dev
+location: data_eng
+estimated_minutes: 100
+
+ticket:
+  subject: The company that vanished and the figure that never was
+  summary: >-
+    A ticker change wiped three years of Marlowe Instruments from every report, and a restatement overwrote
+    the Kimber Paper figures the investment committee actually used. Design tables that keep each fact once,
+    enforce their own rules, survive a change of ticker and remember what the firm knew on any day.
+  dialog:
+    - who: dev
+      text: "Two things broke this quarter and I'd like to say it wasn't me. It sort of wasn't."
+    - who: dev
+      text: "Marlowe changed its ticker. Every report joins prices to the securities list by ticker, so three years of Marlowe just stopped existing."
+    - who: player
+      text: "And the second?"
+    - who: dev
+      text: "Kimber restated its 2024 accounts. The loader wrote the new numbers over the old ones. Eleanor's committee minutes quote a figure the database now says was never there."
+    - who: player
+      text: "Then the tables need a place for what changes, and a memory of what we knew. The queries were never the problem."
+    - who: dev
+      text: "Tobias says the same, at greater length. Start with his research sheet. It's on your terminal, and it's a mess."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: sql.normal_forms
+    prompt: >-
+      A table is keyed on `(ticker, fiscal_year)` and holds `revenue_m`, `sector` and `analyst_email`.
+      Which statement is right?
+    options:
+      - "It is fully normalised, because it has a primary key"
+      - "`sector` depends on the ticker alone, breaking second normal form; `analyst_email` depends on the analyst, a non-key column, breaking third. Both belong in other tables"
+      - "Only `revenue_m` is misplaced, because it changes every year"
+      - "Normal forms only matter for very large tables"
+    answer: 1
+    explain: >-
+      Second normal form asks that every non-key column depend on the whole key. Revenue does: it belongs to
+      a company and a year. Sector belongs to the company alone, so the table repeats it every year, and an
+      edit to one row puts the company in two sectors. Third normal form asks that no non-key column depend on
+      another; the email belongs to the analyst, so it repeats on every company the analyst covers. A key
+      makes rows unique, which is first base, not the whole game.
+  - id: q2
+    type: mcq
+    concept: sql.constraints
+    prompt: "In SQLite, what happens when this script runs?"
+    code: |
+      CREATE TABLE results (ticker TEXT, revenue_m REAL CHECK (revenue_m >= 0));
+      INSERT INTO results VALUES ('KMP', 'n/a');
+    options:
+      - "The INSERT fails: 'n/a' is not a REAL"
+      - "The INSERT fails the CHECK, because 'n/a' is not at least zero"
+      - "The row is stored, with revenue_m holding the text 'n/a': affinity keeps text it cannot convert, and text sorts above every number, so the CHECK passes"
+      - "The row is stored with revenue_m set to 0"
+    answer: 2
+    explain: >-
+      An ordinary SQLite column has a type affinity, not a type: values that look like numbers are converted
+      and anything else is kept as it came. In comparisons, any text is greater than any number, so `'n/a' >=
+      0` is true. Declare the table `STRICT`, or add `CHECK (typeof(revenue_m) = 'real')`, and the insert is
+      refused. PostgreSQL would refuse it from the column type alone.
+  - id: q3
+    type: mcq
+    concept: sql.constraints
+    prompt: >-
+      Dev's Python loader opens a new connection with `sqlite3.connect("research.db")` and inserts a result
+      for a ticker that is not in `companies`. The table declares `ticker TEXT REFERENCES companies (ticker)`.
+      What happens?
+    options:
+      - "The insert is refused with FOREIGN KEY constraint failed"
+      - "The insert succeeds: SQLite only enforces foreign keys on a connection that has run PRAGMA foreign_keys = ON, and a new connection has not"
+      - "The insert succeeds, but the row is deleted at the next COMMIT"
+      - "The connection fails to open, because the database has foreign keys"
+    answer: 1
+    explain: >-
+      For backwards compatibility SQLite ships with foreign-key enforcement off, and the setting belongs to
+      the connection, not the database. Every program that writes must run `PRAGMA foreign_keys = ON;` after
+      connecting, outside any transaction. The workstation does this for you, which is why your challenges
+      refuse orphans. PostgreSQL always enforces them.
+  - id: q4
+    type: mcq
+    concept: sql.security_master
+    prompt: >-
+      Marlowe traded as MRL until 30 May 2025; Merrow Resources has traded as MRL since 2 March 2026. An old
+      report runs `prices JOIN securities ON prices.ticker = securities.ticker`, where `securities` lists
+      today's tickers. What does it show for Merrow?
+    options:
+      - "Only Merrow's own prices, from March 2026"
+      - "Nothing, because the join fails on a ticker that has been reused"
+      - "Merrow's prices and every one of Marlowe's old MRL prices, as if Merrow had traded since 2022; while Marlowe, listed as MWI, loses its first three years"
+      - "Both companies' prices under MWI"
+    answer: 2
+    explain: >-
+      A join on a ticker matches text, not companies. Today's list says MRL is Merrow, so every MRL row,
+      including Marlowe's three years, is attributed to Merrow, and Marlowe's history under MRL has nowhere to
+      go. A security master fixes both: prices carry the firm's permanent `security_id`, and a ticker is
+      translated into a security only together with a date.
+  - id: q5
+    type: mcq
+    concept: sql.point_in_time
+    prompt: >-
+      A version of Kimber's 2024 figures has `known_from = '2025-03-20'` and `known_to = '2025-11-04'`, and
+      the restated version has `known_from = '2025-11-04'`. Using half-open periods, which version is the
+      firm's figure on 4 November 2025?
+    options:
+      - "Both: the two periods share that day"
+      - "The original: a period includes its last day"
+      - "The restated version: a period includes its `known_from` and excludes its `known_to`, so each day has exactly one answer"
+      - "Neither: there is a one-day gap"
+    answer: 2
+    explain: >-
+      Half-open periods, `[known_from, known_to)`, let one version end exactly where the next begins. The test
+      for day `d` is `known_from <= d AND (known_to IS NULL OR d < known_to)`: on 4 November the original fails
+      the second half and the restatement passes both. Closed periods would either overlap on the boundary day
+      or need awkward 'day before' arithmetic, and a missing day is as wrong as a doubled one.
+
+explore:
+  language: sql
+  intro: |
+    **Three small tables wait in your workspace:** `coverage_sheet`, a corner of the old research sheet;
+    `companies` and `results`, the same facts with keys and a foreign key; and `fundamentals_history`, with
+    every version of fiscal 2024 net income the firm received.
+
+    Each experiment asks you to change the script and run it. Several statements can run in one go; only the
+    last query's rows are shown. Nothing here is graded, and the workspace is rebuilt on every run.
+  experiments:
+    - id: e1
+      prompt: "Reclassify Kimber the way the sheet was edited: add `UPDATE coverage_sheet SET sector = 'Materials' WHERE ticker = 'KMP' AND fiscal_year = 2025;` as the first statement. Delete the point-in-time query, so that the sheet's count is the last query, and run."
+      insight: >-
+        Kimber is now in two sectors, and both answers are in the database. Nothing was refused: the table has
+        no way to know that the three copies were meant to be one fact. In `companies` the sector is stored
+        once, so the same edit changes one row and cannot disagree with itself.
+    - id: e2
+      prompt: "Add `INSERT INTO companies VALUES ('KMP', 'Kimber Paper plc', 'Materials');` as the first statement and run."
+      insight: >-
+        `UNIQUE constraint failed: companies.ticker`. The primary key refused a second Kimber, and the script
+        stopped at that statement. A refusal is the database doing its job: in the sheet, this would have been
+        a silent duplicate that doubled Kimber in every total.
+    - id: e3
+      prompt: "Replace the first statements with `PRAGMA foreign_keys = OFF;` followed by `INSERT INTO results VALUES ('ZZZ', 2025, 100.0);` and run. Then delete the PRAGMA line and run again."
+      insight: >-
+        With foreign keys off, a result for a company that does not exist went straight in: an orphan that every
+        join to `companies` silently drops. With the PRAGMA gone, the workstation's default of `ON` refused it.
+        SQLite enforces foreign keys only on connections that ask, every time they connect; your own Python
+        scripts must ask too.
+    - id: e4
+      prompt: "In the point-in-time query, change both dates from `'2026-10-30'` to `'2025-04-24'`, the day of the investment committee, and run."
+      insight: >-
+        Kimber's 2024 net income is 341.95, the as-reported figure the committee saw, not today's 303.31.
+        Nothing was overwritten when the restatement arrived: the old version was closed and a new one added,
+        so the same query answers for any day you give it.
+
+capability:
+  id: point_in_time_research_schema
+  name: Point-in-time research schema
+  description: >-
+    A normalised research database with a security master that survives ticker changes, constraints that
+    refuse bad rows, and fundamentals that can answer what the firm knew on any date.
+
+debrief:
+  - who: dev
+    text: "Marlowe has all three years back. I checked twice and then I printed them, which Tobias says is not a backup."
+  - who: eleanor
+    text: "The minutes stand. The figure we used was the figure we had, and now the database can say so. That is worth more to me than a better figure."
+  - who: dev
+    text: "Next question from Tobias: what happens when the trade loader crashes halfway through. I said probably nothing good."

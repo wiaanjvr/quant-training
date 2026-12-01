@@ -1,0 +1,120 @@
+id: A4.2.apply
+title: Before the first commit
+type: programming_puzzle
+brief_mode: specified
+npc: dev
+concepts: [se.gitignore, se.git_basics, se.git_undo]
+revisits: [py.files, py.venv, py.packages]
+quality: {docstrings: true}
+brief: |
+  Dev Raman is about to make the first commit of the screener. His draft folder holds the code. It also
+  holds a virtual environment, Python's caches, a custodian export of client positions and a `.env` file
+  with the vendor's password in it.
+
+  > I had typed `git add .` and my finger was over the key. Then I looked at what was in the folder.
+  > Could you build me the three checks I should have run? If I can watch them work on a model, I will
+  > trust the real commands.
+  >
+  > **`is_ignored(path, patterns)`** says whether Git would pass over a file. `path` is relative to the
+  > project folder and uses forward slashes, like `vh/__pycache__/screener.cpython-312.pyc`. `patterns`
+  > is a list of lines from a `.gitignore`. A pattern that ends in `/`, such as `.venv/`, matches any
+  > *directory* of that name at any depth, and so ignores everything beneath it. Any other pattern, such
+  > as `*.csv` or `.env`, is a shell-style wildcard that is tried against every part of the path, the
+  > directories and the file name alike.
+  >
+  > **`working_tree(folder)`** reads a project folder and returns the snapshot Git would consider: a dict
+  > from each file's path (relative to `folder`, with forward slashes) to its text. The patterns come
+  > from the file `.gitignore` at the top of the folder, one per line. Blank lines and lines that start
+  > with `#` are not patterns, and if the file is absent nothing is ignored. An ignored file must not be
+  > opened at all: some of them are not text. Folders are not entries, only files, and an empty file is
+  > still a file.
+  >
+  > **`status(head, index, working)`** compares three snapshots the way `git status` does: the last
+  > commit, the staging area and the working tree. It returns a dict of three sorted lists of paths.
+  > `"staged"` holds the paths whose staged version differs from the last commit, including files staged
+  > for the first time and files staged for deletion. `"unstaged"` holds the paths in the staging area
+  > whose copy in the working tree is different or gone. `"untracked"` holds the paths in the working
+  > tree that are not in the staging area.
+  >
+  > Dev
+
+  The assessor builds a folder like Dev's in your workspace and calls your functions on it. To try them
+  yourself, make a small folder with `pathlib` first. `Path(folder).rglob("*")` visits everything beneath
+  a folder, `path.relative_to(folder).as_posix()` gives a relative path with forward slashes, and
+  `fnmatch(name, pattern)` tests one name against one wildcard. Each function needs a docstring.
+acceptance:
+  - "`is_ignored` applies a pattern ending in `/` to the directories of a path, and any other pattern to every part of it"
+  - "`working_tree` returns path to text for every file that is not ignored, reading its patterns from the folder's `.gitignore`"
+  - "The empty `vh/__init__.py`, `requirements.txt` and `.gitignore` itself are in the snapshot; `.venv/`, caches, exports and `.env` are not, and are never opened"
+  - "`status` returns sorted lists under `staged`, `unstaged` and `untracked`"
+hints:
+  - "Each of the three functions answers one question that Git asks. Would I pass over this path? What is on disk that I would consider? Where do the three copies of the project disagree? Which of the three copies does each list in `status` compare?"
+  - "`path.split(\"/\")` gives the parts of a path: every part but the last is a directory. `fnmatch(part, pattern)` tests one part. `Path(folder).rglob(\"*\")` walks a folder, `is_file()` tells files from folders, and `read_text()` reads one. For `status`, `snapshot.get(path)` gives `None` for a file that is absent, which lets one comparison cover added, changed and deleted files."
+  - "`is_ignored`: split the path into parts. For a pattern ending in `/`, strip the slash and test it against the directory parts only; for any other pattern test it against every part; the first match decides. `working_tree`: read `.gitignore` if it exists, keeping the lines that are neither blank nor comments; walk the folder; for each file work out its relative path, ask `is_ignored` first, and only then read it. `status`: `staged` compares `head` with `index` over the paths in either; `unstaged` compares `index` with `working` over the paths in `index`; `untracked` is what `working` has and `index` does not."
+  - |
+    ```
+    is_ignored(path, patterns):
+        parts = path split on "/"
+        directories = every part except the last
+        for each pattern:
+            if it ends in "/":
+                ignored if any directory matches the pattern without its slash
+            otherwise:
+                ignored if any part matches the pattern
+        not ignored if no pattern matched
+
+    working_tree(folder):
+        patterns = lines of folder/.gitignore that are not blank and not comments (none if no such file)
+        snapshot = {}
+        for each path beneath folder, if it is a file:
+            relative = its path relative to folder, with forward slashes
+            if not is_ignored(relative, patterns): snapshot[relative] = its text
+        give back snapshot
+
+    status(head, index, working):
+        staged    = sorted paths in head or index where head.get(path) differs from index.get(path)
+        unstaged  = sorted paths in index where working.get(path) differs from index[path]
+        untracked = sorted paths in working that are not in index
+    ```
+  - |
+    ```python
+    from fnmatch import fnmatch
+
+    def is_ignored(path, patterns):
+        parts = path.split("/")
+        directories = parts[:-1]
+        for pattern in patterns:
+            if pattern.endswith("/"):
+                if any(fnmatch(name, pattern[:-1]) for name in directories):
+                    return True
+            elif any(fnmatch(name, pattern) for name in parts):
+                return True
+        return False
+    ```
+    `working_tree` calls this for every file before it reads it. `status` is three comprehensions over
+    the three dicts.
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.gitignore
+    prompt: "Your functions show that Dev's first commit would have been clean. He then admits that six weeks ago, in an older repository he has since shared with a contractor, he committed `.env` with the vendor's password and deleted the file in the very next commit. What has to happen?"
+    options:
+      - "Nothing. The file was deleted in the following commit, so the password is no longer in the repository"
+      - "Add `.env` to that repository's `.gitignore`, which removes the file from the earlier commit"
+      - "The password must be changed. The commit that contains it is still in the history, and in every copy of that history"
+      - "Run `git revert` on the commit that added the file, which erases it from the history"
+    answer: 2
+    explain: >-
+      A later commit that deletes a file changes the newest snapshot and nothing else: the earlier commit,
+      with the password in it, is still there for anyone who runs `git log -p` or checks it out.
+      `.gitignore` affects only files that are not yet tracked, and `git revert` adds a commit; neither
+      reaches back into history. Rewriting history is possible but cannot recall the copies other people
+      already hold. The only remedy that works is to make the secret worthless by changing it, and then to
+      keep the next one out of the repository from the first commit.
+debrief: >-
+  Two things in your `working_tree` are worth a second look. It asks `is_ignored` before it reads, so a
+  compiled cache or a four-gigabyte export is never opened, and it keeps the empty `vh/__init__.py`,
+  because a file's existence can matter as much as its content. The snapshot it returns contains
+  `requirements.txt` and leaves out `.venv/`: the repository holds the recipe for the environment, not the
+  environment. `git status` runs your `status` on every invocation, which is why a file that is staged and
+  then edited again appears under both headings.

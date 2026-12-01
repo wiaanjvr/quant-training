@@ -1,0 +1,119 @@
+id: A2.6.apply
+title: Contracts for the sizing desk
+type: programming_puzzle
+brief_mode: specified
+npc: naledi
+concepts: [py.decorators, py.functools_wraps]
+revisits: [py.closures, py.higher_order]
+brief: |
+  Last Tuesday a sizing function was handed a target weight of `5` where `0.05` was meant, and produced
+  an order for five times the Hartwell portfolio. Dev caught it before it reached the dealing desk.
+  Naledi Dube does not intend to rely on Dev being at his desk.
+
+  > Every sizing function has things that must be true before it runs, and things that must be true of
+  > its answer. I want those written next to the function, enforced on every call, and kept out of the
+  > arithmetic. If a condition fails, the function must not go quietly wrong: it must refuse. N.D.
+
+  **`precondition(check, message)`** returns a decorator. Before each call of the decorated function,
+  `check` is called with exactly the arguments of that call, positional and keyword. If it returns
+  something false, raise `ValueError` and do not run the function. The error's message must contain the
+  decorated function's name and `message`.
+
+  **`postcondition(check, message)`** returns a decorator. After the function returns, `check` is called
+  with the result. If it returns something false, raise `ValueError` in the same form. Otherwise return
+  the result unchanged.
+
+  So that Naledi can write:
+
+  ```python
+  @precondition(lambda weight, price, portfolio_value: 0 <= weight <= 1, "weight must be a decimal between 0 and 1")
+  @precondition(lambda weight, price, portfolio_value: price > 0, "price must be positive")
+  @postcondition(lambda shares: shares >= 0, "an order cannot be negative")
+  def target_shares(weight, price, portfolio_value):
+      """Whole shares that make a position `weight` (a decimal) of the portfolio."""
+      return int(weight * portfolio_value / price)
+  ```
+
+  Conditions stack. The one written highest is tested first, and the first to fail is the one reported.
+  A decorated function keeps its name and docstring through any number of layers. An exception raised
+  by the function itself is neither caught nor converted.
+acceptance:
+  - "A call that satisfies every condition returns exactly what the undecorated function would"
+  - "A failed precondition raises `ValueError` naming the function and the message, and the function body does not run"
+  - "A failed postcondition raises `ValueError` in the same form; a passing one returns the result unchanged"
+  - "Stacked conditions are tested from the top down, and the function's real name appears in every message"
+  - "`__name__` and `__doc__` survive; the function's own exceptions pass through"
+hints:
+  - "`@precondition(check, message)` has brackets, so `precondition` is called before any function is decorated. What must that call return, and what must *that* return?"
+  - "Three layers: the outer function takes the settings and returns a decorator; the decorator takes the function and returns a wrapper; the wrapper takes the call. `check` and `message` are remembered by closure. Put `@functools.wraps(func)` on the wrapper, or the layer above will report a function called `wrapper`."
+  - "`precondition`: the wrapper calls `check(*args, **kwargs)` first. If the answer is false it raises `ValueError` with a message built from `func.__name__` and `message`; otherwise it returns `func(*args, **kwargs)`. `postcondition`: the wrapper calls the function first and keeps the result, calls `check(result)`, raises in the same way if that is false, and otherwise returns the result. Neither wrapper contains a `try`."
+  - |
+    ```
+    precondition(check, message):
+        define decorator(func):
+            define wrapper(*args, **kwargs), marked with functools.wraps(func):
+                if check(*args, **kwargs) is false:
+                    raise ValueError naming func and giving message
+                give back func(*args, **kwargs)
+            give back wrapper
+        give back decorator
+
+    postcondition(check, message):
+        the same three layers; the wrapper runs func first,
+        tests check(result), then raises or gives back result
+    ```
+  - |
+    ```python
+    def precondition(check, message):
+        def decorator(func):
+            @functools.wraps(func)
+            def wrapper(*args, **kwargs):
+                if not check(*args, **kwargs):
+                    raise ValueError(f"{func.__name__}: {message}")
+                return func(*args, **kwargs)
+
+            return wrapper
+
+        return decorator
+    ```
+    `postcondition` has the same three layers. Its wrapper calls `func` before it calls `check`, and
+    `check` receives the result instead of the arguments.
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.decorators
+    prompt: "Naledi reorders the stack on `target_shares`: `@postcondition(...)` at the top, the two `@precondition(...)` lines beneath it. A call arrives with a price of 0. What happens?"
+    options:
+      - "The postcondition is tested first, because it is at the top, and reports a negative order"
+      - "The function runs and raises ZeroDivisionError, because the postcondition wrapper calls it before any precondition is tested"
+      - "The postcondition's wrapper starts first and calls the layer beneath it. The price precondition refuses with ValueError before the function runs, and that exception passes up through the postcondition wrapper, whose check never runs"
+      - "Nothing is tested: preconditions only work at the top of a stack"
+    answer: 2
+    explain: >-
+      The top decorator is outermost, so its wrapper is entered first. But a postcondition's wrapper has
+      nothing to test until it has a result, so its first act is to call what it wraps, which is the
+      precondition layer. That layer refuses. The ValueError travels back up through the postcondition
+      wrapper like any other exception. The outcome is the same as before; what changed is the path. The
+      order of a stack matters whenever two layers both act before the call, or both act after it.
+  - id: u2
+    type: mcq
+    concept: py.decorators
+    prompt: "A colleague suggests that when the weight is above 1 the decorator should divide it by 100 and carry on, since 'it is obviously a percentage'. Why does Naledi's specification refuse instead?"
+    options:
+      - "Because dividing by 100 is slower than raising an exception"
+      - "Because a guess that is usually right produces an order that looks valid when it is wrong. A weight of 1.5 might be 1.5% or a mistyped 0.15, and the caller who sent it never learns their code is wrong"
+      - "Because decorators are not allowed to change arguments"
+      - "Because ValueError is the only exception a decorator may raise"
+    answer: 1
+    explain: >-
+      A decorator can change arguments; that is what makes the suggestion dangerous. Silent correction
+      converts a visible error into an invisible one. The call that sent 5 for 0.05 came from code with a
+      unit bug, and repairing the value at the door leaves that bug in place to send 1.5 next week, which
+      no rule can interpret. Refusing loudly puts the failure where the mistake is, before an order
+      exists. An order is not a number that should ever be approximately right.
+debrief: >-
+  The conditions now sit beside the function they protect and none of them is inside it:
+  `target_shares` is still one line of arithmetic that can be tested alone. Two details carried the
+  design. `check` and `message` live in a closure created by the outer call, so every use of
+  `precondition` has its own. And each message named the real function only because every layer used
+  `functools.wraps`; without it the top condition would have reported a failure in `wrapper`.

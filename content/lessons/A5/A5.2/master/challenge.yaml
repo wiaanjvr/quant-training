@@ -1,0 +1,103 @@
+id: A5.2.master
+title: "Assessment: book against custodian"
+type: data
+brief_mode: specified
+npc: eleanor
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.inner_outer_joins, sql.join_cardinality, sql.anti_joins]
+revisits: [sql.null_semantics, se.assertions, sql.select, ds.pandas_merge]
+brief: |
+  The custodian's statement of positions at the close of 30 October 2026 has arrived, and Dev has loaded
+  it, exactly as delivered, into `custodian_positions` (`account_id`, `ticker`, `quantity`). Eleanor Vale
+  will not sign the month-end valuation until the firm's book (`holdings`) has been checked against it
+  line by line.
+
+  > Give me every break, and nothing that is not one. A break is any of three things:
+  >
+  > 1. a position in our book that the custodian does not report;
+  > 2. a position the custodian reports that is not in our book;
+  > 3. a position both report, with different quantities.
+  >
+  > The statement also carries one cash line per account, with no ticker and the cash balance in
+  > `quantity`. Cash is reconciled separately: no cash line belongs in this list. Dev tells me the
+  > custodian's file has been known to repeat a line; a repeated line is not a second break.
+  >
+  > One row per account and security, with the columns `account_id`, `ticker`, `book_quantity` (empty if
+  > the position is not in our book) and `custodian_quantity` (empty if the custodian does not report it),
+  > sorted by `account_id` and then `ticker`.
+  >
+  > Dev will run this every month-end against a new statement, so the **last statement of your script must
+  > be one SELECT** that reads both tables as they stand. I am told it will be tested against statements
+  > you have not seen. E.V.
+
+  Column names, column order and row order are all part of the specification. This is an independent
+  assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Every break of all three kinds, each once, and no position that agrees"
+  - "No cash line in the result, and no break lost because of a missing value"
+  - "Four columns as specified, sorted by account then ticker"
+  - "One final SELECT that works on any statement, including one that repeats lines"
+hints:
+  - "Write down, for each kind of break, which table has the row and which does not. Then ask which kind of join keeps rows from both tables whether or not they match, and what every column of the missing side holds afterwards."
+  - "A `FULL OUTER JOIN` on the whole key keeps the unmatched rows of both tables; `COALESCE` gives each row its account and ticker from whichever side has them; comparisons with NULL are never true, so one-sided rows must be asked for with `IS NULL`. A repeated line multiplies the rows it matches."
+  - "Join `holdings` to `custodian_positions` with a FULL OUTER JOIN on account and ticker. Keep a row when the book side is missing, the custodian side is missing, or the quantities differ, but never when the row has no ticker on either side, which is how a cash line arrives. Take the account and ticker from whichever side has them, and make each row distinct before sorting."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.anti_joins
+    prompt: >-
+      On 3 November, after the trades settle, Dev re-runs your query against the custodian's new statement
+      and it returns no rows. What does that establish?
+    options:
+      - "That every position in the book is correct"
+      - "That the book and the custodian's statement agree, position by position. If both were built from the same wrong instruction, they would agree and both be wrong"
+      - "That the custodian's file has no repeated lines"
+      - "Nothing, because a query that returns no rows has failed"
+    answer: 1
+    explain: >-
+      A reconciliation compares two records; it cannot compare either of them with the world. An order
+      booked for the wrong account reaches the custodian as booked, and both records then agree. An empty
+      break list is valuable evidence that two independent records match, which is why the firm runs it,
+      but a clean number is not a correct number. An empty result is also exactly what a correct
+      reconciliation should usually return, so it is not a failure.
+  - id: u2
+    type: mcq
+    concept: sql.anti_joins
+    prompt: >-
+      Six of the nine breaks are in account ACC0034, all in securities it bought or sold on 30 October. What
+      is the most likely explanation, and what should Dev do?
+    options:
+      - "The custodian has lost six positions; the book should be changed to match the custodian"
+      - "The book records trades on the day they are made and the custodian on the day they settle, two business days later. Note them as timing differences and confirm they clear after settlement, without changing either record"
+      - "The query has a bug that affects only one account"
+      - "The trades should be cancelled, because the custodian did not confirm them"
+    answer: 1
+    explain: >-
+      The firm keeps a trade-date book; the custodian reports settled positions. A trade on 30 October
+      settles on 3 November, so on the 30th the custodian still shows the positions as they were before it:
+      the shares sold are still there and the shares bought are not yet. Every one of those six breaks points
+      in the direction of a trade that day. Changing the book to match would erase real trades.
+  - id: u3
+    type: mcq
+    concept: sql.anti_joins
+    prompt: >-
+      The custodian reports 1,500 shares of Helix Renewables in ACC0012, an account that has never traded
+      it. What should happen to that break?
+    options:
+      - "Add the position to `holdings` so that the next reconciliation is clean"
+      - "Delete the line from `custodian_positions`, because the firm's book is the record of what was traded"
+      - "Investigate with the custodian: shares the firm never bought could be another client's, a misallocated corporate action, or a transfer nobody told us about. Neither record changes until someone knows which"
+      - "Ignore it, because 1,500 shares is a small position"
+    answer: 2
+    explain: >-
+      A break is a question, not a correction. Editing either table to make it disappear destroys the
+      evidence and may put another client's shares in this family's statement. The query's job was to find
+      the break and present it clearly; deciding what it means is a conversation with the custodian, and
+      only then a booking.
+debrief: >-
+  Every idea in the lesson was in that one query. The FULL OUTER JOIN kept the unmatched rows of both
+  tables; the one-sided rows had to be asked for with IS NULL, because a comparison with a missing quantity
+  is never true; the cash lines, whose ticker is NULL, could not match anything and had to be excluded on
+  purpose; and the repeated line would have multiplied whatever it matched. The result is an assertion
+  about two records, and like any assertion its value depends on the records being independent.

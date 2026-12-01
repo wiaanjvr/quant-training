@@ -1,0 +1,139 @@
+id: A4.3.apply
+title: Prove the rate card
+type: programming_puzzle
+brief_mode: specified
+npc: camille
+concepts: [se.fixtures_parametrize, se.pytest, se.test_design]
+revisits: [py.decorators, py.pure_functions, py.exceptions, py.float_precision]
+brief: |
+  Camille Laurent bills every family from the rate card in the client agreement. After Tuesday she would
+  like the fee code proven against that card before the quarter's invoices go out.
+
+  > The agreement says that the whole portfolio is charged at the rate of the band it falls in. Below
+  > 1,000,000 the rate is 1.00% a year. From 1,000,000, and below 5,000,000, it is 0.75%. From 5,000,000
+  > it is 0.50%. A family's accounts are added together first, and the total decides the band. Negative
+  > assets are an error, not a refund.
+  >
+  > The clients who telephone me are always the ones sitting exactly on a boundary. Please test from the
+  > agreement, not from the code.
+  >
+  > Camille
+
+  The code is the module `vh/fees.py`, which is already in your workspace:
+
+  | Function | Promise |
+  |---|---|
+  | `fee_rate(assets)` | the annual rate for a portfolio of that size, as a decimal; `ValueError` if `assets` is negative |
+  | `annual_fee(assets)` | `assets` multiplied by the rate of its band |
+  | `household_fee(accounts)` | the annual fee on the combined value of a dict of account name to value; the dict is not modified |
+
+  **What to deliver.** Your file writes a pytest file called `test_fees.py` to the workspace, runs it with
+  `pytest.main(["-q", "-p", "no:cacheprovider", "test_fees.py"])`, and keeps the result in a variable
+  called `exit_code`. Inside `test_fees.py`:
+
+  - import the functions from `vh.fees`
+  - one parametrised test, of at least five rows, that walks the rate card: both boundaries, a value just
+    below each, and a value inside each band
+  - a fixture that builds a household of at least two accounts, used by at least one test
+  - tests that a household is billed on its combined value, that the dict it handed over is unchanged
+    afterwards, and that negative assets are refused
+
+  On your own machine `test_fees.py` would be an ordinary file and you would type `pytest`. The workstation
+  has one editor, so the file is written from a string. Tobias will run your `test_fees.py` against the
+  real module and against broken copies of it.
+acceptance:
+  - "`test_fees.py` is written to the workspace, pytest passes on the firm's module, and `exit_code` is 0"
+  - "One parametrised test runs at least five rows, and at least one test receives a fixture you defined"
+  - "A flat 1% fee, a boundary that excludes its own value, and a band that starts too early each fail at least one test"
+  - "Accepting negative assets, billing a household account by account, and changing the household's dict each fail at least one test"
+hints:
+  - "Where do the expected numbers come from? Take the agreement and work out by hand what rate applies at 999,999.99, at 1,000,000, at 4,999,999.99 and at 5,000,000 before you write any Python. Then ask which of those rows a mistake in a `>=` would change."
+  - "`@pytest.mark.parametrize(\"assets, expected\", [...])` runs one test function once per row of the list. `@pytest.fixture` marks a function that builds data, and a test receives what it returns by naming the fixture as a parameter. The file itself is written with `Path(\"test_fees.py\").write_text(...)` from one triple-quoted string."
+  - "Put the whole test file in a triple-quoted string. In it: import `pytest` and the three functions from `vh.fees`; write a fixture returning a dict of two or three accounts whose total you have chosen to land in a different band from the separate accounts; write one parametrised test over rows of (assets, expected rate); add a `pytest.raises` test for negative assets; add a test that compares `household_fee` of the fixture with the fee you worked out by hand for the combined value; add a test that copies the fixture's dict, calls `household_fee`, and asserts the dict still equals the copy. Then write the string to `test_fees.py`, call `pytest.main` on it and keep the result in `exit_code`."
+  - |
+    ```
+    TESTS = a triple-quoted string containing:
+        import pytest, and fee_rate, annual_fee, household_fee from vh.fees
+
+        fixture household: give back a dict of account name -> value
+
+        parametrised over (assets, expected):
+            just below 1,000,000; exactly 1,000,000; inside the middle band;
+            just below 5,000,000; exactly 5,000,000; well above
+        test: fee_rate(assets) is approximately expected
+
+        test: fee_rate(-1) raises ValueError
+        test(household): household_fee(household) is approximately the fee on the combined value
+        test(household): copy the dict, call household_fee, assert the dict equals the copy
+
+    write TESTS to test_fees.py
+    exit_code = pytest.main(["-q", "-p", "no:cacheprovider", "test_fees.py"])
+    ```
+  - |
+    ```python
+    from pathlib import Path
+
+    import pytest
+
+    TESTS = '''
+    import pytest
+    from vh.fees import annual_fee, fee_rate, household_fee
+
+
+    @pytest.fixture
+    def household():
+        return {"trust": 3_000_000.0, "isa": 600_000.0, "pension": 1_900_000.0}
+
+
+    @pytest.mark.parametrize("assets, expected", [
+        (999_999.99, 0.0100),
+        (1_000_000.0, 0.0075),
+    ])
+    def test_fee_rate_follows_the_rate_card(assets, expected):
+        assert fee_rate(assets) == pytest.approx(expected)
+    '''
+
+    Path("test_fees.py").write_text(TESTS, encoding="utf-8")
+    exit_code = pytest.main(["-q", "-p", "no:cacheprovider", "test_fees.py"])
+    ```
+    The table needs the rest of its rows, and the household tests take `household` as a parameter.
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.test_design
+    prompt: "A colleague suggests a quicker way to fill in the parametrised table: call `fee_rate` for each asset value, and paste whatever it returns into the `expected` column. What is wrong with that?"
+    options:
+      - "Nothing. The table would be complete and every row would pass"
+      - "The rows would pass today whether or not the code agrees with the client agreement. A test built from the code's own output can only detect that the code has changed, never that it was wrong to begin with"
+      - "pytest does not allow expected values that were computed by a program"
+      - "It would be slower than working the values out by hand"
+    answer: 1
+    explain: >-
+      An expected value has to come from an authority that is independent of the code: here, Camille's
+      rate card. If the function charged 0.75% at exactly 5,000,000 and you pasted its output into the
+      table, the test would enshrine the error and pass for ever. Tests of that kind have a use, which is
+      noticing unintended change, but they prove nothing about correctness, and on the day somebody
+      compares them with the agreement they are the wrong thing to be holding.
+  - id: u2
+    type: mcq
+    concept: py.decorators
+    prompt: "In your test file, `@pytest.mark.parametrize(\"assets, expected\", [...])` sits above `def test_fee_rate(assets, expected):`. What has the decorator done to the function by the time pytest collects it?"
+    options:
+      - "Rewritten its body into a loop over the rows"
+      - "Called it once for each row and stored the results"
+      - "Attached the table of rows to the function and handed the same function back. pytest reads the table when it collects the file and creates one test for each row"
+      - "Replaced it with a fixture of the same name"
+    answer: 2
+    explain: >-
+      `pytest.mark.parametrize(...)` is a call that returns a decorator, and the decorator's whole effect
+      is to record the argument names and the rows on the function object. The body is untouched and
+      nothing has run. At collection time pytest finds the mark and generates one test per row, each
+      calling the original function with that row's values. This is also why a parametrised function
+      cannot simply be called by hand with no arguments: it is still an ordinary function that needs
+      them, and only pytest knows where the rows are kept.
+debrief: >-
+  Look at which rows of your table did the work. A value in the middle of a band catches a wrong rate. Only
+  the row sitting exactly on 1,000,000 or 5,000,000 can tell `>=` from `>`, and only the row just below can
+  tell a boundary that has drifted. That is why boundary rows come in pairs. The fixture earned its place
+  in the last test: because every test receives a fresh household, a function that empties the dict it is
+  given spoils nothing but its own test, and that test says so by name.

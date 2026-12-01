@@ -1,0 +1,31 @@
+id: R.a5_12_trade_feed_orphans
+title: Tickers the security master has never heard of
+type: review
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.dbt_tests]
+brief: |
+  > The broker's trade feed for the last fortnight is in `stg_broker_trades`, and before it goes anywhere
+  > near the positions I want the relationships test run on it: every ticker in the feed must exist in
+  > `securities`. Give me the failing rows, so I can send them back to the broker. And mind the security
+  > master: Camille's team is setting up a new listing in it, and that row has no ticker yet. D.R.
+
+  Return `transaction_id` and `ticker` for every row of `stg_broker_trades` whose ticker has no equal in
+  `securities.ticker`, ordered by `transaction_id`. Deposits and withdrawals have no ticker: they are not
+  failures of this test. Column names and row order are checked, and so is your query on a copy of the
+  data in which the new listing has been added.
+acceptance:
+  - "One row per trade whose ticker is not in `securities`, as written in the feed"
+  - "Cash movements, with no ticker, are not reported"
+  - "The answer is the same when `securities` holds a row whose ticker is NULL"
+hints:
+  - "A test returns the rows that break the rule. Which rows of the feed have no partner in `securities`, and what does `NOT IN` do when the list it checks against contains a NULL?"
+  - "An anti-join: `LEFT JOIN securities` on the ticker and keep the rows where the security's ticker `IS NULL`, leaving out feed rows whose own ticker is NULL."
+  - "`SELECT t.transaction_id, t.ticker FROM stg_broker_trades AS t LEFT JOIN securities AS s ON s.ticker = t.ticker WHERE t.ticker IS NOT NULL AND s.ticker IS NULL ORDER BY t.transaction_id`"
+debrief: >-
+  Three trades: a ticker with a trailing space, one in lower case and one with an exchange suffix. None is a
+  security the firm does not know; each is a known security written differently, which is what a
+  relationships test usually finds. Notice why the query is an anti-join and not `NOT IN`: the moment the
+  security master holds one row without a ticker, `NOT IN` is never true and the test reports a clean feed.

@@ -1,0 +1,134 @@
+id: A2.1.apply
+title: Prices move, the rules stay
+type: programming_puzzle
+brief_mode: specified
+npc: dev
+concepts: [py.classes, py.methods, py.dunder_methods]
+revisits: [py.validation, py.functions]
+brief: |
+  Dev's nightly job does not build positions. It updates the ones that already exist.
+
+  > Your `Position` refused to be *built* with Tuesday's minus 31.50, which was the point. But my price
+  > update does `position.price = new_price` on positions that are already in the book, and that went
+  > straight in. Trades are the same story. Naledi's blotter said sell 5,000 Orbis, the book held 4,000,
+  > and the old dictionary cheerfully recorded minus 1,000 shares.
+  >
+  > I need a position I can update every night that is never wrong in between. And when I compare my
+  > position with the custodian's, two identical ones should be equal. At the moment they never are.
+  >
+  > Dev
+
+  Write a class **`Position`** that meets this specification. To keep the file short it is identified by
+  its ticker; a full `Security` would slot in the same way.
+
+  | Behaviour | Specification |
+  |---|---|
+  | `Position("ORB", 4000, 31.50)` | A ticker, a quantity (units held) and a price (per unit, in the security's currency). A negative quantity or price is a `ValueError`. Zero is allowed. |
+  | `position.ticker`, `position.quantity`, `position.price` | Read back what the position holds now. |
+  | `position.price = 33.10` | Allowed for any price that is not negative. A negative price is a `ValueError`, and the position keeps the price it had. |
+  | `position.quantity = 9` | Not allowed: an `AttributeError`, which Python raises for you when a property has no setter. Quantity changes only by trading. |
+  | `position.buy(500)`, `position.sell(500)` | Raise or lower the quantity. The size of a trade must be above zero, and a sale cannot exceed the quantity held. Otherwise `ValueError`, and nothing about the position changes. |
+  | `position.market_value` | Quantity times price, in the security's currency. Read like an attribute, with no brackets. Always current, and not assignable. |
+  | `position.trades` | The trades applied since the position was created, in order, as a list of signed quantities: `500` for a purchase, `-500` for a sale. A refused trade is not recorded. Every position has its own list. |
+  | `first == second` | `True` when ticker, quantity and price are all equal. Comparing a position with something that is not a `Position` gives `False`, not an error. |
+  | `repr(position)` | `Position('ORB', 4000, 31.5)` |
+
+  Docstrings on the class, on `buy` and `sell`, and on each property's getter, please: Naledi's team will
+  be calling these.
+acceptance:
+  - "A position cannot be created with, or later given, a negative price, and a refused update leaves the old price in place"
+  - "`quantity` and `market_value` can be read but not assigned; quantity changes only through `buy` and `sell`"
+  - "A refused trade (a size that is not above zero, or a sale larger than the holding) raises `ValueError` and changes nothing"
+  - "`trades` records signed quantities in order, separately for every position"
+  - "`==` compares ticker, quantity and price, and `repr` reads like the constructor call"
+hints:
+  - "Three attributes have to behave differently from one another: one may be assigned under a rule, one may only be read, and one is computed. Which feature from the Understand tab lets an attribute run code when it is read or assigned?"
+  - "`@property` for a getter and `@price.setter` for a checked assignment. A property with no setter is read-only, which is what `quantity` and `market_value` need. Keep the real values in `self._quantity` and `self._price`. `__eq__` and `__repr__` are the special methods behind `==` and `repr()`."
+  - "Store the quantity as `self._quantity` and expose it through a read-only property. In `__init__`, assign `self.price = price`, so that creation goes through the same setter as every later update. Create `self.trades = []` inside `__init__`, never in the class body. In `buy` and `sell`, make every test first and only then change `_quantity` and append to `trades`, so that a refused trade leaves no trace. `__eq__` asks `isinstance(other, Position)` first and returns `NotImplemented` if not; otherwise it compares the three fields."
+  - |
+    ```
+    __init__:
+        if quantity is below zero: raise ValueError
+        store ticker; store quantity under an internal name
+        assign price THROUGH the property, so the setter checks it
+        start this position's own empty list of trades
+
+    quantity (property, no setter):   give back the internal quantity
+    price (property):                 give back the internal price
+    price (setter):                   if the new value is below zero: raise ValueError
+                                      otherwise store it under the internal name
+    market_value (property, no setter): give back quantity times price
+
+    buy(size):
+        if size is not above zero: raise ValueError
+        add size to the internal quantity; append +size to trades
+
+    sell(size):
+        if size is not above zero, or size is more than is held: raise ValueError
+        subtract size from the internal quantity; append -size to trades
+
+    __eq__(other):
+        if other is not a Position: give back NotImplemented
+        give back whether ticker, quantity and price all match
+    ```
+  - |
+    ```python
+    class Position:
+        def __init__(self, ticker, quantity, price):
+            if quantity < 0:
+                raise ValueError(f"quantity cannot be negative: {quantity}")
+            self.ticker = ticker
+            self._quantity = quantity
+            self.price = price          # through the setter
+            self.trades = []
+
+        @property
+        def price(self):
+            """Price per unit, in the security's currency."""
+            return self._price
+
+        @price.setter
+        def price(self, value):
+            if value < 0:
+                raise ValueError(f"price cannot be negative: {value}")
+            self._price = value
+    ```
+    `quantity` and `market_value` are properties with a getter and no setter. `sell` tests both of its
+    conditions before it touches `_quantity` or `trades`.
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.methods
+    prompt: "In the reference design `__init__` contains `self.price = price`, not `self._price = price`. Why does that underscore matter?"
+    options:
+      - "`self.price = price` goes through the setter, so the rule that guards every later update also guards creation. Writing to `_price` directly would need a second copy of the test in `__init__`, and two copies of a rule eventually disagree"
+      - "It does not: both lines store the price, and the choice is a matter of style"
+      - "`_price` is private, so Python would raise an error if `__init__` wrote to it"
+      - "A property cannot be used until `__init__` has finished"
+    answer: 0
+    explain: >-
+      A property is in force from the first line of `__init__`, and Python does not stop any method from
+      writing to `_price`: the underscore is a convention. The reason to assign through the property is
+      that the rule then exists in exactly one place. When the firm later decides that a price above some
+      limit also needs refusing, there is one line to change and no second line to forget.
+  - id: u2
+    type: mcq
+    concept: py.dunder_methods
+    prompt: "Dev asks for `==` to treat two prices within half a cent of each other as equal, 'like `amounts_agree` in the returns toolkit'. What do you tell him?"
+    options:
+      - "Agreed: build the half-cent tolerance into `__eq__`, since floats should never be compared exactly"
+      - "Refuse: positions from two different sources should never be compared at all"
+      - "Agreed, but only for prices above 1.00, where half a cent is immaterial"
+      - "Keep `==` exact, and give him a separately named method such as `agrees_with(other, tolerance)`. With a tolerance inside `==`, a can equal b and b can equal c while a does not equal c, and `in`, `index` and everything else that relies on equality start to depend on the order things are compared in"
+    answer: 3
+    explain: >-
+      Python's containers assume that equality is exact and transitive. A tolerant `==` breaks that
+      quietly: a position can be 'in' a list that does not contain it. Reconciliation within a tolerance
+      is a real and necessary question, and A1.1 answered it with a function that says what it does in its
+      name. A comparison with a business rule inside it deserves a name too.
+debrief: >-
+  Look at where the rules ended up. Exactly one line can set the price, and exactly two methods can change
+  the quantity, so the question "can this position ever be wrong?" is answered by reading forty lines
+  instead of searching every script that touches the book. Notice the order inside `sell` as well: every
+  test happens before any change, so a refused trade leaves no trace. And notice what `==` did for Dev.
+  His reconciliation is now `ours == theirs`, and it means what he thinks it means.

@@ -1,0 +1,171 @@
+id: A3.1
+title: "NumPy arrays: prices as vectors"
+npc: dev
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Three years of prices in a list of lists
+  summary: >-
+    Research wants the screener to judge how prices have behaved, not just where they closed yesterday.
+    Dev's list of lists cannot carry three years of daily closes for sixty names. Hold the prices as one
+    matrix and answer questions about all of them at once, gaps included.
+  dialog:
+    - who: dev
+      text: "Remember the screener's price list? Sixty companies, one close each, a list of lists. It was lovely."
+    - who: dev
+      text: "Tobias now wants three years of daily closes for all sixty. That is 46,980 prices. I built it as a list of lists and my laptop fan has not stopped since."
+    - who: player
+      text: "What does he want to ask of it?"
+    - who: dev
+      text: "Each name's return over the period, how often each one rose, what share of the market rose each day. Every question is a loop inside a loop. Last week I had the days and the tickers the wrong way round and nobody noticed for an afternoon."
+    - who: dev
+      text: "Oh, and the vendor's feed for Naledi's watch list has holes in it. Tobias says the answer is arrays, as though that were obvious. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.numpy_arrays
+    prompt: "The same two closes, held as a list and as an array, and multiplied by 2. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      closes = [66.43, 10.59]
+      print(len(closes * 2), (np.array(closes) * 2).tolist())
+    answer: "4 [132.86, 21.18]"
+    explain: >-
+      For a list, `* 2` means "repeat": the result is a list of four items, the two closes twice. For an
+      array it is arithmetic on every element, so each close is doubled. `.tolist()` turns the array back
+      into a list only so that it prints like one. Code that moves between the two has to know which it
+      is holding: the same expression does completely different things.
+  - id: q2
+    type: predict
+    concept: ds.numpy_arrays
+    prompt: "A position's share count is corrected. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      shares = np.array([400, 1500, 250])
+      shares[0] = 400.9
+      print(shares[0], shares.dtype)
+    answer: "400 int64"
+    explain: >-
+      An array built from whole numbers gets an integer dtype, and the dtype never changes afterwards. A
+      value assigned into it is converted to that dtype, so 400.9 is stored as 400, with no warning. Lists
+      would have kept 400.9. Decide the dtype from what the numbers are: share counts are whole numbers,
+      prices and returns are floats, and anything that might be missing (NaN) has to be a float.
+  - id: q3
+    type: predict
+    concept: ds.numpy_indexing
+    prompt: "Dev takes the last two closes to tidy them up. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      closes = np.array([66.43, 67.10, 68.40, 67.95])
+      recent = closes[2:]
+      recent[0] = 0.0
+      print(closes[2])
+    answer: "0.0"
+    explain: >-
+      Slicing an array gives a view of the same memory, not a copy, so writing into `recent` writes into
+      `closes`. With a list, `closes[2:]` would have been a copy and this would print 68.4. Views make
+      slicing large arrays free; the price is that a function which tidies a slice of the data it was
+      given changes the caller's data. `closes[2:].copy()` is a separate array.
+  - id: q4
+    type: mcq
+    concept: ds.numpy_aggregation
+    prompt: "`closes` has shape `(783, 60)`: one row per day, one column per ticker. Which expression gives each ticker's highest close?"
+    options:
+      - "`closes.max()`"
+      - "`closes.max(axis=0)`"
+      - "`closes.max(axis=1)`"
+      - "`closes[0].max()`"
+    answer: 1
+    explain: >-
+      The axis you name is the one that disappears. `axis=0` runs down the rows, the days, and collapses
+      them, leaving one value per column: shape `(60,)`, one high per ticker. `axis=1` collapses the
+      tickers and leaves one value per day, shape `(783,)`. `closes.max()` is a single number for the
+      whole matrix, and `closes[0].max()` is the highest close on the first day only.
+  - id: q5
+    type: predict
+    concept: ds.numpy_aggregation
+    prompt: "Three days of closes, one of them missing. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      closes = np.array([35.25, np.nan, 35.59])
+      print(closes.mean(), np.nanmean(closes), np.isnan(closes).sum())
+    answer: "nan 35.42 1"
+    explain: >-
+      Any arithmetic with NaN gives NaN, so one gap makes the ordinary mean NaN. `np.nanmean` leaves the
+      gap out and averages the two closes that arrived. `np.isnan` is a mask, and summing a mask counts its
+      `True` values: one gap. Notice that 35.42 is an average of two days, not three, and nothing in the
+      number itself says so. That is why a report should state the gap count beside it.
+  - id: q6
+    type: mcq
+    concept: fin.simple_return
+    prompt: "`closes` has shape `(783, 60)`. What is the shape of `closes[1:] / closes[:-1] - 1`, and what is in it?"
+    options:
+      - "`(783, 60)`: each day's return, with the first day's return set to zero"
+      - "`(782, 60)`: each day's simple return against the previous close, for every ticker"
+      - "`(783, 59)`: each ticker's return against the ticker beside it"
+      - "`(782, 59)`: one day and one ticker are lost at the edges"
+    answer: 1
+    explain: >-
+      The slices act on the first axis, the days. `closes[1:]` is days 2 to 783 and `closes[:-1]` is days
+      1 to 782, so the division puts each close over the previous one: $P_t / P_{t-1} - 1$, the simple
+      return of A1.1, for all sixty tickers at once. The first day has no previous close, so there is one
+      row fewer. Nothing happens across the columns: to compare tickers you would slice the second axis.
+
+explore:
+  datasets: [v1/market/prices.csv, v1/market/exports/prices_feed_with_gaps.csv]
+  intro: |
+    **The firm's three years of daily closes are in your workspace as `prices.csv`.** The code below reads
+    the file with `csv`, converts the close column to a float array and folds it into a matrix with one row
+    per day and one column per ticker. That works because the file lists every ticker on every date, in the
+    same order every day.
+
+    The vendor's feed for the watch list, `prices_feed_with_gaps.csv`, is in the workspace too. Nothing here
+    is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Share counts are whole numbers, so `shares` is an integer array. Add the line `shares[0] = 400.9` after it is created, print `shares`, and run."
+      insight: >-
+        The first count is now 400. Values assigned into an array are converted to its dtype, and the
+        conversion from float to integer simply drops the fraction, without a warning. Try
+        `shares[1] = np.nan` as well: an integer array cannot hold a gap at all, so that one raises.
+    - id: e2
+      prompt: "Take the first week as a slice, `first_week = closes[:5]`, then set `first_week[:] = 0` and print `closes[0, :5]`."
+      insight: >-
+        The first five rows of `closes` are now zero. A slice is a view of the same memory, so writing
+        into it writes into the matrix it came from. `closes[:5].copy()` would have given you a separate
+        array. Run the file again before the next experiment to get the prices back.
+    - id: e3
+      prompt: "Create `per_ticker = closes.mean(axis=0)` and `per_day = closes.mean(axis=1)` and print the shape of each."
+      insight: >-
+        `(60,)` and `(783,)`. The axis you name is the one that collapses: `axis=0` averages down the days
+        and leaves one number per ticker; `axis=1` averages across the tickers and leaves one number per
+        day. Here they are average prices, and the second one mixes dollars, pounds, euros and rand, which
+        is a warning about units rather than about NumPy.
+    - id: e4
+      prompt: "Point the code at the vendor's feed: change `\"prices.csv\"` to `\"prices_feed_with_gaps.csv\"` and run."
+      insight: >-
+        `reshape` refuses: 2,985 closes cannot fill 250 days of 12 tickers. Fifteen rows are missing from
+        the feed. Had exactly twelve been missing, the count would have fitted and `reshape` would have
+        succeeded, sliding every later close into the wrong day or the wrong ticker without a word. A file
+        with gaps has to be placed into the matrix by date and ticker, which is Dev's ticket.
+
+capability:
+  id: price_matrix
+  name: Price matrix
+  description: >-
+    Three years of daily closes for the whole universe held as one days-by-tickers array, with returns,
+    breadth, gap counts and date-window screens computed in a line each instead of a loop inside a loop.
+
+debrief:
+  - who: dev
+    text: "My laptop fan has stopped. The whole price history is one matrix, and the market-breadth line Tobias wanted is a single expression."
+  - who: dev
+    text: "I sent the vendor the list of dates with holes in it. They have promised a corrected file, which they have promised before."
+  - who: dev
+    text: "Tobias says the next thing is speed: he changes a threshold and waits. I said you would know what that means."

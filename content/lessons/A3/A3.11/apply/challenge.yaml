@@ -1,0 +1,125 @@
+id: A3.11.apply
+title: Before the Iyers arrive
+type: data
+brief_mode: scaffolded
+npc: camille
+concepts: [ds.scipy_stats, ds.scipy_interpolate, fin.money_weighted_return]
+revisits: [ds.numpy_vectorisation, fin.compounding]
+limits: {check_s: 5}
+brief: |
+  Camille has the trustees' money-weighted return: 5.77% a year since the account opened in November 2023.
+  She expects three more questions on Thursday, and wants an answer to each in code she can rerun for the
+  next family.
+
+  Dev has replayed the account's history into `iyer_valuations.csv`, in your workspace. Read it with
+  `pd.read_csv("iyer_valuations.csv", parse_dates=["date"])`. One row per business day from 6 November 2023
+  to 30 October 2026, with the columns:
+
+  | Column | Meaning |
+  |---|---|
+  | `date` | business day |
+  | `value` | the account's value at that day's close, cash plus holdings, in pounds, after that day's flow |
+  | `flow` | money the family paid in that day (positive) or took out (negative); `0.0` on most days |
+
+  **1. "What did the portfolio itself earn?"** The time-weighted return, so the trustees can set it beside
+  their own 5.77%.
+
+  - **`daily_returns(valuations)`**: the portfolio's return on every day after the first, as a Series indexed
+    by date (a `DatetimeIndex`). A flow is money arriving or leaving, not performance: remove that day's flow
+    from the closing value before comparing it with the previous close. Do not change `valuations`.
+  - **`time_weighted_return(valuations)`**: chain the daily returns into the return over the whole history,
+    then annualise it over the calendar days from the first date to the last, with a 365-day year.
+
+  **2. "How rough was the ride?"** Mr Iyer remembers November 2025.
+
+  - **`return_profile(returns, threshold=-0.03)`**: a dict with exactly these keys, describing a sequence of
+    daily returns:
+
+    | Key | Value |
+    |---|---|
+    | `mean`, `std` | the sample mean and standard deviation (`ddof=1`) |
+    | `skew`, `excess_kurtosis` | `scipy.stats.skew` and `scipy.stats.kurtosis`, with their default settings |
+    | `worst_day` | the lowest return |
+    | `observed_tail` | the share of days whose return is at or below `threshold` |
+    | `normal_tail` | the probability of a return at or below `threshold` under a normal distribution with the sample mean and standard deviation |
+    | `t_tail` | the same probability under a Student t fitted with `scipy.stats.t.fit(returns)`, default settings |
+
+  **3. "What would the firm pay on cash?"** The trustees may park the 220,000 they paid in during September.
+  The firm quotes sterling deposit rates, as annual decimals, at these maturities:
+
+  | Months | 1 | 3 | 6 | 12 | 24 |
+  |---|---|---|---|---|---|
+  | Rate | 0.0380 | 0.0390 | 0.0395 | 0.0385 | 0.0370 |
+
+  - **`deposit_rate(tenors, rates, months)`**: the rate for `months`, by linear interpolation between the
+    quoted points, as a float. Camille will not quote a rate the firm has not priced: if `months` lies
+    outside the quoted maturities, raise `ValueError`.
+acceptance:
+  - "`daily_returns` gives 779 flow-adjusted returns indexed by date, and leaves its input unchanged"
+  - "`time_weighted_return` chains the daily returns and annualises over calendar days"
+  - "`return_profile` returns the eight keys, with SciPy's default skewness and excess kurtosis and three estimates of the tail"
+  - "`deposit_rate` interpolates linearly inside the quotes and raises `ValueError` outside them"
+hints:
+  - "Each question uses a different part of SciPy, but the first is plain arithmetic: on a day when the family paid in 220,000, how much of the rise in value was the portfolio's doing?"
+  - "Flow-adjusted daily returns come from `value`, `flow` and `shift(1)`; chaining is `(1 + returns).prod()`. `scipy.stats` has `skew`, `kurtosis`, `norm.cdf` and `t.fit` with `t.cdf`. `scipy.interpolate.interp1d` interpolates linearly and refuses to go outside its points."
+  - "Index the valuations by date, subtract each day's flow from its value, divide by the previous day's value, subtract one, and drop the first day. Annualise the chained return with the power 365 / days. For the profile, compute the mean and the `ddof=1` standard deviation once and reuse them in `norm.cdf`; `t.fit` returns `(df, loc, scale)`, which `t.cdf` accepts in the same order. For the rate, compare `months` with the shortest and longest maturity before interpolating."
+  - |
+    ```
+    daily_returns:
+        frame = valuations indexed by date (a copy)
+        returns = (value - flow) / previous value - 1
+        give back returns without the first day
+
+    return_profile:
+        mean, std (ddof 1)
+        df, loc, scale = t fitted to the returns
+        give back the dict, with
+            observed_tail = mean of (returns <= threshold)
+            normal_tail   = normal cdf at threshold with mean, std
+            t_tail        = t cdf at threshold with df, loc, scale
+    ```
+  - |
+    ```python
+    def deposit_rate(tenors, rates, months):
+        if not min(tenors) <= months <= max(tenors):
+            raise ValueError(f"{months} months is outside the quoted maturities")
+        return float(interp1d(tenors, rates)(months))
+    ```
+    `time_weighted_return` reuses `daily_returns`: chain with `.prod()`, then annualise.
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.money_weighted_return
+    prompt: "Your time-weighted return is 5.91% a year; the trust's money-weighted return is 5.77% a year. What should Camille tell the trustees the gap means?"
+    options:
+      - "The firm's management cost them 0.14% a year"
+      - "The calculation has an error, since both measure the same account"
+      - "The portfolio earned 5.91% a year; the size and timing of the family's own withdrawals and deposits meant their money, on average, earned a little less"
+      - "Next year their money will earn 5.91%"
+    answer: 2
+    explain: >-
+      Both figures are correct and describe the same account from two sides. The time-weighted return removes
+      the effect of the family's flows, so it is the fair measure of the portfolio and its manager. The
+      money-weighted return keeps them, so it answers what the trust's money earned. A small gap says the
+      family's timing mattered a little; it is not a fee, an error or a forecast.
+  - id: u2
+    type: mcq
+    concept: ds.scipy_stats
+    prompt: "The account had 6 days at or below -3% in 779. A fitted normal distribution expects about 1.5; the fitted t about 6.7. What is the honest conclusion?"
+    options:
+      - "Daily returns follow a Student t distribution, which is now proven"
+      - "The normal model understates how often large falls happen in this account's history; the t describes the past tails better, which is a description of what happened, not a promise about the next three years"
+      - "Six days is too few to say anything, so the normal distribution is fine"
+      - "The account is riskier than the market"
+    answer: 1
+    explain: >-
+      The comparison shows that a bell curve fitted to these returns badly understates their left tail: four
+      times too few bad days. A better-fitting distribution is still a fit to 779 observations, three years
+      of one regime sequence. It is evidence for planning with fat tails, not a proof of any distribution and
+      not a forecast of when the next bad day comes.
+debrief: >-
+  Notice how little of this was SciPy and how much was deciding what to feed it. The daily returns had to be
+  cleaned of the family's own money before they meant anything; the tail probabilities depend on conventions
+  (`ddof`, biased skewness) that change the last digits; and the deposit rate depended on a decision about
+  what happens outside the quotes. The library computes. The judgement about inputs and edges is yours, and it
+  is what Camille is really relying on.

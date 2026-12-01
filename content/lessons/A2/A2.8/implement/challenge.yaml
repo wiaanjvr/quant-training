@@ -1,0 +1,93 @@
+id: A2.8.implement
+title: The job that cleans up after itself
+type: production
+brief_mode: scaffolded
+npc: dev
+concepts: [py.context_managers, py.contextlib]
+revisits: [py.files, py.exceptions, py.generators]
+brief: |
+  Dev has pieced together what happened last night. The valuation job took the lock, opened
+  `holdings.csv` for writing, and died on row 4,012, which had no price. Nothing after the crash ran. The
+  file was left half-written and `holdings.csv.lock` was left in place, so this morning's load refused
+  to start.
+
+  Two things would have saved him the two hours, and a third puts them together. The interfaces are
+  fixed. Whether each context manager is a class with `__enter__` and `__exit__` or a generator under
+  `@contextmanager` is your decision.
+
+  **`LockFile(path)`** is used as `with LockFile("holdings.csv.lock"):`. Entering the block creates the
+  file at `path`. If that file already exists, another job holds the lock: entering raises
+  `FileExistsError` and the other job's file is left alone. Leaving the block removes the file, whether
+  the block finished or raised.
+
+  **`atomic_write(path)`** is used as `with atomic_write("holdings.csv") as handle:`. The block writes to
+  `handle`, which is open on a temporary file named `path` plus `".tmp"`. If the block finishes, the
+  temporary file is closed and renamed over `path`, so `path` goes from its old contents to its new
+  contents in one step. If the block raises, the temporary file is closed and deleted, and `path` is
+  exactly as it was before.
+
+  **`write_holdings(path, lines)`** writes each string in `lines`, followed by a newline, to `path`: under
+  the lock `path` plus `".lock"`, and through `atomic_write`. `lines` may be a generator that fails
+  half-way, as last night's did.
+
+  None of the three hides an error. A crash inside a block still reaches the caller, after the clean-up.
+
+  Three file operations you may not have met: `open(path, "x")` creates a file and raises
+  `FileExistsError` if it is already there, `Path(path).unlink()` deletes a file, and
+  `Path(temporary).replace(path)` renames one file over another. A copy of yesterday's good
+  `holdings.csv` is in your workspace to experiment on.
+acceptance:
+  - "The lock file exists inside the block and is gone after it, even when the block raises"
+  - "Entering a lock that is already held raises `FileExistsError` and leaves the holder's file in place"
+  - "`atomic_write` replaces `path` only when the block completes; after a failure `path` is unchanged and no `.tmp` file remains"
+  - "`write_holdings` holds the lock while it writes; a crash half-way leaves the old file, no lock and no temporary file"
+  - "An exception raised inside any of the blocks reaches the caller unchanged"
+hints:
+  - "Each of the three has a part that must run on the way in and a part that must run on the way out, whatever happened in between. For each one, what exactly is the way out, and does it differ between a block that finished and a block that raised?"
+  - "`LockFile` is the class protocol: acquire in `__enter__`, release in `__exit__`, and return a false value from `__exit__` so that errors continue. `atomic_write` suits `@contextmanager`: a generator with one `yield` inside `try`, where the way out depends on whether the block completed. `write_holdings` is a single `with` statement that uses both."
+  - "`LockFile`: keep the path in `__init__`; in `__enter__` create the file with `open(path, \"x\")` and close it straight away; in `__exit__` unlink it. If `__enter__` raises, `__exit__` is never called, which is exactly what protects the other job's lock. `atomic_write`: open the temporary file, `yield` the handle inside `try`, and record that the block completed on the line after the `yield`. In `finally`, with the handle closed, either `replace` the temporary file onto `path` or `unlink` it, according to that record. `write_holdings`: `with LockFile(...), atomic_write(path) as handle:` and a loop that writes each line plus a newline."
+  - |
+    ```
+    LockFile:
+        __init__(path):   remember the path
+        __enter__:        create the file in mode "x", close it, give back self
+        __exit__(...):    delete the file; give back False
+
+    atomic_write(path):                      (a generator under @contextmanager)
+        temporary = path + ".tmp";  completed = False
+        try:
+            with the temporary file open for writing as handle:
+                yield handle
+            completed = True
+        finally:
+            if completed: rename temporary over path
+            otherwise:    delete temporary
+
+    write_holdings(path, lines):
+        with the lock on path + ".lock", and atomic_write(path) as handle:
+            for each line: write line + newline
+    ```
+  - |
+    ```python
+    class LockFile:
+        def __init__(self, path):
+            self.path = Path(path)
+
+        def __enter__(self):
+            with open(self.path, "x"):
+                pass
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            self.path.unlink()
+            return False
+    ```
+    `atomic_write` is a generator function under `@contextmanager`. Its `yield handle` sits inside a
+    `try` whose `finally` decides between `replace` and `unlink`.
+debrief: >-
+  Look at what protects the other job's lock in the reference: nothing. When `__enter__` raises,
+  `__exit__` is never called, so a job that failed to acquire the lock cannot release it. A generator
+  version that creates the file inside its `try` gets this wrong and deletes a lock it never held. Notice
+  also the order in `write_holdings`: the lock is taken first and released last, so the file is never
+  replaced without it. And remember what the rename buys that `finally` cannot: if the process is killed
+  outright, no clean-up runs at all, and the old file is still whole.

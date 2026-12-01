@@ -298,7 +298,7 @@ def run_explore(profile_id: int, lesson_id: str, body: CodeBody, session: Sessio
     lesson = _lesson(store, lesson_id)
     if lesson.explore is None or not game.stage_unlocked(lesson, "explore"):
         raise HTTPException(409, "Explore is not open yet.")
-    result = get_executor().run(Job(code=body.code, checks=lesson.explore.checks_source or None))
+    result = get_executor().run(assessment.explore_job(store, lesson.explore, body.code))
     row = game.lesson_row(lesson_id)
     row.explore_code = body.code
     found = list(row.experiments or [])
@@ -333,6 +333,16 @@ def skip_explore(profile_id: int, lesson_id: str, session: Session = Depends(get
     return {"lesson": lesson_payload(store, game, lesson), "state": game.state()}
 
 
+@router.post("/profiles/{profile_id}/lessons/{lesson_id}/fast-track")
+def fast_track(profile_id: int, lesson_id: str, session: Session = Depends(get_session)) -> dict:
+    """Skip Explore, Implement and Apply (no XP) after a clean first pass at the concept checks."""
+    game, store = _game(session, profile_id)
+    lesson = _lesson(store, lesson_id)
+    if not game.fast_track(lesson):
+        raise HTTPException(409, game.fast_track_status(lesson)["reason"] or "Fast-track is not available for this lesson.")
+    return {"lesson": lesson_payload(store, game, lesson), "state": game.state()}
+
+
 # ----------------------------------------------------------------------------- challenges
 
 
@@ -359,9 +369,7 @@ def run_challenge(profile_id: int, challenge_id: str, body: CodeBody, session: S
     row = game.challenge_row(challenge_id)
     row.runs = (row.runs or 0) + 1
     row.draft = body.code
-    result = get_executor().run(
-        Job(code=body.code, files=assessment.dataset_files(store, challenge), limits=assessment.limits_for(challenge))
-    )
+    result = get_executor().run(assessment.job_for(store, challenge, body.code, with_checks=False))
     return {"execution": assessment.execution_payload(result, body.code)}
 
 

@@ -1,0 +1,99 @@
+id: A3.8.apply
+title: The fill that crossed a split
+type: debugging
+brief_mode: scaffolded
+npc: naledi
+concepts: [se.unit_tests, se.debugging, ds.testing_helpers]
+revisits: [ds.pandas_dataframe, py.functions, py.float_precision]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+brief: |
+  Every chart in the pack now goes through Dev's cleaning step, `prepare_closes`: it turns the vendor's long
+  feed into a table of closes, restates each share for its splits from the corporate actions calendar, and
+  fills short gaps. Naledi Dube, Portfolio Manager, has found something wrong with it.
+
+  > My Northgate chart falls off a cliff on 18 May and climbs straight back up on the 19th. Nothing like
+  > that happened to the shares I hold. Dev's function is in your editor; Tobias says it has exactly one
+  > defect and that nobody fixes it until there is a test that fails because of it.
+  >
+  > Naledi
+
+  The docstring is the specification, and it is right. Your work has three parts.
+
+  1. **Write tests** for `prepare_closes` on long feeds you build by hand: a few dates, one or two shares,
+     numbers you can check with a pencil. Each test is a plain function whose name starts with `test_` and
+     which takes no arguments. Between them, your tests must cover:
+     - a share that splits, with a close on the split date itself, beside a share that does not;
+     - a gap within the limit, including a date on which the share has no row at all (another share must
+       have a row that day, or the date never appears);
+     - a gap longer than the limit;
+     - a gap on the split date itself, which must be filled with the *adjusted* close from the day before;
+     - a missing first close, which nothing came before;
+     - the feed and the calendar left unchanged.
+  2. **Find the defect.** One of your tests should fail. Bisect: look at the table after each step of the
+     function on your smallest failing case.
+  3. **Fix it**, in place, and keep your tests: they are what stops it coming back.
+
+  Compare tables with `pd.testing.assert_frame_equal`. `pivot` names its axes `date` and `ticker`, so give
+  your expected tables the same names, or pass `check_names=False`. Your tests will be run against the
+  correct function, where they must all pass, and against broken versions of it, where at least one must
+  fail.
+acceptance:
+  - "`prepare_closes` no longer touches the close on a split date, and Naledi's Northgate chart is smooth through 18 May"
+  - "Your tests pass against the correct function, and at least four of them compare tables with the testing helpers"
+  - "A version with Naledi's defect, one that fills before adjusting, one that ignores the limit, and one that fills from later closes each fail at least one test"
+  - "A version that ignores the calendar, and one that writes into the feed it is given, each fail at least one test"
+hints:
+  - "Start from Naledi's symptom, but on a table of six rows rather than a year of twelve shares. What should Northgate's close on its split date be after `prepare_closes`, and what is it?"
+  - "Build a long feed with `pd.DataFrame` from a list of row dicts (`date`, `ticker`, `close`, `volume`); leave a row out to make a missing row and use `np.nan` for an empty close. Build the expected wide table with `pd.DataFrame({...}, index=pd.DatetimeIndex([...], name=\"date\"))` and set `expected.columns.name = \"ticker\"`. To bisect, `print` the table after the pivot, after the split loop and after the fill."
+  - "Write a small helper that turns a dict of ticker to list of closes into a long feed, so that every test is two or three lines. For the split test, put 400, 440, 418 before 18 May and 209 on it: the adjusted closes are 200, 220, 209 and 209. Run that test: it fails on the split-day close. The split loop decides which rows to divide with a comparison between the index and the effective date; ask whether the split date itself belongs to the old shares or the new."
+  - |
+    ```
+    helper long_feed(dict of ticker -> closes, with None for 'no row'):
+        one row dict per (date, ticker, close) that is not None; give back a DataFrame
+
+    test: split divides earlier closes only
+        feed = long_feed({"NGB": [400, 440, 418, 209, 211.09, 212], "JNF": [six closes]})
+        expected = NGB 200, 220, 209, 209, 211.09, 212 and JNF unchanged, axes named date and ticker
+        assert_frame_equal(prepare_closes(feed, splits), expected)
+
+    test: a gap on the split day is filled with the adjusted close
+        the same, with no NGB row on 18 May: expected NGB on 18 May is 209, not 418
+    ```
+  - |
+    ```python
+    DAYS = pd.to_datetime(["2026-05-13", "2026-05-14", "2026-05-15", "2026-05-18", "2026-05-19", "2026-05-20"])
+    SPLITS = pd.DataFrame({"ticker": ["NGB"], "effective_date": pd.to_datetime(["2026-05-18"]), "ratio": [2.0]})
+
+
+    def long_feed(columns):
+        rows = []
+        for ticker, closes in columns.items():
+            for day, close in zip(DAYS, closes):
+                if close is not None:
+                    rows.append({"date": day, "ticker": ticker, "close": close, "volume": 1000})
+        return pd.DataFrame(rows)
+    ```
+    And the fix is one character: the closes to divide are those dated strictly before the effective date.
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.debugging
+    prompt: "Before the fix, Naledi's Northgate chart fell 50% on 18 May and rose 99% on 19 May. Which step of `prepare_closes` was the first to produce a wrong table?"
+    options:
+      - "The pivot, because the feed's rows are not in date order"
+      - "The split loop: it divided the split-day close of 218.20, which was already in post-split shares, giving 109.10"
+      - "The forward fill, because it filled across the split"
+      - "None: the chart software drew it wrongly"
+    answer: 1
+    explain: >-
+      After the pivot the table holds exactly what the vendor sent. After the split loop the 18 May close is
+      109.10, half of what it should be: the first wrong table. The fill only copies values forward and had
+      nothing to fill here. Bisecting finds this in three prints, on six rows, without reading the whole
+      function line by line, and the six-row case then becomes the test that keeps it fixed.
+debrief: >-
+  Look at which of your tests did the work. The table with a close on the split date found Naledi's defect.
+  The table with a gap on the split date was the only one that could see a fill made before the adjustment,
+  because only there does the fill copy a pre-split price into a post-split day. That case does not occur in
+  the real feed this year, which is exactly why it belongs in a test: a fault that the current data cannot
+  reveal is still waiting for next year's data. And the bisect took three prints on six rows. The same three
+  prints on a year of twelve shares would have taken an afternoon of scrolling.

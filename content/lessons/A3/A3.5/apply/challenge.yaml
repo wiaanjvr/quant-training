@@ -1,0 +1,80 @@
+id: A3.5.apply
+title: Ingrid's risk sheet, for sixty companies at once
+type: data
+brief_mode: scaffolded
+npc: ingrid
+concepts: [ds.pandas_rolling, ds.pandas_pct_change]
+revisits: [fin.compounding, fin.drawdown, ds.pandas_index, fin.simple_return]
+datasets: [v1/market/prices.csv]
+limits: {check_s: 5}
+brief: |
+  Ingrid Solberg, Head of Risk, keeps a risk sheet on every company the firm can hold. Today it is a
+  spreadsheet with one tab per company and a volatility formula someone copied sixty times, not always to
+  the right cells. She would like one table that covers every company, recomputed in a second.
+
+  > Volatility over the last quarter, annualised, for every company and every day, so I can see it change.
+  > Growth of 100 and the fall from the previous peak on the same basis. And a summary table I can sort.
+  > Use the firm's convention of 252 trading days a year. I.S.
+
+  Each function receives a wide table like the one `to_wide` built in the previous challenge: closing
+  prices with one row per business day (a sorted `DatetimeIndex`) and one column per ticker. The method
+  is yours; none of these functions may change the table it is given.
+
+  **`daily_returns(wide)`**: simple daily returns as decimals, with the first date dropped. A missing price
+  gives a missing return, never `0.0`.
+
+  **`rolling_volatility(returns, window=63)`**: annualised volatility over the trailing `window` days, for
+  every company on every date: the standard deviation of the last `window` daily returns (pandas' default,
+  the sample standard deviation) times the square root of 252. Dates without a full window of returns are
+  `NaN`.
+
+  **`growth_of_100(returns)`**: what 100 invested at the close before the first return would be worth after
+  each day, for every company. Same index as `returns`: the first row is 100 grown by the first day's return.
+
+  **`drawdowns(values)`**: for every company and date, the fall from the highest value so far, as a
+  negative decimal (or `0.0` at a new high). `values` may be prices or growth of 100; the answer is the same.
+
+  **`risk_table(wide, window=63)`**: one row per ticker (alphabetical order) with exactly these columns:
+
+  | Column | Meaning |
+  |---|---|
+  | `total_return` | from the first close to the last |
+  | `volatility` | annualised, from every daily return in the period |
+  | `latest_volatility` | the rolling volatility on the last date |
+  | `max_drawdown` | the worst drawdown of the closing prices (negative) |
+
+  Use **Run** on `prices.csv` as often as you like.
+acceptance:
+  - "`daily_returns` gives 782 rows and leaves a missing price as a missing return"
+  - "`rolling_volatility` is the rolling sample standard deviation times the square root of 252, with `NaN` until a full window exists"
+  - "`growth_of_100` compounds the daily returns, and its last row matches the total return from the prices"
+  - "`drawdowns` works on a whole table at once and is never positive"
+  - "`risk_table` has one row per ticker and the four columns, in that order"
+hints:
+  - "Every one of these is a whole-table operation: no loop over tickers is needed. Which pandas method looks back over a window, and which one keeps a running maximum?"
+  - "`pct_change(fill_method=None)` for returns, `.rolling(window).std()` for the window, `(1 + returns).cumprod()` for compounding, `.cummax()` for the running peak, and `np.sqrt(252)` for annualising."
+  - "Rolling volatility: rolling standard deviation of the returns, multiplied by the square root of 252. Growth of 100: one plus the returns, multiplied cumulatively down each column, times 100. Drawdown: divide the values by their running maximum and subtract one. The risk table builds each column as a Series indexed by ticker, then puts them side by side in a DataFrame."
+  - |
+    ```
+    risk_table:
+        returns = daily returns of wide
+        total     = last close / first close - 1, for every column
+        vol       = std of all of returns, times sqrt 252
+        latest    = the last row of rolling_volatility(returns, window)
+        worst     = the smallest value in each column of drawdowns(wide)
+        give back a DataFrame of the four Series, in the order the brief lists them
+    ```
+  - |
+    ```python
+    def drawdowns(values):
+        return values / values.cummax() - 1
+    ```
+    `rolling_volatility` is one line of the same kind: `returns.rolling(window).std()` times `np.sqrt(252)`.
+debrief: >-
+  Sixty tabs became five functions of one or two lines each, and not one of them loops over tickers: the
+  window, the running peak and the compounding all happen column by column inside pandas. Look at the
+  latest volatility next to the full-period figure for a few companies: a quarter's window reacts to the
+  regime the market is in, while three years of data average calm and turbulence together. Neither is
+  "the" volatility. Ingrid's sheet now shows both, and says which window produced each. Note one more
+  convention you kept: the data has about 261 business days a year because it has no holidays, and you
+  still annualised with 252, the market's count, so that these figures compare with everyone else's.

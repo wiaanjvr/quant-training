@@ -1,0 +1,71 @@
+id: A5.8.apply
+title: Camille's morning pack
+type: data
+brief_mode: specified
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.sargability, sql.query_plans]
+revisits: [sql.indexes]
+brief: |
+  Camille Laurent's client-advisory team opens three saved queries every morning, and every morning they
+  are the slowest thing on the database. Tobias has already approved three indexes for them, and nothing
+  got faster. Dev ran `EXPLAIN QUERY PLAN` and found that two of the three queries never use an index at
+  all, and the third uses only half of one.
+
+  The indexes in your copy of `firm.db` are:
+
+  | Index | Columns |
+  |---|---|
+  | `idx_prices_ticker_date` | `prices (ticker, date)` |
+  | `idx_transactions_account_date` | `transactions (account_id, date)` |
+  | `idx_transactions_date` | `transactions (date)` |
+  | the primary keys' own indexes | `prices (date, ticker)`, `transactions (transaction_id)`, and so on |
+
+  The three queries are saved as **views** (a view is a named query: `CREATE VIEW name AS SELECT ...`,
+  read with `SELECT * FROM name`). Your starter script recreates them exactly as they are today.
+
+  Camille's acceptance criteria:
+
+  - Each view returns **exactly the same rows as today**, with the same columns, in the same order.
+    Since the views were written, the custodian has started stamping late bookings with the time they
+    arrived, and those rows must stay in.
+  - `EXPLAIN QUERY PLAN SELECT * FROM <view>` shows each view searching an index by **every column it
+    filters on that the index holds**:
+    - `september_statement`: `transactions` by account and date range;
+    - `large_cash_movements`: `transactions` by date range;
+    - `kgn_closes_2026`: `prices` by ticker and date.
+  - The indexes are Tobias's: do not create, drop or change any.
+
+  Your script must leave the three views in the database. What it returns at the end is up to you.
+acceptance:
+  - "`september_statement`, `large_cash_movements` and `kgn_closes_2026` return exactly today's rows, columns and order"
+  - "Each view's plan searches its index by every indexed column it filters on"
+  - "The timestamped late booking is still in the September statement and in the third-quarter list"
+  - "The database's indexes are exactly the ones Tobias approved"
+hints:
+  - "For each view, run `EXPLAIN QUERY PLAN SELECT * FROM <view>` and read the parentheses. Then look at each WHERE clause: which column has something done to it before it is compared?"
+  - "A predicate is sargable when the indexed column stands alone on one side of the comparison. Dates stored as text compare as text, so a month or a quarter is a range on the column itself. A function on the column hides it from the index; on the value, it is harmless."
+  - "Replace `strftime('%Y-%m', date) = '2026-09'` and the `substr(date, 1, 7)` test with ranges that start on the first day of the period and stop before the first day of the next one: `date >= '2026-09-01' AND date < '2026-10-01'`. `BETWEEN ... AND '2026-09-30'` looks equivalent and is not, because `'2026-09-30 17:05:00'` sorts after `'2026-09-30'`. For the chart, the tickers are stored in capitals, so `upper()` does nothing but hide the column. Conditions the index does not hold, such as `abs(amount)`, can stay: they filter the rows the index has found."
+  - |
+    ```
+    september_statement:   account is ACC0021 AND date >= first of September AND date < first of October
+    large_cash_movements:  date >= first of July AND date < first of October AND (type and size tests as before)
+    kgn_closes_2026:       ticker is KGN AND date >= first of January
+    ```
+  - |
+    ```sql
+    DROP VIEW IF EXISTS september_statement;
+    CREATE VIEW september_statement AS
+    SELECT transaction_id, date, type, ticker, quantity, price, amount
+    FROM transactions
+    WHERE account_id = 'ACC0021' AND date >= '2026-09-01' AND date < '2026-10-01'
+    ORDER BY date, transaction_id;
+    ```
+    The other two follow the same pattern.
+debrief: >-
+  Not one index was added, and every view now searches. The indexes Tobias approved were right all along;
+  the queries had hidden the columns from them. Notice the late deposit: the rewrite that looks most
+  natural, BETWEEN the first and the last day of the month, would have made the statement faster and
+  quietly removed R1.5 million from it. A rewrite is only an optimisation if the rows are the same, and the
+  only way to know is to compare them.

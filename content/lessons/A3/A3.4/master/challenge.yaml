@@ -1,0 +1,100 @@
+id: A3.4.master
+title: "Assessment: every family against its model"
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [ds.pandas_merge, ds.pandas_groupby, ds.pandas_filtering, ds.pandas_sorting]
+revisits: [py.sorting_keys, fin.portfolio_weights, ds.pandas_dataframe, ds.pandas_series]
+datasets: [v1/market/holdings.csv, v1/market/securities.csv, v1/market/accounts.csv, v1/market/clients.csv, v1/market/fx_rates.csv]
+limits: {check_s: 6}
+brief: |
+  Eleanor has read the currency report. Now she wants sectors, and she wants them against the firm's
+  house models: each family's risk profile (`conservative`, `balanced` or `growth`, in `clients.csv`)
+  has a model portfolio of sector targets, in `model_portfolios.csv` in your workspace.
+
+  > For every family, show me each sector it holds or its model targets: the family's weight in it, the
+  > model's target, and the difference. The biggest departures first, whichever way they go.
+  >
+  > **`model_report(holdings, securities, accounts, clients, fx_rates, models, as_at)`**
+  >
+  > The first six arguments are the five firm files and `model_portfolios.csv`, as `pd.read_csv` gives
+  > them. `models` has one row per risk profile and sector, with `target_weight`; a sector a model does not
+  > list has a target of zero. `as_at` is the valuation date as ISO text: convert every holding to its
+  > family's base currency with the exchange rates of that date (US dollars per unit; a dollar is always
+  > one dollar).
+  >
+  > Return one row for every family and sector that the family holds **or** its model targets, with the
+  > columns `client_id`, `sector`, `value_base` (the family's holdings in that sector in its base currency,
+  > 0.0 if none), `weight` (that value as a share of the family's total), `target` (0.0 if the model has
+  > none) and `active` (weight minus target). Sort by `client_id`, then by the size of `active`, largest
+  > first, whatever its sign. Number the rows 0, 1, 2, ...
+  >
+  > If a family's risk profile has no model at all, raise a `ValueError` naming the profile. If any table
+  > repeats a key that should identify one row (a ticker in the security master, an account in the
+  > register, a family in the client list), raise a `ValueError` rather than count anything twice. Do not
+  > change the tables you are given.
+  >
+  > And the totals must agree with the holdings book. E.V.
+
+  The holdings are valued at the close of 30 October 2026, so that is the date to pass as `as_at` for
+  Eleanor's report. This is an independent assessment. Hints stop at level 3 and there is no solution to
+  reveal.
+acceptance:
+  - "One row per family and sector held or targeted, with no pair twice, for every family"
+  - "Each family's weights sum to one and its targets sum to one; `active` is weight minus target"
+  - "Every holding converted with the rates of `as_at`, so each family's total agrees with its holdings converted directly"
+  - "Sorted by family, then by the size of the active weight; a missing model or a repeated key raises `ValueError`"
+hints:
+  - "Before writing any join, say for each one what identifies a row on each side and how many rows should come out. One join here is meant to multiply rows; find it, and make sure no other join does."
+  - "`merge(..., validate=...)` and `indicator=True` for the joins and for finding families without a model; a boolean mask on `fx_rates[\"date\"]` before the rates meet any holding; `groupby` with `transform(\"sum\")` for weights; `fillna(0.0)` where an outer join leaves a sector unheld or untargeted; `sort_values` with `key=` for the size of `active`."
+  - "Build the family book first: holdings with their sector, listing currency, family and base currency, all many-to-one joins, then `value_base` with the rates of `as_at` (dict or Series, with USD at 1.0). Aggregate it to one row per family and sector, with weights within the family. Separately, build every family's model rows by joining the clients' `client_id` and `risk_profile` to the models on `risk_profile`: that join is meant to give one row per family per model sector. Then join the two tables on both `client_id` and `sector` with `how=\"outer\"` and `validate=\"one_to_one\"`, fill the gaps with zero, compute `active`, and sort with a key that sorts `active` by its absolute value."
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.pandas_merge
+    prompt: "Every family's total in your report agrees with its holdings converted directly, to the cent. Does that prove the report is right?"
+    options:
+      - "Yes: if the totals reconcile, every number in the report is correct"
+      - "No. It proves that the joins neither lost nor duplicated a holding. A holding filed under the wrong sector in the master, a stale price in the holdings book or a wrong exchange rate would all reconcile perfectly"
+      - "No, because reconciliation only works for single-currency families"
+      - "Yes, provided the weights also sum to one"
+    answer: 1
+    explain: >-
+      Reconciliation is a test of plumbing: what went in came out, once. It cannot see a misclassified
+      company, because the value still arrives, just in the wrong row; nor a wrong rate, because the same
+      rate is used on both sides of the comparison. It is the cheapest and most important check on a join,
+      and it is a necessary condition for a correct report, not a sufficient one.
+  - id: u2
+    type: numeric
+    concept: ds.pandas_merge
+    prompt: "The Okafor Family Trust holds 10 sectors, and the balanced model targets 10. If you joined the trust's sector exposures to the models on `risk_profile` alone, forgetting `sector`, how many rows would the trust have?"
+    answer: 100
+    tolerance: 0
+    explain: >-
+      Each of the trust's ten exposure rows meets every one of the balanced model's ten rows, because the
+      only key is the profile they share: 10 x 10 = 100. Across all 41 families the same mistake turns 297
+      held rows into 2,487. Nothing raises unless you ask with `validate`, and a weight column summed over
+      those rows comes to ten per family instead of one.
+  - id: u3
+    type: mcq
+    concept: fin.portfolio_weights
+    prompt: "The report shows the Hartwell Family Office about 11 points below its growth model in Technology. What can Eleanor conclude from this number alone?"
+    options:
+      - "That the family's adviser decided to reduce Technology"
+      - "That Technology will underperform, which is why the family is underweight"
+      - "Where the family's money sat against its model at the close of 30 October, at that day's prices and rates. Whether that is a decision or the drift of prices since the last rebalance, the report cannot say; and it says nothing about future returns"
+      - "That the family must buy Technology shares to the value of 11% of its wealth tomorrow"
+    answer: 2
+    explain: >-
+      An active weight is a snapshot of allocation. The same number arises if the adviser sold Technology or
+      if Technology shares fell while everything else rose. Telling the two apart needs the transaction
+      history, and deciding whether to act needs a view on the companies, the family's mandate and the costs
+      of trading. A report that is right about where the money is can still be read as saying far more
+      than it does.
+debrief: >-
+  One join in your report was meant to multiply rows: families times the sectors of their model. Every
+  other join had to keep its row count, and `validate` made each of those promises checkable. The outer
+  join on both keys is the step most people get wrong. Join on the profile and the sector without the
+  family, and a model sector that nobody of that profile holds appears once, belonging to no family; leave
+  out the sector, and every exposure meets every target. Building the grid of family and model sector
+  first, then joining one-to-one, is what makes "held or targeted" mean exactly that.

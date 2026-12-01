@@ -1,0 +1,139 @@
+id: A2.8.apply
+title: Transfers that happen completely or not at all
+type: production
+brief_mode: specified
+npc: naledi
+concepts: [py.context_managers, py.contextlib]
+revisits: [py.exceptions, py.decorators, py.functools_wraps, py.iterators]
+brief: |
+  Naledi Dube's desk moves client cash between accounts all day: from a client's cash account to its
+  settlement account before a purchase settles, and back again afterwards. The moves are booked in the
+  firm's cash ledger, a small SQLite database, by a script that Dev describes as "mine, unfortunately".
+
+  Twice this quarter the script failed between taking money out of one account and putting it into the
+  other. Until somebody noticed, the ledger showed 4,000,000.00 less client cash than the custodian held.
+  On one of those occasions it also left its database connection open, and nothing else could write to
+  the ledger until the process was killed.
+
+  The ledger's own module is in your workspace as `vh.ledger`. You do not need to write any SQL:
+
+  | Function | What it does |
+  |---|---|
+  | `ledger.connect(path)` | opens the database and returns a `sqlite3` connection |
+  | `ledger.balance(conn, name)` | the account's balance in cents; `KeyError` if there is no such account |
+  | `ledger.post(conn, name, amount_cents)` | adds `amount_cents` to the account (a negative amount takes money out); `KeyError` for an unknown account, `ValueError` if it would overdraw the account. It does **not** commit |
+
+  Amounts are whole cents, as ints. Naledi's specification:
+
+  > **`open_ledger(path)`**: a context manager. `with open_ledger("ledger.db") as conn:` gives the block a
+  > connection from `ledger.connect`, and closes it when the block is left, whatever happened inside.
+  > Closing does not commit: only completed transactions survive.
+  >
+  > **`transactional`**: a decorator for functions whose first argument is a connection. The decorated
+  > function runs inside one transaction on that connection. If it returns, everything it posted is
+  > committed and its return value is passed on. If it raises, everything it posted is rolled back and
+  > the exception continues to the caller. The decorated function keeps its own name and docstring.
+  >
+  > **`transfer(conn, source, target, amount_cents)`**: decorated with `transactional`. Takes
+  > `amount_cents` out of `source` and puts it into `target`. Both, or neither.
+  >
+  > **`settle(path, instructions)`**: `instructions` is an iterable of `(source, target, amount_cents)`,
+  > possibly a generator, so read it once. Open the ledger at `path` and attempt every instruction in
+  > order, each as its own transaction. Return the failures as a list of `(position, reason)`: the
+  > position counts from 1, and the reason is `"unknown account"` for a `KeyError` and
+  > `"insufficient funds"` for a `ValueError`. A failed instruction changes nothing and does not stop the
+  > ones after it. Any other error is not ours to hide: let it out. In every case the ledger is closed
+  > before `settle` returns or raises.
+  >
+  > N.D.
+
+  `ledger.db` in your workspace has four accounts to try this on: `okafor_cash`, `okafor_settlement`,
+  `lindqvist_cash` and `lindqvist_settlement`. The workspace is reset on every run.
+acceptance:
+  - "`open_ledger` gives the block an open connection and closes it on every way out, without committing unfinished work"
+  - "A `transactional` function commits everything it posted or nothing, passes its return value on, and keeps its name and docstring"
+  - "`transfer` never leaves money taken from one account that has not arrived in the other"
+  - "`settle` returns `(position, reason)` for each failure, carries on after it, and lets any other kind of error out"
+  - "The ledger is closed when `settle` finishes, however it finishes"
+hints:
+  - "Three guarantees are being asked for, and each one is the second half of a pair: open and close, begin and commit-or-roll-back, attempt and record. Which object in this problem already knows how to commit or roll back when it is used with `with`, and what does that same `with` not do?"
+  - "A `sqlite3` connection used as `with conn:` commits if the block completes and rolls back if it raises, and leaves the connection open. A generator under `@contextmanager` with `try/finally` closes it. A decorator's wrapper can contain a `with` block, and `functools.wraps` gives the wrapper the original name and docstring."
+  - "`open_ledger`: connect before the `try`, `yield` the connection inside it, close in `finally`. `transactional`: define a wrapper taking `conn` and any other arguments; inside `with conn:` call the original function and return what it returns; decorate the wrapper with `functools.wraps(function)`. `transfer`: two calls to `ledger.post`, one negative and one positive, under `@transactional`. `settle`: inside `with open_ledger(path) as conn:`, loop over `enumerate(instructions, start=1)`; wrap each `transfer` call in `try` with one `except KeyError` and one `except ValueError`, each appending to the list of failures. Catch nothing else."
+  - |
+    ```
+    open_ledger(path):                       (a generator under @contextmanager)
+        conn = ledger.connect(path)
+        try:      yield conn
+        finally:  close conn
+
+    transactional(function):
+        wrapper(conn, other arguments):      (decorated with functools.wraps(function))
+            with conn:
+                give back function(conn, other arguments)
+        give back wrapper
+
+    transfer(conn, source, target, amount_cents):     (decorated with transactional)
+        post -amount_cents to source;  post +amount_cents to target
+
+    settle(path, instructions):
+        failures = empty list
+        with open_ledger(path) as conn:
+            for position (from 1), (source, target, amount) in instructions:
+                try:                 transfer(conn, source, target, amount)
+                except KeyError:     add (position, "unknown account") to failures
+                except ValueError:   add (position, "insufficient funds") to failures
+        give back failures
+    ```
+  - |
+    ```python
+    def transactional(function):
+        @functools.wraps(function)
+        def wrapper(conn, *args, **kwargs):
+            with conn:
+                return function(conn, *args, **kwargs)
+        return wrapper
+    ```
+    `open_ledger` is a generator under `@contextmanager` whose `yield conn` sits in a `try` with
+    `conn.close()` in the `finally`.
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.context_managers
+    prompt: "A colleague simplifies `open_ledger` to `with ledger.connect(path) as conn: yield conn`, reasoning that `with` always closes what it opens. What is the result?"
+    options:
+      - "It behaves identically: `with` closes the connection"
+      - "It is not valid Python: a connection cannot be used with `with`"
+      - "The connection is never closed. A `sqlite3` connection's `__exit__` commits or rolls back and nothing else, so the block would also commit work that `open_ledger` promised not to"
+      - "The connection is closed twice, which raises an error"
+    answer: 2
+    explain: >-
+      `with` runs whatever the object's `__exit__` does, and each kind of object decides that for itself.
+      For a file it is closing. For a `sqlite3` connection it is ending the transaction: commit on
+      success, roll back on an exception. The connection stays open, and postings made outside any
+      transaction would be committed on the way out. Reading what a context manager promises matters
+      more than the keyword: one `with` here guards the transaction, and a different one guards the
+      connection.
+  - id: u2
+    type: mcq
+    concept: py.context_managers
+    prompt: "`settle` returns `[]` for this morning's batch of 40 instructions. What has been established?"
+    options:
+      - "That the ledger now agrees with the custodian"
+      - "That all 40 transfers were booked in full, each as a unit. Whether they were the right transfers, for the right amounts, is not something a transaction can know"
+      - "That no client account is overdrawn at the custodian"
+      - "That the batch contained no duplicated instructions"
+    answer: 1
+    explain: >-
+      A transaction guarantees that a change is applied completely or not at all. It says nothing about
+      whether the change was correct: an instruction for ten times the intended amount commits
+      perfectly, provided the account can cover it, and so does the same instruction sent twice. An
+      empty failure list means nothing was half-booked. Agreement with the custodian is established by
+      reconciliation, which remains a separate job.
+debrief: >-
+  Compare your `transactional` with the reference: the `with conn:` block contains the `return`, and the
+  commit still happens, because leaving a `with` block by `return` is a way out like any other. Look also
+  at how the two kinds of failure are divided in `settle`. An expected business failure, an unknown
+  account or insufficient funds, is recorded and the batch goes on. Anything else is a defect, and it is
+  allowed to stop the run, with every earlier transfer safely committed, the failing one rolled back and
+  the connection closed. Deciding which errors are part of the job and which are not is most of what
+  error handling is.

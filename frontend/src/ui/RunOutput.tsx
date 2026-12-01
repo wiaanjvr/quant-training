@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import type { Execution, VariableInfo } from '../api'
+import type { Execution, PlotlyFigureJson, VariableInfo } from '../api'
 import { Inline } from './Markdown'
+import { PlayerPlotly } from './Plot'
 
 /** What went wrong, explained as a concept rather than a fix. */
 export function ErrorTutor({ execution }: { execution: Execution }) {
@@ -60,11 +61,11 @@ export function OutputView({ execution }: { execution: Execution | null }) {
   )
 }
 
-function Frame({ variable }: { variable: VariableInfo }) {
+function Frame({ variable, tall }: { variable: VariableInfo; tall?: boolean }) {
   const preview = variable.preview
   if (!preview) return null
   return (
-    <div className="mt-2 max-h-[260px] overflow-auto rounded-[5px] border border-ink-600">
+    <div className={`mt-2 overflow-auto rounded-[5px] border border-ink-600 ${tall ? 'max-h-full' : 'max-h-[260px]'}`}>
       <table className="w-full border-collapse font-mono text-[11.5px]">
         <thead className="sticky top-0 bg-ink-700">
           <tr>
@@ -72,7 +73,7 @@ function Frame({ variable }: { variable: VariableInfo }) {
             {preview.columns.map((column, i) => (
               <th key={column} className="border-b border-ink-500 px-2 py-1 text-right font-semibold text-paper">
                 {column}
-                <span className="block text-[9.5px] font-normal text-paper-faint">{preview.dtypes[i]}</span>
+                {preview.dtypes[i] && <span className="block text-[9.5px] font-normal text-paper-faint">{preview.dtypes[i]}</span>}
               </th>
             ))}
           </tr>
@@ -143,12 +144,26 @@ export function VariablesView({ variables }: { variables: VariableInfo[] }) {
   )
 }
 
-export function PlotsView({ figures }: { figures: string[] }) {
-  if (figures.length === 0) {
-    return <p className="p-4 text-[13px] text-paper-faint">No charts yet. Any matplotlib figure your code creates appears here, in the house style.</p>
+/** The rows a SQL query returned. */
+export function ResultView({ execution }: { execution: Execution | null }) {
+  const result = execution?.variables.find((v) => v.name === 'result')
+  if (!execution) return <p className="p-4 text-[13px] text-paper-faint">Run your query to see the rows it returns.</p>
+  if (!result) return <p className="p-4 text-[13px] text-paper-faint">The last statement returned no rows to show. End with a SELECT to see a result.</p>
+  return (
+    <div className="flex h-full min-h-0 flex-col p-3">
+      <div className="font-mono text-[11.5px] text-paper-dim">{result.repr}</div>
+      <div className="min-h-0 flex-1"><Frame variable={result} tall /></div>
+    </div>
+  )
+}
+
+export function PlotsView({ figures, plotly = [] }: { figures: string[]; plotly?: PlotlyFigureJson[] }) {
+  if (figures.length === 0 && plotly.length === 0) {
+    return <p className="p-4 text-[13px] text-paper-faint">No charts yet. Any matplotlib or Plotly figure your code creates appears here, in the house style.</p>
   }
   return (
     <div className="flex flex-col gap-3 p-4">
+      {plotly.map((figure, index) => <PlayerPlotly key={`plotly-${index}`} figure={figure} />)}
       {figures.map((figure, index) => (
         <img key={index} src={`data:image/png;base64,${figure}`} alt={`Chart ${index + 1} produced by your code`} className="max-w-full self-start rounded-md border border-ink-600" />
       ))}

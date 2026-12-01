@@ -1,0 +1,115 @@
+id: A4.1.master
+title: "Assessment: the report nobody dares to change"
+type: programming_puzzle
+brief_mode: open
+npc: tobias
+quality: {docstrings: true, required: true}
+concepts: [se.clean_code, se.refactoring, se.linting]
+revisits: [py.functions, py.type_hints, py.pure_functions, py.comprehensions]
+brief: |
+  Every Friday, Ingrid Solberg's desk runs `rpt` over each client's holdings and reads off the
+  concentration exceptions: single positions that have grown too large, and sectors that dominate a
+  portfolio. Dev wrote it in an afternoon in 2022. It has never been wrong, and nobody has changed a line
+  of it since, because nobody is sure what a change would break.
+
+  That is now a problem. Risk wants the position limits to differ by mandate, and Tobias will not let
+  anyone add a feature to code that cannot be reviewed. His note is short:
+
+  > Make this something I can read and Ingrid can rely on. The design is yours: I am not going to tell
+  > you which functions to write. I will tell you what I will check.
+  >
+  > 1. **One public name.** Callers import `concentration_report(holdings)`. It takes what `rpt` takes
+  >    and returns what `rpt` returns. `rpt` goes.
+  > 2. **The same report.** For any list of holdings, the same lines, in the same order, character for
+  >    character. That includes the things this code does that you would not have chosen. Find them,
+  >    keep them, and write them down.
+  > 3. **Small pieces.** At least three functions besides your tests. None longer than 15 lines from its
+  >    `def` to its last line. No `if`, `for`, `while`, `with` or `try` nested more than two deep.
+  > 4. **Named numbers.** Every exchange rate and every limit appears exactly once, at module level,
+  >    under a name or in one named table, with its units. No function contains one.
+  > 5. **A contract on every function.** A docstring that states units (a weight as a decimal, a value
+  >    in US dollars) and type hints on every parameter and return value.
+  > 6. **A safety net, written first.** At least three `test_` functions that call the public function
+  >    and `assert` on exactly what it returns. They must pass against the original and against your
+  >    version. They must also fail if the breach limit were to move, or if a currency were no longer
+  >    converted. Tests need docstrings too.
+  > 7. **Nothing for the review to find.** No notes at all.
+  >
+  > T.H.
+
+  Each holding is a dict with `ticker`, `sector`, `currency` and `value`: the market value of the holding
+  in its own currency. The exchange rates in the code are US dollars per one unit of the currency.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. When your
+  work passes, three questions follow about the judgements you made on the way.
+acceptance:
+  - "`concentration_report(holdings)` returns exactly what `rpt` returned for every input, and does not change its input"
+  - "At least three functions besides tests; none over 15 lines; no control flow nested more than two deep"
+  - "Each rate and limit is written once, at module level, and never inside a function"
+  - "Every function has a docstring and type hints; at least three `test_` functions pass against the original and yours and catch a moved limit or a missing conversion"
+  - "The review raises no notes"
+hints:
+  - "Before deciding what the new code should look like, find out exactly what the old code does, including at the edges. What does it do with a currency it has no rate for? With a weight exactly on a limit? With a portfolio that is worth nothing? Those answers are your tests, and they must exist before your first edit."
+  - "The original repeats one small calculation three times and mixes three jobs: valuing a holding in dollars, deciding which positions to flag, and totalling and flagging sectors. Each repeated calculation and each job is a candidate for a function with a name. A dict of rates with `.get(currency, default)` replaces a ladder of conditions. Named constants replace the bare limits. Guard clauses and comprehensions remove nesting."
+  - "Write the tests first against `rpt`: the sample portfolio's real output; a book built from round dollar amounts in which positions sit at exactly 10% and 20% and a sector at exactly 30%; a two-holding book in pounds and dollars whose flags depend on the conversion; and the odd cases, which are an empty list, a negative total and a currency with no rate. Then extract in small steps, running the tests after each. Move the rates into one table and write a function that values one holding in dollars, treating an unknown currency exactly as the original does. Compute the total with it, and return early when the total is not positive. Give the position lines and the sector lines a function each, both taking the holdings and the total. Rename `rpt` last, in the tests as well."
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.refactoring
+    prompt: "While pinning the behaviour you find that a holding in Swiss francs, a currency with no rate in the code, is valued at zero and can never be flagged. What should your refactoring do about it?"
+    options:
+      - "Fix it in the same change by raising an error for unknown currencies: leaving a known defect in clean code is unprofessional"
+      - "Preserve it exactly, say so where a reader will see it, tell Ingrid, and fix it in a separate change that has its own test and says what it alters"
+      - "Remove the holding from the report's input before it is valued, so that the question never arises"
+      - "Leave it and say nothing: a refactoring is not responsible for the behaviour of the code"
+    answer: 1
+    explain: >-
+      A refactoring makes one promise, that behaviour is unchanged, and the promise is only worth something
+      if it has no exceptions. Mix a fix into it and a reviewer can no longer tell which differences were
+      intended, and every Friday report since 2022 can no longer be compared with next week's. The defect is
+      real and probably serious: a large holding is invisible to every limit. That is exactly why it
+      deserves its own change, with Ingrid deciding what should happen (an error, a warning line, a rate),
+      a test that states the new behaviour, and a line in the history that says the report changed on this
+      date and why. Saying nothing is the one option worse than fixing it quietly.
+  - id: u2
+    type: mcq
+    concept: se.clean_code
+    prompt: "Next year the fee desk also happens to charge its top tier at a rate of 0.20, and a colleague proposes deleting your position-breach constant and importing the fee desk's `TOP_RATE = 0.20` instead, 'to remove the duplication'. Is that a good application of the rule against repeating yourself?"
+    options:
+      - "Yes: the same number should never be written twice anywhere in the firm's code"
+      - "Yes, provided the constant is renamed to something neutral such as `TWENTY_PERCENT`"
+      - "No: the two numbers are equal today but they are different pieces of knowledge, set by different people for different reasons. Sharing one constant would mean that changing a fee silently moves a risk limit"
+      - "No: constants should never be imported from another module"
+    answer: 2
+    explain: >-
+      Duplication is about knowledge, not characters. Your three copies of the dollar conversion were one
+      rule written three times, so a change to it had to be made three times: that is duplication, and
+      removing it made the code safer. A fee rate and a concentration limit that both happen to be 0.20
+      are two rules with one value. Tie them together and the day the fee desk moves to 0.25, Ingrid's
+      breach limit moves with it and nothing fails. A name such as `TWENTY_PERCENT` is the same mistake
+      with a worse name: it says what the number is and nothing about what it means. Importing constants
+      is fine when the knowledge really is shared.
+  - id: u3
+    type: mcq
+    concept: se.linting
+    prompt: "Your refactored file passes the formatter and the linter with no findings, and Tobias's review raises no notes. What does that tell Ingrid about the report?"
+    options:
+      - "That the report is correct, since every automated check has passed"
+      - "That a class of mechanical faults is absent: unused imports, shadowed names, missing docstrings, over-long functions. It says nothing about whether the limits are the right limits, the names tell the truth, or the lines are the ones the original produced"
+      - "Nothing at all: linters only check spacing"
+      - "That the code no longer needs tests, because static analysis has examined every line"
+    answer: 1
+    explain: >-
+      A linter reads code without running it and recognises patterns. It can see that `math` is never
+      used; it cannot see that 0.3 should have been 0.25, that a function called `usd_value` returns
+      pounds, or that a restructured condition now flags a weight of exactly 20%. Those are caught by
+      tests, which is why the safety net came first, and by a reviewer who understands what the report is
+      for. The value of the tools is what they free that reviewer from: nobody has to spend attention on
+      an unused import, so all of it can go on intent. A clean lint report is a floor, not a verdict.
+debrief: >-
+  You were given no design and produced one, and the measure of it is not the line limits you met. It is
+  that Risk's actual request, a position limit that depends on the mandate, is now a small change in one
+  obvious place, where a month ago it was a change nobody would have agreed to make. Look also at what you
+  handed over besides code: a set of tests that says exactly what the report does, and a written note of
+  what it does that it perhaps should not. The second is as valuable as the first. Clean code that hides a
+  known defect is merely tidy.

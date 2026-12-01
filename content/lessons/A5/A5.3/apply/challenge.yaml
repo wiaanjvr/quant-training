@@ -1,0 +1,101 @@
+id: A5.3.apply
+title: The partners' pack
+type: data
+brief_mode: specified
+npc: eleanor
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.conditional_aggregation, sql.group_by]
+revisits: [fin.portfolio_weights, sql.join_cardinality]
+brief: |
+  Eleanor has seen the adviser page and wants the rest of the pack in the same table, so that nobody can
+  build a currency page or an account-type page that disagrees with it.
+
+  > One row per adviser. Beside each adviser's total, show where the money sits by currency and by account
+  > type, all in US dollars at the rates of 30 October 2026. Each set of columns must add back to the
+  > adviser's total. Where an adviser has nothing in a currency or an account type, I want to read 0, not
+  > a blank: a blank makes me ask whether something is missing.
+  >
+  > I also want to see how much of each adviser's book we run on a discretionary mandate, as a share of
+  > that book. E.V.
+
+  **Acceptance specification.** Return one row per adviser with these columns, named exactly so and in
+  this order. Every money column is in US dollars at the 30 October 2026 rates (a dollar is one dollar),
+  summed first and then rounded to cents.
+
+  | Column | Meaning |
+  |---|---|
+  | `adviser` | the relationship adviser |
+  | `aum_usd` | the market value of all the adviser's families' holdings |
+  | `in_usd`, `in_gbp`, `in_eur`, `in_zar` | the part of `aum_usd` held in accounts of that currency |
+  | `discretionary`, `advisory`, `trust` | the part of `aum_usd` held in accounts of that type |
+  | `discretionary_share` | `discretionary` as a decimal share of `aum_usd` (0.25 means a quarter), computed from the unrounded sums and rounded to 4 decimal places |
+
+  A part with no holdings is `0.0`, never NULL. Sort by `aum_usd`, largest first. Column names, their
+  order and the row order are part of the specification.
+acceptance:
+  - "One row per adviser with the ten columns named and ordered as specified, sorted by `aum_usd`, largest first"
+  - "The four currency columns and the three account-type columns each add back to `aum_usd`, to within a cent or two of rounding"
+  - "An adviser with nothing in a currency or account type shows `0.0`, not NULL"
+  - "`discretionary_share` is a decimal weight between 0 and 1, rounded to 4 places"
+hints:
+  - "Every column comes from the same rows: the holdings, each converted to dollars once. What differs between the columns is which of those rows each one adds up."
+  - "Conditional aggregation: `SUM(CASE WHEN <condition> THEN <value> ELSE 0 END)`, or `SUM(<value>) FILTER (WHERE <condition>)` wrapped in `COALESCE(..., 0)`. One such column per currency and per account type, all in one `GROUP BY c.adviser`."
+  - "Build the same FROM as the adviser page: holdings, accounts, clients, and the 30 October rates in a LEFT JOIN. Each currency column sums the converted value only where `a.currency` matches, with `ELSE 0`; each account-type column does the same on `a.account_type`. The share divides the unrounded discretionary sum by the unrounded total before rounding to four places."
+  - |
+    ```
+    SELECT adviser,
+           round(sum(value), 2)                                         AS aum_usd,
+           round(sum(case when currency is USD then value else 0), 2)   AS in_usd,
+           ... the same for GBP, EUR, ZAR, and for each account type ...
+           round(sum(case when type is discretionary then value else 0) / sum(value), 4)
+    FROM the adviser page's joins
+    GROUP BY adviser
+    ORDER BY aum_usd, largest first
+    ```
+  - |
+    ```sql
+    ROUND(SUM(CASE WHEN a.currency = 'ZAR'
+                   THEN h.market_value * fx.usd_per_unit
+                   ELSE 0 END), 2) AS in_zar
+    ```
+    Every other split column has the same shape. US-dollar accounts need the rate of 1.0 you used on the
+    adviser page.
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.join_cardinality
+    prompt: >-
+      Thomas's adviser spreadsheet came from a query that joined each account's 2026 fee transactions to its
+      holdings, so that revenue sat beside assets. It showed 1,472,792,567.26. Which explanation fits?
+    options:
+      - "Fees were added to assets under management"
+      - "Each holding was matched once for every fee its account paid in 2026, usually three, so most market values were summed three times"
+      - "The holdings were converted at the wrong exchange rates"
+      - "Accounts opened during 2026 were counted twice"
+    answer: 1
+    explain: >-
+      The join is one-to-many from each account to its holdings and one-to-many again to its fees, so each
+      holding is repeated once per fee: 607 holdings became 1,798 rows. Accounts that paid three fees had
+      their value tripled; the two accounts that opened in the spring had theirs doubled. The total is about
+      three times the firm, and the fee total in the same query was inflated too, once per holding.
+  - id: u2
+    type: numeric
+    concept: sql.conditional_aggregation
+    prompt: >-
+      Dev's currency spreadsheet added 795,842,629.73 rand straight into its 1.22 billion. Using your `in_zar`
+      column, how many US dollars were those rand holdings worth? Answer in millions, to one decimal place.
+    answer: 45.4
+    tolerance: 0.05
+    explain: >-
+      45.4 million dollars: Lerato Mabuza's `in_zar`, and nobody else's. At 0.057047 dollars to the rand,
+      795.8 million rand is worth about a seventeenth of its face value, so adding it as if it were dollars
+      overstated the firm by about 750 million. The rand holdings are large in number of units and modest in
+      value, which is exactly the case in which mixing currencies does the most damage.
+debrief: >-
+  One `GROUP BY`, ten columns, and two internal checks for free: the currency columns and the account-type
+  columns each have to add back to `aum_usd`, so a pack built this way cannot contain a currency page that
+  disagrees with the account-type page. That is the real cure for Dev's three totals. Notice too what the
+  `ELSE 0` bought: without it, Priya Nair's euro column is NULL, and a NULL in a pack is read as "unknown"
+  when the truth is "none". And notice how many times you wrote the same converted value. A5.4's common
+  table expressions let you compute it once, give it a name and use it everywhere.

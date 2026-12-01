@@ -1,0 +1,112 @@
+id: A5.9.master
+title: "Assessment: the morning pipeline"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [sql.etl_elt, sql.pipeline_stages, sql.idempotent_batches, sql.incremental_loads]
+revisits: [sql.acid, sql.upserts, sql.anti_joins, ds.pandas_io, py.pathlib, py.csv_json, se.assertions]
+datasets: [v1/firm.db]
+limits: {run_s: 10, check_s: 8, cpu_s: 60, wall_s: 90}
+brief: |
+  Dev's load now survives being run twice. Tobias wants the whole morning made into a pipeline that the
+  firm can leave running: one that keeps what arrived, refuses what it cannot vouch for, and picks up by
+  itself after a bad morning. Last week gave him the test case. The custodian's file for the 28th stopped
+  after 300 positions, and was resent complete in the afternoon.
+
+  > **`run_pipeline(db_path, inbox)`** processes the custodian's day files in the folder `inbox`. The
+  > database at `db_path` is a copy of the firm's database: `accounts` and `securities` are the
+  > reference data. Create the pipeline's tables by running `pipeline_schema.sql` (in your workspace);
+  > read it, because its tables and columns are part of this specification.
+  >
+  > **The files.** A day file is called `positions_YYYY-MM-DD.csv`; that date is its batch. Nothing else
+  > in the inbox is a day file. Line 1 is the header `account_id,ticker,quantity,market_value,currency`,
+  > then one line per position, then a trailer `TRAILER,<lines>,<total quantity>`: the custodian's count
+  > of the position lines and the sum of their quantities.
+  >
+  > **The run.** Process every day file whose batch is not yet published, oldest first, each batch
+  > through three stages:
+  >
+  > 1. *Land.* Every line between the header and the trailer goes into `raw_positions`, field by field,
+  >    as the text that arrived, with its line number. A batch landed before is replaced, not added to.
+  >    The landing is committed on its own, so that what arrived is kept even if the batch then fails.
+  > 2. *Validate.* No trailer, or a trailer whose count or total quantity differs from what was landed,
+  >    fails the batch. A line whose `account_id` is not in `accounts` is rejected with the reason
+  >    `unknown account`; otherwise a line whose `ticker` is not in `securities` is rejected with
+  >    `unknown ticker`. Rejects go in `rejects`.
+  > 3. *Publish.* The batch's other lines replace `positions` for its date, typed as the schema says.
+  >
+  > A batch's rejects, its positions and its `load_log` row with status `published` and the three counts
+  > are committed together. When a batch fails at any stage, nothing of it is published, its `load_log`
+  > row says `failed` with a message, and the run **stops**: the reports compare each day with the day
+  > before, so a missing day must halt the run rather than be stepped over. The next run retries it.
+  >
+  > Return a list of `(batch_id, status)` pairs, `"published"` or `"failed"`, for the batches processed in
+  > this run, in order. A run with nothing to do returns an empty list and changes nothing.
+  >
+  > T.H.
+
+  Your workspace holds `inbox/` as it was on the morning of the 30th, with the cut-off file for the
+  28th, and the complete resend in `resent/`. Work on copies of `firm.db` and of the inbox. The checks
+  build their own inboxes from these files, run your pipeline more than once, and make the database fail
+  part of the way through. This is an independent assessment: hints stop at level 3 and there is no
+  solution to reveal.
+acceptance:
+  - "A clean week publishes five batches; `raw_positions` holds every line as text; two lines are rejected, one `unknown ticker` on the 27th and one `unknown account` on the 29th"
+  - "`load_log` holds one row per batch whose published and rejected counts add up to the lines landed"
+  - "A second run over the same inbox returns `[]` and changes nothing"
+  - "The cut-off 28th fails and stops the run; after the resend, the next run publishes the 28th, 29th and 30th without touching the 26th and 27th"
+  - "A failure while publishing leaves nothing of that day in `positions`, is logged, and is retried by the next run"
+hints:
+  - "Three questions decide the design. What must survive a failed batch, and what must not? Where does the pipeline remember how far it got? And which writes have to stand or fall together?"
+  - "`executescript` for the schema; `csv.reader` with `line_num` for the lines; `INSERT ... ON CONFLICT (batch_id) DO UPDATE` for the log; an anti-join (`LEFT JOIN ... WHERE ... IS NULL`, or `NOT EXISTS`) against `accounts` and `securities` for the rejects; `INSERT INTO positions SELECT ... CAST(...)` from the landed lines; one `with conn:` block per transaction, and `conn.rollback()` before recording a failure."
+  - "Read the set of published batches from `load_log` first. For each day file in date order that is not in it: read its lines and split off the trailer; in one transaction replace the batch's landed lines and log it as `landed`; compare the trailer with `COUNT(*)` and `SUM(CAST(quantity AS INTEGER))` of what landed and raise `ValueError` if they differ; then, in a second transaction, replace the batch's rejects, replace its positions from the landed lines that were not rejected, and set its log row to `published` with the counts. Wrap the stages of one batch in `try`; on an error, roll back, write the `failed` row with the message in its own transaction, and stop the loop."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.idempotent_batches
+    prompt: "You run the pipeline twice over the same inbox and every table is identical afterwards. Eleanor asks whether that shows the positions are right. What do you tell her?"
+    options:
+      - "Yes: a pipeline that gives the same answer twice has no errors in it"
+      - "It shows the process is safe to repeat: the second run added nothing and lost nothing. It says nothing about whether the custodian's figures are true. A wrong quantity in the file is loaded identically every time, and only a comparison with something outside the file, such as our own trade records, can catch it"
+      - "No: identical tables mean the second run did not happen"
+      - "Yes, provided the trailer matched on every file"
+    answer: 1
+    explain: >-
+      Idempotence is a property of the process, not of the data. It guarantees that re-running after a
+      failure cannot double or drop anything, which is exactly what Dev's appending loader lacked. The
+      trailer check is the same kind of control: it proves the file arrived whole, as the custodian
+      wrote it, not that what the custodian wrote is correct. Checking the content against an
+      independent source is reconciliation, the subject of the next lesson.
+  - id: u2
+    type: numeric
+    concept: sql.idempotent_batches
+    prompt: "Under Dev's old loader (append every line, no trailer check), the cut-off file for the 28th would have loaded its 300 lines. When the complete file arrived he would have run the whole week again. How many rows dated 2026-10-28 would `positions` then hold?"
+    answer: 907
+    tolerance: 0
+    explain: >-
+      300 from the cut-off file plus 607 from the complete one: 907, of which 300 are duplicates that
+      no report would flag, because every one of them is a genuine position. The 26th and 27th would be
+      doubled as well. Your pipeline holds 607, because the cut-off file never got past validation and
+      the resend replaced the batch it landed.
+  - id: u3
+    type: mcq
+    concept: sql.etl_elt
+    prompt: "Your Implement load converted and checked every row in Python and stored only clean rows (ETL). This pipeline lands the text first and validates it in SQL (ELT). What is the main thing landing raw buys the firm?"
+    options:
+      - "Speed: SQL is always faster than Python"
+      - "A record of exactly what arrived, kept even for batches that fail, which can be validated again in the database when a rule changes or a dispute with the custodian needs settling, without asking them to resend"
+      - "It removes the need for a trailer check"
+      - "Nothing: the two approaches are equivalent"
+    answer: 1
+    explain: >-
+      The landed lines are evidence. When the cut-off file failed, its 300 lines were still there to show
+      what had been received. When a validation rule is corrected, the batch can be re-validated from the
+      landed text. The price is storage and a second copy of the data to govern. ETL still has its place:
+      when data must be cleaned or masked before it may be stored at all, it cannot be landed raw.
+debrief: >-
+  Look at what each table now lets somebody answer without asking you. `raw_positions`: what did the
+  custodian actually send? `rejects`: what did we refuse, and why? `load_log`: how far did each morning
+  get, and what stopped it? `positions`: what do the reports believe? Dev's loader could answer only the
+  last, and only on a good day. Notice also where the decisions sit: whether a batch is done is read from
+  the log, not inferred from whether rows exist, so a half-published day can never be mistaken for a
+  finished one. And notice what none of it can tell you: whether the custodian's numbers are true.

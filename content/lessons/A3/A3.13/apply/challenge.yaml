@@ -1,0 +1,74 @@
+id: A3.13.apply
+title: Same seed, same file, same answer
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [se.reproducibility]
+revisits: [ds.numpy_random, se.unit_tests]
+datasets: [v1/market/prices.csv]
+brief: |
+  The committee chart had a second panel: the range of outcomes for the model portfolio over the next
+  year, from a bootstrap. Each simulated year is 252 daily returns drawn at random, with replacement, from
+  the past year's actual daily returns, compounded. Tobias's notebook used an unseeded generator, so every
+  run drew a different picture; and it read `prices.csv`, which has since been overwritten. He wants both
+  holes closed, and tests that would notice if anyone reopened them.
+
+  **`sha256_of(path)`** returns the SHA-256 fingerprint of the file's bytes as 64 hexadecimal characters.
+
+  **`read_pinned_prices(path, expected_sha256)`** returns the price table (`pd.read_csv` with the `date`
+  column parsed as dates), but only if the file's fingerprint is `expected_sha256`. Otherwise it raises
+  `ValueError` without reading the data, and the message names the file and gives both fingerprints.
+
+  **`bootstrap_one_year(daily_returns, n_paths, seed, days=252)`** returns a NumPy array of `n_paths`
+  simulated one-year returns, as decimals. `daily_returns` may be a list, an array or a Series. The
+  committee's recipe, which must be followed exactly so that anyone can repeat it:
+
+  1. make a generator from the seed inside the function: `np.random.default_rng(seed)`;
+  2. in one call, draw an array of shape `(n_paths, days)` from the daily returns, with replacement;
+  3. each row is one simulated year: its return is the product of (1 + r) along the row, minus 1.
+
+  **Tests.** Write test functions (plain functions named `test_...` that take no arguments). They must
+  pass against correct functions, and between them fail against a bootstrap that makes an unseeded
+  generator, a bootstrap that keeps the generator from its first call and reuses it, and a
+  `read_pinned_prices` that never checks the fingerprint. A test may write a small file of its own in the
+  workspace.
+
+  The scratch area holds the fingerprint Dev signed off for this morning's `prices.csv`. Use it to load
+  the prices, build the model portfolio's daily returns for the year to 30 September 2026, and look at
+  the percentiles of 2,000 paths with seed 20260930.
+acceptance:
+  - "`sha256_of` fingerprints the file's bytes, so Windows line endings or one changed digit change it"
+  - "`read_pinned_prices` returns the table only for the signed-off bytes, and otherwise raises ValueError naming the file and both fingerprints"
+  - "`bootstrap_one_year` follows the recipe: the same seed always gives the same paths, without touching NumPy's global random state"
+  - "Your tests pass against correct functions and catch the three faulty versions"
+hints:
+  - "Two different promises are being made here: these are the exact bytes I used, and these are the exact random numbers I drew. What has to be recorded, and when has it to be checked, for each promise to hold?"
+  - "`hashlib.sha256(data).hexdigest()` on the bytes from `open(path, \"rb\")`. `np.random.default_rng(seed)` and the generator's `choice` method with `size=(n_paths, days)`. `np.prod(..., axis=1)` compounds along each row. For the tests, `np.array_equal` compares two arrays exactly and `pytest.raises(ValueError)` asserts that a call refuses."
+  - "`read_pinned_prices` computes the fingerprint first and raises before `pd.read_csv` if it differs. In `bootstrap_one_year`, convert the returns with `np.asarray(..., dtype=float)`, draw all the paths in one `choice` call, add one, take the product along axis 1 and subtract one. Tests: one calls the bootstrap twice with the same arguments and asserts the arrays are identical; one writes a two-line CSV, fingerprints it, changes a digit, and asserts the read is refused."
+  - |
+    ```
+    bootstrap_one_year(daily_returns, n_paths, seed, days):
+        rng    = a new generator from seed
+        draws  = rng.choice(the returns as floats, size (n_paths, days), with replacement)
+        give back the product of (1 + draws) along each row, minus 1
+
+    test: same seed, same paths
+        first  = bootstrap_one_year(some returns, 50, seed=11)
+        second = bootstrap_one_year(the same returns, 50, seed=11)
+        assert the two arrays are exactly equal
+    ```
+  - |
+    ```python
+    def sha256_of(path):
+        with open(path, "rb") as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+    ```
+    `read_pinned_prices` calls this, compares, and raises `ValueError(f"{path} has changed: expected ...,
+    found ...")` before reading anything.
+debrief: >-
+  The two halves of this are the same idea applied to two sources of variation. A fingerprint pins the
+  inputs: the run either uses exactly the bytes that were signed off or does not run at all. A seed pins the
+  randomness: the paths are a function of the seed, the shape of the draw and the data, and nothing else.
+  Your test that calls the bootstrap twice is worth noticing. A single call cannot tell a fresh generator
+  from a reused one, because the first call is always right; only the second call shows whether the
+  function carries state between runs, which is exactly the question a notebook never asks.

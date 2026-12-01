@@ -1,0 +1,92 @@
+id: A2.1.implement
+title: A position that refuses bad data
+type: programming_puzzle
+brief_mode: scaffolded
+npc: tobias
+concepts: [py.classes, py.methods, py.dunder_methods]
+revisits: [py.validation, py.dicts, py.functions]
+quality: {docstrings: true}
+brief: |
+  Tobias wants the two objects that every later system at the firm will be built from. The starter file
+  gives their interface. How each method does its job is yours to decide.
+
+  **`Security(ticker, name, currency)`**: what is held.
+
+  - It keeps `ticker`, `name` and `currency` as attributes.
+  - The firm deals in four currencies, listed in the class attribute `Security.CURRENCIES`. Any other
+    currency is a `ValueError`.
+  - `repr(security)` reads like the call that built it: `Security('HLX', 'Helix Therapeutics', 'USD')`.
+
+  **`Position(security, quantity, price)`**: how much of it is held, and at what price.
+
+  - It keeps `security` (a `Security`), `quantity` (units held) and `price` (per unit, in the security's
+    currency) as attributes.
+  - A negative `quantity` or a negative `price` is a `ValueError`. Zero is allowed for either: a line can
+    be sold out, and a holding can be written off.
+  - `market_value()` returns quantity times price, in the security's currency, worked out from the
+    position's state at the moment it is called.
+  - `repr(position)` is `Position(Security('HLX', 'Helix Therapeutics', 'USD'), 1500, 84.2)`.
+
+  **`position_from_row(row)`**: Dev's book has four hundred rows of the old kind, each a dict such as
+  `{"ticker": "HLX", "name": "Helix Therapeutics", "currency": "USD", "quantity": 1500, "price": 84.2}`.
+  Return the `Position` for one row. It needs no checks of its own: a row the classes refuse should fail
+  with the `ValueError` they raise.
+
+  Give `market_value` and `position_from_row` a docstring that says what is returned and in what units.
+  Tobias reads them.
+acceptance:
+  - "`Security` and `Position` keep what they are given as attributes, and every instance has its own state"
+  - "`market_value()` is quantity times price, using the quantity and price the position holds when it is called"
+  - "An unknown currency, a negative quantity or a negative price raises `ValueError`; a quantity or price of zero is accepted"
+  - "`repr` of each object reads like the call that built it"
+  - "`position_from_row` turns one of Dev's dict rows into a `Position`, and a bad row fails with the classes' own `ValueError`"
+hints:
+  - "A dict row and a `Position` hold the same facts. What can a class do at the moment an object is created that a dictionary never could, and in which method does that moment happen?"
+  - "`__init__` receives the new object as `self`, and an attribute is created by assigning to it: `self.ticker = ticker`. A rule is enforced with `if` and `raise ValueError(...)` before the object is finished. `__repr__` must return a string, and `!r` inside an f-string keeps the quotes on text."
+  - "In each `__init__`, test the arguments first and raise for the ones that cannot be, then store every argument on `self` under the name the brief uses. `market_value` multiplies two attributes of `self` and returns the result; it stores nothing. Each `__repr__` returns an f-string that starts with the class name and lists the attributes in the order the constructor takes them. `position_from_row` builds a `Security` from three of the row's keys, then a `Position` from that security and the other two."
+  - |
+    ```
+    Security.__init__:
+        if currency is not one of CURRENCIES: raise ValueError
+        store ticker, name and currency on self
+
+    Position.__init__:
+        if quantity is below zero: raise ValueError
+        if price is below zero: raise ValueError
+        store security, quantity and price on self
+
+    Position.market_value:
+        give back self's quantity times self's price
+
+    __repr__ (both classes):
+        give back the class name, then the repr of each attribute in brackets
+
+    position_from_row:
+        security = a Security from the row's ticker, name and currency
+        give back a Position from security and the row's quantity and price
+    ```
+  - |
+    ```python
+    class Security:
+        """A security the firm can hold."""
+
+        CURRENCIES = ("USD", "GBP", "EUR", "ZAR")
+
+        def __init__(self, ticker, name, currency):
+            if currency not in self.CURRENCIES:
+                raise ValueError(f"unknown currency: {currency!r}")
+            self.ticker = ticker
+            self.name = name
+            self.currency = currency
+
+        def __repr__(self):
+            return f"Security({self.ticker!r}, {self.name!r}, {self.currency!r})"
+    ```
+    `Position` has the same shape: two tests, three attributes, and a `__repr__` whose first field is
+    `{self.security!r}`, which calls the method above.
+debrief: >-
+  Look at `position_from_row`. It is two lines long and contains no validation, yet a row with a negative
+  price cannot get through it, because the rule now lives in the class that every route into the book must
+  pass through. That is the difference between checking data and having data that checks itself. One gap
+  remains, and Dev is about to find it: `__init__` runs once, and nothing yet stops `position.price = -31.50`
+  the following evening.

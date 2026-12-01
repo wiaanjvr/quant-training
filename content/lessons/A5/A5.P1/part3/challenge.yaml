@@ -1,0 +1,146 @@
+id: A5.P1.part3
+title: "Part 3: Reconcile, trace and report"
+type: data
+brief_mode: specified
+npc: tobias
+xp: 50
+concepts: [sql.reconciliation, sql.dbt_models, se.unit_tests]
+revisits: [sql.pipeline_stages, sql.point_in_time, sql.security_master, sql.idempotent_batches, sql.quality_checks]
+limits: {run_s: 10, check_s: 20, cpu_s: 90, wall_s: 120}
+brief: |
+  The pipeline lands, checks and publishes. Before the firm leans on it, it has to prove what it did:
+  that each published day agrees with what the custodian says it holds, that every published row can be
+  traced to the line it came from, and that whoever reads one file at a quarter past seven can tell
+  whether the morning worked. `research_schema.sql` has grown again. Tobias Harrow's specification:
+
+  > **Lineage.** Every row of `security_master`, `prices` and `positions` now records `batch_id` and
+  > `source_line`: the batch, and the line of its `securities.csv`, `prices.csv` or `positions.csv`,
+  > that created the row. A version that is closed later keeps the lineage of the line that created it.
+  >
+  > **`reconcile(db_path, business_date)`** compares the published tables for one published business
+  > date with the controls in the manifest of the batch published for that date. It writes one row per
+  > measure to `reconciliation`, replacing that date's earlier rows, and returns a dict mapping each
+  > measure to a dict with the keys `control`, `published`, `difference` (published minus control) and
+  > `agrees` (a bool):
+  >
+  > | Measure | Control | Published |
+  > |---|---|---|
+  > | `positions.rows` | the manifest's row count for `positions.csv` | the number of positions as of the date |
+  > | `positions.quantity` | `controls["positions.quantity"]` | their total quantity |
+  > | `market_value.<currency>`, for each one in `controls` | the custodian's valuation in that currency | quantity times close, summed over the positions whose security is in that currency |
+  >
+  > A security's currency is that of its version valid on the date. Its close is the close for that
+  > date **as the firm knew it on that date**, so that a reconciliation run next month gives the same
+  > answer as one run that morning. Counts and quantities agree only when equal; market values agree
+  > when they differ by no more than 0.01. A date that has not been published raises `ValueError`.
+  >
+  > **`lineage_gaps(db_path)`** returns the number of rows of the three published tables whose
+  > `batch_id` is not a published batch, or whose `source_line` is not a staged line of that batch's file.
+  >
+  > **`run_pipeline(db_path, inbox, report_path)`** runs `land`, then `publish`, then `reconcile` for
+  > every published date that has no rows in `reconciliation` yet, oldest first. It writes the run
+  > report to `report_path` as JSON (creating the folder if it does not exist) and returns it as a dict
+  > with exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `landed` | the batch ids staged by this run |
+  > | `published` | the batch ids published by this run |
+  > | `reconciliation` | each business date reconciled by this run, mapped to what `reconcile` returned |
+  > | `blocked` | each blocked batch whose date is not yet published, mapped to its failed checks, A to Z |
+  > | `waiting` | the `staged` batches whose date is not yet published, in order |
+  > | `last_published` | the latest published business date, or `null` |
+  > | `lineage_gaps` | what `lineage_gaps` returns |
+  > | `error` | `null`, or the text of the error that stopped the run |
+  > | `status` | `failed` if there was an error; otherwise `blocked` if anything is blocked; otherwise `break` if a measure reconciled by this run disagrees; otherwise `waiting` if anything waits; otherwise `ok` |
+  >
+  > If a stage raises, the report is still written, with `error` filled in, and the error is then raised
+  > again. A reconciliation, like everything else, is all or nothing.
+  >
+  > **Tests.** At least two `test_` functions that prove `reconcile`. I shall run them against a correct
+  > `reconcile`, which they must pass, and against three I have seen elsewhere, each of which at least
+  > one of your tests must fail:
+  >
+  > - one that joins each position to every version of its security, not the version valid on the date;
+  > - one that values positions at the closes known today, not those known on the date;
+  > - one that compares only the number of positions and calls everything else agreed.
+  >
+  > T.H.
+
+  The starter holds the reference solutions to parts 1 and 2, written for part 2's tables: what
+  `publish` writes needs its lineage before anything else will run. When your functions work, run the
+  morning on a copy of `inbox/`, read the report, then copy `redelivery/2026-10-29/` over the 29th and
+  run it again. The questions after you pass are about what you see. This is an independent
+  assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The first morning reports `blocked`: the 26th to 28th published and reconciled, the 29th's first delivery blocked by `unique_position`, the 30th waiting"
+  - "Every measure agrees on the 26th and 28th; on the 27th the USD market value is 75,646.20 below the custodian's, and stays so after the correction is published"
+  - "After the resend the report says `ok`; every published row traces to the staged line that created it, and `lineage_gaps` is 0"
+  - "A failure in any stage still writes the report, with the error; the next run finishes the job"
+  - "Your tests pass against a correct `reconcile` and each of Tobias's three faulty ones fails at least one of them"
+hints:
+  - "A reconciliation compares two independent accounts of the same thing. Which figures in the manifest did the custodian compute without us, which of ours are they comparable with, and as of when must our side be read for the comparison to mean the same thing next month? For the tests: what would have to be true of the data for each faulty reconciler to give a different answer from a correct one?"
+  - "`json.loads` on `load_log.manifest` gives the controls. One query with `COUNT(*)` and `SUM(quantity)`; another joining `positions` to `security_master` with `valid_from <= as_of AND (valid_to IS NULL OR as_of < valid_to)` and to `prices` with the same half-open test on `known_from` and `known_to`, grouped by currency. `INSERT ... ON CONFLICT (business_date, measure) DO UPDATE` replaces a date's rows. `NOT EXISTS` finds unreconciled dates and lineage gaps. `try` / `except` / `finally` writes the report whatever happens; `json.dumps` writes it. `shutil.copytree` builds a private inbox for a test."
+  - "Lineage: add `batch_id` and the staging row's `source_line` to every insert in `publish`. `reconcile`: fetch the published batch's manifest (or raise), compute rows and quantity for the date, compute the value by currency with both joins filtered to the date, build the dict measure by measure, and write it in one `with conn:` block. `run_pipeline`: start a report dict; in `try`, call `land`, `publish`, then `reconcile` for each date that is published but absent from `reconciliation`; in `except`, store the error's text and `raise`; in `finally`, fill in `blocked`, `waiting`, `last_published`, `lineage_gaps` and `status` from the database and write the file. Tests: build a fresh database from a copy of the week with the resend applied, then assert that the 28th agrees on every measure, and that the 27th's USD market value still disagrees by about -75,646.20."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.reconciliation
+    prompt: "On the evening of the 27th the pipeline reported the day landed, all six quality checks passed and the batch published. Dev told Naledi the 27th was fine. What could he honestly have said?"
+    options:
+      - "That the 27th was fine: a batch that passes every quality check and publishes is correct"
+      - "That the delivery arrived complete and readable, nothing in it broke the six stated rules, and it was in the database exactly once. Not that it was right: the vendor had repeated Monday's close for Pennant, which no rule tests, and only the reconciliation against the custodian's own valuation showed it, as a USD break of 75,646.20"
+      - "Nothing at all, until the custodian resends the day"
+      - "That it was fine provided `lineage_gaps` was 0, because every row could then be traced to its source"
+    answer: 1
+    explain: >-
+      Each control answers one question. The manifest's counts say the files arrived whole; the quality
+      checks say nothing broke a rule somebody thought to write; idempotence says the day is there once;
+      lineage says where every row came from, including the wrong one. A stale close breaks none of these:
+      it is a positive number, for a listed ticker, on the right date. It was caught only by comparing it
+      with something produced independently, the custodian's valuation. Even an agreeing reconciliation is
+      not proof: had the vendor and the custodian taken the same stale price from the same source, the two
+      would have agreed perfectly.
+  - id: u2
+    type: mcq
+    concept: sql.point_in_time
+    prompt: "Tobias's backtest decides at the close of the 27th. It reads each close from `prices` WHERE `known_to IS NULL`, the current version, and looks Lindisfarne up as LFG, its ticker today, among the tickers valid on the 27th. What is wrong with that, and what should it read?"
+    options:
+      - "Nothing: the current versions are the most accurate figures the firm has, so the backtest is more accurate for using them"
+      - "It uses information nobody had on the 27th: Pennant at 44.54, which arrived on the 29th, and a ticker that did not exist until the 28th, so on the 27th it sees a correction from the future and loses Lindisfarne altogether. The first is look-ahead bias, which flatters the strategy; the second quietly drops a company from the test. It should read every close as known on the decision date, `known_from <= date AND (known_to IS NULL OR date < known_to)`, every ticker as valid on that date, and identify companies by security_id"
+      - "It should read the oldest version of every close, because the first figure published is the one that was traded on"
+      - "It only matters for ticker changes; a corrected close is always better to use"
+    answer: 1
+    explain: >-
+      A backtest is meant to replay decisions as they could have been made. On the evening of the 27th
+      the firm believed Pennant closed at 44.40; any rule that bought or sold on that number has to see
+      44.40, even though it was wrong. Feeding it 44.54 hands the strategy a correction from two days in
+      the future. Across thousands of restated closes and earnings figures, those small leaks add up to
+      returns no live strategy could have earned. The same applies to identity: a ticker is only valid
+      for a period, while the security_id holds the history together. Point-in-time storage is what makes
+      the honest query possible at all; once a figure has been overwritten, the bias cannot be removed.
+  - id: u3
+    type: mcq
+    concept: sql.quality_checks
+    prompt: "Dev suggests turning the quality gate into a warning: publish every batch and log any failed check, so the reports are never a day behind. Why is a check that blocks publication better than one that only logs?"
+    options:
+      - "Because blocking makes the pipeline run faster"
+      - "It is not better: a day-late report is worse than a slightly wrong one"
+      - "Because once a batch is published, everything downstream reads it at once and nothing in the tables says it is doubtful. On the 29th the upsert would have kept 18,600 shares of Harbour REIT where the client owns 19,800, and that figure would have reached Naledi's exposures and Camille's statements before anyone read a log. A block keeps the database at the last day that passed, labelled as such (`last_published`), and makes the failure impossible to miss"
+      - "Because a logged failure cannot be traced to its line, and a blocked one can"
+    answer: 2
+    explain: >-
+      A log is read by people, later, if at all; a table is read by programs, immediately. A logging-only
+      check turns a detected fault into a silent one the moment the data is published, and the upsert made
+      this one invisible in the table itself. Blocking has a visible cost, a database that is a day behind
+      and says so, and the fix (a resend) arrives through the same door as any other delivery. The cost
+      of logging is invisible until a client finds it. That is the trade, and it is why the gate runs on
+      staging, before anything is written.
+debrief: >-
+  Read your first report again. The morning was `blocked`, and the reason is in it; the 27th had a break,
+  and the amount is in it; and every published row could be followed back to a line of a file the
+  senders still hold. Notice which control caught what. The manifest's counts caught nothing this week;
+  they exist for the day a transfer is cut short. The quality gate caught the duplicate. Only the
+  reconciliation caught the stale close, because it was the only control that compared the vendor's
+  figure with something the vendor did not produce. And your tests are a control on the control: a
+  reconciliation that has never been seen to fail may be one that cannot.

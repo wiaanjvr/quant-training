@@ -175,11 +175,11 @@ Passing a drill on the concept without hints clears the flag. Because every chec
 3. For each, pick a drill that covers it, preferring one that covers several due concepts at once and one the player has seen least recently.
 4. Offer at most **five** drills a day. The remainder roll over. (This cap is a proposed `review_daily_cap` rule; it is not yet in `meta.yaml`.)
 
-A due concept with no drill of its own is served by a fresh resit of its lesson's Master (planned for Milestone 2).
+A due concept with no drill of its own does not enter the queue; it is kept current through interleaving credit (below). Every lesson from Milestone 2 onward ships at least one drill, so this is the exception. Resitting a lesson's Master as a review remains a possible later addition.
 
 **Delivery.** Drills arrive in the fiction as favours: a marker over Dev or another colleague, and an entry under "Favours" in the work queue. They are never mandatory before other work, with one exception: promotion requires weak flags to be cleared.
 
-**Interleaving credit.** Lessons list the earlier concepts they deliberately re-test in `revisits`. Passing a Master that revisits a concept counts as a passed review for it, so a player who keeps moving forward is not buried in favours for material they are plainly using (planned for Milestone 2).
+**Interleaving credit.** Lessons list the earlier concepts they deliberately re-test in `revisits`. Passing an independent assessment (a Master or a boss part) with no hints counts for every mastered concept it revisits: a review that is due is recorded as passed and its interval lengthens; one that is not yet due is pushed back by its current interval. A player who keeps moving forward is therefore not buried in favours for material they are plainly using. (Implemented in Milestone 2.)
 
 ## 9. The independence ladder
 
@@ -230,7 +230,7 @@ Even at tier 1 the Master stage is one rung above the lesson's default: the play
 
 - **No timers and no expiry.** Nothing is lost by stopping mid-lesson; drafts and stage progress are saved.
 - **Module graph, not a fixed path.** Any module whose prerequisites are mastered is available, across tracks.
-- **Placement checks.** At the start of a lesson the player may choose "I know this". They answer the Understand concept checks cold. If every answer is right first time, Understand is completed and Explore becomes optional. Implement, Apply and Master are always required: Implement and Apply are quick for someone who knows the material, and **nothing tests out of Master**.
+- **Placement checks (fast-track).** The Understand concept checks double as a placement test. A player who answers every one correctly at the first attempt is offered a fast-track: Explore, Implement and Apply are marked as skipped, pay no XP, and remain open to revisit; the lesson is still not mastered until the independent assessment and its interpretation questions are passed. One wrong first answer closes the fast-track for that lesson. **Nothing tests out of Master.**
 - **Optional advanced challenges.** Lessons may carry stretch challenges that pay XP and count as reviews but gate nothing.
 - **Revision on demand.** Any completed stage can be replayed from the archive, and any concept can be drilled from the skill tree.
 
@@ -261,8 +261,8 @@ After three sessions the HUD shows Apprentice with 455 of 2,500 XP. More usefull
 | Concept states and weak flags | Implemented | |
 | Lesson gates within A1 | Implemented | |
 | XP and hint economics | Implemented | |
-| Spaced repetition with drills | Implemented, with a development control to advance the clock | Resits for concepts without drills, interleaving credit (Milestone 2) |
+| Spaced repetition with drills | Implemented, with a development control to advance the clock | Interleaving credit implemented in Milestone 2; Master resits not scheduled |
 | Module and stage gates | Shown on the skill tree and plaques | Enforced as modules ship (Milestone 2 onward); stage sign-off scenes (Milestone 3) |
 | Rank promotion | Rank shown; gate displayed | Promotion review in the boardroom (first reachable when CAP01 and CAP02 ship) |
-| Placement checks | | Milestone 2 |
+| Placement checks | | Implemented in Milestone 2 as fast-track: every concept check right at the first attempt lets the player skip Explore, Implement and Apply for no XP and go straight to Master |
 | Open and defended briefs, written explanations | | Milestones 4 to 8 |

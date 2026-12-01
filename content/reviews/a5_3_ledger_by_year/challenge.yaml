@@ -1,0 +1,35 @@
+id: R.a5_3_ledger_by_year
+title: Where the cash came from
+type: review
+brief_mode: scaffolded
+npc: naledi
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.conditional_aggregation, sql.group_by]
+brief: |
+  > I am drafting a slide on where client cash comes from and goes to. From the transaction ledger, for each
+  > calendar year and account currency: dividends received, fees charged, and net client flows (deposits
+  > plus withdrawals). One pass over `transactions`, please, not three queries pasted together. N.D.
+
+  `transactions.amount` is signed from the account's point of view: dividends and deposits are positive,
+  fees and withdrawals negative. Each account has one currency, `accounts.currency`. Stay in each
+  currency; no conversion is needed, because every row of the result is a single currency.
+
+  Return one row per year and currency that has any transactions, with these columns in this order:
+  `year` (text, such as `'2024'`), `currency`, `dividends`, `fees` (**as a positive amount**: what was
+  charged), `net_flows` (deposits plus withdrawals, so negative when more left than arrived). Round each
+  amount to cents after summing; a year with none of something shows `0.0`. Sort by `year`, then
+  `currency`. Column names and row order are part of the specification.
+acceptance:
+  - "One row per year and currency, with the five columns as specified, sorted by year then currency"
+  - "Each amount column sums only its own transaction types, with 0.0 where there are none"
+  - "Fees are shown as a positive amount; net flows keep their sign"
+hints:
+  - "One `GROUP BY` over the year and the currency, with one column per question. What decides which rows each column adds up?"
+  - "`strftime('%Y', t.date)` gives the year as text. Conditional aggregation: `SUM(CASE WHEN t.type = 'DIVIDEND' THEN t.amount ELSE 0 END)`, and the same shape for the others; negate the fee sum to make it positive."
+  - "Join `transactions` to `accounts` on `account_id` for the currency, group by the year expression and the currency, and write three `ROUND(SUM(CASE ... ELSE 0 END), 2)` columns: dividends, minus the fees, and deposits together with withdrawals (`t.type IN ('DEPOSIT', 'WITHDRAWAL')`). Order by year and currency."
+debrief: >-
+  Notice the 2023 rows: the firm's data starts in November 2023 and the first dividends were paid in March
+  2024, so 2023 has fees and flows but no dividends. With `ELSE 0` that reads 0.0; without it, NULL, which
+  on a slide looks like a gap in the data rather than a fact about the calendar. The same single pass
+  answers all three questions because each column decides for itself which rows it counts.

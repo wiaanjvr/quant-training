@@ -1,0 +1,81 @@
+id: A3.9.implement
+title: Growth of 100 and drawdown, on one page
+type: data
+brief_mode: guided
+npc: eleanor
+concepts: [ds.matplotlib_basics, ds.subplots, ds.chart_design]
+revisits: [fin.drawdown, fin.compounding]
+quality: {docstrings: true}
+datasets: [v1/market/prices.csv, v1/market/index.csv]
+limits: {check_s: 4}
+brief: |
+  Eleanor wants the Core Equity model and the index on one page: how 100 grew in each, and how far each fell
+  from its peak along the way. Write three functions. The starter already loads `prices.csv` (one column per
+  ticker) and `index.csv`, and holds the model's weights.
+
+  **`growth_of_100(levels)`**
+  `levels` is a Series or a DataFrame of prices or index levels, with dates as the index. Return the same
+  shape rebased so that the first row is exactly 100: `100 * levels / levels.iloc[0]`. Return a new object;
+  do not change `levels`.
+
+  **`drawdown(levels)`**
+  The fall from the running peak, as a decimal: `levels / levels.cummax() - 1`. It is `0.0` at every new
+  high and negative otherwise. It works on a Series, or on a DataFrame column by column.
+
+  **`committee_chart(growth, drawdowns)`**
+  `growth` and `drawdowns` are DataFrames with the same dates and the same columns, the model first and the
+  index second. Build the chart and return the Figure:
+
+  1. `fig, (top, bottom) = plt.subplots(2, 1, sharex=True, figsize=(9, 6), height_ratios=[2, 1])`
+  2. On `top`, one line per column: `top.plot(growth.index, growth[column], label=column)`. Add a thin
+     reference line at the common base with `top.axhline(100, linewidth=0.8, color="#6E7885")`. Title the
+     panel `"Growth of 100, price return in USD"`, label its y-axis `"Value of 100 invested (USD)"`, and call
+     `top.legend()`.
+  3. On `bottom`, one line per column showing the drawdown **in percent**, `drawdowns[column] * 100`, with
+     the same labels. Shade the first column's drawdown down to zero with
+     `bottom.fill_between(drawdowns.index, drawdowns[first] * 100, 0, alpha=0.3)`, where `first` is
+     `drawdowns.columns[0]`. Label the y-axis `"Drawdown (%)"`.
+  4. Do not call `set_ylim`. Left alone, matplotlib fits each axis to everything drawn on it, so the top
+     panel includes 100 and the bottom one includes 0. End with `return fig`.
+
+  The scratch area at the bottom of the file uses your functions to build the model's growth of 100 (bought
+  on 1 November 2023 and held), puts it beside the index in a DataFrame called `growth` with the columns
+  `"Core Equity"` and `"Index"`, and draws the chart. **Run** it and look at the Plots tab; **Submit** when
+  you want it assessed.
+acceptance:
+  - "`growth_of_100` rebases a Series or a DataFrame so that the first row is 100, without changing its input"
+  - "`drawdown` is a decimal, zero at each new high and never positive"
+  - "`committee_chart` returns a Figure with two panels sharing the date axis: growth lines, a legend and a line at 100 above; drawdowns in percent with a shaded area below"
+  - "Both panels have labelled axes with units, and the axes include 100 and 0"
+  - "`growth` ends at about 111.6 for the model and 114.0 for the index"
+hints:
+  - "Each function is one idea from the Understand tab: a common base, a running peak, and a page with two panels. Which object does every drawing call belong to?"
+  - "`levels.iloc[0]` is the first row; `levels.cummax()` is the running peak; `plt.subplots(2, 1, sharex=True, ...)` gives you `fig` and the two Axes; `ax.plot`, `ax.axhline`, `ax.fill_between`, `ax.set_title`, `ax.set_ylabel` and `ax.legend` do the drawing."
+  - "`growth_of_100` and `drawdown` are one line each, and pandas applies them to every column at once. In `committee_chart`, loop over the columns of `growth` drawing a labelled line on `top` for each, add the line at 100, the title, the y label and the legend; then loop over the columns of `drawdowns` drawing each one multiplied by 100 on `bottom`, shade the first column, and label the y-axis. Return `fig`."
+  - |
+    ```
+    committee_chart(growth, drawdowns):
+        fig, (top, bottom) = two stacked panels sharing the x-axis
+        for each column of growth:
+            draw growth[column] against the dates on top, labelled with the column name
+        draw a horizontal line at 100 on top; set its title and y label; add the legend
+        for each column of drawdowns:
+            draw drawdowns[column] times 100 on bottom, labelled with the column name
+        fill between the first column times 100 and zero on bottom
+        set the bottom y label to "Drawdown (%)"
+        give back fig
+    ```
+  - |
+    ```python
+    for column in growth.columns:
+        top.plot(growth.index, growth[column], label=column)
+    top.axhline(100, linewidth=0.8, color="#6E7885")
+    ```
+    The bottom panel has the same shape, with `drawdowns[column] * 100`, followed by one `fill_between`.
+debrief: >-
+  Look at the drawdown panel. The model's worst fall, -21.4% in May 2024, is almost exactly the index's
+  -22.4%, on the same day: during the one bear market in the data the model gave no protection and did no
+  extra damage. That is the question the committee should be discussing, and a chart that dramatised
+  October would have hidden it. Notice also why `committee_chart` returns `fig`: the checks you just passed
+  opened your figure and read the data off its lines. A chart produced by a function can be tested like any
+  other result.

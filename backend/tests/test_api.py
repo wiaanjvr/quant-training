@@ -183,3 +183,44 @@ def test_export_and_import_round_trip(client, pid):
     assert restored["concepts"].keys() == original["concepts"].keys()
     assert client.post("/api/profiles/import", json={"save": {"format": "nope"}}).status_code == 400
     assert client.delete(f"/api/profiles/{restored['profile']['id']}").status_code == 200
+
+
+def test_fast_track_needs_a_clean_first_pass_and_never_skips_master(client):
+    if "A1.2" not in STORE.lessons:
+        pytest.skip("A1.2 not authored")
+    pid2 = client.post("/api/profiles", json={"name": "Fast Tracker"}).json()["profile"]["id"]
+
+    def play(lesson_id, fast):
+        lesson = STORE.lessons[lesson_id]
+        client.post(url(pid2, f"/lessons/{lesson_id}/accept"))
+        assert client.post(url(pid2, f"/lessons/{lesson_id}/fast-track")).status_code == 409  # before the checks
+        if not fast:
+            first = lesson.questions[0]
+            client.post(url(pid2, f"/lessons/{lesson_id}/answer"), json={"question_id": first.id, "answer": "wrong"})
+        for question in lesson.questions:
+            client.post(url(pid2, f"/lessons/{lesson_id}/answer"), json={"question_id": question.id, "answer": question.answer})
+        return client.post(url(pid2, f"/lessons/{lesson_id}/fast-track"))
+
+    reply = play("A1.1", fast=True)
+    assert reply.status_code == 200
+    stages = reply.json()["state"]["lessons"]["A1.1"]["stages"]
+    assert stages["apply"]["done"] and stages["master"]["unlocked"] and not stages["master"]["done"]
+    assert reply.json()["state"]["profile"]["xp"] == 10  # only Understand paid
+    assert reply.json()["state"]["lessons"]["A1.1"]["status"] == "active"  # Master is still owed
+    master = STORE.challenges["A1.1.master"]
+    client.post(url(pid2, "/challenges/A1.1.master/submit"), json={"code": master.solution})
+    for question in master.understanding:
+        final = client.post(url(pid2, "/challenges/A1.1.master/answer"), json={"question_id": question.id, "answer": question.answer}).json()
+    assert final["state"]["lessons"]["A1.1"]["status"] == "mastered"
+
+    assert play("A1.2", fast=False).status_code == 409  # a wrong first answer closes the fast track
+    client.delete(f"/api/profiles/{pid2}")
+
+
+def test_sql_errors_are_explained_as_concepts():
+    from app.engine import error_tutor
+
+    text = error_tutor.explain({"type": "OperationalError", "message": "misuse of aggregate: sum()", "line": 2, "phase": "sql"})
+    assert "HAVING" in text["concept"] and "sum" not in text["ask"].lower()
+    missing = error_tutor.explain({"type": "OperationalError", "message": "no such column: sectr", "line": 1, "phase": "sql"})
+    assert "sectr" in missing["what"]

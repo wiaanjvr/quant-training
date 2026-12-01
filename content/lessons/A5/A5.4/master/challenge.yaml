@@ -1,0 +1,118 @@
+id: A5.4.master
+title: "Assessment: every household, in its own currency"
+type: data
+brief_mode: specified
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.recursive_ctes, sql.ctes, sql.subqueries]
+revisits: [sql.group_by, sql.anti_joins]
+limits: {check_s: 5}
+brief: |
+  The Okafor review went well, and Camille wants the same figure for every household in the register,
+  each in the currency the family reports in.
+
+  > Client Advisory is typing in more families every week, so I cannot tell you how deep any of them will
+  > go, and I would not swear the register is free of mistakes. Last month someone entered a shareholding
+  > the wrong way round and a company ended up owning its own parent. Whatever goes into the register, the
+  > report must finish, and it must not count anything twice. C.L.
+
+  The register (`entities`, `ownership`, `entity_accounts`) is described in the previous challenge.
+  Households are the entities whose `kind` is `'household'`, and each has a `base_currency`.
+
+  **Acceptance specification.** Return one row per household, with these columns, named exactly so and in
+  this order:
+
+  | Column | Meaning |
+  |---|---|
+  | `household_id`, `household`, `base_currency` | the household's `entity_id`, `name` and `base_currency` |
+  | `accounts` | how many different accounts the household reaches |
+  | `value_base` | the household's attributable value: for every account it reaches, its effective share times the account's value (holdings plus cash, at 30 October 2026 values), added up and expressed in the household's base currency at that day's rate; rounded to cents |
+
+  Rules of the register:
+
+  - `percent` is a percentage. A household's **effective share** of an entity is the sum, over every route
+    of ownership from the household down to that entity, of the product of the percentages along the
+    route, as decimals.
+  - **A route never passes through the same entity twice.** If the register contains a loop, a route that
+    would return to an entity already on it stops there. The query must finish whatever the register
+    contains.
+  - Structures may be deep: the query must handle at least 30 levels below a household.
+  - A household whose structure reaches no account still appears, with `0` accounts and `0.0`.
+  - `fx_rates` gives US dollars per unit of EUR, GBP and ZAR; a US dollar is one dollar. A value in US
+    dollars is converted into another currency by **dividing** by that currency's `usd_per_unit`.
+
+  Sort by `household_id`. Column names, their order and the row order are part of the specification.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your query
+  will also be run on registers that the visible checks do not show.
+acceptance:
+  - "One row per household, with the five columns as specified, sorted by `household_id`"
+  - "Effective shares multiply along each route and add across routes; each account is counted once in `accounts`"
+  - "Values include cash and are converted into each household's base currency at the 30 October 2026 rate"
+  - "The query finishes and counts nothing twice when the register contains a loop or a structure 30 levels deep, and keeps a household that reaches nothing"
+hints:
+  - "List what each row of your walk must remember so that it can decide, one step later, whether to continue: which household it belongs to, where it is, what share it carries, how deep it is and where it has been."
+  - "One recursive CTE that starts from every household at once, carrying the household id, the share, the depth and a path string such as `'/OKF/OFT/ADZ/'`; `instr(path, '/' || next_id || '/') = 0` refuses to step into an entity already on the path. Then `GROUP BY` the walk, the per-account value steps from earlier in this lesson, `COUNT(DISTINCT ...)`, and a scalar subquery for each household's base rate."
+  - "Anchor: join households to their rows in `ownership`; the path starts as the household id and the first entity between slashes. Step: join the walk to `ownership` on the current entity, multiply the share by `percent / 100.0`, add 1 to the depth, append the new id and a slash to the path, and keep only steps where the depth is below 50 and the new id is not already in the path. Group by household and entity and sum the shares. Join `entity_accounts` and the account values (holdings and cash summed per account in separate steps, LEFT JOINed, converted to US dollars), multiply, and group by household, starting from the households so that one with no accounts keeps its row. Divide by the base currency's rate for 2026-10-30 (1.0 for USD)."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.recursive_ctes
+    prompt: >-
+      Camille adds up the three households' `value_base` figures, converted to dollars, and compares the sum
+      with the value of the accounts they reach. The two numbers differ. What does that tell her?
+    options:
+      - "That the look-through is wrong, because a total must always add up"
+      - "Nothing alarming: part of several accounts belongs to owners outside these households (a quarter of Lagos Lane, two fifths of Ridgeway, part of Hartwell Ventures), and one account is shared between two households, each counting only its own share"
+      - "That the exchange rates are stale"
+      - "That some accounts were counted twice"
+    answer: 1
+    explain: >-
+      Look-through attributes value by ownership, not by account. An account held by a company that is 75
+      per cent family-owned contributes three quarters of its value; the rest belongs to someone else, and
+      Hartwell Ventures' account is split between the Okafors, the Hartwells and outside partners. Households
+      should add up to less than the accounts they touch. If they ever added up to more, something would be
+      counted twice.
+  - id: u2
+    type: mcq
+    concept: sql.ctes
+    prompt: >-
+      The Okafor family asks whether 48.5 million US dollars is what they are worth. What should Camille
+      tell them?
+    options:
+      - "Yes: the look-through captures the whole family"
+      - "It is the family's share of the accounts this firm manages, at the close of 30 October. It leaves out anything held elsewhere, and it values each company only by its account with us: a company's property, other assets and debts are invisible to the register, so the family's share of the company itself may be worth more or less"
+      - "It is a forecast of what the structure will be worth at the next review"
+      - "It overstates their wealth because of the exchange rates"
+    answer: 1
+    explain: >-
+      The query is right about what it measures, and what it measures is narrow. Ridgeway Property SPV is a
+      property company; its account with us holds shares, but its buildings and its mortgage never appear in
+      the firm's tables. A clean, reconciled look-through total is a correct number about the firm's
+      accounts, not a statement of a family's net worth.
+  - id: u3
+    type: mcq
+    concept: sql.recursive_ctes
+    prompt: >-
+      A colleague guards the recursion with `WHERE w.depth < 30` and nothing else. On a register where
+      Hartwell Ventures also owns 5 per cent of Hartwell Family Office, the query finishes quickly. Is it
+      right?
+    options:
+      - "Yes: it finished, so the guard worked"
+      - "No. The depth limit only decides when the looping stops. Until then the route goes round the loop again and again, adding another slice of the same accounts on each lap, so the Hartwell total is overstated. Stopping a route when it reaches an entity already on it is what makes the answer right; the depth limit is only a safety net"
+      - "No, because SQLite cannot detect loops"
+      - "Yes, provided the depth limit is above the deepest real structure"
+    answer: 1
+    explain: >-
+      A guard that makes a query terminate is not a guard that makes it correct. Each lap of the loop
+      multiplies the share by the loop's percentages and adds it again, so the error is small per lap and
+      real in total. A fast query is not a right query; the path check is the part that encodes the rule.
+debrief: >-
+  Look at what the one query now carries in each row of the walk: the household, the entity, the share
+  along the route, the depth and the path. Each of those exists to answer a question the specification
+  asked. The household lets one recursion serve every family; the share makes ownership multiply; the path
+  stops a route from re-entering an entity, which is what keeps a typing error in the register from
+  inflating a family's wealth; the depth is the seatbelt, in case the path test is ever wrong. Then a
+  `GROUP BY` after the recursion adds the routes up, `COUNT(DISTINCT ...)` keeps a twice-reached account
+  to one, and a scalar subquery finds each family's own exchange rate.

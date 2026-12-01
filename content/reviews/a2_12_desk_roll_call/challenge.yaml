@@ -1,0 +1,29 @@
+id: R.a2_12_desk_roll_call
+title: The risk meeting roll call
+type: review
+brief_mode: scaffolded
+npc: ingrid
+concepts: [py.async_gather]
+brief: |
+  > Before the risk meeting I ask each desk's system for its current exposure. They are asked one after
+  > another, and one of them is always slow. I am not holding the meeting for it.
+  >
+  > Write **`roll_call(desks, ask, timeout)`**, a coroutine function. `await ask(desk)` returns that
+  > desk's exposure in millions. Ask every desk at once. Return a dict of desk to exposure, in the order
+  > of `desks`, with `None` for any desk that has not answered within `timeout` seconds. A desk I have
+  > given up on is to have its request cancelled, not left running behind my back.
+  >
+  > I.S.
+acceptance:
+  - "`roll_call` is a coroutine function that asks every desk at once and returns desk to exposure in the order of `desks`"
+  - "A desk that has not answered within `timeout` seconds maps to `None`, and its request is cancelled"
+  - "A slow desk never delays or loses the answers from the others"
+hints:
+  - "Two things have to change: the desks must be waited for together, and each wait needs a limit of its own. What should one slow desk cost the others?"
+  - "`asyncio.gather` runs several coroutines at once and returns their results in the order given. `asyncio.wait_for(coroutine, timeout)` cancels a coroutine that overruns and raises `TimeoutError`."
+  - "Write an inner coroutine for one desk: await `wait_for` around `ask(desk)` inside a `try`, and return `None` if `TimeoutError` is raised. Gather one of those per desk, then zip the desks with the results into a dict."
+debrief: >-
+  Each desk got its own deadline, so the slow one cost the meeting exactly `timeout` seconds and cost the
+  other desks nothing. `wait_for` cancelled the overdue request for you, which matters: a request left
+  running still holds a connection on a system somebody else depends on. And `None` says "no answer",
+  which is a different fact from an exposure of zero.

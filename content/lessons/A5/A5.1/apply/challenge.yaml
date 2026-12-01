@@ -1,0 +1,66 @@
+id: A5.1.apply
+title: The Nakamura trust's quarter
+type: data
+brief_mode: specified
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.null_semantics, sql.select]
+revisits: [sql.relational_model, ds.missing_data]
+brief: |
+  Camille Laurent has a query from the trustees of the **Nakamura Family Trust** (client `C014`) about
+  their second-quarter statement.
+
+  > The trustees want every movement on their **trust account** between 1 April and 30 June 2026, both
+  > days included. One trustee sits on the board of Tamar Homeware, so every Tamar Homeware (`TMH`) line
+  > goes on a separate schedule and must not appear here. Everything else must: trades, dividends, and the
+  > cash movements too. Last quarter's extract lost the fee and the withdrawals, and the trustees noticed
+  > before we did.
+  >
+  > One row per movement, with these columns in this order:
+  >
+  > - `transaction_id` and `date`, as stored;
+  > - `security`: the ticker, or `CASH` for a movement that involves no security;
+  > - `description`: for a movement in a security, its type, the quantity and the ticker, separated by
+  >   single spaces, such as `BUY 2500 ABE` or `DIVIDEND 30330 ABE` (for a dividend the quantity is the
+  >   shares held); for a cash movement, just its type, such as `FEE`;
+  > - `amount`, as stored: positive when cash comes in.
+  >
+  > Oldest first, and movements on the same day in `transaction_id` order. C.L.
+
+  Column names, column order and row order are all part of the specification. The rows of your script's
+  last query are what is assessed.
+acceptance:
+  - "Only the Nakamura trust account, found by key, from 1 April to 30 June 2026 inclusive"
+  - "No Tamar Homeware line, and every other movement, cash movements included"
+  - "`security` and `description` are never empty, with the formats Camille specifies"
+  - "Sorted by date, then transaction_id"
+hints:
+  - "A cash movement has no ticker. What does the database store there, and what does a comparison such as `ticker <> 'TMH'` give for such a row? Remember which rows WHERE keeps."
+  - "`IS NULL` tests for a missing value; `COALESCE` replaces one; `||` joins text but returns NULL if any part is NULL. `BETWEEN` includes both of its ends. Find the trust account in `accounts` first."
+  - "Filter on the account, the dates and the exclusion, and write the exclusion so that a row with no ticker survives it: 'no ticker, or a ticker other than TMH'. For `description`, build the part that only security movements have (a space, the quantity, a space, the ticker) on its own: it becomes NULL for a cash movement, and COALESCE can turn that NULL into empty text before it is joined to the type."
+  - |
+    ```
+    SELECT transaction_id, date,
+           ticker, or 'CASH' if there is none          AS security,
+           type joined to (' ' quantity ' ' ticker, or '' if that is NULL)   AS description,
+           amount
+    FROM transactions
+    WHERE account is the trust account
+      AND date from 2026-04-01 to 2026-06-30
+      AND (no ticker OR ticker is not TMH)
+    ORDER BY date, transaction_id
+    ```
+  - |
+    ```sql
+    WHERE account_id = '...'
+      AND date BETWEEN '2026-04-01' AND '2026-06-30'
+      AND (ticker IS NULL OR ticker <> 'TMH')
+    ```
+    In SELECT, `COALESCE(ticker, 'CASH')` gives `security`. `description` needs a second COALESCE, around the part of the text that only a security movement has.
+debrief: >-
+  Three of your expressions exist only because of NULL: the exclusion that has to let cash movements
+  through, the security that has to say CASH, and the description that would otherwise vanish for every
+  fee. None of them would raise an error if written the obvious way; each would simply lose rows or blank
+  out cells, which is how last quarter's statement lost the fee. When a column can be NULL, every
+  condition and expression that touches it needs a decision about what the gap means.

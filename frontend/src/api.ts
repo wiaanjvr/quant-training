@@ -11,7 +11,7 @@ export interface LessonRefInfo {
 }
 export interface ModuleInfo {
   id: string; name: string; summary: string; tier: number; stage: number; milestone: number; location: string
-  requires: string[]; independence: string; outcome: string; lessons: LessonRefInfo[]
+  requires: string[]; independence: string; environment: string | null; outcome: string; lessons: LessonRefInfo[]
 }
 export interface TrackInfo { id: string; name: string; short: string; colour: string; environment: string; modules: ModuleInfo[] }
 export interface LessonBrief {
@@ -77,6 +77,7 @@ export interface Question {
 export interface CheckOutline { id: string; title: string; category: string; hidden: boolean }
 export interface ChallengeData {
   id: string; lesson_id: string | null; stage: string; title: string; type: string; brief_mode: string; independent: boolean
+  language: 'python' | 'sql'
   npc: string | null; brief: string; acceptance: string[]; concepts: ConceptRef[]; revisits: ConceptRef[]
   starter: string; draft: string | null; datasets: string[]; checks: CheckOutline[]
   hints: { total: number; cap: number; revealed: string[] }
@@ -94,11 +95,13 @@ export interface LessonData {
   understand: { markdown: string; questions: Question[] }
   explore: null | {
     intro: string; widget: string | null; widget_params: Record<string, unknown>; starter: string; code: string; skipped: boolean
+    language: 'python' | 'sql'; datasets: string[]
     experiments: { id: string; prompt: string; done: boolean; insight: string }[]
   }
   stages: StageInfo[]
   challenges: Record<string, ChallengeData>
   capability: Capability | null; debrief: DialogLine[]; concepts: ConceptRef[]
+  fast_track: { eligible: boolean; used: boolean; reason: string }
 }
 
 export interface ErrorInfo { type: string; message: string; line: number | null; offset: number | null; text: string; function: string | null; traceback: string; phase: string }
@@ -112,8 +115,9 @@ export interface Execution {
   status: 'ok' | 'error' | 'timeout' | 'memory' | 'crashed'
   stdout: string; stderr: string; stdout_truncated: boolean
   error: ErrorInfo | null; explanation: Explanation | null
-  variables: VariableInfo[]; figures: string[]; duration_ms: number; sandbox: string
+  variables: VariableInfo[]; figures: string[]; plotly?: PlotlyFigureJson[]; duration_ms: number; sandbox: string
 }
+export interface PlotlyFigureJson { data: unknown[]; layout?: Record<string, unknown> }
 export interface CheckResult {
   id: string; title: string; category: string; hidden: boolean; concept: string | null; points: number
   passed: boolean; kind: string; message: string; duration_ms: number
@@ -127,7 +131,7 @@ export interface Report {
 }
 export interface SubmitResponse {
   report: Report
-  outcome: { xp: number; first_pass: boolean; stage_complete: boolean; review: null | { clean: boolean; xp: number; concepts: string[]; next_due_days: number | null } }
+  outcome: { xp: number; first_pass: boolean; stage_complete: boolean; credited?: string[]; review: null | { clean: boolean; xp: number; concepts: string[]; next_due_days: number | null } }
   challenge: ChallengeData
   state: GameState
 }
@@ -190,6 +194,8 @@ export const api = {
   runExplore: (id: number, lessonId: string, code: string) =>
     request<{ execution: Execution; newly_detected: string[]; lesson: LessonData; state: GameState }>(
       'POST', `${p(id)}/lessons/${lessonId}/explore/run`, { code }),
+  fastTrack: (id: number, lessonId: string) =>
+    request<{ lesson: LessonData; state: GameState }>('POST', `${p(id)}/lessons/${lessonId}/fast-track`),
   skipExplore: (id: number, lessonId: string) =>
     request<{ lesson: LessonData; state: GameState }>('POST', `${p(id)}/lessons/${lessonId}/explore/skip`),
 

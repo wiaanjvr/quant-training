@@ -1,0 +1,31 @@
+id: R.a5_5_accounts_league
+title: Whose families keep the most accounts
+type: review
+brief_mode: specified
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.window_ranking]
+brief: |
+  > Before the advisers' review I want to see, adviser by adviser, which families keep the most accounts
+  > with us. A family with three accounts usually has three conversations going. Could you rank each
+  > adviser's clients for me? C.L.
+
+  Using `clients` and `accounts` in `firm.db`, return one row per client with the columns `adviser`,
+  `client` (the client's name), `accounts` (how many accounts the client holds) and `place`: 1 for the
+  adviser's client with the most accounts. Clients with the same number of accounts share a place, and the
+  next place is skipped (1, 1, 3). Order by `adviser`, `place`, `client`. Column names, their order and the
+  row order are checked.
+acceptance:
+  - "One row per client (41), with the number of accounts each holds"
+  - "Places restart for each adviser; equal counts share a place and the next is skipped"
+  - "Ordered by adviser, place, client"
+hints:
+  - "Count first, then rank: windows run after GROUP BY, so a ranking can be computed over a count. What must the ranking window be partitioned by?"
+  - "`COUNT(a.account_id)` grouped by client, and `RANK() OVER (PARTITION BY c.adviser ORDER BY COUNT(a.account_id) DESC)` in the same SELECT."
+  - "Join `clients` to `accounts` on `client_id`, group by the client (its id, name and adviser), count the accounts, and rank within each adviser by that count, most first. `RANK` shares places and skips; `DENSE_RANK` would not skip and `ROW_NUMBER` would break ties at random."
+debrief: >-
+  A count and a ranking in one SELECT: the window ran over the grouped rows, which is why it could order by
+  `COUNT(...)`. Camille's table has more ties than not, so the choice of function was the whole question.
+  `RANK` says "joint first, and two families did better than the third"; `ROW_NUMBER` would have promoted
+  one family over another on nothing.

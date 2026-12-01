@@ -1,0 +1,3 @@
+def watermark_tracker(initial_mark):
+    """Return a function(value) giving the gain above the high-water mark, which it then raises."""
+    ...

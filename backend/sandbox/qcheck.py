@@ -16,6 +16,7 @@ import contextlib
 import copy
 import io
 import math
+import os
 import reprlib
 import time
 from dataclasses import dataclass, field
@@ -30,14 +31,100 @@ _repr.maxlist = 8
 _repr.maxtuple = 8
 _repr.maxdict = 6
 _repr.maxset = 8
+_repr.maxlevel = 3
+
+
+def _defensive_copy(value: Any) -> Any:
+    """A deep copy, so that a check's own data cannot be changed by the player's function. Objects that
+    cannot be copied (modules, open files, connections, locks) are passed through as they are."""
+    try:
+        return copy.deepcopy(value)
+    except Exception:  # noqa: BLE001
+        return value
+
+
+def _plain(value: Any) -> Any:
+    """NumPy scalars as the Python numbers they represent, so that messages read `0.1`, not `np.float64(0.1)`."""
+    item = getattr(value, "item", None)
+    if item is not None and type(value).__module__ == "numpy" and getattr(value, "shape", None) == ():
+        try:
+            return item()
+        except Exception:  # noqa: BLE001
+            return value
+    return value
 
 
 def short(value: Any) -> str:
-    """A compact, learner-friendly repr."""
+    """A compact, learner-friendly repr, including for NumPy and pandas objects."""
+    value = _plain(value)
+    module = type(value).__module__.split(".")[0]
     try:
+        if module == "numpy" and hasattr(value, "shape"):
+            import numpy as np  # noqa: PLC0415
+
+            text = np.array2string(value, threshold=8, edgeitems=3, precision=6, max_line_width=100)
+            return f"array{text} (shape {value.shape})" if value.ndim else text
+        if module == "pandas":
+            kind = type(value).__name__
+            if kind == "DataFrame":
+                columns = ", ".join(str(c) for c in list(value.columns)[:6])
+                more = ", ..." if value.shape[1] > 6 else ""
+                return f"DataFrame of {value.shape[0]} rows x {value.shape[1]} columns ({columns}{more})"
+            if kind == "Series":
+                head = ", ".join(f"{k}: {_repr.repr(_plain(v))}" for k, v in list(value.items())[:4])
+                more = ", ..." if len(value) > 4 else ""
+                return f"Series of {len(value)} ({head}{more})"
         return _repr.repr(value)
     except Exception:  # pragma: no cover - exotic objects
         return f"<{type(value).__name__}>"
+
+
+def same(a: Any, b: Any) -> bool:
+    """Equality that also works for NumPy arrays and pandas objects (NaN equals NaN), recursively."""
+    a, b = _plain(a), _plain(b)
+    module_a = type(a).__module__.split(".")[0]
+    module_b = type(b).__module__.split(".")[0]
+    if "pandas" in (module_a, module_b) and hasattr(a, "equals") and hasattr(b, "equals"):
+        # Series, DataFrame and Index; scalars such as Timestamp fall through to ordinary equality
+        try:
+            return type(a) is type(b) and bool(a.equals(b))
+        except Exception:  # noqa: BLE001
+            return False
+    if "numpy" in (module_a, module_b):
+        import numpy as np  # noqa: PLC0415
+
+        try:
+            left, right = np.asarray(a), np.asarray(b)
+            if left.shape != right.shape:
+                return False
+            try:
+                return bool(np.array_equal(left, right, equal_nan=True))
+            except TypeError:
+                return bool(np.array_equal(left, right))
+        except Exception:  # noqa: BLE001
+            return False
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return type(a) is type(b) and len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+    try:
+        if a is b:
+            return True
+        if isinstance(a, float) and isinstance(b, float) and a != a and b != b:
+            return True  # NaN equals NaN, as in the array comparison above
+        return bool(a == b)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def chart_title(ax: Any) -> str:
+    """The title of a matplotlib Axes wherever it sits. The house style places titles on the left, so
+    `ax.get_title()` (the centre title) is empty for a title the player set with `set_title`."""
+    for loc in ("center", "left", "right"):
+        text = ax.get_title(loc=loc)
+        if text:
+            return text
+    return ""
 
 
 def type_name(value: Any) -> str:
@@ -132,14 +219,15 @@ class _Expect:
                 f"`{what}` should give {short(expected)}, but it gave None. "
                 "A function with no `return` statement returns None."
             )
+        actual, expected = _plain(actual), _plain(expected)
         if type(actual) is not type(expected) and not (_is_number(actual) and _is_number(expected)):
-            if actual == expected:
+            if same(actual, expected):
                 return
             raise CheckFailed(
                 f"`{what}` should give {short(expected)} ({type_name(expected)}), "
                 f"but it gave {short(actual)} ({type_name(actual)})."
             )
-        if actual != expected:
+        if not same(actual, expected):
             raise CheckFailed(f"`{what}` should give {short(expected)}, but it gave {short(actual)}.")
 
     def close(
@@ -170,7 +258,7 @@ class _Expect:
             raise CheckFailed(f"`{what}` should give {expected!r}, but it gave nan (not a number).")
         allowed = tol if rel is None else max(tol, rel * abs(expected))
         if abs(actual - expected) > allowed:
-            raise CheckFailed(f"`{what}` should give {expected!r}, but it gave {actual!r}.")
+            raise CheckFailed(f"`{what}` should give {expected!r}, but it gave {_plain(actual)!r}.")
 
     def seq_close(self, actual: Any, expected: list, tol: float = 1e-9, what: str = "the result") -> None:
         try:
@@ -220,6 +308,30 @@ expect = _Expect()
 
 
 @dataclass
+class ResultSet:
+    """Rows returned by a SQL query."""
+
+    columns: list[str]
+    rows: list[tuple]
+    truncated: bool = False  # the query returned more rows than the harness keeps
+
+    def column(self, name: str) -> list:
+        lowered = [c.lower() for c in self.columns]
+        if name.lower() not in lowered:
+            raise CheckFailed(f"Your result has no column called `{name}`. Its columns are: {', '.join(self.columns)}.")
+        index = lowered.index(name.lower())
+        return [row[index] for row in self.rows]
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+
+def _normalise_row(row, tol: float) -> tuple:
+    digits = max(0, round(-math.log10(tol))) if tol > 0 else 9
+    return tuple(round(v, digits) if isinstance(v, float) else v for v in row)
+
+
+@dataclass
 class Submission:
     """Everything a check can inspect about one submission."""
 
@@ -227,6 +339,15 @@ class Submission:
     source: str
     stdout: str = ""
     _tree: ast.AST | None = field(default=None, repr=False)
+    # SQL challenges only
+    result: ResultSet | None = None  # rows returned by the player's last query
+    db: Any = None  # sqlite3 connection, in the state the player's statements left it
+    statements: list[str] = field(default_factory=list)
+    reference_path: str | None = None  # an untouched copy of the database
+    database_path: str | None = None  # the database the player's statements ran against
+    # When the checks run after the player's code failed (Explore experiments that provoke an error):
+    # {"type": "ZeroDivisionError", "message": ..., "line": ...}, otherwise None.
+    error: dict | None = None
 
     # ---- names -------------------------------------------------------------
     def has(self, name: str) -> bool:
@@ -260,7 +381,7 @@ class Submission:
         f = self.fn(name)
         label = _call_text(name, args, kwargs)
         try:
-            return f(*copy.deepcopy(args), **copy.deepcopy(kwargs))
+            return f(*[_defensive_copy(a) for a in args], **{k: _defensive_copy(v) for k, v in kwargs.items()})
         except CheckFailed:
             raise
         except RecursionError:
@@ -308,7 +429,7 @@ class Submission:
             result = f(*args, **kwargs)
         except Exception as exc:
             raise CheckFailed(f"`{label}` raised {type_name(exc)}: {exc}", raised=type_name(exc)) from None
-        if (args, kwargs) != before:
+        if not same(list(args), list(before[0])) or not same(kwargs, before[1]):
             raise CheckFailed(
                 f"`{name}` changed the data it was given. Callers do not expect their inputs to be "
                 "modified: build and return a new object instead."
@@ -320,7 +441,8 @@ class Submission:
         f = self.fn(name)
         best = float("inf")
         for _ in range(repeat):
-            a, k = copy.deepcopy(args), copy.deepcopy(kwargs)
+            a = [_defensive_copy(x) for x in args]
+            k = {key: _defensive_copy(v) for key, v in kwargs.items()}
             start = time.perf_counter()
             f(*a, **k)
             best = min(best, time.perf_counter() - start)
@@ -378,3 +500,257 @@ class Submission:
     def has_docstring(self, name: str) -> bool:
         node = self.function_node(name)
         return bool(node and ast.get_docstring(node))
+
+    # ---- tests written by the player -----------------------------------------------
+    def tests(self) -> dict[str, Callable]:
+        """The player's ``test_*`` functions, in definition order."""
+        return {name: obj for name, obj in self.ns.items() if name.startswith("test_") and callable(obj)}
+
+    def run_tests(self, replace: dict[str, Any] | None = None) -> list[tuple[str, bool, str]]:
+        """Run every ``test_*`` function. ``replace`` swaps names in the player's module for the
+        duration, which is how a check tries their tests against a deliberately faulty implementation."""
+        tests = self.tests()
+        if not tests:
+            raise CheckFailed("I could not find any test functions. A test is a function whose name starts with `test_`.")
+        saved = {name: self.ns.get(name) for name in (replace or {})}
+        self.ns.update(replace or {})
+        outcomes = []
+        try:
+            for name, test in tests.items():
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        test()
+                    outcomes.append((name, True, ""))
+                except AssertionError as exc:
+                    outcomes.append((name, False, str(exc) or "assertion failed"))
+                except BaseException as exc:  # noqa: BLE001
+                    # pytest's own outcomes (a `pytest.raises` that did not raise, `pytest.fail`) are
+                    # BaseExceptions; they are test failures. The harness's time limit is not.
+                    if isinstance(exc, (KeyboardInterrupt, SystemExit)) or type(exc).__name__ == "_Timeout":
+                        raise
+                    outcomes.append((name, False, f"{type_name(exc)}: {exc}"))
+        finally:
+            self.ns.update(saved)
+        return outcomes
+
+    def expect_tests_pass(self) -> None:
+        """Every test must pass against the implementation the player was given."""
+        failed = [(name, message) for name, ok, message in self.run_tests() if not ok]
+        if failed:
+            name, message = failed[0]
+            raise CheckFailed(
+                f"`{name}` fails against the correct implementation ({message}). A test that fails on correct "
+                "code is asserting something that is not true."
+            )
+
+    def expect_tests_catch(self, name: str, faulty: Any, fault: str) -> None:
+        """At least one test that passes on the correct implementation must fail on the faulty one.
+        A test that fails on correct code catches nothing: it would fail whatever the code did."""
+        sound = {test for test, ok, _ in self.run_tests() if ok}
+        if not sound:
+            raise CheckFailed(
+                "None of your tests passes against the correct implementation, so none of them can tell a correct "
+                "implementation from a faulty one."
+            )
+        caught = [test for test, ok, _ in self.run_tests({name: faulty}) if test in sound and not ok]
+        if not caught:
+            raise CheckFailed(f"Your tests all pass against an implementation that {fault}. No test notices.")
+
+    # ---- SQL ------------------------------------------------------------------------
+    def query(self, sql: str, params: tuple = (), fresh: bool = False, committed: bool = False) -> ResultSet:
+        """Run SQL for the check.
+
+        fresh      on an untouched copy of the database, as it was before the player's script ran
+        committed  on the player's database through a second connection, which sees only what the
+                   player's statements committed (an open transaction's changes are invisible to it)
+        default    on the player's own connection, which also sees its own uncommitted changes
+        """
+        import sqlite3  # noqa: PLC0415
+
+        if fresh or committed:
+            path = self.reference_path if fresh else self.database_path
+            if not path:
+                raise CheckFailed("This challenge has no database to query.")
+            # A short busy timeout: if the player's open transaction holds an exclusive lock, say so at once
+            # instead of waiting past the check's own time limit.
+            connection = sqlite3.connect(path, isolation_level=None, timeout=0.2)
+        else:
+            if self.db is None:
+                raise CheckFailed("This challenge has no database to query.")
+            connection = self.db
+        try:
+            try:
+                cursor = connection.execute(sql, params)
+            except sqlite3.OperationalError as exc:
+                if committed and "locked" in str(exc):
+                    raise CheckFailed(
+                        "Your script left an exclusive transaction open, so nothing else can read the database. "
+                        "A transaction must end with COMMIT or ROLLBACK."
+                    ) from None
+                raise
+            columns = [d[0] for d in cursor.description] if cursor.description else []
+            return ResultSet(columns, [tuple(r) for r in cursor.fetchall()])
+        finally:
+            if fresh or committed:
+                connection.close()
+
+    def rerun(self, changes: str = "", seconds: float = 1.5) -> ResultSet:
+        """Run the player's statements again on a fresh copy of the database with ``changes`` applied first,
+        and return the rows of their last query. Hidden checks use it to catch answers that were hard-coded
+        to today's data: change the data, and a correct query still gives the right answer.
+        """
+        import shutil  # noqa: PLC0415
+        import sqlite3  # noqa: PLC0415
+        import tempfile  # noqa: PLC0415
+
+        if not self.reference_path:
+            raise CheckFailed("This challenge has no database to query.")
+        folder = tempfile.mkdtemp(dir=".")
+        path = os.path.join(folder, "rerun.db")
+        shutil.copyfile(self.reference_path, path)
+        connection = sqlite3.connect(path, isolation_level=None)
+        try:
+            if changes:
+                connection.executescript(changes)
+            deadline = time.perf_counter() + seconds
+            connection.set_progress_handler(lambda: 1 if time.perf_counter() > deadline else 0, 20_000)
+            last: ResultSet | None = None
+            for statement in self.statements:
+                try:
+                    cursor = connection.execute(statement)
+                except sqlite3.Error as exc:
+                    if "interrupted" in str(exc):
+                        raise CheckFailed("On a changed copy of the data, your SQL did not finish in time.") from None
+                    raise CheckFailed(f"On a changed copy of the data, your SQL failed: {exc}") from None
+                if cursor.description is not None:
+                    rows = cursor.fetchmany(250_001)
+                    last = ResultSet([d[0] for d in cursor.description], [tuple(r) for r in rows[:250_000]], len(rows) > 250_000)
+            if last is None:
+                raise CheckFailed("Your SQL did not return any rows to check. The last statement should be a `SELECT`.")
+            return last
+        finally:
+            connection.close()
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def expect_rerun(
+        self, changes: str, reference_sql: str, *, ordered: bool = False, tol: float = 1e-6, seconds: float = 1.5
+    ) -> None:
+        """With ``changes`` applied to a fresh copy, the player's query must give what ``reference_sql`` gives.
+        Raise ``seconds`` (and the challenge's ``check_s`` limit) for heavy multi-statement scripts."""
+        actual = self.rerun(changes, seconds=seconds)
+        saved = self.result
+        self.result = actual
+        try:
+            self.expect_result(reference_sql, ordered=ordered, tol=tol, fresh=False, against=changes)
+        finally:
+            self.result = saved
+
+    @property
+    def in_transaction(self) -> bool:
+        """True if the player's script opened a transaction (BEGIN) and never committed or rolled it back."""
+        return bool(self.db is not None and self.db.in_transaction)
+
+    def expect_result(
+        self,
+        reference_sql: str | None = None,
+        *,
+        rows: list[tuple] | None = None,
+        columns: list[str] | None = None,
+        ordered: bool = False,
+        check_names: bool = True,
+        tol: float = 1e-6,
+        fresh: bool = True,
+        against: str | None = None,
+    ) -> ResultSet:
+        """Compare the player's result set with a reference query (or literal rows).
+
+        ordered      row order is part of the specification (the brief asked for a sort)
+        check_names  column names and their order must match (case-insensitive)
+        """
+        if self.result is None:
+            raise CheckFailed("Your SQL did not return any rows to check. The last statement should be a `SELECT`.")
+        if self.result.truncated:
+            raise CheckFailed(
+                f"Your query returned more than {len(self.result.rows):,} rows, which is far more than this question "
+                "needs. Check that every JOIN has a condition, that a recursive query has a condition that stops it, "
+                "and that the WHERE clause filters what it should."
+            )
+        if reference_sql is not None and against is not None:
+            import shutil  # noqa: PLC0415
+            import sqlite3  # noqa: PLC0415
+            import tempfile  # noqa: PLC0415
+
+            folder = tempfile.mkdtemp(dir=".")
+            path = os.path.join(folder, "expected.db")
+            shutil.copyfile(self.reference_path, path)
+            connection = sqlite3.connect(path, isolation_level=None)
+            try:
+                connection.executescript(against)
+                cursor = connection.execute(reference_sql)
+                expected = ResultSet([d[0] for d in cursor.description], [tuple(r) for r in cursor.fetchall()])
+            finally:
+                connection.close()
+                shutil.rmtree(folder, ignore_errors=True)
+        elif reference_sql is not None:
+            expected = self.query(reference_sql, fresh=fresh)
+        else:
+            expected = ResultSet(columns or [], rows or [])
+        actual = self.result
+        if check_names and expected.columns:
+            if [c.lower() for c in actual.columns] != [c.lower() for c in expected.columns]:
+                raise CheckFailed(
+                    f"Your result has the columns ({', '.join(actual.columns)}); the specification asks for "
+                    f"({', '.join(expected.columns)}), in that order."
+                )
+        elif expected.rows and actual.rows and len(actual.rows[0]) != len(expected.rows[0]):
+            raise CheckFailed(
+                f"Your result has {len(actual.rows[0])} columns; the specification asks for {len(expected.rows[0])}."
+            )
+        if len(actual.rows) != len(expected.rows):
+            raise CheckFailed(
+                f"Your query returned {len(actual.rows)} row{'s' if len(actual.rows) != 1 else ''}; "
+                f"the correct result has {len(expected.rows)}."
+            )
+        got = [_normalise_row(r, tol) for r in actual.rows]
+        want = [_normalise_row(r, tol) for r in expected.rows]
+        if ordered:
+            for index, (a, e) in enumerate(zip(got, want), start=1):
+                if a != e:
+                    raise CheckFailed(f"Row {index} is {short(a)}; it should be {short(e)}. Row order is part of the specification.")
+        else:
+            key = lambda row: tuple((v is None, str(type(v).__name__), v if v is not None else 0) for v in row)  # noqa: E731
+            try:
+                got_sorted, want_sorted = sorted(got, key=key), sorted(want, key=key)
+            except TypeError:
+                got_sorted, want_sorted = sorted(got, key=repr), sorted(want, key=repr)
+            if got_sorted != want_sorted:
+                wrong = next((row for row in got if row not in want), None)
+                missing = next((row for row in want if row not in got), None)
+                detail = f" For example, your row {short(wrong)} is not in the correct result." if wrong is not None else ""
+                if missing is not None and wrong is None:
+                    detail = f" For example, the row {short(missing)} is missing from yours."
+                raise CheckFailed(f"Your query returns the right number of rows, but their contents differ.{detail}")
+        return actual
+
+    def plan(self, sql: str | None = None) -> str:
+        """SQLite's query plan for the player's last SELECT (or for ``sql``), one step per line."""
+        import re  # noqa: PLC0415
+
+        def bare(statement: str) -> str:
+            return re.sub(r"--[^\n]*|/\*.*?\*/", " ", statement, flags=re.S).strip()
+
+        text = sql
+        if text is None:
+            selects = [bare(st) for st in self.statements if bare(st).lower().startswith(("select", "with"))]
+            if not selects:
+                raise CheckFailed("I could not find a `SELECT` statement to examine.")
+            text = selects[-1]
+        rows = self.query("EXPLAIN QUERY PLAN " + text.rstrip().rstrip(";"))
+        return "\n".join(str(row[-1]) for row in rows.rows)
+
+    def sql_uses(self, *keywords: str) -> bool:
+        """True if every keyword appears in the player's SQL, ignoring comments, strings and case."""
+        import re  # noqa: PLC0415
+
+        cleaned = re.sub(r"--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'", " ", self.source, flags=re.S).lower()
+        return all(re.search(r"\b" + re.escape(k.lower()).replace(r"\ ", r"\s+") + r"\b", cleaned) for k in keywords)

@@ -38,6 +38,7 @@ class _Reviewer(ast.NodeVisitor):
         self._imported: dict[str, int] = {}
         self._used: set[str] = set()
         self._short_ok: set[str] = set()
+        self._function_depth = 0
 
     def add(self, rule: str, node: ast.AST, message: str, why: str) -> None:
         if not any(n.rule == rule and n.line == getattr(node, "lineno", 0) for n in self.notes):
@@ -95,6 +96,8 @@ class _Reviewer(ast.NodeVisitor):
             self._imported[(alias.asname or alias.name).split(".")[0]] = node.lineno
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module == "__future__":
+            return  # compiler directives, not names the code is expected to use
         for alias in node.names:
             if alias.name == "*":
                 self.add(
@@ -127,7 +130,8 @@ class _Reviewer(ast.NodeVisitor):
                     f"Parameter `{arg.arg}` of `{node.name}` is the name of a Python built-in.",
                     f"Inside the function, `{arg.arg}` now refers to the argument, hiding the built-in.",
                 )
-        if self.options.get("docstrings") and not ast.get_docstring(node) and not node.name.startswith("_"):
+        nested = self._function_depth > 0
+        if self.options.get("docstrings") and not nested and not ast.get_docstring(node) and not node.name.startswith("_"):
             self.add(
                 "missing_docstring",
                 node,
@@ -145,7 +149,11 @@ class _Reviewer(ast.NodeVisitor):
                 "A function that does several jobs is hard to test and hard to reuse. Look for a step with a "
                 "clear name and move it into its own function.",
             )
+        self._function_depth += 1
         self.generic_visit(node)
+        self._function_depth -= 1
+
+    visit_AsyncFunctionDef = visit_FunctionDef
 
     # ---- statements -----------------------------------------------------------------
     def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:

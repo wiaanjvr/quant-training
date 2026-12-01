@@ -155,13 +155,19 @@ class Game:
         return False
 
     def current_stage(self) -> dict:
+        """The furthest stage the firm has begun. Stages do not lock modules: a stage begins when the
+        first of its modules opens to the player, and completes when all of them are mastered."""
         stages = self.store.meta.get("stages", [])
         current = stages[0] if stages else {"id": 1, "name": ""}
         for stage in stages:
-            current = stage
-            modules = stage.get("modules", [])
-            if not modules or not all(self.module_mastered(m) for m in modules):
-                break
+            begun = any(
+                self.module_available(module_id)
+                and any(ref.id in self.store.lessons for ref in self.store.modules[module_id].lessons)
+                for module_id in stage.get("modules", [])
+                if module_id in self.store.modules
+            )
+            if begun:
+                current = stage
         return current
 
     # ---- lesson flow ------------------------------------------------------------------
@@ -192,6 +198,67 @@ class Game:
             self.notices.append({"kind": "stage", "lesson": lesson.id, "stage": stage_id, "xp": xp})
         if all(s.id in done for s in lesson.stages):
             self._master_lesson(lesson, row)
+
+    # ---- fast track ---------------------------------------------------------------------
+    FAST_TRACK_STAGES = ("explore", "implement", "apply")
+
+    def fast_track_status(self, lesson: Lesson) -> dict:
+        """A learner who answers every concept check correctly at the first attempt may go straight
+        to the independent assessment. Nothing lets anyone skip Master."""
+        row = self._lessons.get(lesson.id)
+        done = (row.stages_done or {}) if row else {}
+        used = any(str(done.get(stage, "")).startswith("skipped") for stage in self.FAST_TRACK_STAGES)
+        if lesson.kind != "lesson" or not lesson.questions:
+            return {"eligible": False, "used": used, "reason": ""}
+        if all(stage in done for stage in self.FAST_TRACK_STAGES):
+            return {"eligible": False, "used": used, "reason": ""}
+        if "understand" not in done:
+            return {"eligible": False, "used": used, "reason": "Answer the concept checks first."}
+        answers = (row.answers or {}) if row else {}
+        first_time = all(answers.get(q.id, {}).get("tries") == 1 for q in lesson.questions)
+        if not first_time:
+            return {
+                "eligible": False,
+                "used": used,
+                "reason": "Fast-track opens when every concept check is answered correctly at the first attempt.",
+            }
+        return {"eligible": True, "used": used, "reason": ""}
+
+    def fast_track(self, lesson: Lesson) -> bool:
+        if not self.fast_track_status(lesson)["eligible"]:
+            return False
+        row = self.lesson_row(lesson.id)
+        done = dict(row.stages_done or {})
+        stamp = f"skipped:{self.now().isoformat()}"
+        for stage in self.FAST_TRACK_STAGES:
+            done.setdefault(stage, stamp)
+        row.stages_done = done
+        self.log("fast_track", lesson.id)
+        return True
+
+    def _interleaving_credit(self, challenge: Challenge, row: ChallengeProgress) -> list[str]:
+        """Passing an independent assessment unaided is evidence for the earlier concepts it deliberately
+        re-tests: a due review is counted as passed, and one that is not yet due is pushed back."""
+        if not challenge.independent or row.hints_revealed or row.solution_revealed:
+            return []
+        now = self.now()
+        intervals = self.rules.get("review_intervals_days", [1, 3, 7, 16, 35, 75])
+        credited = []
+        for concept_id in challenge.revisits:
+            concept = self._concepts.get(concept_id)
+            if concept is None or concept.state != "mastered" or concept.due_at is None:
+                continue
+            if concept.due_at <= now:
+                concept.interval_index = min((concept.interval_index or 0) + 1, len(intervals) - 1)
+                concept.reviews_passed = (concept.reviews_passed or 0) + 1
+                concept.weak = False
+                concept.weak_reason = None
+                concept.last_reviewed_at = now
+            concept.due_at = max(concept.due_at, now + timedelta(days=intervals[concept.interval_index or 0]))
+            credited.append(concept_id)
+        if credited:
+            self.log("interleaving_credit", challenge.id, concepts=credited)
+        return credited
 
     def _master_lesson(self, lesson: Lesson, row: LessonProgress) -> None:
         if row.mastered_at:
@@ -348,7 +415,7 @@ class Game:
         )
         self._record_evidence(challenge, results.get("checks") or [], passed)
 
-        outcome = {"xp": 0, "first_pass": False, "stage_complete": False, "review": None}
+        outcome = {"xp": 0, "first_pass": False, "stage_complete": False, "review": None, "credited": []}
         is_review = challenge.stage == "review"
 
         if is_review:
@@ -367,6 +434,7 @@ class Game:
             row.xp_awarded = self.award_xp(xp, "challenge", challenge.id, base=base, hints=row.hints_revealed)
             outcome["xp"] = row.xp_awarded
             outcome["first_pass"] = True
+            outcome["credited"] = [self.store.concept_name(c) for c in self._interleaving_credit(challenge, row)]
             for concept_id in challenge.concepts:
                 concept = self.concept_row(concept_id)
                 if STATE_ORDER[concept.state] < STATE_ORDER["practised"]:

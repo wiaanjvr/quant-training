@@ -1,0 +1,132 @@
+id: A2.12.apply
+title: The watchlist, five at a time
+type: programming_puzzle
+brief_mode: specified
+npc: dev
+concepts: [py.async_gather, py.async_patterns]
+revisits: [py.context_managers, py.exceptions, py.generators]
+brief: |
+  The morning pull overlaps its waits now, and Castlegate Data have written to complain. Fetching
+  fundamentals for the whole watchlist at once opened sixty connections; the contract allows five, and
+  above that they cut the firm off for a minute. Separately, one request that never answers still keeps
+  the desk waiting until somebody notices. Dev Raman runs the pull, and has written down what it has to do.
+
+  > **`fetch_watchlist(tickers, fetch, limit=5, timeout=1.0)`**, a coroutine function.
+  >
+  > `await fetch(ticker)` returns that company's fundamentals. It can also raise, for instance
+  > `LookupError` for a ticker Castlegate do not cover, and some mornings it simply never comes back.
+  >
+  > - Never more than `limit` requests in flight. Use the whole allowance, though: with a limit of five
+  >   and ten tickers waiting, five should be in flight.
+  > - A request still unanswered `timeout` seconds after it was sent is abandoned: cancelled, not left
+  >   running, and counted as a `TimeoutError`. The clock starts when the request is sent. Time spent
+  >   queueing for a slot is our doing, not Castlegate's, and does not count.
+  > - Return a pair `(data, problems)`. `data` maps each ticker that answered to its fundamentals.
+  >   `problems` maps every other ticker to the exception that stopped it: the `TimeoutError`, the
+  >   `LookupError`, whatever it was. Both in watchlist order. One bad ticker never costs us another.
+  > - Each ticker is requested once. No second attempts: that is a decision for another day.
+  > - `tickers` comes straight out of the screening pipeline and may be a generator. You get one pass
+  >   over it.
+  >
+  > D.R.
+
+  `vendors.py` in your workspace has a simulated Castlegate for the scratch area: `castlegate(ticker)`
+  takes about a tenth of a second, does not cover one ticker and never answers for another, and
+  `peak_in_flight()` reports the most requests it has seen at once. When your function works, fetch
+  `WATCHLIST` with a timeout of half a second and look at what comes back. The questions after you pass
+  are about reading it.
+acceptance:
+  - "`fetch_watchlist` is a coroutine function returning `(data, problems)`, two dicts in watchlist order"
+  - "The number of requests in flight reaches `limit` when there is enough work and never exceeds it"
+  - "A request unanswered `timeout` seconds after it was sent is cancelled and appears in `problems` as a `TimeoutError`; queueing time does not count"
+  - "A request that raises appears in `problems` with its exception, and every other ticker is unaffected"
+  - "Every ticker is requested exactly once, including when `tickers` is a generator"
+hints:
+  - "Three separate questions: how many requests may be in flight, how long any one of them may take, and what happens to the others when one goes wrong. Each has its own tool. Then ask where the stopwatch for the timeout should start: when the task is created, or when its request is sent?"
+  - "`asyncio.Semaphore(limit)` with `async with` caps the number in flight. `asyncio.wait_for(coroutine, timeout)` cancels a coroutine that overruns and raises `TimeoutError`. `asyncio.gather(..., return_exceptions=True)` returns each exception in its ticker's place. A generator can be turned into a list once, at the top."
+  - "Make a list of the tickers and one semaphore. Write an inner coroutine for a single ticker: inside `async with` on the semaphore, await `wait_for` around the fetch, and return what it gives. The semaphore is outside the timeout, so a task queues without its clock running. Gather one such coroutine per ticker with `return_exceptions=True`, then walk the tickers and results together, putting each `Exception` in `problems` and everything else in `data`."
+  - |
+    ```
+    fetch_watchlist(tickers, fetch, limit, timeout):
+        tickers = a list of the tickers
+        slots = a semaphore admitting `limit`
+
+        request(ticker):                         (an inner async function)
+            async with slots:                    (queue here; the clock is not running yet)
+                give back  await wait_for(fetch(ticker), timeout)
+
+        results = await gather(request(ticker) for every ticker, return_exceptions=True)
+        for each ticker with its result:
+            an Exception goes in problems, anything else goes in data
+        give back (data, problems)
+    ```
+  - |
+    ```python
+    slots = asyncio.Semaphore(limit)
+
+    async def request(ticker):
+        async with slots:
+            return await asyncio.wait_for(fetch(ticker), timeout)
+    ```
+    These lines go inside `fetch_watchlist`. What remains is to gather one `request` per ticker with
+    `return_exceptions=True` and to sort the results into the two dicts.
+understanding:
+  - id: u1
+    type: numeric
+    concept: py.async_patterns
+    prompt: >-
+      The full watchlist has 60 tickers. Each request takes 0.5 seconds and every one of them answers.
+      With `limit=5`, about how many seconds does `fetch_watchlist` take?
+    answer: 6
+    tolerance: 0.3
+    explain: >-
+      Five at a time, sixty requests go through in twelve waves of 0.5 seconds: 6 seconds. With no limit
+      it would be 0.5 seconds, and Castlegate would cut the firm off. One at a time it would be 30. The
+      semaphore does not make the pull as fast as possible. It makes it as fast as the contract allows,
+      which is the only speed that still works tomorrow.
+  - id: u2
+    type: mcq
+    concept: py.async_gather
+    prompt: >-
+      After a run with `timeout=0.5`, `problems["PYR"]` is a `TimeoutError`. Tobias asks what that says
+      about PYR. What is the accurate answer?
+    options:
+      - "That Castlegate hold no fundamentals for PYR"
+      - "That PYR's fundamentals are unchanged since yesterday, so yesterday's figures can be used"
+      - "Only that Castlegate did not answer for PYR within half a second this morning. It says nothing about the company or about whether the data exists, and the gap should be shown as a gap"
+      - "That PYR should be removed from the watchlist until Castlegate fix their service"
+    answer: 2
+    explain: >-
+      A timeout is a statement about one request on one morning. "Not covered" would have arrived as a
+      `LookupError`, which is a different fact and leads to a different action. Filling the gap with
+      yesterday's figures, or a zero, turns "we do not know" into a number that looks like knowledge. The
+      honest output is the one your function produces: the data that arrived, and beside it the reason
+      each missing item is missing.
+  - id: u3
+    type: mcq
+    concept: py.async_patterns
+    prompt: >-
+      A colleague wraps the whole of each task in the timeout, semaphore included:
+      `await asyncio.wait_for(request(ticker), timeout)`, where `request` queues for a slot and then
+      fetches. With 60 tickers, `limit=5`, `timeout=1.0` and requests that take 0.4 seconds, what happens?
+    options:
+      - "Nothing different: every request still takes 0.4 seconds, which is inside the timeout"
+      - "The first ten tickers succeed. The rest are still queueing, or in mid-request, when their clocks reach one second, and are reported as timed out although Castlegate answered every request promptly"
+      - "All sixty time out, because the semaphore itself takes a second to acquire"
+      - "The semaphore stops working, and all sixty requests are sent at once"
+    answer: 1
+    explain: >-
+      Every task's clock starts at the same moment, when the tasks are created. Two waves of five get
+      through, at 0.4 and 0.8 seconds. At one second the third wave is cancelled half-way through its
+      requests and the other forty-five tickers are cancelled while still queueing for a slot, and the
+      report blames the vendor for a delay the firm's own queue caused. Where a timeout is placed decides what it measures. Put it around the thing you
+      mean to time.
+debrief: >-
+  The whole of the reference's concurrency is three lines: a semaphore, an `async with`, and a `wait_for`
+  inside it. Their order is the design. The semaphore is outermost, so a task queues with no clock
+  running; the timeout wraps the request alone, so it measures Castlegate and nothing else; and because
+  both are used as they are meant to be, a cancelled or failed request gives its slot back on the way
+  out. `return_exceptions=True` then turns every failure into a value in its ticker's place, which is why
+  the code that builds `problems` needs no `try`. Dev's last rule, no second attempts, was deliberate. A
+  retry is a policy about which failures deserve another go and how long to wait first. That is the
+  next thing you will build.

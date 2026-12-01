@@ -1,0 +1,32 @@
+id: R.audit_trail
+title: Who touched the client file?
+type: review
+brief_mode: scaffolded
+npc: ingrid
+concepts: [py.contextlib, py.context_managers]
+brief: |
+  > Compliance asks me the same question after every incident: which jobs touched client data, in what
+  > order, and which of them failed. At present the answer is whatever people remember. I want every
+  > piece of work on client data to sign in and sign out, and I do not want to rely on anyone remembering
+  > the second half.
+  >
+  > **`audited(trail, action)`**: a context manager. `trail` is a list. On entering the block, append
+  > `("start", action)`. If the block finishes, append `("done", action)`. If the block raises, append
+  > `("failed", action, name)`, where `name` is the name of the exception's type, such as
+  > `"ValueError"`, and let the exception continue to the caller. An audit trail records failures. It
+  > does not hide them.
+  >
+  > Ingrid
+acceptance:
+  - "A block that finishes leaves `(\"start\", action)` then `(\"done\", action)` on the trail"
+  - "A block that raises leaves `(\"start\", action)` then `(\"failed\", action, name)`, and the exception still reaches the caller"
+  - "Nested blocks sign out in the reverse of the order in which they signed in"
+hints:
+  - "Signing in is the part before the block and signing out is the part after it. There are two different ways of signing out. How does a context manager find out which one applies?"
+  - "With `@contextmanager`, the block's exception is raised at the `yield`. `try` / `except Exception as error` / `else` around the `yield` separates the two ways out, and a bare `raise` inside the `except` sends the exception on its way after you have recorded it."
+  - "Append `(\"start\", action)`. Then `try: yield`. In `except Exception as error:`, append `(\"failed\", action, type(error).__name__)` and `raise`. In `else:`, append `(\"done\", action)`. As a class, the same thing is `__enter__` appending the start, and `__exit__` appending one entry or the other according to whether `exc_type` is None, then returning False."
+debrief: >-
+  This one records the outcome instead of undoing something, but the shape is the one you already know:
+  a part before, a part after, and the part after decided by how the block ended. Note the `raise` in the
+  failure branch. Recording an error and swallowing it are different acts, and an audit trail that
+  swallowed would report every failure and prevent anyone from ever seeing one.

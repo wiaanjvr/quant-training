@@ -1,0 +1,115 @@
+id: A5.5.master
+title: "Assessment: the drawdown table for the committee"
+type: data
+brief_mode: specified
+npc: naledi
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.window_frames, sql.window_ranking]
+revisits: [fin.drawdown, sql.ctes]
+limits: {check_s: 8, wall_s: 40}
+brief: |
+  Naledi Dube manages the firm's model portfolios, and the investment committee meets on Thursday. She has
+  written down exactly what she needs.
+
+  > For every company in our database I want its worst fall over the three years we hold: not how far it
+  > sits below its high today, but the deepest fall it actually suffered, when it began, how long it took
+  > and whether it ever came back. From `prices` in `firm.db`, one query, one row per company.
+  >
+  > **Columns**, named and ordered exactly so: `sector`, `ticker`, `peak_date`, `peak_close`,
+  > `trough_date`, `trough_close`, `max_drawdown`, `days_to_trough`, `recovery_date`, `sector_rank`.
+  >
+  > - A company's **drawdown** on a day is its close divided by its highest close up to and including that
+  >   day, minus one: zero at a new high, negative below it. Daily closes, over the whole history.
+  > - The **trough** is the day of its most negative drawdown. If that depth is reached on more than one
+  >   day, the trough is the first of them.
+  > - The **peak** is the high that drawdown is measured from. `peak_close` is that high; `peak_date` is the
+  >   last day on or before the trough on which the company closed at it: the day the fall began.
+  > - `max_drawdown` is `trough_close / peak_close - 1`, a negative decimal, unrounded.
+  > - `days_to_trough` counts trading days from the peak to the trough: 1 if the trough was the next
+  >   trading day after the peak.
+  > - `recovery_date` is the first day after the trough on which the company closed at or above
+  >   `peak_close`; `NULL` if it has not done so by the last day in the data.
+  > - `sector_rank` is 1 for the deepest drawdown in the sector. Equal drawdowns share a rank and the next
+  >   rank is skipped.
+  >
+  > **Order** by `sector`, `sector_rank`, `ticker`.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Some checks
+  run your query on copies of the database in which a few companies' prices have been replaced, to test
+  cases that the real prices do not contain.
+acceptance:
+  - "One row per company (60), with the ten columns in the specified order, sorted by sector, sector_rank, ticker"
+  - "The trough is the deepest drawdown from the running high (the first such day on a tie), not the lowest price"
+  - "The peak is the last close at that high on or before the trough; days_to_trough counts trading days"
+  - "recovery_date is the first later close at or above the peak, or NULL"
+  - "sector_rank puts the deepest fall first; equal drawdowns share a rank and skip the next"
+hints:
+  - "Build it in stages, each one a CTE: every day with its running high, then every day's drawdown, then the worst day of each company, then the table. Which window gives a running high, and which gives each day its position in a company's history?"
+  - "`MAX(close)` over a window partitioned by ticker, ordered by date, with `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, is the running high. `ROW_NUMBER()` over the same window numbers the trading days. `ROW_NUMBER()` ordered by drawdown and then date picks one trough per company. `RANK()` partitioned by sector ranks the table. The recovery date is a search of the later prices: a correlated subquery or a join with `MIN(date)`."
+  - "A day on which the close equals the running high is a day at the high. `MAX(CASE WHEN close = running_high THEN day_no END)` over a running frame gives, on every day, the last such day so far; on the trough, that is the peak. Join back on the peak's day number to get its date, and subtract day numbers for `days_to_trough`. For the recovery, look for the earliest date of the same company after the trough with a close at or above the peak close."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.drawdown
+    prompt: >-
+      HXR's `max_drawdown` is -0.83, the deepest in Energy. A committee member says: "So HXR is the Energy
+      share most likely to fall hardest next year." What is the right response?
+    options:
+      - "Agreed: the deepest fall in the past is the best estimate of the next one"
+      - "The table records the worst fall each company happened to suffer in three particular years, measured from a high that happened to fall inside the data. It describes one path through the past; it is not a forecast, and a different start date could reorder the sector"
+      - "Disagree: a deep drawdown means the share is now cheap, so it is the least likely to fall"
+      - "The figure must be an error: a listed company cannot lose more than 80% of its value"
+    answer: 1
+    explain: >-
+      Maximum drawdown is a description of a single historical path. It depends on where the window starts
+      (a peak just before the data begins is invisible), on one unrepeatable sequence of events, and on
+      nothing about the company's future. It is useful for asking what a holder had to sit through, and for
+      setting expectations with a client. It says nothing reliable about next year, and "cheap" is a
+      valuation claim that this table cannot support either.
+  - id: u2
+    type: mcq
+    concept: sql.window_frames
+    prompt: >-
+      A colleague computes the running high with `MAX(close) OVER (PARTITION BY ticker ORDER BY date)`, no
+      frame written. Would the result change if the frame `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`
+      were added?
+    options:
+      - "Not on this table: (date, ticker) is the primary key of prices, so no row has a peer and the default RANGE frame holds the same rows as ROWS. Writing the frame still states the intent, and protects the query if duplicate rows ever arrive"
+      - "Yes: without a frame, MAX looks at the whole partition, including closes after the current day"
+      - "Yes: without a frame, MAX sees only the current row"
+      - "No, because aggregate functions ignore frames"
+    answer: 0
+    explain: >-
+      With an `ORDER BY` and no frame, the frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`:
+      everything up to the current row plus its peers. Peers are rows with the same `date` in the same
+      partition, and the primary key forbids those, so the two frames coincide. They would part company the
+      day a vendor resent a row: under RANGE, the first of two rows for a date would already see the second.
+      Without any `ORDER BY` the frame is the whole partition, which would be the first answer's mistake.
+  - id: u3
+    type: mcq
+    concept: fin.drawdown
+    prompt: >-
+      Your table matched an independent pandas calculation, row for row. Ingrid asks whether that proves
+      the drawdowns are right. What is the honest answer?
+    options:
+      - "Yes: two methods agreeing to nine decimal places cannot both be wrong"
+      - "It proves the query computes exactly what was specified from the prices it was given. Both calculations read the same prices, so one bad close would fool both: a single mistyped close at the top, say, would create a high that never traded and a fall that never happened"
+      - "No: pandas and SQLite round differently, so the agreement is a coincidence"
+      - "Yes, because firm.db holds the clean prices and cannot contain an error"
+    answer: 1
+    explain: >-
+      Agreement between two calculations tests the calculation, not the data. A running high is the most
+      fragile statistic of all to a bad price, because one spurious high close becomes the reference point
+      for every later day. That is why A3.7's outlier rules, and the data-quality checks still to come in
+      this module, sit in front of analytics like this one. A clean number is not the same as a correct one.
+debrief: >-
+  Look at how much of the specification lived in small words. "Up to and including that day" is a frame
+  ending at the current row. "The first of them" is a tiebreaker in a `ROW_NUMBER`. "The last day on or
+  before the trough" is a running maximum of a conditional, and "at or above" is `>=` rather than `>`. The
+  hidden companies tested exactly those words: a company whose lowest price was not its deepest fall, one
+  that touched its high twice before falling, one that came back to the penny, and two that fell together.
+  Compare your stages with the reference. Each CTE is one idea with one name, which is what lets someone
+  else check it on Thursday morning.

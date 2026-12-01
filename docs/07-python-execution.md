@@ -132,7 +132,19 @@ The sandbox libraries are byte-compiled at setup (player code runs with `-B`), a
 scientific stack once at start-up to warm the operating system's cache of their shared libraries; without
 that, the first SciPy import after a reboot can take several seconds.
 
-## 8. Assessment inside the sandbox
+## 8. Beyond single-file Python (Milestone 2)
+
+| Capability | How it works |
+|---|---|
+| **Multi-file work** | Anything under a challenge's `files/` directory, and any declared dataset, is copied into the run workspace with its relative path. Player code can import a provided package, read custodian exports, and write output files that the checks then read back. The workspace is discarded after each run. |
+| **A real `__main__`** | The player's code is executed as a module object registered in `sys.modules["__main__"]`, so dataclasses, Pydantic models, `pickle` and pytest resolve the player's names exactly as they would in a script. |
+| **SQL** | For `language: sql` the harness copies the challenge's SQLite database, executes the player's script statement by statement, and keeps the rows of the last query as the result set (capped at 2,000 rows for display). A progress handler enforces the time limit inside the database engine, `ATTACH` is refused, and a second untouched copy is kept so that reference queries are never affected by what the player's statements changed. Errors are reported with the line the failing statement starts on. |
+| **Charts** | matplotlib figures are rendered to PNG in the house style. Plotly figures are captured as JSON when the code calls `fig.show()` (patched so that it never tries to open a browser) or leaves a figure in a top-level variable, and are drawn interactively in the client. |
+| **Processes** | `fork` is refused by default. A challenge that teaches multiprocessing sets `sandbox: {processes: true}`; the audit hook then permits `fork` while the OS sandbox still refuses to execute any program other than the sandbox interpreter. The memory watchdog covers the whole process tree. |
+| **pytest** | Installed in the sandbox and runnable in-process with `pytest.main([...])`. For challenges where the player writes tests, the checks run the player's `test_*` functions against the correct implementation and against deliberately faulty ones. |
+| **Libraries** | NumPy, pandas, SciPy, matplotlib, seaborn, Plotly, Polars, PyArrow, Pydantic and pytest, pinned in `backend/sandbox/requirements.txt`. |
+
+## 9. Assessment inside the sandbox
 
 Checks are ordinary Python in each challenge's `checks.py`, written against `qcheck` (see
 [Content authoring](content-authoring.md)). They run after the player's code, in the same process, with:

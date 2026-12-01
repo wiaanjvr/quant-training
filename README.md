@@ -23,15 +23,27 @@ Requirements: macOS or Linux, [uv](https://docs.astral.sh/uv/), Node.js 20 or la
 Then open http://localhost:5173. `QUANTUM_DEBUG=1 ./dev.sh` adds developer tools to the pause menu
 (advance the clock to exercise spaced repetition).
 
-## What is playable now (Milestone 1)
+## What is playable now (Milestones 1 and 2)
 
-- The office: walk the floor, talk to Dev, Tobias and Eleanor, collect tickets, watch the firm grow.
-- A workstation with a Monaco editor and real, sandboxed Python 3.12 (NumPy, pandas, SciPy, matplotlib),
-  a variable inspector, dataframe previews and charts.
-- Five complete lessons of Python Foundations (A1.1 to A1.5), each with five stages (Understand, Explore,
-  Implement, Apply, Master), and the boss challenge Screener v0: 18 graded challenges in all.
-- 14 spaced-repetition review drills, five-level hints, hidden checks, an error tutor, code review notes
-  and interpretation questions.
+- The office: walk the floor, talk to Dev, Tobias and Eleanor, collect tickets, and watch the firm grow as
+  you build: 55 capabilities, from a second monitor to the research database's server rack. The Data
+  Engineering room opens when the SQL module does.
+- A workstation with a Monaco editor running real, sandboxed Python 3.12 and SQLite. Installed libraries:
+  NumPy, pandas, SciPy, matplotlib, seaborn, Plotly, Polars, PyArrow, Pydantic and pytest. It has a variable
+  inspector, DataFrame previews, a SQL result grid, and both static and interactive charts.
+- 55 complete lessons across four modules: Python Foundations (A1), Intermediate and Advanced Python (A2),
+  Python for Data Science (A3) and SQL and Data Engineering (A5), plus the first three Software Engineering
+  lessons (A4.1 to A4.3). That is 48 five-stage lessons, 5 bosses and 2 projects: 165 graded challenges and
+  88 spaced-repetition review drills.
+- The stock screener is built three times: in plain Python (A1.B1), in pandas (A3.P1) and in SQL (A5.B1).
+- Realistic, frozen data: three years of daily prices for 60 fictional companies across market regimes,
+  financial statements, 41 client families, their transactions and holdings, and custodian exports with
+  planted defects. All of it is also available as a SQLite database.
+- Assessment beyond "it runs": hidden checks, result-set comparison for SQL, tests the player writes judged
+  against deliberately faulty code, an error tutor for Python and SQL, code review notes, and interpretation
+  questions.
+- Progression: mastery unlocks content, never XP. Five-level hints, fast-track for learners who already know
+  a lesson, and review credit for earlier concepts that a later assessment re-tests.
 - The full curriculum map on the skill tree: 6 tracks, 38 modules, 406 lessons, 1,062 concepts, 12 capstones.
 - Save slots, continuous autosave, export and import.
 
@@ -45,7 +57,10 @@ cd backend && uv run pytest
 cd frontend && npm run build
 ```
 
-The content suite proves, for every challenge, that the reference solution passes and the starter does not.
+The content suite proves, for every challenge, that the reference solution passes and the starter does not, and
+runs the code behind every predict-the-output and numeric question against its answer key.
+`cd backend && uv run python ../tools/playthrough.py` plays every authored lesson through the API, in
+prerequisite order, and fails if any cannot be mastered.
 
 ## Documents
 

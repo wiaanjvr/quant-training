@@ -1,0 +1,107 @@
+id: A3.9.master
+title: "Assessment: the committee page"
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [ds.matplotlib_basics, ds.chart_design, ds.subplots]
+revisits: [fin.drawdown, fin.compounding, ds.pandas_resample]
+quality: {docstrings: true}
+datasets: [v1/market/prices.csv, v1/market/index.csv]
+limits: {check_s: 6, run_s: 8, wall_s: 40}
+brief: |
+  Eleanor has written down what the investment committee will see every quarter, for any model the firm
+  runs. No method: only what the page must show.
+
+  > **`committee_page(prices, index, weights, start, name="Model")`** returns one matplotlib Figure.
+  >
+  > - `prices` is a DataFrame of daily closes in USD, dates as the index and one column per ticker. `index`
+  >   is a Series of the index's daily levels on the same dates. `weights` is a dict of ticker to the share
+  >   of the money put into it, adding up to one. `start` is a date as text, `"YYYY-MM-DD"`. `name` is what
+  >   the model is called on the page.
+  > - The model is bought at the close of the **first trading day on or after `start`**, in the proportions
+  >   given by `weights`, and **held**: nothing is rebalanced. Nothing before that day belongs on the page.
+  > - Three panels, one above the other, sharing the date axis:
+  >   1. **Growth of 100** for the model (labelled with `name`) and the index (labelled `"Index"`), with a
+  >      legend. The panel's title states both final values to one decimal place. Its axis includes 100. If
+  >      the page covers more than ten years (more than 3,652 days from its first date to its last), this
+  >      panel uses a logarithmic scale; otherwise a linear one.
+  >   2. **Relative performance in percent**: the model's growth of 100 divided by the index's, minus one,
+  >      times 100. A line at zero, and zero on the axis.
+  >   3. **Drawdown in percent** from the running peak, for the model and the index, on the daily closes.
+  > - Every panel has a y label; the second and third give the unit, percent.
+  > - No title, label, legend or note anywhere on the page shows a number to more than one decimal place.
+  >
+  > I will run it on models and periods you have not seen.
+  >
+  > E.V.
+
+  The workspace has `prices.csv` and `index.csv`. In your scratch area, draw the page for the Core Equity
+  model (ABE, ALD, BMH, BSA, EMW, FEL, IRA, LDR, NGB and TMH, 10% each) from `"2023-11-01"`. This is an
+  independent assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "Three panels sharing the date axis: growth of 100, relative performance in percent, drawdown in percent"
+  - "The model is bought on the first trading day on or after the start date in the given proportions and held"
+  - "Honest axes: 100 on the growth axis, zero and a zero line on the relative axis, a log scale only beyond ten years"
+  - "The final values in the growth panel's title to one decimal place, and nothing on the page more precise"
+  - "Hidden cases include other start dates, other weights, long histories and other final values"
+hints:
+  - "Everything on the page is computed from two rebased series: the held model and the index, both starting at 100 on the same day. Get those right first; relative performance and both drawdowns follow from them."
+  - "Slicing with `.loc[start:]` on a date index starts at the first date on or after `start`. A held basket's growth of 100 is the weighted sum of its holdings' growth of 100. Relative performance is a ratio of the two growth lines; drawdown uses `cummax`. `plt.subplots(3, 1, sharex=True)`, `axhline`, `set_yscale` and an f-string with `:.1f` do the drawing."
+  - "Slice prices (only the tickers in `weights`) and the index from `start`, rebase both to 100, multiply each holding's growth by its weight and add across the row. Compute `(model / index - 1) * 100` and both drawdowns times 100 from these sliced series, so the running peak starts on the first day. Draw the three panels, then compare the page's first and last dates to decide the scale of the top one."
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.chart_design
+    prompt: >-
+      The page shows the model 2.0% behind the index after three years. The relative line stood at about +14% in
+      January 2025 and about -14% in November 2025. What can the committee fairly conclude?
+    options:
+      - "The model is a worse investment than the index and should be replaced"
+      - "Over this window the model returned slightly less than the index; the verdict swings with the start and end dates chosen, and the chart says nothing about the next three years"
+      - "The model will recover its lag, since it has been ahead before"
+      - "The model is less risky than the index, because its worst drawdown was one point smaller"
+    answer: 1
+    explain: >-
+      A relative line that has been fourteen points ahead and fourteen points behind within a year shows that
+      a two-point gap at one particular date is well inside the noise of this model. Choosing a different end
+      date would flip the conclusion. One point of drawdown, from one bear market, is not evidence of lower
+      risk either. The page describes three years honestly; it does not forecast the next three.
+  - id: u2
+    type: mcq
+    concept: fin.drawdown
+    prompt: >-
+      A colleague suggests drawing the page from month-end values because the lines look cleaner. On month-end
+      values the model's worst drawdown is about -15.6%; on daily closes it is -21.4%. What should the page show?
+    options:
+      - "The month-end figure, because clients receive monthly statements"
+      - "Either: they measure the same thing at different frequencies, so both are correct"
+      - "The daily figure: the trough fell in the middle of a month, and a client who looked on 10 May 2024 saw a fall of more than a fifth; sampling less often can hide a fall but never add one"
+      - "The average of the two"
+    answer: 2
+    explain: >-
+      Drawdown is a maximum, and the maximum of fewer observations can only be smaller or equal. Month-end
+      values miss every trough that recovers before the month ends. A cleaner-looking line that understates the
+      worst loss by six points is a less honest line. Use the finest data you have, and say what frequency it
+      is.
+  - id: u3
+    type: mcq
+    concept: ds.chart_design
+    prompt: "Why does the specification switch the growth panel to a log scale only for periods beyond ten years?"
+    options:
+      - "Log scales are harder to read, so they are kept for emergencies"
+      - "Over a few years levels stay within a narrow band and linear and log look alike; over decades compounding makes later moves look far larger than earlier ones of the same percentage, and only a log axis draws equal percentage moves at equal height"
+      - "Because a log scale cannot show values below 100"
+      - "Because returns over ten years are always positive"
+    answer: 1
+    explain: >-
+      On a linear axis the height of a move is its size in points, which grows as the level grows. Over three
+      years the level ranges from about 80 to 125, so the distortion is small and a linear axis is easier for a
+      committee to read. Over thirty years at 7% the level multiplies by about eight, and a linear axis turns
+      the first decade into a flat line. A log axis can show values below 100 perfectly well; it cannot show
+      zero or negative values, which growth of 100 never takes.
+debrief: >-
+  Two of the hidden cases had nothing to do with matplotlib: a start date on a Saturday just after a peak,
+  and a model held 70/30. Most of a chart's honesty is decided before the first `plot` call: which day is
+  the base, what was actually held, and which data the drawdown is measured on. The rest is the discipline of
+  the axes, an axis that includes the base, a zero line where zero means "no difference", and a scale chosen
+  for the length of the period, and of the digits: one decimal place, because that is what the data knows.

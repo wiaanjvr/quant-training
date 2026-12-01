@@ -150,7 +150,7 @@ All routes are under `/api`. Profiles are save slots.
 | Meta | `GET /health`, `GET /curriculum`, `POST /debug/reload-content` (debug only) |
 | Saves | `GET/POST /profiles`, `DELETE /profiles/{id}`, `GET /profiles/{id}/state`, `GET /profiles/{id}/export`, `POST /profiles/import` |
 | World | `POST /profiles/{id}/world`, `/flags`, `/heartbeat`, `/debug/advance` (debug only) |
-| Lessons | `GET /profiles/{id}/lessons/{lesson}`, `POST .../accept`, `.../answer`, `.../understand/complete`, `.../explore/run`, `.../explore/skip` |
+| Lessons | `GET /profiles/{id}/lessons/{lesson}`, `POST .../accept`, `.../answer`, `.../understand/complete`, `.../explore/run`, `.../explore/skip`, `.../fast-track` |
 | Challenges | `GET /profiles/{id}/challenges/{challenge}`, `POST .../run`, `.../submit`, `.../hint`, `.../reveal`, `.../answer`, `PUT .../draft`, `GET .../attempts` |
 | Scratchpad | `POST /profiles/{id}/run` |
 
@@ -164,6 +164,7 @@ All routes are under `/api`. Profiles are save slots.
 | Charts | Plotly 4 (widgets), matplotlib (player code, rendered server-side) | Interactive where the lesson controls the chart; real library where the player does |
 | Server | FastAPI, Pydantic 2, SQLAlchemy 2, SQLite (WAL) | Typed contracts; SQLite is right for a single local player and the URL is the only change for Postgres |
 | Sandbox | Subprocess with macOS Seatbelt, rlimits, audit hook | Docker is not installed on the development machine; see [Python execution](07-python-execution.md) |
+| SQL | SQLite through Python's `sqlite3`, inside the same sandbox | No server to run; window functions, CTEs and `EXPLAIN QUERY PLAN` are all available |
 | Environments | `uv` | One tool for the server environment and the separate sandbox environment |
 
 ## 8. Extension points
@@ -174,7 +175,7 @@ All routes are under `/api`. Profiles are save slots.
 | A library for player code | Add it to `backend/sandbox/requirements.txt` and `config.SANDBOX_LIBRARIES`; re-run `./setup.sh` |
 | A widget | Add a component under `frontend/src/ui/widgets/` and register it by name |
 | A room, object or colleague | Add entries to `frontend/src/game/layout.ts` and the cast or locations in `meta.yaml` |
-| A new challenge type (SQL, architecture, ML experiment) | Add an assessment strategy beside `assessment.judge` and a panel beside `ChallengePanel`; progression is unchanged |
+| A new challenge language or type (architecture, ML experiment) | SQL shows the pattern: a `language` on the challenge, a branch in `sandbox/runner.py`, helpers on `qcheck.Submission`, and a result view in `ChallengePanel`; progression is unchanged |
 | A Docker or remote executor | Implement `Executor.run(Job) -> ExecutionResult`; nothing else changes |
 | Multi-user hosting | Point `QUANTUM_DATABASE_URL` at Postgres, add authentication in front of `/api`, switch to the Docker executor |
 

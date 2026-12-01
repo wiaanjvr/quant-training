@@ -1,0 +1,93 @@
+id: A2.12.implement
+title: The morning pull, all at once
+type: programming_puzzle
+brief_mode: scaffolded
+npc: tobias
+concepts: [py.async_await, py.async_gather]
+revisits: [py.contextlib, py.context_managers, py.exceptions]
+brief: |
+  The research desk starts when the morning pull finishes. Today the pull asks five vendor services for
+  the day's data and awaits each before it asks the next, so it takes the sum of five waits, and a vendor
+  that raises an error takes the whole pull down with it. Tobias also wants to know, every morning, which
+  vendor kept him waiting. Three pieces.
+
+  **`stopwatch(timings, name)`**
+
+  A context manager, as in A2.8. When its `with` block ends, it stores the number of seconds the block
+  took in `timings[name]`. It records the time even if the block raises, and it does not swallow the
+  exception.
+
+  **`async pull_all(sources)`**
+
+  `sources` is a dict of vendor name to an async function that takes no arguments:
+  `await sources["fx"]()` returns that vendor's data, or raises. Ask every vendor at once, so that the
+  waits overlap. Return three dicts, `(data, errors, timings)`:
+
+  - `data`: vendor name to what it returned, for every vendor that answered
+  - `errors`: vendor name to the exception it raised, for every vendor that did not
+  - `timings`: vendor name to the seconds that vendor took, for every vendor, measured with `stopwatch`
+
+  All three keep the order of `sources`. One vendor's failure must not cost you the others.
+
+  **`morning_pull(sources)`**
+
+  Dev's scheduler is ordinary code and cannot `await` anything. `morning_pull` is an ordinary function
+  that runs `pull_all` on an event loop and returns what it returns.
+
+  The scratch area has five simulated vendors, one of them broken. The sandbox has no network, so their
+  latency is `asyncio.sleep`. **Run** executes the file; **Submit** assesses it.
+acceptance:
+  - "`stopwatch` stores the block's seconds in `timings[name]`, also when the block raises, and lets the exception through"
+  - "`pull_all` is a coroutine function that asks every source at once and returns `(data, errors, timings)`"
+  - "A vendor that raises appears in `errors` with its exception, and every other vendor's data still arrives"
+  - "All three dicts keep the order of `sources`, and `timings` has each vendor's own wait, failures included"
+  - "`morning_pull` is an ordinary function that can be called again and again"
+hints:
+  - "Where does the time go when five vendors are awaited one after another, and what would have to be true for the total to be the longest wait instead of the sum? Separately: when is the right moment to stop a stopwatch if the thing being timed can fail?"
+  - "`asyncio.gather(..., return_exceptions=True)` runs several coroutines at once and returns their results, or their exceptions, in the order given. `contextlib.contextmanager` with `try`/`finally` makes the stopwatch, and an ordinary `with` block may contain an `await`. `asyncio.run` starts the event loop from ordinary code."
+  - "`stopwatch`: note the time, `yield` inside a `try`, and in the `finally` store the difference under the name. `pull_all`: write a small inner coroutine that, for one name, awaits that source inside `with stopwatch(...)` and returns its data. Create one of those coroutines per source and give them all to `gather` with `return_exceptions=True`. Then walk the names and the results together: an item that is an `Exception` goes in `errors`, anything else in `data`. The timings were stored in the order the vendors finished, so build the returned dict by walking the names again. `morning_pull` is one call to `asyncio.run`."
+  - |
+    ```
+    stopwatch(timings, name):            (decorated with @contextmanager)
+        started = the clock now
+        try:     yield
+        finally: timings[name] = the clock now - started
+
+    pull_all(sources):
+        taken = {}
+        ask(name):                       (an inner async function)
+            with stopwatch(taken, name):
+                give back  await sources[name]()
+        results = await gather(ask(name) for every name, return_exceptions=True)
+        for each name with its result:
+            an Exception goes in errors, anything else goes in data
+        timings = taken, rebuilt in the order of the names
+        give back (data, errors, timings)
+
+    morning_pull(sources):
+        give back asyncio.run(pull_all(sources))
+    ```
+  - |
+    ```python
+    async def ask(name):
+        with stopwatch(taken, name):
+            return await sources[name]()
+
+    results = await asyncio.gather(*(ask(name) for name in names), return_exceptions=True)
+    for name, result in zip(names, results):
+        if isinstance(result, Exception):
+            errors[name] = result
+        else:
+            data[name] = result
+    ```
+    That is the middle of `pull_all`, where `names = list(sources)` and `taken`, `data` and `errors`
+    start as empty dicts. The stopwatch is a `@contextmanager` generator with its `yield` inside
+    `try`/`finally`.
+debrief: >-
+  Three things in the reference are worth a second look. The stopwatch is an ordinary `with` block
+  wrapped around an `await`: the block is suspended along with the coroutine, so it measures that one
+  vendor's wait while four others are in progress. The exceptions come back as values, in place, which
+  is why the code that sorts results into `data` and `errors` is a plain loop with no `try` in it. And
+  the timings are rebuilt in the order of `sources` at the end, because they were recorded in the order
+  the vendors finished. Under concurrency, "the order things happened" and "the order you asked" stop
+  being the same thing, and a report should say which one it uses.

@@ -1,0 +1,82 @@
+id: A3.8.implement
+title: Tests a pencil can check
+type: programming_puzzle
+brief_mode: guided
+npc: tobias
+concepts: [se.unit_tests, ds.testing_helpers]
+revisits: [se.assertions, py.float_precision, py.functions, ds.pandas_dataframe]
+brief: |
+  Tobias has put the firm's two functions in your editor: `adjust_for_split` and `daily_returns`, exactly as
+  he has approved them. They are correct. He wants the tests that prove they stay correct, because the
+  Northgate figure came from code that nobody had ever asked to prove anything.
+
+  > I shall run your tests twice over. Against these two functions every test must pass. Against my
+  > collection of broken versions, each wrong in one way, at least one of your tests must fail. A broken
+  > version that all your tests pass is a figure you would have sent to a client.
+  >
+  > T.H.
+
+  Write these five tests. Each is a plain function, with a name that starts with `test_` and no arguments.
+  `DAYS` in the starter holds the five dates to index your tables with.
+
+  1. **`test_daily_returns_by_hand`**. Build a table with two columns on `DAYS`: `NGB` closing at 100, 110,
+     99, 99, 108.9 and `JNF` at 50, 50, 55, 44, 44. Work out the expected returns by hand (the first row is
+     `np.nan` in both columns) and compare `daily_returns(closes)` with your expected table using
+     `pd.testing.assert_frame_equal`.
+  2. **`test_first_day_has_no_return`**. `assert` that every value in the first row of the returns is
+     missing: `.iloc[0].isna().all()`.
+  3. **`test_split_divides_earlier_closes_only`**. Build a table on `DAYS` with `NGB` at 400, 440, 418, 209,
+     211.09 and `JNF` at 130, 131.3, 129.987, 132.5, 130. Northgate splits 2-for-1 on `"2026-05-18"`, the
+     fourth day. Work out the adjusted table by hand and compare it with
+     `adjust_for_split(closes, "NGB", "2026-05-18", 2.0)` using `assert_frame_equal`.
+  4. **`test_no_loss_on_the_split_day`**. Compute the daily returns of that adjusted table and compare
+     Northgate's returns from the second day onwards with the four values you worked out by hand, using
+     `np.testing.assert_allclose`.
+  5. **`test_table_given_is_not_modified`**. Keep a `.copy()` of the table from test 3, call
+     `adjust_for_split` on the original, and check with `assert_frame_equal` that the original still equals
+     the copy.
+
+  Leave the two functions as they are. To try a test yourself, call it at the bottom of the file: a test
+  that passes does nothing, and one that fails raises an `AssertionError` that says what differed.
+acceptance:
+  - "Every test passes against the two functions as given"
+  - "A version that ignores the split, adjusts the split date itself, or adjusts every share fails at least one test"
+  - "A version that measures returns against the next day, fills the first row with 0, or returns percentages fails at least one test"
+  - "A version that modifies the table it is given fails at least one test"
+  - "Tables are compared with `pandas.testing` and arrays with `numpy.testing`, never with a bare `==`"
+hints:
+  - "Before writing any code, take a pencil to the five Northgate closes: what is each one after dividing the closes before 18 May by 2, and what are the daily returns of the adjusted prices? Those numbers are your expected values."
+  - "`pd.DataFrame({\"NGB\": [...], \"JNF\": [...]}, index=DAYS)` builds a table. `pd.testing.assert_frame_equal(result, expected)` compares two tables, treating a missing value in the same place as a match. `np.testing.assert_allclose(actual, [..])` compares numbers within a tolerance."
+  - "Test 1: the returns are NaN, 0.10, -0.10, 0.0, 0.10 for NGB and NaN, 0.0, 0.10, -0.20, 0.0 for JNF. Test 3: the closes before 18 May (400, 440, 418) become 200, 220, 209; the split-day close of 209 and everything in JNF stay as they are. Test 4: the adjusted closes 200, 220, 209, 209, 211.09 give returns of 0.10, -0.05, 0.0 and 0.01. Test 5: compare the original table with its copy after the call."
+  - |
+    ```
+    test_split_divides_earlier_closes_only:
+        closes   = the NGB / JNF table on DAYS
+        expected = the same table with NGB's first three closes halved
+        compare adjust_for_split(closes, "NGB", "2026-05-18", 2.0) with expected
+
+    test_no_loss_on_the_split_day:
+        returns = daily_returns(adjust_for_split(closes, "NGB", "2026-05-18", 2.0))
+        compare returns["NGB"] from the second row with [0.10, -0.05, 0.0, 0.01]
+    ```
+  - |
+    ```python
+    def test_daily_returns_by_hand():
+        # arrange
+        closes = pd.DataFrame(
+            {"NGB": [100.0, 110.0, 99.0, 99.0, 108.9], "JNF": [50.0, 50.0, 55.0, 44.0, 44.0]}, index=DAYS
+        )
+        expected = pd.DataFrame(
+            {"NGB": [np.nan, 0.10, -0.10, 0.0, 0.10], "JNF": [np.nan, 0.0, 0.10, -0.20, 0.0]}, index=DAYS
+        )
+        # act, then assert
+        pd.testing.assert_frame_equal(daily_returns(closes), expected)
+    ```
+    The other four have the same shape: build, call, compare.
+debrief: >-
+  Count what five small tests stopped. The table with a split on its fourth day caught a version that ignored
+  the split, one that adjusted the split day as well, one that adjusted Juniper too, and one that multiplied
+  instead of dividing, because its expected values could only come from the right rule. The NaN in the first
+  row did real work as well: `assert_frame_equal` treats a missing value in the same place as a match, so it
+  could tell a missing return from a return of zero, which `==` never can. And notice where the expected
+  numbers came from: a pencil and the definition, not a run of the code. That is what makes them evidence.

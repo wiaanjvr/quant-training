@@ -1,0 +1,93 @@
+id: A5.P1.part2
+title: "Part 2: Check, then publish, point in time"
+type: data
+brief_mode: specified
+npc: tobias
+xp: 50
+concepts: [sql.security_master, sql.point_in_time, sql.upserts, sql.quality_checks, sql.dbt_tests]
+revisits: [sql.pipeline_stages, sql.idempotent_batches, sql.incremental_loads, py.validation]
+limits: {run_s: 10, check_s: 10, cpu_s: 60, wall_s: 90}
+brief: |
+  Staging holds what arrived. None of it is yet what the firm believes. This part decides whether each
+  staged batch is fit to publish and, if it is, publishes it into the tables that the reports, the
+  backtests and the client statements read. `research_schema.sql` now defines those tables too. Tobias
+  Harrow's specification:
+
+  > **`publish(db_path)`** publishes staged batches one business day at a time, oldest first, and
+  > returns the list of the batch ids it published in this run, in order.
+  >
+  > **Which batch, and when to stop.** Business days are Monday to Friday (this data has no holidays).
+  > The next date to publish is the business day after the latest published date or, before anything
+  > has been published, the earliest `business_date` in `load_log`. For that date, the batch that counts
+  > is its highest delivery that did not fail. If there is none, or it is `blocked`, stop: the reports
+  > compare each day with the one before, so a date is never stepped over. If it is `staged`, check it.
+  >
+  > **The quality gate.** Six checks, written as queries over the batch's own staging rows. A check's
+  > `failures` is the number of rows its query returns:
+  >
+  > | `check_name` | One row for each |
+  > |---|---|
+  > | `unique_position` | account and ticker appearing on more than one line of `positions.csv` |
+  > | `unique_price` | price date and ticker appearing on more than one line of `prices.csv` |
+  > | `relationships_ticker` | line of `positions.csv` or `prices.csv` whose ticker is not in the batch's `securities.csv` |
+  > | `positive_quantity` | line of `positions.csv` with a quantity of zero or less |
+  > | `positive_close` | line of `prices.csv` with a close of zero or less |
+  > | `priced_holding` | ticker held in `positions.csv` that has no close dated the business date in `prices.csv` |
+  >
+  > Write six rows to `quality_report` for the batch, `status` `pass` where `failures` is 0 and `fail`
+  > otherwise. If any check fails, the batch is **blocked**: set its status to `blocked` with a message
+  > naming the failed checks, publish nothing from it, and stop. A blocked batch is not checked again;
+  > its date waits for a new delivery.
+  >
+  > **Publishing a batch that passes,** in this order. A ticker is turned into its `security_id` through
+  > the batch's own `securities.csv`.
+  >
+  > 1. *Security master.* A security with no current version (`valid_to` NULL) gets one, valid from the
+  >    business date. If its ticker, name or currency differs from its current version, that version is
+  >    closed (`valid_to` = the business date) and a new one added, valid from the business date. If
+  >    nothing differs, nothing is added.
+  > 2. *Prices.* A close for a `(security_id, price_date)` with no current version (`known_to` NULL)
+  >    gets one, known from the business date. A different close **restates** it: the current version
+  >    is closed (`known_to` = the business date) and the new one added, known from the business date.
+  >    The same close again adds nothing. A row dated before its business date is how the vendor sends
+  >    a correction.
+  > 3. *Positions.* Each position is written to `positions` with `as_of` the business date.
+  >
+  > Then the batch's status becomes `published`.
+  >
+  > The two versioned tables keep different clocks, as in A5.6, and their columns say which.
+  > `security_master` keeps **valid time**: `valid_from` and `valid_to` bound the period in which a
+  > ticker, name and currency were the security's own (the vendor reports a change on the day it takes
+  > effect). `prices` keeps **knowledge time**: a close for the 27th is true of the 27th for ever, and
+  > `known_from` and `known_to` bound the period in which the firm believed a given figure for it, from
+  > the business date of the batch that brought it to that of the batch that corrected it. Both are
+  > half-open: a version applies from its first date up to, but not including, its second.
+  >
+  > **All or nothing.** A batch's quality results, everything it publishes and its new status are
+  > committed together. If anything raises while a batch is being checked or published, none of it may
+  > remain: the batch stays `staged` and the error is raised again. A second `publish` with nothing new
+  > to do returns `[]` and changes nothing.
+  >
+  > T.H.
+
+  The starter holds the reference solution to part 1. The checks land the week with your `land`, then
+  publish it, resend the 29th, publish again, and make the database fail in the middle of a batch. This
+  is an independent assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The week publishes the 26th, 27th and 28th and stops: the 29th's first delivery is blocked by `unique_position`, and the 30th waits"
+  - "After the resend, everything publishes: Lindisfarne has two versions in `security_master` (LDR, then LFG from the 28th) and one `security_id` throughout"
+  - "Pennant's close for the 27th has two versions: 44.40, known from the 27th to the 29th, and 44.54, known from the 29th"
+  - "A blocked batch publishes nothing; a failure mid-batch leaves nothing; publishing again changes nothing"
+hints:
+  - "Before any SQL, write down what one version of a security or a close means: from which date it was believed, until which date, and what has to happen to the old version when a new fact arrives. Then ask which of the six checks the 29th's first delivery fails, and why an upsert would have hidden it."
+  - "`date.fromisoformat(day) + timedelta(days=1)` and `.weekday()` (5 and 6 are the weekend) find the next business day. `GROUP BY ... HAVING COUNT(*) > 1`, `NOT IN (SELECT ...)` and `NOT EXISTS (...)` express the checks. `UPDATE ... SET valid_to = ? WHERE ... AND valid_to IS NULL` closes a version of a security, and the same with `known_to` closes a version of a close; `INSERT ... SELECT ... FROM stg_positions JOIN stg_securities ON ...` resolves tickers; `INSERT ... ON CONFLICT (...) DO UPDATE` makes a repeated write harmless. One `with conn:` block per batch."
+  - "Loop: find the last published date in `load_log`, work out the next date, and fetch that date's highest delivery that did not fail; stop unless it is `staged`. In one `with conn:` block: run the six queries with the batch id (and the date, for `priced_holding`), replace the batch's `quality_report` rows, and either set the status to `blocked` with a message, or publish. For each staged security, fetch its current version: add one if there is none, close it and add one if a field differs. For each staged price, joined to the batch's securities for its `security_id`, do the same against the current version of that `(security_id, price_date)`. Insert the positions joined to the batch's securities, set the status to `published`, and loop. Leave the loop after a blocked batch."
+debrief: >-
+  Look at what the 29th's first delivery would have done without the gate. The custodian's two lines for
+  ACC0049's Harbour REIT share a key, so an upsert keeps whichever arrives last, 18,600 shares, and the
+  published book is wrong with nothing in it to say so. The check had to run on staging, where the
+  duplicate still exists, before the write that would have erased it. The versioned tables are the other
+  half. Nothing in `security_master` or `prices` is ever overwritten, so the firm can say what it believed
+  about Lindisfarne on the 27th (LDR) and about Pennant's close on the 28th (44.40, the stale figure),
+  as well as what it believes now. A backtest that reads the current version of every close is reading
+  the future.

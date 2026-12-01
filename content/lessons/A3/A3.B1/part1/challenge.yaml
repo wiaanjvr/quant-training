@@ -1,0 +1,113 @@
+id: A3.B1.part1
+title: "Part 1: Find every discrepancy"
+type: boss
+brief_mode: specified
+npc: dev
+xp: 50
+datasets:
+  - v1/market/exports/custodian_positions_2026-10-31.csv
+  - v1/market/exports/prices_feed_with_gaps.csv
+  - v1/market/exports/transactions_export.csv
+  - v1/market/holdings.csv
+  - v1/market/prices.csv
+  - v1/market/transactions.csv
+concepts: [ds.pandas_merge, ds.data_cleaning, ds.missing_data, ds.pandas_index, ds.outlier_rules, se.assertions]
+revisits: [ds.pandas_io, ds.pandas_filtering, py.validation]
+limits: {run_s: 10, check_s: 6}
+brief: |
+  Three sources, three reconciliations. Each compares what arrived with our own books and returns one row
+  for every discrepancy, with the reason for it. Dev has written the specification, cause by cause. Two
+  amounts **agree to the cent** when they differ by less than half a cent (0.005).
+
+  > **`reconcile_positions(path, holdings)`** compares the custodian's statement at `path` with our
+  > holdings book, `holdings` (as `pd.read_csv("holdings.csv")` gives it).
+  >
+  > The statement opens with two lines of preamble; the header is line 3. Quantities carry thousands
+  > separators, a missing price and market value are written `n/a`, dates are DD/MM/YYYY. The last line,
+  > `TOTAL`, is the custodian's control total of quantities over its positions, each account and ticker
+  > counted once. If the positions do not add up to it, nothing else can be trusted: `assert` that they
+  > do, with a message, before comparing anything.
+  >
+  > One row per discrepancy, with the first cause that applies:
+  >
+  > | Cause | The statement's row |
+  > |---|---|
+  > | `duplicate` | repeats an account and ticker from an earlier line |
+  > | `not in our books` | is a position we do not hold |
+  > | `quantity` | has a different quantity from ours |
+  > | `missing price` | has no price |
+  > | `market value` | has a market value that is missing or does not agree with ours to the cent |
+  > | `ticker format` | writes the ticker differently from us (stray spaces, lower case) |
+  >
+  > and one row, `missing at custodian`, for each position of ours that the statement does not list.
+  > Positions are matched on account and the ticker stripped and upper-cased. Average cost, security name,
+  > currency and price date are not reconciled.
+  >
+  > Columns: `line` (the row's line number in the file; missing for `missing at custodian`),
+  > `account_id`, `ticker` (cleaned), `cause`. Statement rows in line order, then the missing positions by
+  > account and ticker; index from 0.
+  >
+  > **`reconcile_prices(path, prices, actions)`** compares the vendor's feed at `path` (`date`, `ticker`,
+  > `close`, `volume`; a close may be empty) with the price master, `prices` (as
+  > `pd.read_csv("prices.csv")` gives it). It covers every master close for the feed's tickers from the
+  > feed's first date to its last, and every row of the feed. `actions` is the corporate actions calendar
+  > (`ticker`, `effective_date`, `ratio`: new shares for each old one). First cause that applies:
+  >
+  > | Cause | For that date and ticker |
+  > |---|---|
+  > | `not in master` | the feed has a row and the master has no close |
+  > | `missing row` | the master has a close and the feed has no row |
+  > | `missing close` | the feed's row has no close |
+  > | `unadjusted split` | the date is before the effective date of a split of that ticker, and the feed's close divided by the ratio agrees with the master to the cent |
+  > | `fat finger` | the feed's close is the master's multiplied or divided by 10, 100 or 1,000, to within 1% |
+  > | `stale` | the feed's close equals the feed's previous close for that ticker, and does not agree with the master to the cent |
+  > | `other` | the two closes do not agree to the cent |
+  >
+  > Volumes are not reconciled. Columns: `date` (as dates), `ticker`, `feed_close` (missing where the feed
+  > has none), `master_close` (missing where the master has none), `cause`. Sorted by date, then ticker;
+  > index from 0.
+  >
+  > **`reconcile_transactions(path, transactions)`** compares the custodian's transaction export at `path`
+  > with our transactions (as `pd.read_csv("transactions.csv")` gives them) dated in the same calendar
+  > month. The export has `timestamp` (ISO 8601, in UTC) where we have `date`; its calendar date is the
+  > transaction's date. An amount may carry a currency code and thousands separators: `USD -12,500.00` is
+  > minus twelve thousand five hundred. First cause that applies:
+  >
+  > | Cause | The export's row |
+  > |---|---|
+  > | `duplicate` | repeats a `transaction_id` from an earlier line |
+  > | `not in our books` | has a `transaction_id` we have no record of |
+  > | `fee sign` | is one of our fees, with the amount's sign reversed |
+  > | `amount` | has an amount that does not agree with ours to the cent |
+  > | `date` | falls on a different date from ours |
+  >
+  > and one row, `missing from export`, for each of our transactions that month that the export lacks.
+  > Columns: `line` (the header is line 1; missing for `missing from export`), `transaction_id`, `cause`.
+  > Export rows in line order, then the missing ones by `transaction_id`; index from 0.
+  >
+  > None of the three may change the DataFrames it is given.
+  >
+  > Dev
+
+  In your workspace: the three exports exactly as they arrived, our three books (`holdings.csv`,
+  `prices.csv`, `transactions.csv`) and the calendar `corporate_actions.csv`. The checks also call your
+  functions with files and frames of their own.
+acceptance:
+  - "`reconcile_positions` finds thirteen discrepancies in the statement and stops with an `AssertionError` when the control total disagrees"
+  - "`reconcile_prices` finds 163, classified by the first cause that applies, with both closes beside each"
+  - "`reconcile_transactions` finds five duplicates and thirty-six fee signs, and no break that is only formatting"
+  - "Breaks on either side are found: positions, prices and transactions that only one side has"
+  - "Our records are not changed; every result has the stated columns, order and a fresh index"
+hints:
+  - "All three are the same three moves. Put both sides into one shape, with clean keys and numbers as numbers. Line them up so that every record on either side has a partner or a visible gap. Then decide each row's cause in the order given. Which discrepancies can only be found by looking from our side?"
+  - "`pd.read_csv` takes `skiprows=` and `thousands=`, and reads `n/a` as missing by default. `.str.strip().str.upper()` cleans a ticker. `duplicated()` marks repeats after the first. `merge(..., how=\"outer\", indicator=True)` keeps both sides and records which side each row came from. `np.select(conditions, causes, default=None)` takes the first condition that holds. `pd.to_datetime(..., utc=True)` reads the timestamps; `.str.replace(r\"^[A-Z]{3}\\s+\", \"\", regex=True)` removes a currency code."
+  - "Positions: read past the preamble with the separators handled, split off the `TOTAL` row, clean the tickers, mark duplicates, and assert the control total on the rows that are not duplicates. Merge with our book on account and cleaned ticker, then build the cause column from six conditions in the brief's order and keep the rows that have one. Our positions with no partner give the `missing at custodian` rows. Prices: parse the master's dates, keep the feed's tickers and window, outer-merge with the feed, and carry the feed's previous delivered close for each ticker (`groupby(\"ticker\")[\"close\"].shift()` on the rows that have a close). The split factor for a row is the product of the ratios of that ticker's splits that take effect after its date. Transactions: number the lines, turn timestamps into dates and amounts into numbers, keep our transactions for the export's month, and merge on `transaction_id`."
+debrief: >-
+  Two hundred and seventeen discrepancies, and every one has a name. Look at how few were disagreements
+  about a fact. Most were the same fact written differently (` Hrl`, `USD 31,961.97`), a fact that never
+  arrived (a missing close), or one counted twice. Three were real numerical errors, and one was a
+  corporate action the vendor never applied. The ordered cause list did the explaining: a reconciliation
+  that says only "these 217 rows differ" leaves the work to whoever reads it. Notice also the one control
+  you were handed for free, the custodian's TOTAL line. It found nothing this time. It is still the only
+  check here that would notice a statement cut short, because every other comparison can only examine the
+  rows that arrived.

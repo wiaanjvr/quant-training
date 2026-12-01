@@ -1,0 +1,36 @@
+id: R.a4_2_who_changed_the_limit
+title: Who changed the limit?
+type: review
+brief_mode: specified
+npc: ingrid
+concepts: [se.git_basics, se.git_undo]
+brief: |
+  > The equity limit for the Marchetti mandate reads 0.65 in `limits/marchetti.txt`. I approved 0.60. The
+  > limits are kept in the firm's repository, so its history knows who last changed that file and when,
+  > and I would sooner ask the history than ask around the office.
+  >
+  > Please write **`last_change(store, commit_id, path)`**. `store` maps a commit id to a dict with the
+  > keys `"files"` (the whole snapshot at that commit: path to text), `"author"`, `"date"`, `"message"`
+  > and `"parents"` (a list of ids; follow the first). Walk back from `commit_id` and return the most
+  > recent commit in which the content of `path` differs from its content in that commit's first parent:
+  > a dict with the keys `"id"`, `"author"`, `"date"` and `"message"`. A commit that adds the file has
+  > changed it, and so has one that deletes it. If the walk reaches the beginning without finding such a
+  > commit, the file was never there: return `None`.
+  >
+  > Ingrid
+
+  This is what `git log -1 -- limits/marchetti.txt` answers in a real repository.
+acceptance:
+  - "Returns `id`, `author`, `date` and `message` of the newest commit that changed the file, skipping later commits that left it alone"
+  - "The commit that first added the file counts, including when it is the very first commit"
+  - "A commit that deleted the file counts; a path that was never in the history gives `None`"
+hints:
+  - "A commit holds a whole snapshot, not a list of changes. How can you tell from two snapshots whether one particular file differs between them, including when it exists in only one?"
+  - "Walk the history as `git log` does: start at the commit you were given and move to the first parent each time. At every step compare `files.get(path)` in the commit with `files.get(path)` in its first parent; `.get` returns `None` for a file that is absent, and a commit with no parents is compared with an empty snapshot."
+  - "Loop while there is a commit id. Look up its record and work out the parent's files: the first parent's `\"files\"`, or `{}` if `\"parents\"` is empty. If `record[\"files\"].get(path)` is not equal to the parent's `.get(path)`, return a dict of that commit's id, author, date and message. Otherwise move to the first parent, or to `None` if there is none. After the loop, return `None`."
+debrief: >-
+  The history could answer because every commit carries a full snapshot, an author and a date: the change
+  from 0.60 to 0.65 is simply the newest commit whose version of the file differs from its parent's. Had
+  the limits lived in a spreadsheet on a shared drive, the same question would have been a week of
+  interviews. Note what the answer does not say: who approved the change. That is recorded in a review,
+  which is a later lesson.

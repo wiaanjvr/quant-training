@@ -1,0 +1,91 @@
+id: A2.5.implement
+title: Rules made to order
+type: programming_puzzle
+brief_mode: scaffolded
+npc: tobias
+concepts: [py.closures, py.higher_order]
+revisits: [py.lambda, py.scope, py.comprehensions]
+brief: |
+  Research has forty-three screening functions that differ only in a field name and a number. Tobias
+  wants them replaced by five building blocks.
+
+  A company is a dict such as `{"ticker": "FNM", "pe": 14.2, "roe": 0.1437, "debt_to_equity": 0.57}`.
+  `roe` (return on equity) is a decimal, `debt_to_equity` is a ratio, and `pe` is `None` when the company
+  has no meaningful P/E. A **rule** is a function that takes one company and returns `True` or `False`.
+
+  **`at_most(field, limit)`** returns a rule that is true when the company's value for `field` is less
+  than or equal to `limit`.
+
+  **`at_least(field, limit)`** returns a rule that is true when it is greater than or equal to `limit`.
+
+  For both, a value of `None` fails the rule: an unknown figure has not met the test.
+
+  **`negate(rule)`** returns a rule that is true exactly when `rule` is false.
+
+  **`all_of(rules)`** takes a list of rules and returns one rule that is true when every rule in the list
+  is true. An empty list passes every company.
+
+  **`screen(companies, rule)`** returns the tickers of the companies that pass `rule`, in the order given.
+
+  Tobias's request then reads the way he said it:
+
+  ```python
+  quality = at_least("roe", 0.12)
+  cheap = at_most("pe", 15)
+  indebted = at_least("debt_to_equity", 1.0)
+  shortlist = screen(universe, all_of([quality, cheap, negate(indebted)]))
+  ```
+
+  Every rule must return a real `bool`, must leave the company it is given unchanged, and must go on
+  using the field and limit it was built with, however many other rules are built afterwards.
+acceptance:
+  - '`at_most("pe", 15)` and `at_least("roe", 0.12)` return functions; the limit itself passes, and `None` fails'
+  - "Rules built one after another each keep their own field and limit"
+  - "`negate` and `all_of` return rules, so their results can be combined again; `all_of([])` passes everything"
+  - "`screen` returns tickers in the original order and accepts any rule, including a `lambda`"
+  - "Rules return `True` or `False` and never modify the company"
+hints:
+  - "`at_most` is not being asked whether a company is cheap. It is being asked for something that can answer that question later, about any company. What kind of value can answer a question later?"
+  - "Define a function inside the function and return it without calling it. The inner function can use `field` and `limit` from the enclosing call: that is a closure. For `all_of`, the built-in `all()` tells you whether every item of a comprehension is true."
+  - "`at_most`: inside it, define `rule(company)` that looks up `company[field]`, returns `False` if the value is `None`, and otherwise returns whether it is `<= limit`; then `return rule`. `at_least` is its mirror. `negate`: the inner function returns `not rule(company)`. `all_of`: the inner function asks every rule in the list about the company and returns `True` only if all agree. `screen`: a list comprehension over the companies with `rule(company)` as its condition."
+  - |
+    ```
+    at_most(field, limit):
+        define rule(company):
+            value = the company's value for field
+            give back: value is not None, and value <= limit
+        give back rule            (the function itself, not rule(...))
+
+    negate(rule):
+        define opposite(company):
+            give back not rule(company)
+        give back opposite
+
+    all_of(rules):
+        define combined(company):
+            give back all(rule(company) for each rule in rules)
+        give back combined
+
+    screen(companies, rule):
+        give back [ticker of company, for each company in companies, if rule(company)]
+    ```
+  - |
+    ```python
+    def at_most(field, limit):
+        def rule(company):
+            value = company[field]
+            return value is not None and value <= limit
+
+        return rule
+    ```
+    `at_least` differs by one character. `negate` and `all_of` have the same shape: an inner function that
+    takes a company, and a `return` of that inner function.
+debrief: >-
+  Five functions, none longer than four lines, and Tobias's sentence became code that reads like the
+  sentence. Notice that `all_of` and `negate` know nothing about P/E or leverage: they work on rules,
+  whatever the rules are about, which is why a combined rule can be combined again. `screen` could
+  have been `list(map(..., filter(rule, companies)))`; the comprehension says the same thing in one
+  readable line, which is why it is the house style whenever a `lambda` would otherwise be needed. Notice also what
+  `negate(indebted)` says about a company with no debt figure: `indebted` is false for it, so "not
+  indebted" is true. Whether an unknown should pass a negative test is a research decision that no
+  combinator can take for you. In the Master challenge, Tobias takes it.

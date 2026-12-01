@@ -1,0 +1,104 @@
+id: A3.3.master
+title: "Assessment: which statements were wrong"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [ds.pandas_series, ds.pandas_dataframe, ds.pandas_index, ds.pandas_io]
+revisits: [py.pathlib, ds.numpy_indexing, py.csv_json]
+limits: {check_s: 5}
+brief: |
+  Lerato has to write to the family, and Tobias wants the letter to be exact. The firm's copies of
+  everything sent since March are in the folder `delivery`.
+
+  > I want every statement the spreadsheet sent that was wrong, with the right figure beside it. Not an
+  > estimate of how many: the list.
+  >
+  > **`audit(folder, london_shares, johannesburg_shares)`**
+  >
+  > `folder` holds four files:
+  > - `amberley_london.parquet`: London closes in pounds, columns `date` and `close`. It follows the firm's
+  >   Parquet convention, so `date` is stored as a date without a time.
+  > - `amberley_johannesburg.csv`: Johannesburg closes in rand, columns `date` and `close`.
+  > - `zar_per_gbp.csv`: rand per pound for every weekday, columns `date` and `zar_per_gbp`.
+  > - `sent_statements.csv`: what the family received, columns `statement_date` and `value_zar`.
+  >
+  > The correct value on a statement date is London's close in force times the London shares times that
+  > date's rate, plus Johannesburg's close in force times the Johannesburg shares. The close in force is
+  > the exchange's close that day or, if it was shut, its last close before. Every date is ISO text,
+  > `YYYY-MM-DD`, in the CSV files.
+  >
+  > A statement is wrong when the value sent differs from the correct value by one cent (0.01 rand) or
+  > more. The spreadsheet rounded to the cent, so a right statement differs by half a cent at most.
+  >
+  > Return a DataFrame with one row per wrong statement, in statement-date order, indexed by the statement
+  > dates as a `DatetimeIndex`, with the columns `sent`, `correct` and `difference` (sent minus correct),
+  > all in rand. If nothing is wrong, return an empty DataFrame with those three columns.
+  >
+  > The files are the firm's record of what was sent. Do not alter them.
+  >
+  > T.H.
+
+  The family holds 24,000 shares in London and 60,000 in Johannesburg. This is an independent assessment.
+  Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`audit(\"delivery\", 24_000, 60_000)` lists every statement that differs from the correct value by a cent or more, and no other"
+  - "Each row has the value sent, the correct value and the difference, indexed by the statement date, in date order"
+  - "A statement dated on a day one exchange was shut is checked against that exchange's last close"
+  - "A delivery with nothing wrong gives an empty DataFrame with the three columns, and the files are left as they were"
+hints:
+  - "The sent statements fix the calendar: one correct value is needed per statement date, no more and no fewer. For each of the three inputs, ask what it holds on a statement date, and what it should hold on a date its market was shut."
+  - "`pd.read_parquet` and `pd.read_csv(..., parse_dates=..., index_col=...)` for the four files, `pd.to_datetime` for the Parquet dates (check `dtypes` first), `reindex(dates, method=\"ffill\")` for a close in force, `.loc` for the rates, and a boolean mask with `.loc` to keep the rows that are wrong."
+  - "Read each price file into a Series indexed by real dates; the Parquet `date` column arrives as Python dates in an `object` column, so convert it before making it the index. Take the statement dates from the sent file's index. Put each price Series onto those dates with `reindex(..., method=\"ffill\")`, take the rates at those dates with `.loc`, and compute the correct values. Because everything now shares the statement dates as its index, `sent - correct` lines up date by date. Build a DataFrame of the three columns and keep the rows whose difference, ignoring its sign, is at least 0.01."
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.pandas_index
+    prompt: "Your audit lists the wrong statements; every other statement agrees with your recomputation to the cent. What can Lerato tell the family about those other statements?"
+    options:
+      - "That they were correct: an independent recomputation agrees with them"
+      - "That they agree with a recomputation from the same three price and rate files, so the pairing fault did not affect them. Whether those files hold the right prices and rates is a question this audit cannot answer"
+      - "Nothing: an audit that finds errors in some statements means none can be trusted"
+      - "That they were correct, because the errors all came from Johannesburg's holidays"
+    answer: 1
+    explain: >-
+      The audit and the spreadsheet read the same files. Agreement shows that the arithmetic and the
+      pairing of dates were right on those statements; it cannot show that a close in the London file was
+      the true close, or that the rate was the right fixing. A clean comparison is evidence about the
+      process that was compared, not about its inputs. That is what Lerato can honestly say, and it is
+      worth saying precisely.
+  - id: u2
+    type: numeric
+    concept: ds.pandas_index
+    prompt: "How many statements in the delivery were wrong?"
+    answer: 93
+    tolerance: 0
+    explain: >-
+      93 of the 146 statements sent. The first is 27 April, Freedom Day: London traded, Johannesburg did
+      not, and the spreadsheet put the close of 28 April beside it. Every statement from then on was wrong
+      except a run from 26 May to 15 June, and the spreadsheet stopped on 28 September because it ran out
+      of Johannesburg rows two days before the end of the month.
+  - id: u3
+    type: mcq
+    concept: ds.pandas_index
+    prompt: "The statements from 26 May to 15 June were right, although they came after Freedom Day. Why?"
+    options:
+      - "Because the spreadsheet was corrected in late May and broken again in June"
+      - "Because by 25 May each exchange had been shut on exactly two days the other traded, so the two files had the same number of rows up to that point and the rows were back in step, until Youth Day on 16 June shut Johannesburg again"
+      - "Because Amberley's price did not move in those weeks"
+      - "Because the rates were unusually stable in those weeks"
+    answer: 1
+    explain: >-
+      Pairing by row is right exactly when both files have had the same number of rows so far. Freedom Day
+      and Workers' Day put Johannesburg two rows behind; the bank holidays of 4 and 25 May put London two
+      rows behind as well, so the offset returned to zero. A positional error can come and go with the
+      calendar, which is why a spot check on a date that happens to be right proves nothing about the
+      method.
+debrief: >-
+  The whole audit is three alignments: two price files put onto the statement calendar with the close in
+  force, and a rates file taken at the same dates. Once every Series shared the statement dates as its
+  index, `sent - correct` could not pair the wrong days, and the comparison was one line. Two quieter
+  things are worth noticing. A correct value of `NaN`, from a plain `reindex` on a day an exchange was
+  shut, would have dropped that statement from your list without a word, because every comparison with
+  `NaN` is False. And the Parquet dates came back as Python dates in an `object` column: some operations
+  happen to match them against a `DatetimeIndex`, while others, such as `.loc` with a date string, raise.
+  Converting with `pd.to_datetime` at the boundary means you never have to remember which.

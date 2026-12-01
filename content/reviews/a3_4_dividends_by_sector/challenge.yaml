@@ -1,0 +1,32 @@
+id: R.a3_4_dividends_by_sector
+title: Who paid the dividends
+type: review
+brief_mode: scaffolded
+npc: tobias
+concepts: [ds.pandas_groupby, ds.pandas_merge]
+datasets: [v1/market/transactions.csv, v1/market/securities.csv]
+brief: |
+  > For the research note on income: how much did our clients receive in dividends this year, by sector?
+  > `transactions.csv` has every cash movement, one row each; dividends are the rows whose `type` is
+  > `DIVIDEND`, and `amount` is the cash received, in the account's `currency`. The sector is in
+  > `securities.csv`. Rand and dollars do not add up to anything, so keep each currency apart.
+  >
+  > **`dividends_by_sector(transactions, securities, year)`**: both tables as `pd.read_csv` gives them;
+  > `year` an integer. Return a DataFrame with the columns `currency`, `sector` and `amount` (the total
+  > received), one row per currency and sector, for dividends dated in `year`. Sort by currency, then by
+  > amount from largest to smallest, rows numbered afresh.
+  >
+  > T.H.
+acceptance:
+  - "Only DIVIDEND rows dated in the year are counted"
+  - "One row per currency and sector, each total in its own currency, none counted twice"
+  - "Sorted by currency, then by amount, largest first"
+hints:
+  - "Three steps: which rows, which sector each belongs to, and which rows add up together. What must never be added together?"
+  - "A boolean mask with `&` on `type` and on `date` (ISO dates compare correctly as text), `merge(..., on=\"ticker\", how=\"left\", validate=\"many_to_one\")`, `groupby([...], as_index=False)[\"amount\"].sum()`, `sort_values([...], ascending=[True, False], ignore_index=True)`."
+  - "Keep the rows whose `type` is `DIVIDEND` and whose `date` lies between `f\"{year}-01-01\"` and `f\"{year}-12-31\"`. Join the master's `ticker` and `sector` on `ticker`. Group by `currency` and `sector`, sum `amount`, and sort."
+debrief: >-
+  Look at the rand totals beside the dollar ones: the largest number in the table is in rand, the currency
+  worth least per unit, and only a conversion could say which sector paid the most across currencies. Grouping by
+  currency first kept that honest. The join was many-to-one, so the 483 dividend rows of 2026 stayed 483
+  rows until `groupby` combined them.

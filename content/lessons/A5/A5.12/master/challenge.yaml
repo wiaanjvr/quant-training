@@ -1,0 +1,107 @@
+id: A5.12.master
+title: "Assessment: never publish on a failed test"
+type: architecture
+brief_mode: specified
+npc: naledi
+concepts: [sql.dbt_models, sql.dbt_tests]
+revisits: [sql.data_lineage, sql.quality_checks]
+datasets: [v1/firm.db]
+limits: {run_s: 20, check_s: 15, cpu_s: 90, wall_s: 90}
+brief: |
+  Naledi Dube makes allocation decisions from the exposure report, and she has a specification.
+
+  > I do not want a report that was built on a model that failed its tests. I want one function that
+  > builds, tests as it goes, and stops the damage spreading: dbt's `build`, for us. And when Dev changes
+  > one model at month end, I want to rebuild what that change can reach, not the whole firm.
+  >
+  > **`lineage(project, name)`** takes a project as `vhdbt.read_project` returns it and returns
+  > `{"upstream": [...], "downstream": [...]}`: every model `name` is built from, directly or through
+  > others, and every model built from it, directly or through others, each list sorted. An unknown name
+  > raises `KeyError`.
+  >
+  > **`build(folder, conn, select=None)`** reads the models in `folder` and the tests in
+  > `folder/schema.json` (a model with no entry has no tests; a folder with no schema file has no tests at
+  > all). It builds the selected models on the open connection, in `vhdbt.run_order`, and returns a list
+  > with one dict per selected model, in build order: `{"model": ..., "status": ..., "failures": ...}`.
+  >
+  > - `select` is `None` (every model), `"name"` (that model only), `"name+"` (it and everything
+  >   downstream) or `"+name"` (it and everything upstream). A name that is not a model raises
+  >   `ValueError`.
+  > - A model is `"skipped"`, and left exactly as it is, when anything it is built from has status
+  >   `"error"`, `"fail"` or `"skipped"` in this build.
+  > - Otherwise it is built, and then its tests run. If SQLite refuses the model or one of its tests, it is
+  >   `"error"`. If any test returns rows it is `"fail"`: it stays built, but nothing downstream of it is.
+  >   Otherwise it is `"success"`.
+  > - A model's tests run as soon as it is built. In our projects a `relationships` test always points at a
+  >   model upstream of the one it tests, so its parent is already built. (dbt makes such a test wait for
+  >   both of its models; you need not.)
+  > - `failures` is the total number of failing rows across the model's tests, and 0 when it was skipped
+  >   or in error.
+  >
+  > N.D.
+
+  Dev has packaged the runner and your test compiler as `vhdbt` in your workspace: `read_project`,
+  `run_order`, `build_model(project, name, conn)` (drops whatever has the name, then creates the model)
+  and `test_sql(model, column, test)`. The checks also run `build` on small projects of their own. This is
+  an independent assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`lineage` gives every model upstream and downstream of a model, however indirectly"
+  - "`build` returns one result per selected model in run order, with the statuses success, fail, error and skipped as specified"
+  - "A failing test or an error skips everything downstream, however far, and nothing else"
+  - "`name`, `name+` and `+name` select the right models; an unknown name raises `ValueError`"
+hints:
+  - "There are two directions in the graph. The refs point from a model to what it is built from; which direction does `name+` follow, and how do you find what a model is built from when the link is two models away?"
+  - "Invert the refs into a dict of children. Walk from the model with a list of models still to visit and a set already seen, in either direction. In `build`, keep a dict of statuses so far; a model's fate depends only on the statuses of its upstream models in this build. `try` / `except sqlite3.Error` around building and testing."
+  - "`lineage`: for upstream, start from the model's refs and keep adding the refs of every model you reach; for downstream, do the same with the children. `build`: load `schema.json` if it exists into model -> list of (column, test); choose the selected names from `lineage`; then for each name in `vhdbt.run_order(project)` that is selected, mark it skipped if any upstream model has a bad status, otherwise build it and run each of its tests with `vhdbt.test_sql`, counting the rows; record error, fail or success. Commit at the end."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.dbt_models
+    prompt: >-
+      This morning's build reported `dim_client` as fail and `exposure_report` as skipped. At nine o'clock
+      Camille opens `exposure_report` in the database and finds a full set of rows. What is she looking at?
+    options:
+      - "This morning's report, built before the test failed"
+      - "Yesterday's report: a skipped model is left as it was, so the table still holds the last good build, and nothing in its rows says how old they are. The build's results have to travel with the report, or the report has to carry the time of its last successful build"
+      - "An empty report, because skipped models are deleted"
+      - "A report built from the failed dim_client"
+    answer: 1
+    explain: >-
+      Skipping protects the report from bad data and, in the same act, leaves an old version that looks
+      exactly like a new one. dbt behaves the same way. That is why a build's outcome is published beside
+      what it builds: a status board, an alert, or a "built at" column, so that a reader can tell current
+      from stale. A table that exists and has rows proves nothing about when it was made.
+  - id: u2
+    type: numeric
+    concept: sql.data_lineage
+    runnable: false
+    prompt: "Dev corrects the SQL of `stg_fx_latest`. How many models does `build(\"models\", conn, select=\"stg_fx_latest+\")` rebuild, counting `stg_fx_latest` itself?"
+    answer: 3
+    tolerance: 0
+    explain: >-
+      `stg_fx_latest`, then `fct_positions`, which converts with its rates, then `exposure_report`, which is
+      built from `fct_positions`. The dimensions and the other staging models cannot see the change, so
+      rebuilding them would cost time and prove nothing. Downstream lineage is exactly the list of things a
+      change can break, which is also the list of things to re-test.
+  - id: u3
+    type: mcq
+    concept: sql.data_lineage
+    prompt: >-
+      After correcting `stg_fx_latest`, Tobias runs `build("models", conn, select="exposure_report")`. The
+      report is rebuilt and passes its tests. Is it right now?
+    options:
+      - "Yes: the report was rebuilt and its tests passed"
+      - "Not necessarily: selecting the report alone rebuilds it from the existing `fct_positions` table, which was built with the old rates. The change has to flow down the graph: `stg_fx_latest+`"
+      - "No, because selecting a single model never runs its tests"
+      - "Yes, because views always show current data"
+    answer: 1
+    explain: >-
+      `fct_positions` is a table: a copy made at its last build. Rebuilding the report reads that copy, so
+      the correction never reaches it, and the report's tests (not null, present) have nothing to object to.
+      Rebuild from the change downwards. A passing test on a stale input is a clean number, not a correct one.
+debrief: >-
+  Look at what `build` guarantees and what it does not. Bad data can no longer flow from a failed model into
+  the report: everything downstream of a failure is skipped, however far away, and everything beside it is
+  still built. But a skipped report is yesterday's report, still sitting in the database, which is why real
+  pipelines publish their results next to their tables. And notice how much of the function is lineage: the
+  same graph that orders the build decides what a failure can reach and what a change must rebuild.

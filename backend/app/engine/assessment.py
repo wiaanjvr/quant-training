@@ -12,6 +12,8 @@ A submission is judged on more than "did it run":
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from app.content.loader import ContentStore
 from app.content.models import Challenge, Question
 from app.engine import error_tutor, quality
@@ -39,13 +41,57 @@ def limits_for(challenge: Challenge | None) -> Limits:
     return Limits(**values)
 
 
-def dataset_files(store: ContentStore, challenge: Challenge | None) -> dict:
+def workspace_files(store: ContentStore, datasets: list[str], support: dict[str, str]) -> dict:
+    """Everything a run finds in its workspace: declared datasets, then the challenge's own files."""
     files = {}
-    for name in (challenge.datasets if challenge else []):
+    for name in datasets:
         source = store.root / "datasets" / name
         if source.exists():
             files[source.name] = source
+    for name, source in support.items():
+        files[name] = Path(source)
     return files
+
+
+def dataset_files(store: ContentStore, challenge: Challenge | None) -> dict:
+    if challenge is None:
+        return {}
+    return workspace_files(store, challenge.datasets, challenge.files)
+
+
+def database_for(files: dict) -> str | None:
+    """The SQLite file a SQL challenge runs against: the first database among its workspace files."""
+    return next((name for name in files if name.endswith((".db", ".sqlite"))), None)
+
+
+def explore_job(store: ContentStore, explore, code: str) -> Job:
+    """The job for a lesson's playground: its datasets and files, with experiment detection as checks."""
+    files = workspace_files(store, explore.datasets, explore.files)
+    return Job(
+        code=code,
+        checks=explore.checks_source or None,
+        files=files,
+        language=explore.language,
+        database=database_for(files) if explore.language == "sql" else None,
+        setup_sql=explore.setup_sql or None,
+        allow_processes=bool(explore.sandbox.get("processes")),
+        check_after_error=True,  # an experiment may be "make Python raise X": detect it from s.error
+    )
+
+
+def job_for(store: ContentStore, challenge: Challenge, code: str, with_checks: bool) -> Job:
+    files = dataset_files(store, challenge)
+    return Job(
+        code=code,
+        checks=challenge.checks_source if with_checks else None,
+        files=files,
+        limits=limits_for(challenge),
+        language=challenge.language,
+        database=database_for(files) if challenge.language == "sql" else None,
+        setup_sql=challenge.setup_sql or None,
+        allow_processes=bool(challenge.sandbox.get("processes")),
+        check_after_error=challenge.check_after_error,
+    )
 
 
 def grade_question(question: Question, answer) -> bool:
@@ -103,17 +149,11 @@ def score_checks(checks: list[dict], notes: list[dict]) -> tuple[float, dict]:
 
 def judge(store: ContentStore, executor: Executor, challenge: Challenge, code: str) -> dict:
     """Run a submission against a challenge's checks and assemble the full report."""
-    result: ExecutionResult = executor.run(
-        Job(
-            code=code,
-            checks=challenge.checks_source,
-            files=dataset_files(store, challenge),
-            limits=limits_for(challenge),
-        )
-    )
+    result: ExecutionResult = executor.run(job_for(store, challenge, code, with_checks=True))
     checks = result.checks or []
-    notes = quality.review(code, challenge.quality)
-    ran = result.status == "ok" and result.checks is not None and not result.checks_error
+    notes = quality.review(code, challenge.quality) if challenge.language == "python" else []
+    ran = (result.status == "ok" or (challenge.check_after_error and result.status == "error")) \
+        and result.checks is not None and not result.checks_error
     required_ok = ran and all(c["passed"] for c in checks) and bool(checks)
     if challenge.quality.get("required") and notes:
         required_ok = False
@@ -142,6 +182,7 @@ def execution_payload(result: ExecutionResult, code: str) -> dict:
         "explanation": error_tutor.explain(result.error, code),
         "variables": result.variables,
         "figures": result.figures,
+        "plotly": result.plotly,
         "duration_ms": result.duration_ms,
         "sandbox": result.sandbox,
     }

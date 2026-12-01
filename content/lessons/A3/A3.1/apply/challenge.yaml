@@ -1,0 +1,99 @@
+id: A3.1.apply
+title: The vendor feed with holes in it
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [ds.numpy_arrays, ds.numpy_indexing, ds.numpy_aggregation]
+revisits: [py.loops]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+brief: |
+  Naledi Dube watches twelve names more closely than the rest, and a vendor sends their daily closes in
+  `prices_feed_with_gaps.csv` (columns `date`, `ticker`, `close`, `volume`; 250 business days from
+  2025-11-17 to 2026-10-30). Dev has two jobs to do with it every month:
+
+  > 1. Send the vendor a list of the holes: on some days a ticker's row is simply not in the file, and on
+  >    others the row is there but the close is blank.
+  > 2. Give Naledi each name's highest and lowest close over the year, without the holes wrecking them.
+
+  The starter's trick from the Explore tab, `reshape`, cannot build this matrix: rows are missing, so the
+  closes no longer fold neatly into days and tickers. Each close has to be put where its date and ticker
+  say it belongs. Write four functions:
+
+  **`load_feed(path)`** returns `(dates, tickers, closes)`: `dates` is a sorted list of every date that
+  appears in the file, `tickers` a sorted list of every ticker, and `closes` a `float64` array of shape
+  `(len(dates), len(tickers))` holding each close in the row of its date and the column of its ticker,
+  and `np.nan` wherever there is no close. It must not depend on the order of the rows in the file.
+
+  **`gaps_per_ticker(closes)`** returns an integer array with the number of missing closes for each ticker.
+
+  **`gap_dates(dates, closes)`** returns a list of the dates, as text and in date order, on which at least
+  one close is missing.
+
+  **`high_low(closes)`** returns a tuple `(highs, lows)` of two arrays, each ticker's highest and lowest
+  close with the gaps left out. A ticker that has no closes at all gets NaN in both, not an error.
+
+  None of the last three may change the `closes` they are given.
+acceptance:
+  - "`load_feed(\"prices_feed_with_gaps.csv\")` gives 250 dates, 12 tickers and a `(250, 12)` float array with NaN in every hole"
+  - "A missing row and a blank close are both NaN, and the result does not depend on the order of the rows"
+  - "`gaps_per_ticker` counts the holes per ticker as integers; `gap_dates` lists the days with any hole"
+  - "`high_low` ignores the holes, and a ticker with no closes gives NaN rather than an error"
+  - "The array passed in is the same afterwards"
+hints:
+  - "A matrix can be built empty and filled in. What should a cell say before any close has arrived for it, and what should it still say if none ever does?"
+  - "`np.full((rows, columns), np.nan)` makes a matrix of gaps. Dicts from date to row number and from ticker to column number tell you where each close goes. `np.isnan` gives a mask of the holes; `np.nanmax` and `np.nanmin` skip them; `.any(axis=1)` asks a question of each row."
+  - "`load_feed`: read the rows with `csv.DictReader`, build the sorted lists of dates and tickers, then a dict from each date to its position and one from each ticker to its position. Start from a matrix full of NaN and, for each row whose close is not blank, assign `float(close)` to `closes[row_of[date], column_of[ticker]]`. `gaps_per_ticker`: sum the NaN mask down the days. `gap_dates`: a mask of the days with any NaN, applied to `np.array(dates)`, turned back into a list. `high_low`: the NaN-aware maximum and minimum down the days."
+  - |
+    ```
+    load_feed:
+        rows = every row of the file
+        dates = sorted set of the dates; tickers = sorted set of the tickers
+        row_of = {date: position}; column_of = {ticker: position}
+        closes = a (len(dates), len(tickers)) array full of NaN
+        for each row:
+            if its close is not blank:
+                closes[row_of[date], column_of[ticker]] = the close as a float
+        give back dates, tickers, closes
+
+    gap_dates:
+        holes = NaN mask of closes
+        give back the dates of the rows where any hole is True, as a list
+    ```
+  - |
+    The heart of `load_feed`:
+    ```python
+    closes = np.full((len(dates), len(tickers)), np.nan)
+    for row in rows:
+        if row["close"].strip():
+            closes[row_of[row["date"]], column_of[row["ticker"]]] = float(row["close"])
+    ```
+    `high_low` returns `np.nanmax` and `np.nanmin` down axis 0 as a tuple. The NaN-aware functions warn,
+    but do not fail, when a column holds nothing but NaN.
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.numpy_aggregation
+    prompt: "Your report gives Amberley Mining (AMM) a high of 1,817.30 and a low of 166.40 over the year, and `gaps_per_ticker` shows three holes, all of them now handled. Dev is ready to send the figures to Naledi. What should you tell him?"
+    options:
+      - "Send them: the gaps are excluded, so the high and low are now correct"
+      - "Look before sending: a high more than ten times the low in a year is far more likely a mistyped price than a real one. `np.nanmax` reports the largest number in the column, right or wrong"
+      - "Replace the high with the average close, which is less sensitive to outliers"
+      - "Report the high as NaN, because one of the three holes must have caused it"
+    answer: 1
+    explain: >-
+      The holes were the defect you were asked to handle, and you handled them. Nothing in your code can
+      tell a true close from a mistyped one: the feed has AMM at 1,817.30 on 2026-03-18, a close of 181.73
+      with the decimal point moved. A maximum is the statistic most exposed to such an error, because it
+      picks out exactly the most extreme value. A clean-looking number is not a correct number. Before a
+      figure leaves the building, compare it with something independent: here the firm's own
+      `prices.csv`, or simply the size of the move.
+debrief: >-
+  The heart of `load_feed` is a matrix that starts out as nothing but gaps, so a hole needs no special
+  code: a close that never arrives simply leaves its NaN behind. That is also why the array has to be a
+  float array, since an integer array has no way to say "missing". Count your NaN: 25, which is the 15
+  rows missing from the file and the 10 blank closes. Two different faults at the vendor end up as one
+  marker in the matrix, which is convenient for the arithmetic and a loss for the vendor letter, so if
+  the difference matters, record it while reading the file. And look at `high_low` again with the
+  understanding question in mind: four of the twelve tickers have a high or a low that is fine as
+  arithmetic and wrong as a price, three from mistyped closes and one from a share split the vendor never
+  adjusted for.

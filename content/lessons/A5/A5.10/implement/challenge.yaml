@@ -1,0 +1,90 @@
+id: A5.10.implement
+title: Checks that return their failures
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [sql.quality_checks]
+revisits: [sql.anti_joins, se.assertions, se.unit_tests, ds.data_cleaning]
+datasets: [v1/firm.db, v1/market/exports/prices_feed_with_gaps.csv]
+limits: {run_s: 10, check_s: 6, cpu_s: 40, wall_s: 60}
+brief: |
+  In June the vendor's feed repeated Highveld Utilities' close of 25 June for five days, and the
+  repeated price sat in the database until a client asked Camille why their statement had not moved.
+  Nothing was checking. Dev wants the checks written as code that runs every morning, each one returning
+  the rows that fail it, so that "no rows" means "passed" and anything else is a list somebody can act on.
+
+  The vendor's feed for twelve tickers is in your workspace (`prices_feed_with_gaps.csv`), and
+  `load_feed` loads it as it arrived into a table `feed_prices (date, ticker, close, volume)` in a copy
+  of `firm.db`, which also holds `securities`. An empty close is stored as NULL. Write five checks and a
+  report. Each check takes an open `sqlite3` connection and returns a pandas DataFrame with exactly the
+  columns named, one row per failure, sorted as stated; the index does not matter. Dates are ISO text.
+
+  | Function | Dimension | Fails | Columns | Sorted by |
+  |---|---|---|---|---|
+  | `incomplete(conn)` | completeness | every weekday from the feed's first date to its last, for every ticker in the feed, with no row (`'no row'`), and every row whose close is NULL (`'no close'`) | `date, ticker, problem` | date, ticker |
+  | `duplicates(conn)` | uniqueness | every (date, ticker) with more than one row | `date, ticker, copies` | date, ticker |
+  | `invalid(conn)` | validity | rows whose close is zero or below, or whose volume is negative | `date, ticker, close, volume` | date, ticker |
+  | `unknown_tickers(conn)` | referential integrity | feed tickers not in `securities` | `ticker, rows` | ticker |
+  | `stale_runs(conn, min_days=4)` | freshness | every run of at least `min_days` consecutive rows of one ticker, in date order, with the same close (a NULL close ends a run) | `ticker, first_date, last_date, close, days` | ticker, first_date |
+
+  **`quality_report(conn)`** returns one row per check, in the order of the table, with columns
+  `check, failures, status`: the names `completeness`, `uniqueness`, `validity`,
+  `referential_integrity` and `freshness`, the number of rows the check returned (freshness at four
+  days), and `pass` when that is zero, otherwise `fail`.
+
+  **Tests for `stale_runs`.** A check is code, and code that guards client statements gets tests (A3.8).
+  Complete the two `test_` functions in the starter. Each builds a small `feed_prices` of its own in
+  `sqlite3.connect(":memory:")` and asserts on what `stale_runs(conn)` returns: one that four identical
+  closes in a row are reported with their first and last dates and their number of days, one that three
+  are not. Your tests are run against a correct `stale_runs` and against faulty ones.
+
+  The market has no public holidays: every weekday is a trading day. Checks read the data and never
+  change it. The assessment runs your checks on the real feed, on clean prices taken from the firm's own
+  table (where every check must return nothing), and on copies of the feed it has damaged itself.
+acceptance:
+  - "On the feed, `incomplete` returns 25 rows: 15 `no row` and 10 `no close`"
+  - "`stale_runs` returns Highveld's run of six closes of 337.07 from 25 June to 2 July, and only that, at four days"
+  - "On clean prices every check returns an empty DataFrame with its columns, and `duplicates`, `invalid` and `unknown_tickers` find defects planted in a copy of the feed"
+  - "`quality_report` gives completeness 25 fail, uniqueness, validity and referential_integrity 0 pass, freshness 1 fail"
+  - "Your two tests pass on a correct `stale_runs` and fail on one that never reports and on one that reports every repeat"
+hints:
+  - "Most checks look at rows that are there. One looks for rows that are not, and those cannot be selected from the table that lacks them. What would you have to build first, so that a missing row becomes a row you can find? And for freshness: how would you know where one run of equal closes ends and the next begins?"
+  - "Completeness: a recursive CTE (or `pd.bdate_range`) for the calendar, `CROSS JOIN` the distinct tickers, then an anti-join to `feed_prices`. Uniqueness: `GROUP BY ... HAVING COUNT(*) > 1`. Referential integrity: `LEFT JOIN securities ... WHERE securities.ticker IS NULL`. Freshness: `LAG(close)` and a running `SUM` of 'the close changed' flags, the gaps-and-islands technique. `pd.read_sql_query(sql, conn, params=...)` returns each result as a DataFrame."
+  - "For the calendar, start from `MIN(date)` and add `date(day, '+1 day')` until `MAX(date)`; keep the days whose `strftime('%w', day)` is not `'0'` (Sunday) or `'6'` (Saturday). For runs: compute each row's previous close per ticker with `LAG`, then number the runs with `SUM(CASE WHEN close = previous THEN 0 ELSE 1 END) OVER (PARTITION BY ticker ORDER BY date)`; a NULL comparison is not true, so a NULL starts a new run. Group by ticker and run number, drop the NULL rows, and keep groups of at least `min_days`. The report calls the five checks and counts their rows."
+  - |
+    ```
+    incomplete:
+        calendar = weekdays from the first feed date to the last
+        expected = calendar x the distinct feed tickers
+        no row   = expected pairs with no matching feed row          (anti-join)
+        no close = feed rows whose close is NULL
+        give back both, labelled, sorted by date and ticker
+
+    stale_runs(min_days):
+        for each row: previous close of the same ticker (LAG)
+        run number = running count of rows whose close differs from the previous
+        group by ticker and run number, ignoring NULL closes
+        keep groups with at least min_days rows: first date, last date, close, count
+    ```
+  - |
+    ```python
+    def duplicates(conn):
+        return pd.read_sql_query(
+            """
+            SELECT date, ticker, COUNT(*) AS copies
+            FROM feed_prices
+            GROUP BY date, ticker
+            HAVING COUNT(*) > 1
+            ORDER BY date, ticker
+            """,
+            conn,
+        )
+    ```
+    Every other check has the same shape: one query whose rows are the failures.
+debrief: >-
+  Run your `stale_runs` with `min_days=3`: Queensway Land appears, three genuine closes of 6.45 in a
+  quiet week in March. Four days catches Highveld and leaves Queensway alone in this data; it was chosen
+  by looking at clean history, which is how every threshold should be chosen, and it is still a choice. A
+  share that is suspended, or simply does not trade, will trip it, and a feed that repeats a price for
+  three days will not. Notice too what `incomplete` needed that no other check did: a definition of what
+  should exist. A table can only be checked for completeness against something outside itself.

@@ -1,0 +1,39 @@
+id: R.a5_7_fx_fixings_reload
+title: The vendor resent the fixings
+type: review
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.upserts]
+brief: |
+  The FX vendor sent this morning's file twice, and the second copy corrects Friday's rand fixing. Dev's
+  loader did a plain `INSERT` into `fx_rates`, so it failed on Friday's rows, which are already there.
+
+  The file is staged in `fx_vendor_file (date, currency, usd_per_unit)`: Friday 30 October's three
+  fixings again, the rand one corrected, and Monday 2 November's three new ones. `fx_rates` has the
+  primary key `(date, currency)`.
+
+  Load the file so that every fixing in it ends up in `fx_rates` at the file's value, and so that the same
+  script can be run again whenever the vendor resends, without failing and without changing anything the
+  second time. No other date's fixings may change. End with a query returning `date`, `currency` and
+  `usd_per_unit` for every fixing from 30 October onwards, ordered by `date`, then `currency`.
+acceptance:
+  - "Friday's rand fixing becomes 0.057147; Monday's three fixings are added"
+  - "Running the script twice gives the same table as running it once, without an error"
+  - "No other fixing changes"
+  - "The script ends with the six fixings from 30 October onwards, ordered by date and currency"
+hints:
+  - "Some rows of the file are new and some already exist. Which form of INSERT handles both, and what does it need from the table to know that a row already exists?"
+  - "An upsert: `INSERT ... ON CONFLICT (date, currency) DO UPDATE SET usd_per_unit = excluded.usd_per_unit`."
+  - |
+    ```sql
+    INSERT INTO fx_rates (date, currency, usd_per_unit)
+    SELECT date, currency, usd_per_unit FROM fx_vendor_file WHERE true
+    ON CONFLICT (date, currency) DO UPDATE SET ...;
+    ```
+    In SQLite, an upsert fed by a SELECT needs that `WHERE`, or the parser misreads `ON`.
+debrief: >-
+  The fixing is a state, the rate on a given day, so setting it to the file's value is safe however often
+  it runs. Had the loader added a correction to the existing rate instead, every resend would have moved the
+  rand again.

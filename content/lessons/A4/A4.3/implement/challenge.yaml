@@ -1,0 +1,81 @@
+id: A4.3.implement
+title: Tests that would have gone red
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [se.pytest, se.test_design]
+revisits: [py.exceptions, py.float_precision]
+brief: |
+  Tobias Harrow will not let anyone near Tuesday's code until he has seen how they test. He has put the
+  firm's single-period function in your editor: `total_return`, exactly as it stood on Monday, before
+  the change.
+
+  > This function is correct. I want the tests that prove it stays correct. On Tuesday one line of it was
+  > altered and nothing went red, because there was nothing to go red.
+  >
+  > Write test functions for it. I shall run them twice over. Against this function, every one of them
+  > must pass. Against my collection of broken versions, each wrong in one way, at least one of your
+  > tests must fail. A broken version that all your tests pass is a bug you would have shipped.
+  >
+  > T.H.
+
+  What the function promises is in its docstring. Tobias expects your tests to cover:
+
+  - a typical holding period, with a price change and a dividend, asserted to a specific value
+  - the edges of its rules: no dividend at all, and a starting price of exactly zero
+  - input that it must refuse
+  - a result that is not a round number, compared with a sensible tolerance
+
+  Write each test as a plain function whose name starts with `test_` and which takes no arguments, and
+  write at least four of them, one behaviour each. `pytest.approx` and `pytest.raises` are available.
+  Leave `total_return` as it is. To try a test yourself, call it at the bottom of the file: a test that
+  passes does nothing, and one that fails raises an error at the assertion.
+acceptance:
+  - "Every test passes against `total_return` as given, and there are at least four tests"
+  - "A version that leaves out dividends, returns a percentage, or divides by the wrong price fails at least one test"
+  - "A version that accepts a zero starting price, accepts a negative dividend, or refuses a dividend of zero fails at least one test"
+  - "A version that rounds its result to two decimal places fails at least one test"
+hints:
+  - "For each promise in the docstring, imagine a version of the function that breaks only that promise. What call, and what expected value, would tell the two versions apart?"
+  - "Assert specific values with `assert total_return(...) == pytest.approx(expected)`, where `expected` is worked out by hand. Test refusals with `with pytest.raises(ValueError):` around the call. A boundary is tested by using exactly the boundary value: a starting price of `0.0`, a dividend of `0.0`."
+  - "Write one test per behaviour. A typical case in which the price changes and a dividend is paid catches a version that drops dividends, one that returns a percentage and one that divides by the ending price. A case whose answer has more than two decimal places, such as a start price of 3 and an end price of 4, catches rounding. A case with a dividend of exactly zero, and an expected value, catches a version that wrongly refuses it. Two `pytest.raises` tests, one for a starting price of zero and one for a negative dividend, catch versions that accept them."
+  - |
+    ```
+    test: price change and dividend are both counted
+        result = total_return(100, 104, 3)
+        assert result is approximately 0.07
+
+    test: the result is not rounded
+        assert total_return(3, 4) is approximately 1/3
+
+    test: a dividend of zero is allowed
+        assert total_return(50, 55, 0) is approximately 0.10
+
+    test: a starting price of zero is refused
+        expect ValueError from total_return(0, 104, 3)
+
+    test: a negative dividend is refused
+        expect ValueError from total_return(100, 104, -3)
+    ```
+  - |
+    ```python
+    def test_price_change_and_dividend_are_both_counted():
+        # arrange
+        start_price, end_price, dividends = 100.0, 104.0, 3.0
+        # act
+        result = total_return(start_price, end_price, dividends)
+        # assert: (104 + 3) / 100 - 1
+        assert result == pytest.approx(0.07)
+
+
+    def test_zero_start_price_is_refused():
+        with pytest.raises(ValueError):
+            total_return(0.0, 104.0, 3.0)
+    ```
+    The remaining tests have the same two shapes. Only the inputs and the expected values change.
+debrief: >-
+  Count how few tests it took: five or six small functions, and seven different faults have nowhere to
+  hide. Notice also which of your tests did the most work. The typical case with a dividend and a price
+  change caught three broken versions on its own, because its expected value could only come from the
+  right formula. The test that would have saved the firm on Tuesday is a single line, and writing it took
+  less time than the telephone call from the Lindqvists' accountant.

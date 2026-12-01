@@ -1,0 +1,107 @@
+id: A5.3.master
+title: "Assessment: the fee-tier review"
+type: data
+brief_mode: specified
+npc: eleanor
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.group_by, sql.having, sql.conditional_aggregation]
+revisits: [sql.inner_outer_joins, fin.portfolio_weights]
+limits: {check_s: 4}
+brief: |
+  The pack prompted a question at the partners' meeting. A family's segment (`clients.segment`, HNW or
+  UHNW) sets its fee scale, and several segments were set years ago. Eleanor wants the families whose
+  segment no longer matches what they have with the firm, and what a change would mean for their fees.
+
+  > The annual fee is a percentage of the value of each account, and it depends on the family's segment and
+  > the account's type. In basis points a year:
+  >
+  > | Segment | discretionary | advisory | trust |
+  > |---|---|---|---|
+  > | HNW | 100 | 65 | 80 |
+  > | UHNW | 70 | 45 | 55 |
+  >
+  > I want to review every **UHNW family with less than USD 20 million** in the holdings book and every
+  > **HNW family with USD 10 million or more**. A UHNW family that has not invested anything yet has nothing
+  > with us, so it belongs on the list too. For each family, tell me what its annual fee would do if we moved
+  > it to the other segment at today's values. E.V.
+
+  **Acceptance specification.** One row per family to review, with these columns, named exactly so and in
+  this order:
+
+  | Column | Meaning |
+  |---|---|
+  | `client_id`, `name`, `adviser`, `segment` | as in `clients` |
+  | `aum_usd` | the family's holdings at market value on 30 October 2026, in US dollars at that day's rates (a dollar is one dollar), summed, then rounded to cents; `0.0` for a family with no positions |
+  | `fee_change_usd` | the change in the family's annual fee, in US dollars, if every holding were charged at the other segment's rate for its account type instead of its own: positive if the family would pay more, negative if less; summed, then rounded to cents; `0.0` for a family with no positions |
+
+  Sort by `aum_usd`, largest first, and families with the same `aum_usd` by `client_id`. Column names,
+  their order and the row order are part of the specification. Cash balances are outside this review, as
+  they were outside the pack.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your query
+  will also be run on other versions of the firm's data that the visible checks do not show.
+acceptance:
+  - "Every UHNW family below USD 20 million and every HNW family at or above USD 10 million, and no other family, including families with nothing invested"
+  - "`aum_usd` converts every holding at the 30 October rate before adding, US dollars included"
+  - "`fee_change_usd` uses the right rate difference for each account type, with the sign telling which way the fee moves"
+  - "Six columns named and ordered as specified, sorted by `aum_usd`, largest first, then by `client_id`"
+hints:
+  - "Two of the conditions are about single rows and one is about a whole family. Which clause sees a family's total? And which rows does a family with no positions have after your joins?"
+  - "`GROUP BY` the family, `HAVING` for the thresholds, joins that start from `clients` and keep a family with no accounts or no positions (`LEFT JOIN`), `COALESCE(SUM(...), 0)` so that nothing counts as zero, and a `SUM` over a `CASE` on the account type for the fee."
+  - "Start `FROM clients` and left-join accounts, holdings and the 30 October rates, so that every family survives. Group by the client's columns. The fee change for one holding is its dollar value times the gap between the two segments' rates for its account type: 30 basis points for discretionary, 20 for advisory and 25 for trust (0.0030, 0.0020, 0.0025), positive for a UHNW family and negative for an HNW one. Put both thresholds in one HAVING clause, each paired with its segment, and repeat the aggregate there rather than relying on an alias."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.portfolio_weights
+    prompt: >-
+      The Bekker Family Trust is HNW and holds USD 10.9 million with the firm, so it is on the list. What
+      does that number tell Eleanor?
+    options:
+      - "That the family is now ultra high net worth and must be moved to UHNW pricing"
+      - "That the family will soon hold more than USD 20 million with the firm"
+      - "Only what the family's positions with this firm were worth at the close of 30 October. Its segment is a judgement about the whole family and the relationship; wealth held elsewhere, cash, and next month's prices are all outside this number. The list is a reason for a conversation, not a reclassification"
+      - "That the family's adviser has underestimated it"
+    answer: 2
+    explain: >-
+      The holdings book measures one firm's share of a family's wealth on one day. A family can be ultra high
+      net worth with most of its money elsewhere, or drift across a threshold because one share rose. The
+      query is correct about what it measures; reading it as a statement about the family's total wealth, or
+      as a rule that must be applied automatically, would be claiming more than it shows.
+  - id: u2
+    type: numeric
+    concept: sql.conditional_aggregation
+    prompt: >-
+      If the partners moved all three UHNW families on today's list to HNW pricing, by how many US dollars a
+      year would their fees rise in total, at today's values? Give the nearest dollar.
+    answer: 139319
+    tolerance: 2
+    explain: >-
+      45,624.05 + 48,160.06 + 45,534.55 = 139,318.66 dollars a year, at 30 October values. It is a static
+      estimate: fees are charged on each quarter's values, so the real figure moves with the markets, and a
+      family told its fee will rise by a third may well move some of its money, which no query can predict.
+  - id: u3
+    type: mcq
+    concept: sql.having
+    prompt: >-
+      A colleague's version of your query gives the same four families on today's data, but when a new UHNW
+      family is onboarded with an empty account, it does not appear. Which change to their query is the most
+      likely fix?
+    options:
+      - "Replace HAVING with WHERE"
+      - "Start the joins from `clients` with LEFT JOINs and treat a missing sum as zero, `COALESCE(SUM(...), 0)`, so that the family keeps a row and its total compares as 0 rather than NULL"
+      - "Add `DISTINCT` to the SELECT"
+      - "Round `aum_usd` before comparing it with the threshold"
+    answer: 1
+    explain: >-
+      An inner join from holdings never produces a row for a family with no positions, and even with left
+      joins its `SUM` is NULL. `NULL < 20000000` is NULL, which `HAVING` treats as false, so the family
+      disappears from a list it belongs on, without an error. Keeping the row and saying what nothing means
+      fixes both.
+debrief: >-
+  The review combines everything in this lesson. The thresholds test a family's total, so they belong in
+  `HAVING`, each paired with its segment. The fee change is a conditional aggregate: one `SUM` whose `CASE`
+  picks a different rate for each account type. And the hidden cases were the two ways a correct-looking
+  list goes wrong: a family with nothing invested, which inner joins and NULL sums quietly drop, and
+  families on either side of a threshold only once their holdings are converted, which an unconverted sum
+  puts on the wrong side.

@@ -1,0 +1,3 @@
+def batches(items, size):
+    """Yield lists of up to `size` consecutive items from any iterable, each as soon as it is full."""
+    ...

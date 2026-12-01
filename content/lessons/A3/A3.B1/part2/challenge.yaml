@@ -1,0 +1,105 @@
+id: A3.B1.part2
+title: "Part 2: Repair the feed, correct the returns"
+type: boss
+brief_mode: specified
+npc: dev
+xp: 50
+datasets:
+  - v1/market/exports/prices_feed_with_gaps.csv
+  - v1/market/prices.csv
+  - v1/market/transactions.csv
+  - v1/market/accounts.csv
+concepts: [ds.imputation, ds.outlier_rules, ds.pandas_index, ds.pandas_resample, ds.pandas_pct_change, se.debugging, se.reproducibility]
+revisits: [ds.missing_data, ds.pandas_rolling, fin.compounding, fin.simple_return]
+limits: {run_s: 12, check_s: 8}
+brief: |
+  From January Dev stops keeping the price master, and the reporting system will read the vendor's feed,
+  and nothing else, for its twelve shares. Eleanor will agree only if the feed can be repaired on its own,
+  every repair is written down, and the returns built on it are right. Dev's specification:
+
+  > **`repair_prices(feed, actions)`** repairs the vendor's feed from the feed itself and the corporate
+  > actions calendar, and nothing else. `feed` is as `pd.read_csv("prices_feed_with_gaps.csv")` gives it,
+  > its rows in any order; `actions` as `pd.read_csv("corporate_actions.csv")` gives it. It returns two
+  > DataFrames, `(repaired, audit)`.
+  >
+  > `repaired` holds a close for every business day from the feed's first date to its last (a
+  > `DatetimeIndex`) and every ticker in the feed (columns in alphabetical order), with no missing values.
+  > The rules, applied in this order:
+  >
+  > 1. **Splits.** Every close before a split's effective date is divided by its ratio.
+  > 2. **Fat fingers.** A close that, after step 1, is between 5 and 20 times, or between a twentieth and
+  >    a fifth of, *both* the nearest delivered close before it and the nearest delivered close after it
+  >    was keyed with its decimal point one place out: divide (or multiply) it by 10. Likewise 50 to 200
+  >    for a factor of 100, and 500 to 2,000 for 1,000. A close with no delivered close on one side cannot
+  >    be confirmed and is left as delivered.
+  > 3. **Stale runs.** Four or more identical delivered closes in a row for one ticker are stale: the
+  >    first is genuine, the repeats are unknown.
+  > 4. **Estimates.** A close that is unknown (no row, an empty close, a stale repeat) is estimated on a
+  >    straight line between the nearest known closes either side, in proportion to the business days
+  >    between them. At the start or end of a series it takes the nearest known close. Estimates are not
+  >    rounded. This is a historical record, so using the close after a gap is legitimate here; in a
+  >    backtest it would not be.
+  >
+  > Volumes are not repaired, and not returned.
+  >
+  > `audit` has one row for every close in `repaired` that was estimated or changed, and for no other:
+  > columns `date`, `ticker`, `feed_close` (exactly as delivered, missing where nothing came),
+  > `repaired_close` and `cause`, in part 1's words: `missing row`, `missing close`, `stale`, `fat finger`
+  > or `unadjusted split`, the first in that order that applies. Sorted by date, then ticker; index from 0.
+  >
+  > **`valuation(transactions, prices, accounts)`** values accounts at every close. `transactions` is as
+  > `pd.read_csv("transactions.csv")` gives it; `prices` a wide table of closes shaped like `repaired`
+  > (business days by ticker), covering every share the accounts hold; `accounts` a list of account ids.
+  > It returns `(values, flows)`, two DataFrames indexed like `prices`, with one column per account in the
+  > order given:
+  >
+  > - `values`: cash (the running total of every amount the account has booked, up to and including that
+  >   date) plus, for each share, the quantity held (purchases less sales, up to and including that date)
+  >   times that day's close, in the account's currency. Transactions dated before the first date of
+  >   `prices` count: they built the account.
+  > - `flows`: that day's deposits plus withdrawals (withdrawals are negative), 0.0 on a day with none.
+  >
+  > **The reporting system's return code** is in your starter, exactly as it ran this year. It should
+  > compute the time-weighted returns defined in the briefing. `daily_returns(values, flows)` returns a
+  > row for every date of `values` except the first, NaN where the previous value is zero.
+  > `monthly_returns(values, flows)` compounds each calendar month's daily returns, labelled by the
+  > month's last day as `resample("ME")` labels it, NaN for a month with no measured day. Three lines are
+  > wrong. What I have seen:
+  >
+  > - On 16 December the Okafor family withdrew 330,000 EUR from ACC0026. The system shows the account
+  >   falling 9.3% that day and rising 9.5% the next. Nothing it held moved that much.
+  > - ACC0071, the Prescott family's account, opened on 31 March. Its March return is `inf`, its April
+  >   return -95%, and it shows 0.0% for each month before it existed.
+  > - ACC0015's monthly returns, compounded, give 21.2% for the period; its daily returns give 19.3%.
+  >
+  > Fix them where they are, keeping the names and arguments: the report pack calls them.
+  >
+  > Dev
+
+  The starter contains the reference solution to part 1 and the reporting system's code. Your audit trail
+  should name exactly the cells part 1's `reconcile_prices` found, without ever looking at the master.
+  Then show Eleanor what was at stake: each account's time-weighted return for the period priced from the
+  feed as delivered (the reports carried the last close forward over a gap), from your repaired feed, and
+  from the master, with every other share priced from the master each time.
+acceptance:
+  - "`repaired` has a close for each of 250 business days and 12 tickers; splits and fat fingers agree with the master to the cent"
+  - "Unknown closes are straight-line estimates; every other close is exactly the vendor's"
+  - "The audit trail lists the 163 repaired closes with what arrived, what replaced it and the cause, and matches part 1's reconciliation"
+  - "`valuation` values accounts from their whole history; the corrected return code nets flows on their own day, skips unopened days and compounds months"
+  - "Returns priced from your repaired feed agree with the master's within a basis point for every account"
+hints:
+  - "Two of the four repair rules decide what a close should have been, and two decide that it is not known at all. Keep those apart, and keep a note of the cause for every cell as you go: the audit trail is that note. For the return code, work one symptom at a time on a case small enough to calculate by hand."
+  - "Pivot the feed to dates by tickers and `reindex` it onto `pd.bdate_range(first, last)`: missing rows become NaN there. Within one ticker, `dropna()` gives the delivered closes in order, and `shift(1)` and `shift(-1)` give each one's nearest delivered neighbours. `(s != s.shift()).cumsum()` numbers runs of equal values; `groupby(run).transform(\"size\")` gives each run's length. `interpolate(method=\"linear\", limit_direction=\"both\")` draws the straight lines. For valuation, `pivot_table(..., aggfunc=\"sum\")`, `cumsum()`, and `reindex(dates, method=\"ffill\")`."
+  - "Repair: build a factor table from the actions and divide; for each ticker, compare each delivered close with its neighbours to find a power of ten, and mark the repeats of runs of four or more; mask the unknown cells and interpolate. Build the cause table with `np.select` in the brief's order, then flatten it, with the delivered and repaired closes beside it, and keep the cells that have a cause. Valuation: running totals of amounts by date and account, and of signed quantities by date, account and ticker, each read off at the price dates with a forward fill; multiply quantities by the matching closes and add up by account. Return code: on which day is the flow subtracted? What does dividing by a zero value give? And do returns add?"
+debrief: >-
+  The audit trail you built without the master named the same 163 cells as the reconciliation built with
+  it, which is the only kind of evidence that could persuade Eleanor to retire the master. Look at the
+  table you printed. Priced from the feed as delivered, ACC0054's return for the period was -8.7%; from
+  the repaired feed it is +14.6%, within a fraction of a basis point of the master. One corporate action,
+  never applied, was worth 23 percentage points on a family's report. The three keying errors behaved
+  differently. For most accounts they cancelled out, because a price ten times too high one day and back
+  the next cancels when daily returns compound. But where a deposit or withdrawal fell on the day of a
+  bad price, the error stayed in the period's return: 81 basis points for ACC0060, 52 for ACC0036. A
+  period return can neither vouch for the prices underneath it nor be trusted to cancel their errors,
+  which is why the repair is checked price by price and not only by its returns. And the reporting code's
+  three faults were each one line, each plausible, and each invisible in any account without flows.

@@ -1,0 +1,199 @@
+id: A5.1
+title: Relational databases and SQL fundamentals
+npc: dev
+location: data_eng
+estimated_minutes: 80
+
+ticket:
+  subject: Fourteen spreadsheets, three answers
+  summary: >-
+    The firm's holdings live in fourteen spreadsheets that disagree with each other. Dev has loaded the
+    clean data into one database, firm.db. Learn to ask it questions in SQL, and to handle the values
+    that are not there, so that each question has one answer.
+  dialog:
+    - who: dev
+      text: "I counted them last night. Fourteen spreadsheets hold some piece of the holdings book. Ask three of them what the Okafor trust owns and you get three answers."
+    - who: player
+      text: "Because each one keeps its own copy of the same facts."
+    - who: dev
+      text: "And every copy drifts. Camille changed an adviser in one sheet in March. The other five still have the old name."
+    - who: dev
+      text: "So Eleanor has given us a room and a database. Every client, account, position and trade, each stored once, in firm.db. The data engineering desk starts today, and you are on it."
+    - who: player
+      text: "Then nobody opens a spreadsheet to answer a question. They ask the database."
+    - who: dev
+      text: "In SQL. Which I can read about as well as I read Finnish. Teach me, and mind the empty cells: half my arguments with those spreadsheets were about cells that were blank."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: sql.relational_model
+    prompt: "The primary key of `holdings` is `(account_id, ticker)`. What does that guarantee?"
+    options:
+      - "Each ticker appears in `holdings` only once"
+      - "An account has at most one row for each security, so every position is stored in exactly one place"
+      - "The rows are stored sorted by account and then by ticker"
+      - "Every account holds every security"
+    answer: 1
+    explain: >-
+      A primary key is the column, or combination of columns, whose value identifies one row; the
+      database refuses a second row with the same key. Here it is the pair: ACC0053 can hold ELB in one row
+      only, while ELB itself appears once for every account that holds it, so the first option is false. A
+      key says nothing about order: a table is a set of rows, and order exists only when a query asks for
+      it with `ORDER BY`.
+  - id: q2
+    type: mcq
+    concept: sql.relational_model
+    prompt: >-
+      Dev wants the base currency of "the Lindqvist family" and runs
+      `SELECT client_id, name, base_currency FROM clients WHERE name LIKE 'Lindqvist%';`. Two rows come
+      back: Lindqvist Foundation (C003) and Lindqvist Estate (C031). What should he take from this?
+    code: |
+      SELECT client_id, name, base_currency
+      FROM clients
+      WHERE name LIKE 'Lindqvist%';
+    options:
+      - "The database has a duplicate client that should be deleted"
+      - "A name is a description, not an identifier. Two different clients share part of a name, so questions about one of them should use its key, `client_id`"
+      - "`LIKE` is unreliable and should be replaced with `=`"
+      - "He should add `LIMIT 1` so that only one Lindqvist comes back"
+    answer: 1
+    explain: >-
+      Nothing is wrong with the data: the foundation and the estate are two clients with two keys. The
+      mistake is asking by name, which is exactly how the spreadsheets came to disagree: two sheets
+      typed the same family differently, or one name covered two families. `LIMIT 1` would silently keep
+      whichever row the database met first, which is worse than two rows. Find the key once, then use it.
+  - id: q3
+    type: mcq
+    concept: sql.select
+    prompt: "This query runs in SQLite, but PostgreSQL rejects it with \"column cost_basis does not exist\". Why?"
+    code: |
+      SELECT ticker, quantity * average_cost AS cost_basis
+      FROM holdings
+      WHERE cost_basis > 1000000;
+    options:
+      - "PostgreSQL does not allow multiplication inside SELECT"
+      - "A query is evaluated FROM, then WHERE, then SELECT: the alias is created after WHERE has already run, so standard SQL cannot see it there. SQLite accepts it as an extension"
+      - "Aliases may only be used with GROUP BY"
+      - "The alias must be written in double quotes"
+    answer: 1
+    explain: >-
+      The written order (SELECT, FROM, WHERE) is not the order of evaluation. FROM picks the table, WHERE
+      filters its rows, and only then does SELECT compute expressions and give them names. ORDER BY runs
+      after SELECT, so it can use the alias. In WHERE, write the expression again:
+      `WHERE quantity * average_cost > 1000000`. That runs everywhere, and it cannot be confused with a
+      real column that happens to share the alias's name.
+  - id: q4
+    type: numeric
+    concept: sql.null_semantics
+    runnable: false
+    prompt: >-
+      `transactions` has 6,166 rows. 1,655 of them are cash movements (deposits, withdrawals and fees)
+      whose `ticker` is NULL, and 53 are lines for Aldermoor Systems (`ALD`). How many rows does this
+      query return?
+    code: |
+      SELECT transaction_id
+      FROM transactions
+      WHERE ticker <> 'ALD';
+    answer: 4458
+    tolerance: 0
+    explain: >-
+      6,166 - 53 - 1,655 = 4,458. For a cash movement, `NULL <> 'ALD'` is not TRUE but NULL: unknown,
+      because nothing is known about a value that is absent. WHERE keeps a row only when its condition is
+      TRUE, so every cash movement disappears along with the Aldermoor lines, and nothing says so. To keep
+      them, ask for them: `WHERE ticker IS NULL OR ticker <> 'ALD'`.
+  - id: q5
+    type: mcq
+    concept: sql.null_semantics
+    prompt: "Dev's list of tickers to leave out was pasted from a spreadsheet with one empty cell. What does this return?"
+    code: |
+      SELECT ticker, name
+      FROM securities
+      WHERE ticker NOT IN ('ALD', 'BWS', NULL);
+    options:
+      - "The 58 securities other than ALD and BWS"
+      - "All 60 securities, because NULL matches nothing"
+      - "No rows at all"
+      - "An error, because a list may not contain NULL"
+    answer: 2
+    explain: >-
+      `x NOT IN (a, b, NULL)` means `x <> a AND x <> b AND x <> NULL`. The last comparison is NULL for every
+      row, and TRUE AND NULL is NULL, so the condition is never TRUE and no row survives. (For ALD itself
+      the first comparison is FALSE, and FALSE AND anything is FALSE.) The same happens when the list comes
+      from a query whose column contains a NULL, which is the more dangerous case because you cannot see
+      the list.
+  - id: q6
+    type: mcq
+    concept: sql.null_semantics
+    prompt: >-
+      In pandas, `np.nan == np.nan` is `False` and `~(s > 3)` keeps the rows where `s` is NaN. Which
+      statement about SQL is right?
+    options:
+      - "`NULL = NULL` is TRUE, so NULLs can be found with `=`"
+      - "`NULL = NULL` is FALSE, and `NOT (x > 3)` keeps the rows where x is NULL, exactly as in pandas"
+      - "`NULL = NULL` is NULL (unknown), and so is `NOT (x > 3)` when x is NULL: WHERE drops those rows. Use `IS NULL` to find NULLs, as you used `isna()`"
+      - "SQL has no missing values; empty cells are stored as zero"
+    answer: 2
+    explain: >-
+      pandas has two truth values, so a comparison with NaN is simply False and its negation True. SQL has
+      three: TRUE, FALSE and NULL. A comparison involving NULL is NULL, its negation is still NULL, and WHERE
+      treats NULL like FALSE. That is why `= NULL` finds nothing and why `IS NULL`, the SQL counterpart of
+      `isna()`, exists. `COALESCE(x, 0)` plays the part of `fillna(0)`, and as in A3.6 it is a decision
+      about what the gap means, not a tidy-up.
+
+explore:
+  language: sql
+  datasets: [v1/firm.db]
+  intro: |
+    **The firm's database is open in front of you.** `firm.db` holds eight tables: `clients`, `accounts`,
+    `securities`, `holdings`, `transactions`, `prices`, `fundamentals` and `fx_rates`. The starter query
+    lists one account's movements in the second quarter of 2026. Run it, read the rows, then change it.
+
+    A script may hold several statements separated by semicolons; the Result tab shows the rows of the
+    last query. Nothing here is graded. Four experiments are waiting, each detected when you run a query
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: "Find this account's cash movements the way a spreadsheet would: replace the date condition with `ticker = NULL` and run. Then change `= NULL` to `IS NULL` and run again."
+      insight: >-
+        `= NULL` returns nothing, not even the deposit and the fee you can see in the starter's rows.
+        Comparing anything with NULL gives NULL, not TRUE, and WHERE keeps only TRUE. `IS NULL` is the
+        one test that asks whether a value is missing. It is the same lesson as `NaN == NaN` in pandas,
+        with a stricter penalty: no error, just an empty answer.
+    - id: e2
+      prompt: "Dev's exclusion list came from a spreadsheet with a blank cell. Run `SELECT ticker, name FROM securities WHERE ticker NOT IN ('ALD', 'BWS', NULL);` and count the rows. Then delete the NULL and run it again."
+      insight: >-
+        No rows, then 58. One NULL in a NOT IN list makes the condition unknown for every row, because
+        "not equal to an unknown value" cannot be proved. When the list comes from another query instead
+        of being typed, the NULL is invisible, so filter it out inside that query with
+        `WHERE ticker IS NOT NULL`.
+    - id: e3
+      prompt: "Give a computed column the name of a real column: `SELECT ticker, market_value / 1000000.0 AS market_value FROM holdings WHERE account_id = 'ACC0053' AND market_value > 3;` Look at the values: are they all above 3?"
+      insight: >-
+        Every position comes back, including ones worth 1.2 million. SQLite lets WHERE use a SELECT alias
+        (standard SQL and PostgreSQL do not), but when the alias shares its name with a real column, WHERE
+        sees the column: positions worth more than 3 dollars, not 3 million. WHERE runs before SELECT, so
+        repeat the expression there, `market_value / 1000000.0 > 3`, and the meaning is never in doubt.
+    - id: e4
+      prompt: "Run `SELECT client_id, name, onboarded FROM clients LIMIT 5;` Then add `ORDER BY onboarded DESC` before the `LIMIT` and run it again."
+      insight: >-
+        Without ORDER BY, LIMIT keeps the first five rows the database happens to meet, here the oldest
+        clients in key order; nothing promises that order tomorrow. With ORDER BY, the sort happens first
+        and LIMIT cuts the sorted list, so you get the five newest clients. "Top five" means nothing until
+        you say by what, and when two rows tie, add a second sort key so the answer is the same every time.
+
+capability:
+  id: firm_database_queries
+  name: The firm's database
+  description: >-
+    Questions about clients, accounts, positions and transactions are answered by a query against one
+    database instead of by fourteen spreadsheets, with missing values handled on purpose rather than by
+    accident.
+
+debrief:
+  - who: dev
+    text: "I asked the database what the Okafor trust owns, three times, from three machines. Same answer every time. I may frame it."
+  - who: dev
+    text: "And I have stopped writing equals NULL. I wrote it eleven times on Tuesday and got eleven empty results before I believed you."
+  - who: dev
+    text: "Next problem: Camille wants holdings with company names and values in dollars, which means two tables at once. You said that was called a join?"

@@ -1,0 +1,126 @@
+id: A5.12.apply
+title: Tests that return the rows at fault
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [sql.dbt_tests]
+revisits: [sql.quality_checks, sql.data_lineage, sql.star_schema]
+datasets: [v1/firm.db]
+limits: {run_s: 20, check_s: 15, cpu_s: 90, wall_s: 90}
+brief: |
+  Tobias Harrow has read the nine models and is not reassured.
+
+  > A report that builds is not a report that is right. Every model now comes with a declaration of what
+  > must be true of it, in `models/schema.json`: which columns are unique, which may never be empty, which
+  > values are allowed, which keys must exist in another model. I want those declarations run as tests
+  > after every build, dbt's way: each test is a query that returns the rows at fault, and it passes when
+  > it returns none.
+  >
+  > **`test_sql(model, column, test)`** returns the text of one `SELECT` on the built `model`. `test` is
+  > written as in the schema file: `"unique"`, `"not_null"`, `{"accepted_values": {"values": [...]}}` or
+  > `{"relationships": {"to": parent_model, "field": parent_column}}`. Its rows are the failures:
+  >
+  > | Test | One row for each | First column |
+  > |---|---|---|
+  > | `unique` | value that appears more than once | the value |
+  > | `not_null` | row whose `column` is NULL | any |
+  > | `accepted_values` | distinct value that is not in the list | the value |
+  > | `relationships` | row whose value has no equal in the parent's field | the value |
+  >
+  > NULLs are `not_null`'s business: `unique`, `accepted_values` and `relationships` never report a NULL.
+  > Allowed values are text, and some contain an apostrophe. And remember what A5.1 taught about `NOT IN`
+  > and a list that holds a NULL.
+  >
+  > **`run_tests(schema, conn)`** runs every test in the schema (the dict that `json.load` gives) on the
+  > open connection and returns a list with one dict per test, in the schema's order of models, columns and
+  > tests: `{"model": ..., "column": ..., "test": ..., "failures": ...}`, where `test` is the test's name
+  > (`"unique"`, `"not_null"`, `"accepted_values"` or `"relationships"`) and `failures` the number of rows
+  > its query returned.
+  >
+  > T.H.
+
+  Dev has packaged your runner as the module `vhdbt` in your workspace: `vhdbt.read_project("models")` and
+  `vhdbt.run_project(project, conn)` build the models into `firm.db`. Build them, run the tests, and read
+  the result: the questions after you pass are about what the tests found.
+acceptance:
+  - "`test_sql` returns one query per test whose rows are exactly the failures, with NULLs left to `not_null`"
+  - "`accepted_values` copes with a value containing an apostrophe; `relationships` still finds orphans when the parent column holds a NULL"
+  - "`run_tests` returns one dict per declared test, in the schema's order, with the number of failing rows"
+hints:
+  - "Each test is a question whose answer should be \"nothing\". For each of the four, ask: which rows break the rule, and which rows (the NULLs) are deliberately somebody else's problem?"
+  - "`GROUP BY ... HAVING COUNT(*) > 1` for `unique`; `IS NULL` for `not_null`; `NOT IN (...)` over a list you build yourself for `accepted_values`, with every `'` inside a value doubled; a `LEFT JOIN` to the parent with `WHERE parent.field IS NULL` for `relationships`. `run_tests` is three nested loops over models, columns and tests."
+  - "A test written as a string has no options; one written as a dict has a single key, its name, whose value holds the options (`next(iter(test.items()))` gives both). Exclude NULLs with `column IS NOT NULL` in `unique`, `accepted_values` and `relationships`. For `relationships`, an anti-join is safe where `NOT IN (SELECT field FROM parent)` is not: if the parent's field holds one NULL, `NOT IN` is never true and the test passes whatever the data. Quote a text value as `\"'\" + value.replace(\"'\", \"''\") + \"'\"`."
+  - |
+    ```
+    test_sql(model, column, test):
+        name, options = the test's name and its options (none for a string)
+        unique          -> select column, count(*) from model where column is not null
+                           group by column having count(*) > 1
+        not_null        -> select * from model where column is null
+        accepted_values -> select column, count(*) from model
+                           where column is not null and column not in (quoted values) group by column
+        relationships   -> select child.column from model as child
+                           left join parent on child.column = parent.field
+                           where child.column is not null and parent.field is null
+
+    run_tests(schema, conn):
+        for each model, each of its columns, each of that column's tests:
+            failures = number of rows test_sql(...) returns
+            append {model, column, test name, failures}
+    ```
+  - |
+    ```python
+    def run_tests(schema, conn):
+        results = []
+        for model in schema["models"]:
+            for column in model["columns"]:
+                for test in column["tests"]:
+                    sql = test_sql(model["name"], column["name"], test)
+                    ...
+        return results
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.data_lineage
+    prompt: >-
+      `not_null` on `fct_positions.market_value_usd` fails for 324 rows, every one of them in a US dollar
+      account. Which model do you open first?
+    options:
+      - "`fct_positions`, because that is where the test failed"
+      - "`stg_fx_latest`, the model upstream of `fct_positions` that supplies the rate: a NULL value in dollars, only for dollar accounts, says the dollar rate is missing. It has no row for USD"
+      - "`exposure_report`, because it is the model people read"
+      - "`stg_holdings`, because the market values come from there"
+    answer: 1
+    explain: >-
+      A test fails where a rule is broken, which is often downstream of where the mistake was made. Lineage
+      narrows the search: `market_value_usd` is `market_value` times a rate, the market values are present,
+      and only dollar accounts are affected, so the rate is missing, and the rate comes from `stg_fx_latest`.
+      Its own tests passed: every row it has is unique, present and allowed. A missing row breaks no rule on
+      the rows that exist, which is why the test that caught it sits one model further on.
+  - id: u2
+    type: mcq
+    concept: sql.star_schema
+    prompt: >-
+      `unique` on `dim_security.ticker` reports 60 failing values: the dimension has two rows per security,
+      one for each of the last two price dates. No test on `exposure_report` failed for that reason. What did
+      the duplication do to the report?
+    options:
+      - "Nothing, because the report groups by sector"
+      - "It doubled every value in the report: each position joined two security rows. The weights still add up to one per client, and doubled numbers are neither NULL nor duplicated, so no generic test notices; only a test that compares the report's total with the positions' total would"
+      - "It removed half the securities from the report"
+      - "It made the report fail to build"
+    answer: 1
+    explain: >-
+      A fan-out multiplies every measure without leaving a trace that a generic test can see. This is the
+      sense in which passing tests mean only that the rules you wrote hold. The cure is a test of the
+      property that matters, such as "the report's total equals the positions' total", written as a query
+      that returns the clients for whom it does not; and a `unique` test on every dimension's key, which is
+      what caught it here.
+debrief: >-
+  Five tests failed on Dev's nine scripts: a lower-cased segment, a dimension with two rows per security, a
+  client missing from the client dimension, and a missing dollar rate seen twice, in the positions and again
+  in the report. Each would have reached a client's exposure figures without an error. Notice that most of
+  your tests are one line of SQL with a column name in it, and that the failing rows are the start of the
+  investigation, not just a count: the 60 duplicated tickers and the 11 orphaned positions are lists someone
+  can act on.

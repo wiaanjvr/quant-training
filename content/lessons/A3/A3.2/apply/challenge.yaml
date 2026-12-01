@@ -1,0 +1,90 @@
+id: A3.2.apply
+title: The drawdown screen, before the kettle boils
+type: data
+brief_mode: scaffolded
+npc: tobias
+concepts: [ds.numpy_vectorisation, ds.numpy_random]
+revisits: [py.accumulators, fin.compounding, ds.numpy_arrays]
+datasets: [v1/market/prices.csv]
+limits: {check_s: 6}
+brief: |
+  Tobias screens out any name whose worst fall from a peak breaches his limit, and he moves the limit
+  often. His notebook works out drawdowns one price at a time; it is in your workspace as
+  `tobias_notebook.py`, and the starter imports its `drawdowns_loop` so that you can compare your results
+  with it and time them against it. Its answers are right. It is only slow.
+
+  Ingrid Solberg has a second question. For a portfolio with a given average daily return and volatility,
+  how often would a year contain a fall from peak that breaches the limit? Nobody can answer that from one
+  history, so she wants it simulated, and simulated so that she can reproduce every figure in her paper.
+
+  Write four functions. Drawdowns are decimals, `price / running peak - 1`, so 0.0 on a new high and
+  negative below it, as in A1.4.
+
+  **`drawdowns(closes)`** returns the same `(T, n)` array as `drawdowns_loop(closes)`, for any number of
+  days and tickers, and on the firm's price matrix it must be **at least five times faster** than
+  `drawdowns_loop`.
+
+  **`max_drawdowns(closes)`** returns each column's worst drawdown, shape `(n,)`.
+
+  **`simulate_paths(seed, paths, days, mean, vol)`** returns an array of shape `(days + 1, paths)`: one
+  column per simulated path of a portfolio's value, starting at `1.0` in the first row. Draw all the daily
+  returns at once as `np.random.default_rng(seed).normal(mean, vol, size=(days, paths))`, exactly so, and
+  compound each path down its column.
+
+  **`breach_share(values, limit)`** takes an array of value paths, one column per path and one row per
+  day (such as the output of `simulate_paths`), and returns the fraction of paths whose worst drawdown is
+  at or below `limit`, for example `-0.15`, as a float between 0 and 1.
+
+  `values` from `simulate_paths` has the same layout as `closes`: time down the rows, one series per
+  column. That is not a coincidence, and it should save you some work.
+acceptance:
+  - "`drawdowns(closes)` matches `drawdowns_loop(closes)` and is at least five times faster on the price matrix"
+  - "`max_drawdowns(closes)` is one value per ticker, never above zero"
+  - "`simulate_paths(seed, paths, days, mean, vol)` has shape `(days + 1, paths)`, a first row of ones, and the same numbers for the same seed"
+  - "`breach_share` counts a fall from the starting value as a drawdown, and returns a fraction"
+hints:
+  - "Tobias's loop keeps two accumulators for every ticker: the running peak, and the drawdown against it. Which one is the expensive one to vectorise, and does NumPy already have it?"
+  - "`np.maximum.accumulate(closes, axis=0)` is the running peak of every column at once. `.min(axis=0)` collapses the days. `np.cumprod(1 + r, axis=0)` compounds every path at once, and `np.concatenate` puts a row of ones on top. The mean of a boolean mask is a fraction."
+  - "`drawdowns`: divide the prices by their running peak, which has the same shape, and subtract one. `max_drawdowns`: the minimum of the drawdowns down the days. `simulate_paths`: make the generator from the seed, draw the `(days, paths)` returns, take the cumulative product of their growth factors down axis 0, and put a row of ones, `np.ones((1, paths))`, in front. `breach_share`: the worst drawdown of each path is `max_drawdowns(values)`; compare it with the limit and average the mask."
+  - |
+    ```
+    drawdowns:       peaks = running maximum of closes down the days
+                     give back closes / peaks - 1
+    simulate_paths:  rng = generator from seed
+                     returns = rng.normal(mean, vol, size=(days, paths))
+                     grown = running product of (1 + returns) down the days
+                     give back a row of ones stacked on top of grown
+    breach_share:    worst = max_drawdowns(values); give back the fraction of worst at or below limit
+    ```
+  - |
+    ```python
+    def drawdowns(closes):
+        return closes / np.maximum.accumulate(closes, axis=0) - 1
+    ```
+    `simulate_paths` ends with
+    `np.concatenate((np.ones((1, paths)), np.cumprod(1 + returns, axis=0)))`: arrays joined along axis 0
+    need the same number of columns.
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.numpy_random
+    prompt: "With seed 2026, 10,000 paths of 261 days, a mean of 0.0003 and a volatility of 0.009, `breach_share` gives 0.3254 for a limit of -0.15. A colleague runs it with seed 7 and gets 0.3301. What should Ingrid's paper say?"
+    options:
+      - "0.3301, because a later run is more up to date"
+      - "0.3254, and the colleague has made a mistake, since the code is the same"
+      - "About a one-in-three chance under these assumptions, quoting 0.3254 with the seed, the number of paths and the inputs, so that anyone can reproduce it, and noting that another seed moves it by a few tenths of a percentage point"
+      - "Whichever seed gives the lower figure, since a lower risk is easier to explain to clients"
+    answer: 2
+    explain: >-
+      Both runs are correct: each is an estimate from a different sample of 10,000 simulated years, and
+      they differ by about one standard error. The seed's job is to make the quoted figure reproducible,
+      not to make it exact. Recording the seed, the path count and every input is the audit trail;
+      choosing the seed for the answer it gives is cherry-picking, and the figure is a property of the
+      assumed normal returns, not a forecast of what markets will do.
+debrief: >-
+  The vectorised drawdown is one line because the expensive accumulator in Tobias's loop, the running
+  peak, already exists as `np.maximum.accumulate`, and the rest is a division of two arrays of the same
+  shape. Notice how `breach_share` came for nothing: simulated paths laid out with time down the rows are
+  just another price matrix, so `max_drawdowns` works on them unchanged. Notice also the row of ones at
+  the top of each path. Without it, a path that falls on its first day has no peak to fall from, and the
+  breach share is understated. The check for a path of a single day was there to catch exactly that.

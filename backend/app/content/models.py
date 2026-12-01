@@ -53,6 +53,7 @@ class Module(Strict):
     requires: list[str] = Field(default_factory=list)
     independence: Independence = "guided"
     outcome: str = ""
+    environment: str | None = None  # workstation backdrop; defaults to the track's
     lessons: list[LessonRef] = Field(default_factory=list)
     track: str = ""
 
@@ -87,6 +88,9 @@ class Question(Strict):
     tolerance: float = 1e-6
     explain: str
     concept: str | None = None
+    # False when `code` is illustrative and depends on files or on the player's own functions, so the
+    # test suite cannot run it to confirm the answer key.
+    runnable: bool = True
 
 
 class DialogLine(Strict):
@@ -113,6 +117,11 @@ class Explore(Strict):
     starter: str = ""
     experiments: list[Experiment] = Field(default_factory=list)
     checks_source: str = ""
+    language: Literal["python", "sql"] = "python"
+    datasets: list[str] = Field(default_factory=list)
+    files: dict[str, str] = Field(default_factory=dict)  # workspace name -> absolute source path
+    sandbox: dict[str, bool] = Field(default_factory=dict)
+    setup_sql: str = ""
 
 
 class Capability(Strict):
@@ -140,6 +149,11 @@ class Challenge(Strict):
     limits: dict[str, float] = Field(default_factory=dict)
     datasets: list[str] = Field(default_factory=list)
     quality: dict[str, bool] = Field(default_factory=dict)
+    language: Literal["python", "sql"] = "python"
+    files: dict[str, str] = Field(default_factory=dict)  # workspace name -> absolute source path
+    sandbox: dict[str, bool] = Field(default_factory=dict)  # e.g. {processes: true}
+    setup_sql: str = ""  # SQL challenges: tables and rows created before the player's script runs
+    check_after_error: bool = False  # run the checks even when the player's code or SQL raised (s.error holds it)
     starter: str = ""
     solution: str = ""
     checks_source: str = ""

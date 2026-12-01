@@ -1,0 +1,43 @@
+id: R.model_portfolio_check
+title: The model that added up to 104%
+type: review
+brief_mode: scaffolded
+npc: camille
+concepts: [py.validation, py.exceptions]
+brief: |
+  > The advisers keep our model portfolios in a spreadsheet: asset class against target weight. Last
+  > quarter "Balanced" added up to 104% and went into three client proposals before anybody added it up.
+  > A favour, before this quarter's go out.
+  >
+  > **`target_amounts(weights, portfolio_value)`** takes one model, a dict of asset class to target
+  > weight as a decimal, and the value of a client's portfolio. It returns a new dict of asset class to
+  > target amount: weight times value, in the portfolio's currency. It raises a `ValueError` instead if
+  > - `portfolio_value` is zero or negative;
+  > - the model is empty;
+  > - any weight is below 0 or above 1, in which case the message names the asset class;
+  > - the weights do not add up to 1. Allow a difference of up to 0.0001 either way: the weights are
+  >   typed to four decimal places, and floats do not add exactly.
+  >
+  > **`proposal_amounts(models, portfolio_value)`** takes the whole sheet, a dict of model name to
+  > weights, and returns a dict of model name to that model's target amounts. A proposal shows every
+  > model side by side, so this one is all or nothing: if any model is refused, raise a `ValueError`
+  > whose message begins with the model's name and a colon and then gives the reason `target_amounts`
+  > raised, for example `Balanced: weights add up to 1.0400, not 1`. I need to know which model to send
+  > back.
+  >
+  > Camille
+acceptance:
+  - "`target_amounts` returns weight times value for each asset class, in a new dict"
+  - "A non-positive value, an empty model, a weight outside 0 to 1, or weights not summing to 1 within 0.0001 raises `ValueError`"
+  - "`proposal_amounts` returns every model's amounts, or raises `ValueError` beginning with the failing model's name and carrying the original reason"
+hints:
+  - "One function knows the rules for a single model. The other knows which model it is looking at. When the first one refuses, what does the second need to add before passing the refusal on?"
+  - "Guard clauses that `raise ValueError(...)`, with `abs(total - 1) > 0.0001` for the sum. In `proposal_amounts`, a `try` around the call and `except ValueError as error`, whose handler raises a new `ValueError` built from the model's name and `str(error)`, using `from error` to keep the cause."
+  - "`target_amounts`: refuse a value at or below zero, then an empty dict; loop over the items and refuse any weight below 0 or above 1, naming its asset class; add up the weights and refuse a total further than 0.0001 from 1; only then build and return the new dict. `proposal_amounts`: for each name and model, try to compute its amounts and store them under the name; if that raises `ValueError`, raise another whose message is the name, a colon, a space and the original message. Do not carry on to the next model."
+debrief: >-
+  The same refusal was handled in two different places. `target_amounts` knew what was wrong but not which
+  model it had been given; `proposal_amounts` knew the name and nothing about the rules. Catching the
+  exception, adding what only the caller knows, and raising it again is how an error message gathers
+  context on its way up. Note also what you did not do: you did not skip the bad model. A feed loader's
+  job is to keep the good rows and list the rest. Here a pack with one model quietly missing would have
+  been worse than no pack.

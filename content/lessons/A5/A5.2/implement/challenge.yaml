@@ -1,0 +1,60 @@
+id: A5.2.implement
+title: The Okafor family in dollars
+type: data
+brief_mode: scaffolded
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.inner_outer_joins, sql.join_cardinality]
+revisits: [ds.pandas_merge, sql.relational_model, sql.null_semantics, se.assertions]
+brief: |
+  The Okafor Family Trust's trustees meet next week, and Camille Laurent wants one table of everything
+  the family owns, in one currency. The family (client `C012`) has three accounts, in euros, sterling and
+  US dollars, and each account holds securities listed in its own currency.
+
+  Return **one row per position held by the family**, valued in US dollars at the rates of
+  **30 October 2026**, with these columns in this order:
+
+  | Column | Meaning |
+  |---|---|
+  | `account_id`, `ticker`, `market_value` | from `holdings`; `market_value` is in the account's currency |
+  | `name` | the company's name, from `securities` |
+  | `currency` | the account's currency |
+  | `usd_per_unit` | US dollars per unit of that currency on 30 October 2026, from `fx_rates`; **1.0** for a dollar account |
+  | `market_value_usd` | the market value converted to US dollars |
+
+  The order of the columns is `account_id, ticker, name, currency, market_value, usd_per_unit,
+  market_value_usd`. Sort the rows by `market_value_usd`, largest first (no two positions tie). Every
+  position must appear exactly once, the dollar ones included, and the local-currency values must still
+  agree with `holdings` to the cent when you are done. Column names and row order are part of the
+  specification.
+acceptance:
+  - "All 25 of the family's positions, each exactly once, found through `accounts` by `client_id`"
+  - "Rates of 30 October 2026, with 1.0 for the dollar account, whose currency has no row in `fx_rates`"
+  - "`market_value_usd` is the market value times the rate, unrounded"
+  - "Seven columns as specified, sorted by `market_value_usd`, largest first"
+hints:
+  - "Which tables hold the pieces? Before you join `fx_rates`, ask how many rows it has for one currency, which columns identify one rate, and whether every currency in the family's accounts has a row at all."
+  - "`JOIN ... ON` with table aliases for `accounts` and `securities`; a `LEFT JOIN` to `fx_rates` whose ON condition names both parts of its key; `COALESCE` for the missing dollar rate."
+  - "Start from `holdings`, join `accounts` on `account_id` (it gives the family and the currency) and `securities` on `ticker` (the name). Join `fx_rates` with a LEFT JOIN on the account's currency and the date, so the dollar positions survive with a NULL rate, then replace that NULL with 1.0. Filter on the family's `client_id`. Count the rows: the family holds 25 positions."
+  - |
+    ```
+    FROM holdings h
+      JOIN accounts a       ON same account
+      JOIN securities s     ON same ticker
+      LEFT JOIN fx_rates f  ON same currency AND date is 2026-10-30
+    WHERE a.client_id is C012
+    SELECT ..., rate or 1.0 AS usd_per_unit, market value times that AS market_value_usd
+    ORDER BY market_value_usd, largest first
+    ```
+  - |
+    ```sql
+    LEFT JOIN fx_rates AS f ON f.currency = a.currency AND f.date = '2026-10-30'
+    ```
+    In SELECT, `COALESCE(f.usd_per_unit, 1.0)` is the rate for every row, dollar rows included.
+debrief: >-
+  Each of your joins had a different shape. `accounts` and `securities` are many-to-one lookups, so they
+  could not add rows; `fx_rates` was a lookup only because the ON clause named its whole key, and a LEFT
+  JOIN because one currency has no row by design. The family is worth about 38.07 million dollars in
+  securities, and the inner-join version of this query would have reported 13.9 million without a word:
+  the dollar account, the largest of the three, would simply not have been there.

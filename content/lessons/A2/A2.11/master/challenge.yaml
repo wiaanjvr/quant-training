@@ -1,0 +1,120 @@
+id: A2.11.master
+title: "Assessment: the Monday watchlist refresh"
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [py.gil, py.thread_pools, py.multiprocessing]
+revisits: [py.pure_functions, py.context_managers, py.references, py.optimisation]
+sandbox: {processes: true}
+brief: |
+  Tobias Harrow has seen what the risk run does to a monitor graph and wants the same for Research. His
+  specification says what the refresh must do and nothing about how.
+
+  > Every Monday we refresh the watchlist: download each company's fundamentals from Castlegate Data,
+  > then run the valuation simulation on it. It does one company at a time and takes most of the
+  > morning. Dev put the whole thing on threads. The downloads got quicker, the valuations did not, and
+  > twice we went over the download allowance in our contract. I want it done properly.
+  >
+  > **`refresh(tickers, download, allowance, connections=4, workers=4)`**
+  >
+  > *Downloads.* `download(ticker)` waits on Castlegate and returns a `Fundamentals` record, or raises
+  > `ConnectionError`. The waits are to overlap, with never more than `connections` downloads in flight.
+  > One failed download must not cost us the others.
+  >
+  > *Allowance.* `allowance.read()` returns the number of downloads we have left today and
+  > `allowance.write(n)` stores a new figure. The sheet lives on the shared drive, so each takes a moment.
+  > Every call to `download` uses one unit, whether or not it succeeds. `download` must never be called
+  > once the allowance is spent: the tickers that miss out are reported, not fetched. Which tickers miss
+  > out is for you to decide; how many is not. When `refresh` returns, the sheet shows what is left.
+  >
+  > *Valuations.* `researchlib.value_range(fundamentals)` is pure Python and keeps a core busy for as
+  > long as it runs. Whenever there are two or more companies to value, and `workers` is at least 2, the
+  > valuations are to run in worker processes: more than one of them, never more than `workers`.
+  >
+  > *Report.* Return a dict with two entries. `"valuations"` maps each valued ticker to its `Valuation`.
+  > `"failed"` maps every other ticker to the reason: `"no allowance"`, or the text of the
+  > `ConnectionError`. Both in watchlist order. Every ticker appears in exactly one of them.
+  >
+  > T.H.
+
+  `researchlib.py` is in your workspace, and its docstrings describe `Fundamentals`, `Valuation` and
+  `value_range`. Every `Valuation` records the id of the process that computed it. Create process pools
+  with `multiprocessing.get_context("fork")`.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you built for Dev and Ingrid.
+acceptance:
+  - '`refresh` returns `{"valuations": {...}, "failed": {...}}`, both in watchlist order, with every ticker in exactly one of them'
+  - "Downloads overlap, never more than `connections` at once, and a `ConnectionError` is reported under its ticker without losing the others"
+  - "`download` is called at most once per ticker and never once the allowance is spent; the sheet finishes showing exactly what is left and never goes negative"
+  - "With two or more companies to value and `workers` of two or more, the valuations run in more than one worker process, never more than `workers`, and never in the calling process"
+  - "Hidden cases include mornings with little or nothing to value, and a busy one with everything going wrong at once"
+hints:
+  - "Sort the three jobs by what they spend their time on: waiting, computing, or changing something shared. Each has a different tool, and one of them may need no concurrency at all if you choose where it happens."
+  - "`ThreadPoolExecutor(max_workers=connections)` for the downloads, with `submit` and `future.result()` so that each `ConnectionError` is caught on its own. `ProcessPoolExecutor` with the fork context for `value_range`, which is already a top-level function. For the allowance, either a `threading.Lock` around each read-and-write, or a decision taken in the main thread before any worker thread exists."
+  - "Do the three stages one after another. First the allowance: read it once, decide which tickers can be afforded, write back what will be left, and mark the rest as `\"no allowance\"`. Then the downloads: submit the affordable tickers to a thread pool, keep the futures in watchlist order, and collect each result in a `try`, keeping the records that arrive and the text of each `ConnectionError`. Then the valuations, once the thread pool has closed: map `value_range` over the records on a process pool, unless there are fewer than two, in which case a plain loop will do and an empty list must not start a pool at all. Build both dicts by walking the watchlist, so that they come out in its order."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.gil
+    prompt: >-
+      Dev's first version ran the valuations on a pool of eight threads, on a machine with eight idle
+      cores. They took as long as running them one after another. Why?
+    options:
+      - "Eight threads is too few; with eighty the valuations would have overlapped"
+      - "CPython's global interpreter lock lets only one thread execute Python bytecode at a time, and `value_range` never waits, so the eight threads took turns on one core"
+      - "Threads cannot call functions that were imported from another module"
+      - "The thread pool was starved of memory, because every thread received a copy of the fundamentals"
+    answer: 1
+    explain: >-
+      Threads gain time only while they wait, because a waiting thread releases the GIL and lets another
+      run. `value_range` is pure Python arithmetic: it never waits, so at any instant exactly one of the
+      eight threads was computing. More threads change nothing. Threads also share memory and copy
+      nothing, which is why they are cheap, and why they were the right tool for the downloads.
+  - id: u2
+    type: mcq
+    concept: py.multiprocessing
+    prompt: >-
+      With `workers=4` the valuation stage ran 3.2 times faster than with one process. Tobias asks whether
+      `workers=8` will therefore make it 6.4 times faster. What do you tell him?
+    options:
+      - "Yes: the speed-up is 0.8 per worker, so eight workers give 6.4"
+      - "Yes, and sixteen workers would give 12.8 on the same machine"
+      - "That 3.2 describes this machine, this watchlist and four workers. Start-up, pickling and the parts of the job that stay sequential do not shrink as workers are added, and beyond the number of cores extra workers add nothing. The only way to know is to measure it"
+      - "No: process pools stop working above four workers"
+    answer: 2
+    explain: >-
+      A measured speed-up is an observation, not a law. Some of the run is not parallel at all: starting
+      the workers, pickling records out and results back, building the report. That fixed part takes a
+      larger share of the total each time the parallel part is halved, so the gain flattens. And a
+      CPU-bound job cannot use more workers than the machine has cores. Extrapolating one ratio in a
+      straight line is the same mistake as extrapolating one good year of returns.
+  - id: u3
+    type: mcq
+    concept: py.gil
+    prompt: >-
+      Two designs for the allowance pass every check. In the first, each worker thread reads the sheet,
+      subtracts one and writes it back, holding a lock while it does. In the second, the main thread reads
+      the sheet once, decides which tickers to fund and writes the new figure before any download starts.
+      Why does the second need no lock?
+    options:
+      - "Because the GIL makes a read followed by a write atomic in the main thread"
+      - "Because the sheet is only ever touched by one thread, so there is no other thread to interleave with its read and its write"
+      - "Because locks are only needed when processes are involved"
+      - "Because `allowance.write` is slow, and slow calls cannot race"
+    answer: 1
+    explain: >-
+      A race needs two threads working on the same state at the same time. In the second design the
+      worker threads never see the sheet: one thread reads it, decides and writes, and the decision is
+      handed to the workers as plain data. Not sharing is the simplest way to be safe, and usually the
+      fastest, since nothing queues for a lock. The GIL has nothing to do with it: it never makes a
+      read-then-write atomic, and a slow call in the middle is exactly what gives a race room to happen.
+debrief: >-
+  Three stages, three treatments. The downloads wait, so they went on threads, sized by the vendor's
+  connection limit. The valuations compute, so they went to processes, started only after the thread pool
+  had closed and only when there was something to share out. And the allowance, the one piece of shared
+  state, is handled in the reference by a single thread before any other exists, which needs no lock at
+  all. If you guarded the sheet with a lock inside each worker, that passes too; compare the two and ask
+  which you would rather debug at seven on a Monday. The hidden mornings were the dull ones: nothing to
+  download, nothing to value, one company getting through. Concurrent code fails at its edges at least as
+  often as in its middle.

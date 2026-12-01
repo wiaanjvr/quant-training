@@ -17,12 +17,16 @@ from __future__ import annotations
 import base64
 import builtins
 import contextlib
+import importlib.abc
+import importlib.util
 import inspect
 import io
 import json
 import linecache
 import os
+import re
 import reprlib
+import shutil
 import signal
 import sys
 import time
@@ -77,11 +81,16 @@ _PATH_EVENTS = {
 }
 
 
+_DEVICES = {"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
+
+
 def _inside_roots(path) -> bool:
     try:
         real = os.path.realpath(os.fspath(path))
     except TypeError:
         return True  # file descriptors and other non-path targets
+    if os.fspath(path) in _DEVICES or real in _DEVICES:
+        return True  # libraries (pytest, logging) legitimately open the null device
     return any(real == root or real.startswith(root + os.sep) for root in _guard["roots"])
 
 
@@ -302,6 +311,11 @@ def inspect_namespace(ns: dict, limit: int = 80) -> list[dict]:
     for name, value in list(ns.items()):
         if name.startswith("_"):
             continue
+        if isinstance(value, (types.FunctionType, types.BuiltinFunctionType, type)):
+            if getattr(value, "__module__", None) != "__main__":
+                continue  # imported, not something the player wrote
+        if type(value).__name__ == "_Feature":
+            continue  # `from __future__ import ...`
         entry = describe_value(name, value)
         if entry is not None:
             out.append(entry)
@@ -311,10 +325,12 @@ def inspect_namespace(ns: dict, limit: int = 80) -> list[dict]:
 
 
 def collect_figures(limit: int = 6) -> list[str]:
+    """Render the open figures. They stay open, so that checks can inspect them (`plt.gcf()`)."""
     plt = sys.modules.get("matplotlib.pyplot")
     if plt is None:
         return []
     figures = []
+    current = plt.gcf().number if plt.get_fignums() else None
     for number in plt.get_fignums()[:limit]:
         try:
             buffer = io.BytesIO()
@@ -322,9 +338,215 @@ def collect_figures(limit: int = 6) -> list[str]:
             figures.append(base64.b64encode(buffer.getvalue()).decode("ascii"))
         except Exception:
             continue
-    with contextlib.suppress(Exception):
-        plt.close("all")
+    if current is not None:
+        plt.figure(current)
     return figures
+
+
+# --------------------------------------------------------------------------- plotly
+
+_shown_figures: list = []
+
+
+class _PlotlyShowPatch(importlib.abc.MetaPathFinder):
+    """Make ``fig.show()`` hand the figure to the workstation instead of trying to open a browser."""
+
+    def find_spec(self, name, path, target=None):
+        if name != "plotly.basedatatypes":
+            return None
+        sys.meta_path.remove(self)
+        spec = importlib.util.find_spec(name)
+        if spec is None or spec.loader is None:
+            return spec
+        original = spec.loader.exec_module
+
+        def exec_module(module):
+            original(module)
+            module.BaseFigure.show = lambda figure, *args, **kwargs: _shown_figures.append(figure)
+
+        spec.loader.exec_module = exec_module
+        return spec
+
+
+def collect_plotly(ns: dict, limit: int = 4, max_chars: int = 1_500_000) -> list[dict]:
+    base = sys.modules.get("plotly.basedatatypes")
+    if base is None:
+        return []
+    figures = list(_shown_figures)
+    for value in list(ns.values()):
+        if isinstance(value, base.BaseFigure) and not any(value is f for f in figures):
+            figures.append(value)
+    out = []
+    for figure in figures[:limit]:
+        try:
+            text = figure.to_json()
+        except Exception:
+            continue
+        if len(text) <= max_chars:
+            out.append(json.loads(text))
+    return out
+
+
+# --------------------------------------------------------------------------- sql
+
+_SQL_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
+_SQL_LEAD = re.compile(r"(?:\s|--[^\n]*|/\*.*?\*/)*", re.S)
+
+
+def split_sql(source: str) -> list[tuple[int, str]]:
+    """Split a script into statements, keeping the line each one starts on.
+
+    Splits at every semicolon that SQLite itself says ends a complete statement, so several statements on
+    one line, semicolons inside strings and comments, and trigger bodies are all handled as SQLite would.
+    """
+    import sqlite3
+
+    statements: list[tuple[int, str]] = []
+    buffer: list[str] = []
+    line = 1
+    start_line: int | None = None
+    for char in source:
+        if start_line is None and not char.isspace():
+            start_line = line
+        buffer.append(char)
+        if char == "\n":
+            line += 1
+        if char == ";":
+            text = "".join(buffer)
+            if sqlite3.complete_statement(text):
+                if _SQL_COMMENT.sub("", text).strip(" \t\r\n;"):
+                    lead = _SQL_LEAD.match(text).group()  # report the line of the SQL, not of a comment above it
+                    statements.append(((start_line or line) + lead.lstrip(" \t").count("\n"), text.strip()))
+                buffer = []
+                start_line = None
+    rest = "".join(buffer)
+    if _SQL_COMMENT.sub("", rest).strip(" \t\r\n;"):
+        lead = _SQL_LEAD.match(rest).group()
+        statements.append(((start_line or line) + lead.lstrip(" \t").count("\n"), rest.strip()))
+    return statements
+
+
+SQL_ROW_CAP = 250_000  # rows kept for the checks; the display shows far fewer
+
+
+def run_sql(
+    source: str, database: str | None, wall_s: float, row_cap: int = SQL_ROW_CAP, setup: str | None = None
+) -> tuple[dict | None, dict]:
+    """Execute a SQL script against the workspace database. Returns (error, state for the checks).
+
+    The connection is in SQLite's own autocommit mode (``isolation_level=None``): every statement commits
+    on its own unless the script opens a transaction with BEGIN, exactly as in the sqlite3 shell. Python's
+    legacy implicit transactions would make ``INSERT ...; BEGIN;`` fail and let ROLLBACK undo statements
+    the player believed were already committed, which would teach transactions wrongly.
+    """
+    import sqlite3
+
+    database = database or "workspace.db"  # always a file, so that reference and committed queries work
+    state: dict = {"db": None, "result": None, "statements": [], "reference": None, "path": database}
+    if setup:
+        # The challenge's own tables and rows, created before the player's script runs.
+        try:
+            with contextlib.closing(sqlite3.connect(database)) as prepare:
+                prepare.executescript(setup)
+                prepare.commit()
+        except sqlite3.Error as exc:
+            return (
+                {
+                    "type": "SetupError", "message": f"The challenge's own setup.sql failed before your SQL ran: {exc}. "
+                    "This is a fault in the challenge, not in your code.", "line": None, "offset": None, "text": "",
+                    "function": None, "traceback": "", "phase": "sql",
+                },
+                state,
+            )
+    os.makedirs(".reference", exist_ok=True)
+    state["reference"] = os.path.join(".reference", os.path.basename(database))
+    if os.path.exists(database):
+        shutil.copyfile(database, state["reference"])
+    else:
+        sqlite3.connect(state["reference"]).close()
+    connection = sqlite3.connect(database, isolation_level=None)
+    state["db"] = connection
+    connection.execute("PRAGMA foreign_keys = ON")
+
+    def authorizer(action, *_):
+        return sqlite3.SQLITE_DENY if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH) else sqlite3.SQLITE_OK
+
+    connection.set_authorizer(authorizer)
+    deadline = time.perf_counter() + wall_s
+    connection.set_progress_handler(lambda: 1 if time.perf_counter() > deadline else 0, 20_000)
+
+    statements = split_sql(source)
+    state["statements"] = [text for _, text in statements]
+    if not statements:
+        return (
+            {
+                "type": "EmptyQuery", "message": "There is no SQL statement to run.", "line": None, "offset": None,
+                "text": "", "function": None, "traceback": "", "phase": "sql",
+            },
+            state,
+        )
+    for line, text in statements:
+        try:
+            cursor = connection.execute(text)
+        except sqlite3.Error as exc:
+            message = str(exc)
+            kind = type(exc).__name__
+            if "interrupted" in message:
+                kind, message = "TimeLimitExceeded", f"Your query was stopped after {wall_s:g} seconds."
+            return (
+                {
+                    "type": kind, "message": message, "line": line, "offset": None,
+                    "text": text.splitlines()[0][:200], "function": None, "traceback": "", "phase": "sql",
+                },
+                state,
+            )
+        if cursor.description is not None:
+            try:
+                rows = cursor.fetchmany(row_cap + 1)
+            except sqlite3.Error as exc:
+                message = str(exc)
+                kind = "TimeLimitExceeded" if "interrupted" in message else type(exc).__name__
+                if kind == "TimeLimitExceeded":
+                    message = f"Your query was stopped after {wall_s:g} seconds."
+                return (
+                    {
+                        "type": kind, "message": message, "line": line, "offset": None,
+                        "text": text.splitlines()[0][:200], "function": None, "traceback": "", "phase": "sql",
+                    },
+                    state,
+                )
+            state["result"] = {
+                "columns": [d[0] for d in cursor.description],
+                "rows": [tuple(r) for r in rows[:row_cap]],
+                "truncated": len(rows) > row_cap,
+            }
+    # Deliberately no commit here: a transaction the player opened and never closed stays open, so the
+    # checks can see it (``s.db.in_transaction``) and can compare with the committed state.
+    connection.set_progress_handler(None, 0)
+    return None, state
+
+
+def describe_result(result: dict | None) -> list[dict]:
+    if result is None:
+        return []
+    rows = result["rows"]
+    shown = [[None if v is None else (v if isinstance(v, (int, float, str)) else str(v)) for v in row] for row in rows[:200]]
+    return [
+        {
+            "name": "result",
+            "type": "ResultSet",
+            "kind": "dataframe",
+            "shape": [len(rows), len(result["columns"])],
+            "repr": f"{len(rows)}{'+' if result['truncated'] else ''} rows x {len(result['columns'])} columns",
+            "preview": {
+                "columns": result["columns"],
+                "index": [str(i + 1) for i in range(len(shown))],
+                "rows": shown,
+                "dtypes": ["" for _ in result["columns"]],
+                "total_rows": len(rows),
+            },
+        }
+    ]
 
 
 # --------------------------------------------------------------------------- execution
@@ -334,7 +556,9 @@ def run_user_code(code: str, ns: dict, wall_s: float) -> dict | None:
     """Execute the player's code. Returns an error description, or None on success."""
     linecache.cache[USER_FILE] = (len(code), None, code.splitlines(True), USER_FILE)
     try:
-        compiled = compile(code, USER_FILE, "exec")
+        # dont_inherit: this harness's own `from __future__ import annotations` must not leak into the
+        # player's code, which has to behave exactly as Python 3.12 does when run as a script.
+        compiled = compile(code, USER_FILE, "exec", dont_inherit=True)
     except SyntaxError as exc:
         return describe_exception(exc)
     try:
@@ -367,14 +591,33 @@ HIDDEN_DEFAULT = (
 )
 
 
-def run_checks(source: str, ns: dict, code: str, stdout: str, timeout: float, only: list[str] | None) -> list[dict]:
+def run_checks(
+    source: str,
+    ns: dict,
+    code: str,
+    stdout: str,
+    timeout: float,
+    only: list[str] | None,
+    sql: dict | None = None,
+    error: dict | None = None,
+) -> list[dict]:
     sys.path.insert(0, HERE)
     import qcheck  # noqa: PLC0415 - must be importable only after sys.path is prepared
 
     qcheck.REGISTRY.clear()
     linecache.cache[CHECKS_FILE] = (len(source), None, source.splitlines(True), CHECKS_FILE)
-    exec(compile(source, CHECKS_FILE, "exec"), {"__name__": "checks"})
+    exec(compile(source, CHECKS_FILE, "exec", dont_inherit=True), {"__name__": "checks"})
     submission = qcheck.Submission(ns=ns, source=code, stdout=stdout)
+    submission.error = error
+    if sql is not None:
+        submission.db = sql["db"]
+        submission.statements = sql["statements"]
+        submission.reference_path = sql["reference"]
+        submission.database_path = sql.get("path")
+        if sql["result"] is not None:
+            submission.result = qcheck.ResultSet(
+                sql["result"]["columns"], sql["result"]["rows"], truncated=sql["result"]["truncated"]
+            )
 
     results = []
     for item in list(qcheck.REGISTRY):
@@ -405,7 +648,7 @@ def run_checks(source: str, ns: dict, code: str, stdout: str, timeout: float, on
             elif raised:
                 shown += f" (Your code raised {raised} on a hidden input.)"
             message = shown
-        elif not passed and item.feedback and kind == "fail":
+        elif not passed and item.feedback and kind in ("fail", "timeout"):
             message = f"{message}\n{item.feedback}"
         results.append(
             {
@@ -453,13 +696,39 @@ def main() -> int:
     cap = int(limits.get("output_chars", 40000))
     out, err = Tee(real_out, cap), Tee(real_err, cap)
     code: str = job.get("code", "")
-    ns: dict = {"__name__": "__main__", "__builtins__": builtins}
+    language: str = job.get("language", "python")
+    # The player's code runs as a real module registered as __main__, so that dataclasses, Pydantic,
+    # pickle and pytest can find the names it defines exactly as they would in a script.
+    module = types.ModuleType("__main__")
+    module.__dict__["__builtins__"] = builtins
+    sys.modules["__main__"] = module
+    ns: dict = module.__dict__
+    sys.meta_path.insert(0, _PlotlyShowPatch())
+    sql_state: dict | None = None
     started = time.perf_counter()
 
     sys.stdout, sys.stderr = out, err
     _guard["on"] = True
     try:
-        error = run_user_code(code, ns, float(limits.get("run_s", 6)))
+        if language == "sql":
+            error, sql_state = run_sql(
+                code, job.get("database"), float(limits.get("run_s", 6)), setup=job.get("setup_sql")
+            )
+            if error is None:
+                result_set = sql_state["result"]
+                count = len(sql_state["statements"])
+                summary = f"{count} statement{'s' if count != 1 else ''} executed."
+                if result_set is not None:
+                    count_rows = len(result_set["rows"])
+                    summary += f" The last query returned {count_rows:,} row{'s' if count_rows != 1 else ''}"
+                    summary += f" (more exist; only the first {SQL_ROW_CAP:,} are kept)." if result_set["truncated"] else "."
+                    if count_rows > 200:
+                        summary += " The Result tab shows the first 200."
+                if sql_state and sql_state["db"] is not None and sql_state["db"].in_transaction:
+                    summary += " A transaction is still open: nothing since BEGIN has been committed."
+                print(summary)
+        else:
+            error = run_user_code(code, ns, float(limits.get("run_s", 6)))
     finally:
         _guard["on"] = False
         sys.stdout, sys.stderr = real_out, real_err
@@ -473,14 +742,19 @@ def main() -> int:
         "error": error,
         "variables": [],
         "figures": [],
+        "plotly": [],
         "checks": None,
         "checks_error": None,
         "duration_ms": run_ms,
     }
     if job.get("inspect", True):
         try:
-            result["variables"] = inspect_namespace(ns)
-            result["figures"] = collect_figures()
+            if language == "sql":
+                result["variables"] = describe_result(sql_state["result"] if sql_state else None)
+            else:
+                result["variables"] = inspect_namespace(ns)
+                result["figures"] = collect_figures()
+                result["plotly"] = collect_plotly(ns)
         except Exception as exc:  # noqa: BLE001
             result["inspect_error"] = f"{type(exc).__name__}: {exc}"
 
@@ -495,6 +769,8 @@ def main() -> int:
                 out.getvalue(),
                 float(limits.get("check_s", 2)),
                 job.get("only"),
+                sql_state,
+                error,
             )
         except BaseException as exc:  # noqa: BLE001 - a broken checks file is an authoring bug
             result["checks_error"] = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))[-4000:]

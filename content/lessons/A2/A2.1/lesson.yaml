@@ -1,0 +1,196 @@
+id: A2.1
+title: "Classes: modelling a security and a position"
+npc: tobias
+location: research
+estimated_minutes: 90
+
+ticket:
+  subject: The book said minus 31.50 and nobody blinked
+  summary: >-
+    The holdings book is a dictionary of dictionaries, and a dictionary will hold anything: a renamed
+    column, a duplicate line, a negative price. Replace it with objects that refuse to exist in a state the
+    firm could never be in.
+  dialog:
+    - who: tobias
+      text: "Sit. On Tuesday the vendor's correction file priced Orbis at minus 31.50. Dev's holdings book took it without a murmur, and the Lindqvist Estate was a quarter of a million lighter on paper before breakfast."
+    - who: dev
+      text: "In my defence, it is a dictionary of dictionaries. It holds whatever it is handed. Last month I renamed qty to quantity in the new rows. Half the reports raised KeyError. The other half read the old column and were wrong quietly."
+    - who: player
+      text: "So nothing in the book knows what a position is allowed to be. The rules live in whichever script remembered to check."
+    - who: tobias
+      text: "And one always forgets. I want the rules to live in the thing itself: a Position that cannot be built with a negative price, and cannot be handed one afterwards either."
+    - who: tobias
+      text: "A security, a position, and by the end of the week a book made of them. When the data is impossible I want an error at the door, not a number in a report. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.classes
+    prompt: "Two positions are built from one class, and then one of them is changed. What does this print? Type the output exactly."
+    code: |
+      class Position:
+          def __init__(self, ticker, quantity, price):
+              self.ticker = ticker
+              self.quantity = quantity
+              self.price = price
+
+          def market_value(self):
+              return self.quantity * self.price
+
+      helix = Position("HLX", 200, 50.0)
+      orbis = Position("ORB", 100, 30.0)
+      helix.quantity = 300
+      print(helix.market_value(), orbis.market_value())
+    answer: "15000.0 3000.0"
+    explain: >-
+      Each instance has its own attributes, so changing `helix.quantity` leaves `orbis` alone: 100 x 30.0
+      is still 3000.0. And `market_value()` multiplies whatever the object holds at the moment it is
+      called, so Helix is 300 x 50.0 = 15000.0, not the 10000.0 it was worth when it was created. A figure
+      computed on demand cannot go stale.
+  - id: q2
+    type: mcq
+    concept: py.classes
+    prompt: "Two clients each get a book. A ticker is added to one of them. What does this print?"
+    code: |
+      class Book:
+          tickers = []
+
+          def add(self, ticker):
+              self.tickers.append(ticker)
+
+      okafor = Book()
+      marchetti = Book()
+      okafor.add("HLX")
+      print(marchetti.tickers)
+    options:
+      - "[]"
+      - "['HLX']"
+      - "None"
+      - "It raises an AttributeError, because marchetti never called add"
+    answer: 1
+    explain: >-
+      `tickers` is assigned in the class body, so it is a class attribute: one list, shared by every
+      `Book`. `self.tickers.append(...)` finds that shared list and changes it, and the Marchetti book now
+      shows a holding that belongs to the Okafor Trust. State that belongs to one object is created in
+      `__init__` with `self.tickers = []`. It is the mutable-default trap from A1.5 in a new place.
+  - id: q3
+    type: mcq
+    concept: py.dunder_methods
+    prompt: "The class below has no `__eq__`. Dev compares his record of a holding with the custodian's. What does this print, and why?"
+    code: |
+      class Position:
+          def __init__(self, ticker, quantity, price):
+              self.ticker = ticker
+              self.quantity = quantity
+              self.price = price
+
+      ours = Position("HLX", 200, 50.0)
+      theirs = Position("HLX", 200, 50.0)
+      print(ours == theirs)
+    options:
+      - "True, because every attribute matches"
+      - "It raises a TypeError, because objects cannot be compared until `__eq__` is defined"
+      - "False, because without `__eq__` Python asks whether the two names refer to the same object, and these are two objects"
+      - "True, because the two objects were built by the same class"
+    answer: 2
+    explain: >-
+      The default `==` is identity: an object equals only itself. Two records of the same holding from two
+      sources are never the same object, so a reconciliation built on this comparison reports a break on
+      every line. Defining `__eq__` is how you tell Python which fields make two records the same thing.
+  - id: q4
+    type: numeric
+    concept: py.methods
+    prompt: "The vendor sends a bad price and the update is refused. What number does this print?"
+    code: |
+      class Position:
+          def __init__(self, quantity, price):
+              self.quantity = quantity
+              self.price = price
+
+          @property
+          def price(self):
+              return self._price
+
+          @price.setter
+          def price(self, value):
+              if value < 0:
+                  raise ValueError("price cannot be negative")
+              self._price = value
+
+      position = Position(400, 25.0)
+      try:
+          position.price = -30.0
+      except ValueError:
+          pass
+      print(position.quantity * position.price)
+    answer: 10000
+    tolerance: 0.001
+    explain: >-
+      The setter raises before it reaches `self._price = value`, so the old price of 25.0 is still in
+      place and 400 x 25.0 = 10000.0. Notice that `__init__` assigns `self.price`, not `self._price`: the
+      first price goes through the same setter as every later one, so the rule is written once.
+  - id: q5
+    type: predict
+    concept: py.dunder_methods
+    prompt: "A security is printed from inside a list. What does this print? Type the output exactly, quotes and brackets included."
+    code: |
+      class Security:
+          def __init__(self, ticker, currency):
+              self.ticker = ticker
+              self.currency = currency
+
+          def __repr__(self):
+              return f"Security({self.ticker!r}, {self.currency!r})"
+
+      print([Security("HLX", "USD")])
+    answer: "[Security('HLX', 'USD')]"
+    explain: >-
+      A list shows each item using its `__repr__`, and `!r` inside the f-string inserts the repr of each
+      attribute, which for a string includes its quotes. The result reads like the call that would
+      rebuild the object. Without `__repr__` the list would show something like
+      `[<__main__.Security object at 0x10f3a2c50>]`, which tells nobody anything.
+
+explore:
+  intro: |
+    **A class that almost works.** The playground holds a `Position` class and three holdings. Run it and
+    read the four lines of output slowly: three of them are wrong, and none of them is an error. The
+    custodian's identical record is reported as different, a note written about Helix turns up on Orbis,
+    and Tuesday's negative price is accepted and valued.
+
+    Nothing here is graded. Each experiment asks you to repair one of the three, and is detected
+    automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "The second line of output says our Helix holding and the custodian's are different. Give `Position` an `__eq__` that compares ticker, quantity and price, then run again."
+      insight: >-
+        `True`. Until `__eq__` existed, Python compared identities: an object equalled only itself, which
+        no record from a second source can ever be. Notice that you chose the fields. Equality is a
+        decision about what makes two records the same holding, and Python cannot make it for you.
+    - id: e2
+      prompt: "Nobody wrote a note about Orbis, yet the third line shows one. Move `notes` out of the class body and into `__init__` so that every position gets its own list, then run again."
+      insight: >-
+        The note stayed with Helix. A name assigned in the class body exists once and is shared by every
+        instance; a name assigned to `self` inside `__init__` exists once per object. The first position
+        you test always looks right, which is why this bug survives so long.
+    - id: e3
+      prompt: "The last line values Orbis at minus 126,000. Turn `price` into a property whose setter raises `ValueError` for a negative price. The bad assignment will then stop the run, so wrap it in `try` / `except ValueError` and print the error instead."
+      insight: >-
+        The assignment was refused and Orbis kept its last good price. `__init__` guards the moment an
+        object is created; a property guards every assignment after it. The rule now lives in one place,
+        inside the class, where no script that updates prices can forget it.
+
+capability:
+  id: position_model
+  name: Position model
+  description: >-
+    Securities, positions and client books are objects that check themselves when they are created and
+    again on every change. A negative price, an oversold line or a duplicate holding is refused at the
+    door instead of being valued and reported.
+
+debrief:
+  - who: tobias
+    text: "I fed your book Tuesday's correction file. It raised a ValueError naming Orbis and left every price where it was. That is the first time this firm's data has refused to be wrong."
+  - who: dev
+    text: "And the reconciliation is one line now: ours equals theirs, or it does not. I have retired the tab where I compared eleven columns by eye."
+  - who: tobias
+    text: "Do not get comfortable. Your book refuses the impossible. It will still accept a price of 315 where 31.50 was meant, and so will every class you ever write. Naledi has shares, bonds, funds and cash waiting for you."

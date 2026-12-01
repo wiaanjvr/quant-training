@@ -1,0 +1,170 @@
+id: A1.7
+title: "Files: the custodian's exports"
+npc: dev
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: The column that moved in the night
+  summary: >-
+    Dev retypes the custodian's position export into a spreadsheet every morning, because the last time he
+    pasted it the custodian had swapped two columns and nothing noticed. Read the files with code that goes
+    by what a column is called, says what it refused, and writes down what it kept.
+  dialog:
+    - who: dev
+      text: "Do you know what I do between seven and eight every morning? I open the custodian's position export and I type it into the spreadsheet. Every row."
+    - who: player
+      text: "Why type it? Paste it."
+    - who: dev
+      text: "I pasted it for a year. Then one Tuesday the custodian swapped two columns and told nobody. Nothing broke. The sheet read prices as quantities, and the Okafor Family Trust apparently owned sixty-seven shares of Aldermoor instead of four hundred."
+    - who: dev
+      text: "Naledi caught it before a client did. So now I retype the lot by hand, because my eyes at least read the headings."
+    - who: player
+      text: "Code can read the headings too. And it can refuse to carry on when one of them is missing."
+    - who: dev
+      text: "That is all I want. Go by what the columns are called, tell me which rows you refused and why, and leave the clean version somewhere I can pick it up. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.files
+    prompt: "Two lines are written to a file and read back. What does this print? Type the output exactly."
+    code: |
+      with open("note.txt", "w", encoding="utf-8") as handle:
+          handle.write("ALD,400\n")
+          handle.write("BWS,1500\n")
+
+      lines = []
+      with open("note.txt", encoding="utf-8") as handle:
+          for line in handle:
+              lines.append(line)
+
+      print(len(lines), len(lines[0]), len(lines[0].strip()))
+    answer: "2 8 7"
+    explain: >-
+      The file holds two lines. Looping over a file gives each line with its newline still attached, so the
+      first line is `"ALD,400\n"`: seven visible characters and the newline make eight. `strip()` removes
+      the newline, leaving seven. A line read from a file is not yet the text you think it is: the
+      comparison `line == "ALD,400"` is `False` until the line has been stripped.
+  - id: q2
+    type: mcq
+    concept: py.files
+    prompt: "Dev's loader records each morning's load in a log file. After three mornings, what does `load_log.txt` contain?"
+    code: |
+      for morning in range(3):
+          with open("load_log.txt", "w", encoding="utf-8") as handle:
+              handle.write("loaded 60 rows\n")
+    options:
+      - "Three lines, one for each morning"
+      - "One line: mode \"w\" empties the file every time it is opened"
+      - "Nothing: the file is closed before anything is saved"
+      - "It raises an error on the second morning, because the file already exists"
+    answer: 1
+    explain: >-
+      `"w"` means write from the beginning: the file is emptied the moment it is opened, before a single
+      character is written. Each morning destroys the previous morning's line. A log wants `"a"`, which
+      adds to the end. The same behaviour is why you never open the custodian's raw export with `"w"`:
+      if anything goes wrong after that line, the original is already gone.
+  - id: q3
+    type: mcq
+    concept: py.csv_json
+    prompt: >-
+      Yesterday's export began `account,ticker,quantity,price`. Today's begins
+      `account,ticker,price,quantity`: two columns have changed places. Loader A uses `csv.reader` and
+      takes the quantity from `row[2]`. Loader B uses `csv.DictReader` and takes it from `row["quantity"]`.
+      What happens today?
+    options:
+      - "Both raise an error on the first row"
+      - "A raises an IndexError; B is unaffected"
+      - "A reads every price as a quantity, with no error at all; B is unaffected"
+      - "Both read the wrong column, because the csv module goes by position"
+    answer: 2
+    explain: >-
+      A list has no idea what its items mean, so `row[2]` returns whatever is third: today, the price. The
+      text converts to a number without complaint and every position is silently wrong. `DictReader` uses
+      the header row to label each value, so `row["quantity"]` finds the quantity wherever it sits. Had the
+      column been renamed or removed instead, B would have raised `KeyError`: loud, which is the failure
+      you want from a file.
+  - id: q4
+    type: predict
+    concept: py.csv_json
+    prompt: "A record makes a round trip through JSON text. What does this print? Type the output exactly."
+    code: |
+      import json
+
+      record = {"ticker": "ALD", "quantity": 400, "pe": None, "lots": (100, 300)}
+      text = json.dumps(record)
+      back = json.loads(text)
+      print(back["quantity"] + 1, back["pe"], back["lots"])
+    answer: "401 None [100, 300]"
+    explain: >-
+      JSON remembers types. The quantity comes back as the integer 400, so adding one gives 401; from a CSV
+      file it would have come back as the text `"400"`, and `"400" + 1` is a `TypeError`. `None` is stored
+      as `null` and returns as `None`. The one change is the tuple: JSON has a single kind of sequence, so
+      `(100, 300)` returns as the list `[100, 300]`.
+  - id: q5
+    runnable: false
+    type: numeric
+    concept: py.pathlib
+    prompt: >-
+      The folder `exports` contains six files: `positions_2026-01-12.csv`, `positions_2026-01-13.csv`,
+      `positions_2026-01-13.json`, `cash_2026-01-13.csv`, `old_positions_2026-01-09.csv` and
+      `cover_note.txt`. What does this print?
+    code: |
+      from pathlib import Path
+
+      matches = sorted(Path("exports").glob("positions_*.csv"))
+      print(len(matches))
+    answer: 2
+    explain: >-
+      Two. A glob pattern has to match the whole file name: it must start with `positions_`, end with
+      `.csv`, and `*` stands for anything in between. That excludes the JSON file, the cash file, the cover
+      note, and `old_positions_2026-01-09.csv`, whose name does not start with the pattern. Because the
+      dates are written year first, the sorted list is in date order and `matches[-1]` is the latest
+      export.
+
+explore:
+  intro: |
+    **Two mornings of the custodian's export are in your workspace.** The code below reads the file for the
+    12th the way Dev's spreadsheet did: by position. It adds up the quantity column to get the control
+    total, which Dev compares with the figure on the custodian's cover note.
+
+    The file for the 13th contains the same accounts. Its cover note gives a control total of 3,200 shares.
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Change `export` to `\"positions_2026-01-13.csv\"` and run. Nothing fails. Compare the control total with the 3,200 on the cover note, then look at the header line."
+      insight: >-
+        343.67 shares, reported with complete confidence. Overnight the custodian swapped the price and
+        quantity columns; your code read `row[3]` as it always had and added up the prices. Reading by
+        position trusts the layout, and nothing in a list of text can tell you that the layout has changed.
+    - id: e2
+      prompt: "Read by name instead. Replace `csv.reader` with `csv.DictReader`: each row becomes a dict keyed by the column headings, and the header line is no longer one of the rows, so loop over `rows` instead of `rows[1:]`. Take the values from `row[\"client\"]`, `row[\"ticker\"]` and `row[\"quantity\"]`, and run it on the file for the 13th."
+      insight: >-
+        3,200, matching the cover note, and the same code gives 3,170 for the 12th. A `DictReader` labels
+        every value with its column heading, so the order of the columns stops mattering. If a heading is
+        renamed or dropped, `row["quantity"]` raises `KeyError`: the file fails loudly instead of lying
+        quietly. `reader.fieldnames` holds the headings, so you can check them before reading a single row.
+    - id: e3
+      prompt: "Now damage the text on purpose. Change `encoding=\"utf-8\"` to `encoding=\"cp1252\"` in the `open` call, run, and read the client names in the output."
+      insight: >-
+        Zoë has become ZoÃ«. The bytes in the file are exactly what they were; you read them with the wrong
+        rule. Notice that nothing was raised: a wrong encoding usually produces wrong text, not an error,
+        and the first person to see it is the client whose name is on the statement. State the encoding
+        every time you open a text file.
+
+capability:
+  id: custodian_file_loader
+  name: Custodian file loader
+  description: >-
+    Code that reads the custodian's exports by column name, stops when a column it needs has gone, and
+    writes the clean positions beside a list of the rows it refused and why. The morning export no longer
+    has to be retyped.
+
+debrief:
+  - who: dev
+    text: "Seven minutes past seven and I am drinking coffee. The export loaded itself, and next to it there is a file listing the rows it refused and the reason for each."
+  - who: dev
+    text: "The custodian renamed a column again on Thursday. Your loader stopped and said which one. I forwarded the message to them exactly as it was."
+  - who: dev
+    text: "Tobias wants your analytics on his laptop, by the way. He says they fall over on the first line. Something about an import. I told him that sounded like your department."

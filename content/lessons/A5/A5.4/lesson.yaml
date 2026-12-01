@@ -1,0 +1,185 @@
+id: A5.4
+title: Subqueries and CTEs
+npc: dev
+location: data_eng
+estimated_minutes: 100
+
+ticket:
+  subject: How much is the Okafor family worth?
+  summary: >-
+    Camille needs the Okafor household's total for its annual review, but the family's money sits in trusts
+    that own companies that own accounts, some of them on other families' client records. Give every account
+    one trustworthy value, then walk the family register to any depth, without counting anything twice.
+  dialog:
+    - who: dev
+      text: "Camille came by. The Okafors asked what all of it is worth, and she cannot get one number out of the client list."
+    - who: camille
+      text: "Two trusts, five companies, one partnership they share with the Hartwells. One company belongs to both trusts. Client Advisory typed the lot into a register last week."
+    - who: player
+      text: "So the answer is a walk down the register, multiplying the percentages as you go."
+    - who: dev
+      text: "And the accounts at the bottom need a value with cash in it. Last time we tried that, the holdings came out three times too big."
+    - who: camille
+      text: "More families are going into the register every week, and I do not trust it to be free of typing errors. Whatever it contains, the number has to be right."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: sql.subqueries
+    prompt: "`fx_rates` holds 783 GBP rates, one per business day. What does SQLite do with this query?"
+    code: |
+      SELECT ticker,
+             market_value * (SELECT usd_per_unit FROM fx_rates WHERE currency = 'GBP') AS value_usd
+      FROM holdings
+      WHERE account_id = 'ACC0027';
+    options:
+      - "It stops with an error, because the subquery returns more than one row"
+      - "It runs, using the first rate the subquery happens to return, which need not be 30 October's"
+      - "It uses the average of the 783 rates"
+      - "It returns each holding 783 times, once per rate"
+    answer: 1
+    explain: >-
+      A scalar subquery stands for one value. When it finds several rows, SQLite takes the first and says
+      nothing; PostgreSQL raises "more than one row returned by a subquery used as an expression". Here the
+      first GBP row is probably the oldest, from 2023, so every value is converted at a three-year-old rate.
+      Pin the subquery to one row with `AND date = '2026-10-30'`.
+  - id: q2
+    type: mcq
+    concept: sql.anti_joins
+    prompt: "Twelve securities have had no transaction since 1 September 2026. How many rows does each query return?"
+    code: |
+      -- (A)
+      SELECT ticker FROM securities
+      WHERE ticker NOT IN (SELECT ticker FROM transactions WHERE date >= '2026-09-01');
+      -- (B)
+      SELECT ticker FROM securities AS s
+      WHERE NOT EXISTS (SELECT 1 FROM transactions AS t
+                        WHERE t.ticker = s.ticker AND t.date >= '2026-09-01');
+    options:
+      - "12 and 12"
+      - "0 and 12"
+      - "12 and 0"
+      - "60 and 12"
+    answer: 1
+    explain: >-
+      Deposits, withdrawals and fees have a NULL ticker, so the list after `NOT IN` contains NULL. For every
+      security, `ticker <> NULL` is unknown, the whole `NOT IN` is never true, and (A) returns nothing. (B)
+      asks, for each security, whether a matching row exists; a NULL ticker simply matches nothing, and the
+      twelve quiet securities come back. Write anti-joins with `NOT EXISTS`.
+  - id: q3
+    type: mcq
+    concept: sql.subqueries
+    prompt: >-
+      `SELECT a.account_id, (SELECT MAX(t.date) FROM transactions AS t WHERE t.account_id = a.account_id)
+      FROM accounts AS a` runs over the 72 accounts. `transactions` has 6,166 rows and no index on
+      `account_id`. Roughly how many transaction rows does SQLite read?
+    options:
+      - "6,166: the subquery runs once"
+      - "72: one per account"
+      - "About 444,000: the correlated subquery runs once per account, and each run reads the whole table"
+      - "About 38 million: every transaction against every transaction"
+    answer: 2
+    explain: >-
+      A correlated subquery refers to the outer row, so it is evaluated once per outer row: 72 times 6,166 is
+      443,952 row reads. That is instant at this size and slow at a hundred times it. An index on
+      `transactions(account_id)` lets each run jump to its own rows (A5.8), and a `GROUP BY account_id`
+      joined once reads the table a single time.
+  - id: q4
+    type: mcq
+    concept: py.functions
+    prompt: "A common table expression is often compared with a Python function from A1.5. Which statement is true?"
+    options:
+      - "Like a function, it is a named step with one job that later code uses by name; unlike a function, it takes no arguments and exists only within the one statement that defines it"
+      - "Like a function, it can be called with different arguments each time it is used"
+      - "Unlike a function, its result is saved in the database for later queries"
+      - "Like a function, it always runs once each time its name appears"
+    answer: 0
+    explain: >-
+      Naming a step is what makes a long query readable: `held`, `cash`, `valued`, each with one job, read top
+      to bottom. But a CTE is not a stored object and takes no parameters; it lives and dies with its
+      statement. Whether SQLite computes it once or folds it into each use is the planner's choice, which
+      `AS MATERIALIZED` can override.
+  - id: q5
+    type: numeric
+    concept: sql.recursive_ctes
+    prompt: >-
+      Trust A owns 80% of Company B and 10% of Company C. Company B owns 50% of Company C. What is Trust A's
+      effective share of Company C, as a decimal?
+    answer: 0.5
+    tolerance: 0.0001
+    explain: >-
+      Two routes: directly, 0.10; through B, 0.80 x 0.50 = 0.40. Shares multiply along a route and add across
+      routes: 0.10 + 0.40 = 0.50. A recursive CTE produces one row per route, and a `GROUP BY` afterwards adds
+      them up.
+  - id: q6
+    type: mcq
+    concept: sql.recursive_ctes
+    prompt: >-
+      Ikenga Capital is owned 50% by each of two trusts, both wholly owned by the household. The walk carries
+      `(entity_id, share, depth)`, and both routes reach Ikenga as `('IKG', 0.5, 2)`. What does
+      `SUM(share)` for Ikenga give if the walk joins its parts with `UNION` instead of `UNION ALL`?
+    options:
+      - "1.0, the same as with UNION ALL"
+      - "0.5: UNION removes the second row as an exact duplicate, and half of Ikenga disappears"
+      - "2.0: UNION counts both routes twice"
+      - "An error: UNION is not allowed in a recursive CTE"
+    answer: 1
+    explain: >-
+      `UNION` keeps only distinct rows, and two different routes that carry the same values are, to SQL,
+      the same row. The household owns all of Ikenga; the report would show half, with no warning. Use
+      `UNION ALL` in a recursive walk, and if you need to tell routes apart, carry the path as well.
+
+explore:
+  language: sql
+  datasets: [v1/firm.db]
+  intro: |
+    **The family register is in your workspace beside the firm's tables.** `entities` lists households,
+    trusts, companies and partnerships; `ownership` says who holds what percentage of whom; and
+    `entity_accounts` says which entity holds each account. The query below looks one level below the Okafor
+    household (`OKF`).
+
+    The experiments use a subquery, then walk the whole structure and break it on purpose. Nothing here is
+    graded; each experiment is detected automatically when you run a query that completes it.
+  experiments:
+    - id: e1
+      prompt: "List the entities that hold at least one account: `SELECT entity_id, name FROM entities AS e WHERE EXISTS (SELECT 1 FROM entity_accounts AS ea WHERE ea.entity_id = e.entity_id)`. Then try `NOT EXISTS`."
+      insight: >-
+        Nine entities hold accounts, and five hold none: the three households, Lagos Lane, which only owns
+        another company, and Mbeki Partners, an outside investor. The inner query refers to `e.entity_id`, the
+        outer row, so it is correlated: evaluated once per entity, and stopped as soon as one match is found.
+    - id: e2
+      prompt: "Walk the whole Okafor structure: `WITH RECURSIVE walk(entity_id, share, depth) AS (SELECT owned_id, percent / 100.0, 1 FROM ownership WHERE owner_id = 'OKF' UNION ALL SELECT o.owned_id, w.share * o.percent / 100.0, w.depth + 1 FROM walk AS w JOIN ownership AS o ON o.owner_id = w.entity_id) SELECT * FROM walk;`"
+      insight: >-
+        Eight routes. Ridgeway Property SPV appears four levels down with a share of 0.45 (1 x 0.75 x 0.6), and
+        Ikenga Capital appears twice, once through each trust, with 0.5 each. Add `GROUP BY entity_id` and
+        `SUM(share)` around the walk and Ikenga comes to 1.0: the household owns all of it.
+    - id: e3
+      prompt: "Now change `UNION ALL` to `UNION` in your walk and run it again. Count the rows, and look for Ikenga Capital."
+      insight: >-
+        Seven rows. Both routes to Ikenga arrive as `('IKG', 0.5, 2)`, so `UNION` treats the second as a
+        duplicate and drops it. Summed, the household would own half of Ikenga. Nothing warns you: this is why
+        a recursive walk uses `UNION ALL`.
+    - id: e4
+      prompt: "Type a loop into the register, `INSERT INTO ownership VALUES ('RPS', 'ADZ', 10);`, put it above your `UNION ALL` walk and run both. Read the summary under the Result tab. Then carry a path: add `path` to the CTE's columns, start it as `'/' || owned_id || '/'`, extend it with `w.path || o.owned_id || '/'`, and add `WHERE instr(w.path, '/' || o.owned_id || '/') = 0` to the step. Keep the INSERT above the walk."
+      insight: >-
+        Without a guard the walk goes round Adaeze, Lagos Lane and Ridgeway for ever: it had produced more than
+        250,000 routes when the playground stopped reading, and the summary says more exist. Wrapped in a
+        `GROUP BY`, which must see every route before it can answer, it runs until it fails for want of time or space. With the
+        path check it returns the same eight routes as before: a route may not re-enter an entity already on
+        it. A depth limit alone would also stop it, but only after counting every lap of the loop until the
+        limit.
+
+capability:
+  id: household_look_through
+  name: Household look-through
+  description: >-
+    One value per account, cash included, and a walk of the family register that gives every household its
+    share of every account it reaches, at any depth, in its own currency, safe against loops in the register.
+
+debrief:
+  - who: camille
+    text: "Forty-eight and a half million dollars, and I can show the family exactly which share of which account makes it up. They asked about Ridgeway; I could answer."
+  - who: dev
+    text: "Client Advisory found a loop in the register on Tuesday. Someone had typed Hartwell Ventures as owning its own parent. Your report did not notice it. It did not need to."
+  - who: camille
+    text: "I have asked them to fix it anyway. I would rather the register were right than the report were robust. Both is better."

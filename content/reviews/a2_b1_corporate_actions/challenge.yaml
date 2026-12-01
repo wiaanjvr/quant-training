@@ -1,0 +1,41 @@
+id: R.a2_b1_corporate_actions
+title: The corporate actions file
+type: review
+brief_mode: specified
+npc: dev
+quality: {docstrings: true}
+concepts: [py.polymorphism]
+brief: |
+  > Two kinds of corporate action hit the Okafor book this week, a cash dividend and a share split, and my
+  > script has an `if` for each kind. A rights issue arrives next month and a spin-off after that. I am
+  > not editing that script every time the custodian invents an event.
+  >
+  > Give me two classes that share one method, and a function that does not care which it is given.
+  >
+  > **`CashDividend(per_share)`**: `apply(shares, cash)` returns `(shares, cash + shares * per_share)`.
+  > `per_share` is in the account's currency. A negative dividend is a `ValueError`.
+  >
+  > **`StockSplit(ratio)`**: `apply(shares, cash)` returns `(shares * ratio, cash)`. A 2-for-1 split has a
+  > ratio of 2.0 and a 1-for-10 consolidation a ratio of 0.1. A ratio that is not positive is a
+  > `ValueError`.
+  >
+  > **`apply_actions(actions, shares, cash)`** applies each action in the list, in order, and returns the
+  > final `(shares, cash)`. It must work for any object that has an `apply(shares, cash)` method,
+  > including kinds neither of us has written yet.
+  >
+  > Dev
+acceptance:
+  - "`CashDividend` and `StockSplit` each offer `apply(shares, cash)` and return the new `(shares, cash)`"
+  - "`apply_actions` applies actions in order; an empty list changes nothing"
+  - "An action of a kind written later works in `apply_actions` with no change to it"
+  - "A negative dividend and a non-positive ratio raise `ValueError`"
+hints:
+  - "What does `apply_actions` need to know about an action in order to use it? If the answer is one method name, then it does not need to know anything else, including the action's class."
+  - "This is polymorphism through duck typing: two classes with a method of the same name and the same signature. The function loops over the actions and calls that method on each, feeding the result of one into the next. Tuple unpacking carries the pair along: `shares, cash = ...`."
+  - "Give each class an `__init__` that checks its one number and stores it, and an `apply(self, shares, cash)` that returns a two-item tuple: the dividend leaves the shares alone and adds shares times `per_share` to the cash; the split multiplies the shares by `ratio` and leaves the cash alone. In `apply_actions`, loop over the actions, replace `shares` and `cash` with what `action.apply(shares, cash)` returns, and return the pair after the loop. There is no `if` and no `isinstance` anywhere in it."
+debrief: >-
+  The function you wrote will apply a rights issue the day somebody writes one, without being opened. That
+  is the whole value of an interface: new kinds cost one class. Two notes from the real world. Order
+  matters, as you saw: a dividend declared before a split is paid on the old share count. And a
+  consolidation can leave a fraction of a share, which custodians settle in cash rather than hold; this
+  drill leaves the fraction in place.

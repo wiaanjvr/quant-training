@@ -1,0 +1,30 @@
+id: R.a5_4_feed_gaps
+title: The days the feed forgot
+type: review
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.recursive_ctes, sql.subqueries]
+brief: |
+  > The vendor's October file for Highveld Utilities looks short, and I need to tell them which days are
+  > missing before they will resend. The file is loaded as `vendor_feed` (`date`, `ticker`, `close`); it
+  > also carries Amberley Mining. A query on the feed can only list the days that are there. I need the ones
+  > that are not. D.R.
+
+  Return one column, `date` (ISO text), with every business day, Monday to Friday, from 1 to 30 October
+  2026 on which `vendor_feed` has no close for ticker `HVU`. Sort by date. There are no public holidays to
+  worry about. `strftime('%w', d)` gives the day of the week as text, `'0'` for Sunday to `'6'` for
+  Saturday, and `date(d, '+1 day')` gives the next day.
+acceptance:
+  - "Every weekday from 1 to 30 October 2026 with no HVU row in the feed, and nothing else"
+  - "Weekends are not listed; a day that has an AMM close but no HVU close is listed"
+  - "One column called `date`, sorted"
+hints:
+  - "The missing days are not in any table. Where can a list of every day in October come from?"
+  - "A recursive CTE that starts at '2026-10-01' and adds a day with `date(d, '+1 day')` until '2026-10-30'; then keep the weekdays and use `NOT EXISTS` against `vendor_feed`."
+  - "`WITH RECURSIVE day(d) AS (SELECT '2026-10-01' UNION ALL SELECT date(d, '+1 day') FROM day WHERE d < '2026-10-30')`, then select `d AS date` from it where `strftime('%w', d)` is not '0' or '6' and no `vendor_feed` row has that date **and** ticker 'HVU'."
+debrief: >-
+  A recursive CTE does not need a hierarchy: here it builds a calendar, one row per step, which is the only
+  way a query can talk about rows that do not exist. The anti-join then needs both conditions: without
+  `ticker = 'HVU'`, Amberley Mining's closes fill Highveld's gaps and the query reports a perfect file.

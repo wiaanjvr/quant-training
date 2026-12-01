@@ -1,0 +1,3 @@
+def install_list(modules):
+    """Pinned requirement lines ('name==version') for the third-party packages behind a list of imported module names."""
+    ...

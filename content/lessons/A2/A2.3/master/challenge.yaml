@@ -1,0 +1,109 @@
+id: A2.3.master
+title: "Assessment: the blotter that remembers"
+type: programming_puzzle
+brief_mode: specified
+npc: ingrid
+concepts: [py.type_hints, py.dataclasses, py.immutability]
+revisits: [py.classes, py.dunder_methods, py.default_args, py.encapsulation]
+brief: |
+  Ingrid Solberg, Head of Risk, has read the audit trail of last month's edited trade and has sent a
+  specification. It contains no method: only what must be true.
+
+  > Last month a booked trade was changed in place. The risk report I signed the day before can no longer
+  > be reproduced, and I cannot tell anyone what the firm believed on that day. I want a blotter in which
+  > that cannot happen.
+  >
+  > **A `Trade` is a fact.** It has a `trade_id`, a `ticker`, a `side` that is exactly `"BUY"` or
+  > `"SELL"`, a `quantity` in whole shares, a `price` per share, a `currency` that is `"USD"` unless
+  > stated, and a `version` that is `1` unless stated, in that order. Once built it can never be altered.
+  > A trade with any other side, or with a quantity or a price that is not above zero, cannot be built at
+  > all: `ValueError`. Its `signed_quantity` is the quantity for a purchase and minus the quantity for a
+  > sale, and is read like a field, without brackets.
+  >
+  > **A `Blotter`** starts empty: `Blotter()`. Two blotters never share anything.
+  >
+  > - `book(trade)` records a new trade. A `trade_id` the blotter already holds raises `ValueError`.
+  > - `amend(trade_id, quantity=None, price=None)` records the next version of that trade and returns
+  >   it: only the values supplied are changed, and `version` is one higher. Every earlier version stays
+  >   in the blotter exactly as it was. An unknown `trade_id` raises `KeyError`. An amendment that would
+  >   produce an impossible trade raises `ValueError` and leaves the blotter exactly as it found it. Risk
+  >   will always supply at least one of the two values.
+  > - `history(trade_id)` returns every version of that trade, oldest first. Unknown: `KeyError`.
+  > - `current()` returns the latest version of every trade, in the order the trades were first booked.
+  > - `position(ticker)` returns the net number of shares of that ticker across the current trades:
+  >   purchases minus sales. A ticker that has never traded is `0`.
+  > - Nothing a caller does to a list the blotter hands back may change the blotter.
+  >
+  > The next reader must not have to guess, so annotate every field, parameter and return value: `side`
+  > as `Literal["BUY", "SELL"]`, the two optional amendment values as `int | None` and `float | None`.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "A `Trade` applies its defaults, compares by value, exposes `signed_quantity`, refuses impossible values and cannot be modified"
+  - "`book` refuses a duplicate `trade_id`; `amend` adds a version, returns it, and never touches earlier versions"
+  - "`history`, `current` and `position` answer from the blotter without exposing its internals; unknown ids raise `KeyError`"
+  - "Fields, parameters and return values are annotated, with `Literal`, `int | None` and `float | None` where the specification names them"
+  - "Hidden cases include amendments that must be refused, several blotters at once, and callers who tamper with what they are given"
+hints:
+  - "There is one kind of fact and one kind of collection, as in the last challenge. Which lesson idea guarantees that an earlier version cannot change? Which one produces a changed copy, and what does that copy pass through on the way to existing?"
+  - "A frozen dataclass with `__post_init__` for `Trade`, and a property for `signed_quantity`. `dataclasses.replace` for the next version: it goes through `__init__`, so an impossible amendment fails before anything is stored. `field(default_factory=dict)` gives each blotter its own storage, and a dict keeps its keys in the order they were added. `None` means not supplied, and only `is None` can tell it from zero."
+  - "Keep, for each trade id, the list of its versions in the order they were recorded. `book`: refuse an id already present, otherwise store a one-item list. `amend`: take the last version, work out the new quantity and price (the old value wherever `None` was passed), build the successor with `replace` including `version + 1`, and only then append and return it. `history`: return a copy of that id's list. `current`: the last item of every list. `position`: add up `signed_quantity` over the current trades with that ticker."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.immutability
+    prompt: "On Monday Ingrid's risk report used trade T1 at 500 shares. On Tuesday T1 was amended to 300. What does your blotter let her do that editing the trade in place did not?"
+    options:
+      - "Reproduce Monday's report exactly from version 1, and show when the figure changed and to what"
+      - "Prevent anyone from amending a trade"
+      - "Be certain that 300 is the correct quantity"
+      - "Free memory by discarding version 1 once version 2 exists"
+    answer: 0
+    explain: >-
+      Version 1 is still in the blotter, frozen, beside version 2. Monday's report can be rebuilt from the
+      versions that existed on Monday, and the difference between the two reports is explained by one
+      visible amendment. Amendments are still allowed; they are simply recorded and never applied on top
+      of the evidence. Nothing here says the new quantity is right: the blotter records what the firm
+      believed, and when. Whether the belief was correct is a matter for reconciliation.
+  - id: u2
+    type: mcq
+    concept: py.type_hints
+    prompt: "Dev builds a trade from a CSV row, where every value is text: `Trade(\"T9\", \"HLX\", \"BUY\", \"250\", 41.5)`. What does the annotation `quantity: int` do about the text `\"250\"` when that line runs?"
+    options:
+      - "It converts the text to the integer 250"
+      - "It raises a TypeError, because \"250\" is not an int"
+      - "Nothing. Annotations are not checked at runtime, so only code written in `__post_init__` can object, and a static checker cannot see inside a CSV file"
+      - "It stores the text and marks the trade as invalid"
+    answer: 2
+    explain: >-
+      A hint is documentation that tools can read. It converts nothing and refuses nothing. If your
+      `__post_init__` compares the quantity with zero, the text happens to trigger a TypeError from the
+      comparison, which is an accident and not a design. If it did not, the trade would hold text and
+      fail later, far from the cause. Data that arrives from outside the program needs to be converted
+      and checked at the point of entry, and the next lesson is about doing that properly.
+  - id: u3
+    type: mcq
+    concept: py.dataclasses
+    prompt: "`blotter.position(\"HLX\")` returns 200. Ingrid asks whether the client therefore holds 200 HLX shares. What is the right answer?"
+    options:
+      - "Yes: the blotter is validated and immutable, so the figure is the holding"
+      - "Yes, provided no trade has been amended"
+      - "Not necessarily. It is the net of the trades recorded in this blotter. Shares held before the blotter began, transfers, corporate actions and trades booked elsewhere are not in it, so the figure must be reconciled against the custodian's record"
+      - "No: positions can only be computed from prices"
+    answer: 2
+    explain: >-
+      Immutable, validated records make the blotter trustworthy as a record of what was booked. They say
+      nothing about what was never booked. A net figure from one source is a claim to be checked against
+      an independent one, which is why the custodian's statement exists and why month-end reconciliation
+      was the first job you were given at this firm.
+debrief: >-
+  The hidden cases were the ones an audit would try. An amendment to zero shares or a negative price had to
+  fail without leaving a version behind, and `replace` gave you that for nothing, because the successor is
+  validated by the same `__post_init__` before it is stored. Zero had to be treated as a value and not as
+  "nothing supplied", which is the difference between `is None` and truthiness. Two blotters had to be
+  independent, which is `default_factory`. And a list handed to a caller had to be a copy. Compare your
+  `amend` with the reference: it builds the new version first and appends second, so a failure leaves no
+  trace. Order of operations is most of what makes code safe to fail.

@@ -1,0 +1,126 @@
+id: A1.B2.part3
+title: "Part 3: Load and reconcile"
+type: boss
+brief_mode: specified
+npc: dev
+xp: 50
+datasets: [v1/universe.csv]
+concepts: [py.files, py.csv_json, py.pathlib, py.fstrings, py.float_precision, fin.portfolio_weights]
+revisits: [py.exceptions, py.validation, py.dicts, py.comprehensions, py.modules]
+brief: |
+  Rows have been read and judged. What remains is the part people will see: a holdings file the Screener
+  can use, a rejects file somebody can act on, and a summary that proves no row went missing between the
+  two. From Dev's handover note:
+
+  > **`add_weights(holdings)`** returns a new list of new records, in the same order, each with one more
+  > key: `weight`, the holding's `market_value_usd` divided by the total `market_value_usd` of **its own
+  > account**, as a decimal. The holdings passed in are not changed.
+  >
+  > **`reconcile(rows, holdings, rejects)`** returns the summary, a dict with exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `rows_read` | the number of rows read from the export |
+  > | `accepted` | the number of holdings |
+  > | `rejected` | the number of rejects |
+  > | `balanced` | `True` if accepted plus rejected equals rows read, otherwise `False` |
+  > | `reasons` | a dict mapping each reason that occurred to the number of rows rejected for it |
+  > | `accounts` | a dict mapping each account to the total `market_value_usd` of its holdings, rounded to 2 decimal places |
+  > | `total_market_value_usd` | the total over all holdings, rounded to 2 decimal places (round the sum, not the parts) |
+  >
+  > **`run_ingestion(positions_path, universe_path, fx_path, out_dir)`** is the morning load. It reads
+  > the three inputs, validates every row, writes three files into the folder `out_dir` and returns the
+  > summary. The folder, and any parent folders, are created if they do not exist
+  > (`Path(out_dir).mkdir(parents=True, exist_ok=True)` does exactly that). A file from an earlier run
+  > is replaced.
+  >
+  > `holdings.csv`: the weighted holdings, ordered by account and then by ticker.
+  >
+  > ```text
+  > account,ticker,quantity,price,currency,market_value_usd,weight
+  > VH-1001,ALD,12000.0,66.43,USD,797160.00,0.072246
+  > ```
+  >
+  > `market_value_usd` is written with exactly two decimal places and `weight` with exactly six.
+  > `quantity` and `price` may be written in any form `float()` reads back.
+  >
+  > `rejects.csv`: one line per reject, in the order of the export, showing the six fields as they
+  > arrived.
+  >
+  > ```text
+  > line,account,ticker,quantity,price,currency,market_value,reason
+  > 7,VH-1001,HLX,10000,12.50,USD,125000.00,unknown ticker
+  > ```
+  >
+  > `summary.json`: the summary, as JSON.
+  >
+  > If any input cannot be trusted, the error from part 1 must reach the caller and **no output file may
+  > be written**. Half a holdings file is worse than none: the Screener would read it.
+  >
+  > Dev
+
+  The starter contains the reference solutions to parts 1 and 2. Paths may arrive as text or as
+  `pathlib.Path` objects. Print what you write: the files are in your workspace for the length of a run.
+acceptance:
+  - "`add_weights` returns new records whose weights are shares of each holding's own account, without changing its input"
+  - "`reconcile` reports counts, reasons, account totals and whether accepted plus rejected equals rows read"
+  - "`run_ingestion` writes `holdings.csv`, `rejects.csv` and `summary.json` in the stated formats and returns the summary"
+  - "An untrustworthy input raises and leaves no output file behind"
+hints:
+  - "Before any code: in what order must things happen for it to be impossible to leave half a result behind? And for the weights: what must you know about an account before you can say what share of it one holding is?"
+  - "Totals by account are the accumulator pattern with a dict. `sorted()` with a key that returns a tuple orders by one field and then another. `csv.writer` writes rows, `json.dump` writes the summary, and f-string format specifications fix the number of decimal places. `Path(out_dir) / name` builds each output path, and `mkdir(parents=True, exist_ok=True)` creates a folder that may or may not exist."
+  - "`add_weights`: one loop to add up `market_value_usd` per account in a dict, a second to copy each record with `dict(record)` and add `weight`. `reconcile`: count reasons in a dict, total each account, round the finished totals, and compare the three lengths for `balanced`. `run_ingestion`: do all the reading and validating first (the three part 1 functions, then `ingest`, then `reconcile`); only then create the folder and write. For holdings, sort by `(account, ticker)` and write each row with the amount formatted `.2f` and the weight `.6f`. For rejects, write the row's fields in the header's order. Dump the summary with `json.dump` and return it."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.validation
+    prompt: "The summary says 47 rows read, 35 accepted, 12 rejected, balanced: True. Tobias asks whether that means the holdings file is correct. What is the honest answer?"
+    options:
+      - "Yes: every row was checked against every rule and the totals reconcile"
+      - "No. It means every row is accounted for and the accepted rows broke none of the rules. A wrong quantity whose market value was computed from it passes every check, and the twelve rejected positions still exist in the clients' portfolios"
+      - "Yes, provided the load is run a second time and gives the same summary"
+      - "No: a load is only correct when the rejects file is empty"
+    answer: 1
+    explain: >-
+      `balanced` is a control on the process: nothing was dropped and nothing was invented between the
+      export and the two output files. It says nothing about whether the custodian's figures are true.
+      Validation catches the impossible, not the incorrect: 12,000 shares typed as 21,000, with a market
+      value to match, satisfies every rule. And a reject is not a deletion. The Okafor Family Trust still
+      owns its HLX; the firm's file simply does not show it until someone resolves the row. Running the
+      same code on the same file twice proves only that the code is deterministic.
+  - id: u2
+    type: numeric
+    concept: fin.portfolio_weights
+    prompt: "An account's accepted holdings are worth 9,000,000 US dollars in total, and one more position worth 1,000,000 was rejected as an unknown ticker. The holdings file shows a holding of 1,800,000 with a weight of 0.20. What is that holding's true weight in the client's portfolio, as a decimal?"
+    answer: 0.18
+    tolerance: 0.0005
+    explain: >-
+      The client owns 10,000,000 in total, so the true weight is 1,800,000 / 10,000,000 = 0.18. The file
+      says 0.20 because weights are shares of the accepted holdings only: every reject shrinks the
+      denominator and inflates every remaining weight in that account. The weights in the file still sum
+      to one, which makes the overstatement invisible. A concentration limit checked against this file
+      would be checked against the wrong numbers, which is why the rejects file has to be read alongside
+      it and cleared before the weights are relied on.
+  - id: u3
+    type: mcq
+    concept: py.float_precision
+    prompt: "In `holdings.csv` the weights of the Okafor Family Trust add up to 0.999999, not 1. Naledi asks whether a position has gone missing. What do you tell her?"
+    options:
+      - "Yes: a holding worth about one millionth of the account was dropped by the load"
+      - "No. Each weight was rounded to six decimal places when it was written, and nine small rounding errors need not cancel. The unrounded weights sum to one; a check on the file should compare the sum with one within a tolerance, and `balanced` is what shows that no row was lost"
+      - "No: floats can never add up to exactly one"
+      - "Yes: the weights should be rescaled so that the column adds to exactly one"
+    answer: 1
+    explain: >-
+      Rounding for output discards up to half a unit in the last place of each figure, here up to
+      0.0000005 per holding, and those errors accumulate in the sum. Nothing is missing: the row counts
+      balance and the account total is intact. This is the same principle as the missing cent in A1.1,
+      seen from the other side. Rescaling the rounded figures to force the sum would put a false number
+      in one row to make a column look tidy. Compare within a tolerance and leave the figures alone.
+debrief: >-
+  You have built the second tool this firm will rely on, and it is a different kind of tool from the
+  Screener. The Screener answers a question; this one guards a door. Its most valuable output is not the
+  holdings file but the pair of things beside it: a rejects file that says what was refused and why, and
+  a summary that proves every row went one way or the other. Notice the order inside `run_ingestion`:
+  everything that can fail happens before anything is written. Pipelines that write first and validate
+  afterwards are how half-loaded files reach reports.

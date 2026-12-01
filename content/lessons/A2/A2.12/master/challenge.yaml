@@ -1,0 +1,120 @@
+id: A2.12.master
+title: "Assessment: prices before the open"
+type: programming_puzzle
+brief_mode: specified
+npc: naledi
+concepts: [py.async_await, py.async_gather, py.async_patterns]
+revisits: [py.generators, py.exceptions, py.gil, py.thread_pools, py.context_managers]
+brief: |
+  Naledi Dube has watched the research desk get its data on time and wants the same for Portfolio
+  Management. Her specification says what must happen and nothing about how.
+
+  > Before the 08:00 call I need a price for every holding in the model portfolios. Tidewater's price
+  > service is our primary source and it is mostly good. When it is not, the old dealing terminal still
+  > has a price for nearly everything. Today somebody types the missing ones in by hand. Two functions.
+  >
+  > **`backoff(base, cap=1.0)`**
+  > A generator of pauses, in seconds: `base`, then twice that, then twice that again, never more than
+  > `cap`, for as long as anyone keeps asking.
+  >
+  > **`morning_prices(tickers, primary, terminal, limit=4, timeout=0.5, attempts=3, base_delay=0.05)`**
+  > A coroutine function. It returns a dict, in the order of `tickers`, of each ticker to
+  > `(price, "primary")`, to `(price, "terminal")`, or to `None`.
+  >
+  > *The primary.* `await primary(ticker)` returns a price. Otherwise it raises `ConnectionError` when
+  > the line drops, which is worth another try; or raises `LookupError` when Tidewater do not cover the
+  > ticker, which is not; or does not answer at all.
+  >
+  > - Never more than `limit` calls to `primary` in flight.
+  > - An attempt still unanswered `timeout` seconds after it was made is abandoned, and counts as a
+  >   dropped line. Time spent queueing for one of the `limit` places does not count.
+  > - After a dropped line, try again: at most `attempts` attempts for a ticker in all, pausing between
+  >   them for the times `backoff(base_delay)` yields. A ticker that is pausing must not occupy one of
+  >   the `limit` places, and there is no pause after the last attempt.
+  >
+  > *The terminal.* When the primary cannot supply a price, because the attempts are used up or the
+  > ticker is not covered, ask the terminal. `terminal(ticker)` is an ordinary blocking function, about
+  > a tenth of a second a call, that returns a price or raises `LookupError`. While it is busy with one
+  > ticker, the others must keep moving. Never ask the terminal for a ticker the primary priced.
+  >
+  > *No price.* If neither source has one, the ticker maps to `None`. Never to zero: a holding with no
+  > price is not a holding worth nothing.
+  >
+  > N.D.
+
+  `vendors.py` in your workspace has a simulated `tidewater` and `terminal` to experiment with; its
+  docstrings say which tickers misbehave and how.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you built for Tobias and Dev.
+acceptance:
+  - "`backoff(base, cap)` is an endless generator: `base`, doubling each time, capped at `cap`"
+  - "`morning_prices` is a coroutine function returning ticker to `(price, \"primary\")`, `(price, \"terminal\")` or `None`, in the order of `tickers`"
+  - "At most `limit` calls to `primary` are in flight; each attempt is abandoned after `timeout`; a dropped or abandoned attempt is retried up to `attempts` times with `backoff` pauses; `LookupError` is never retried"
+  - "The terminal is asked only for tickers the primary could not price, and never blocks the event loop"
+  - "Hidden cases include a single place at the primary, and an open on which everything goes wrong at once"
+hints:
+  - "Follow one ticker from start to finish and write down every way its journey can end. Then ask three placement questions. What exactly does one of the `limit` places protect? What exactly does the timeout measure? And which single call in the whole function is not async, and what does that do to everybody else?"
+  - "A generator with `while True` for `backoff`, consumed with `next`. `asyncio.Semaphore` and `async with` for the places. `asyncio.wait_for` around a single attempt. `try`/`except` with separate clauses for `LookupError` and for `ConnectionError` together with `TimeoutError`. `asyncio.to_thread` for the terminal. `asyncio.gather` to run one coroutine per ticker and keep the order."
+  - "Write an inner coroutine that tries the primary for one ticker: a loop over the attempts in which each attempt takes a place, awaits the primary inside `wait_for`, and returns the price. `LookupError` ends the loop at once with no price. A dropped line or a timeout leads to a pause taken from `backoff`, outside the place, unless it was the last attempt. Write a second inner coroutine that calls the first and, if there is no price, awaits the terminal on a thread, returning `None` if the terminal raises `LookupError` too. Gather the second coroutine over every ticker and zip the results with the tickers into a dict."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.async_await
+    prompt: >-
+      A colleague simplifies your code by calling `terminal(ticker)` directly inside the coroutine,
+      without `asyncio.to_thread`. Every price in the result is still correct. What has changed?
+    options:
+      - "Nothing that matters: the result is identical, so the two versions are equivalent"
+      - "Each call to the terminal now holds the event loop's only thread for a tenth of a second. Every other ticker stands still meanwhile, attempts at the primary cannot be started or timed out on schedule, and ten fallbacks add a full second in which nothing else happens"
+      - "The terminal is now called for every ticker instead of only the ones the primary missed"
+      - "Python raises a RuntimeError, because a blocking function may not be called from a coroutine"
+    answer: 1
+    explain: >-
+      Correct results are the trap. The event loop can only change task at an `await`, and a plain call to
+      a blocking function contains none, so the whole run freezes for as long as the terminal takes. On a
+      quiet morning with one fallback nobody notices. On the morning Tidewater is down and forty tickers
+      fall back, the run takes four seconds longer and every timeout fires late. Nothing is raised, which
+      is why this fault survives testing and appears in production.
+  - id: u2
+    type: numeric
+    concept: py.async_patterns
+    prompt: >-
+      With the defaults (`timeout=0.5`, `attempts=3`, `base_delay=0.05`), the primary never answers for
+      one ticker. Ignoring any time spent queueing, how many seconds pass before the terminal is asked
+      for it?
+    answer: 1.65
+    tolerance: 0.02
+    explain: >-
+      Three attempts of 0.5 seconds each are abandoned at their timeouts: 1.5 seconds. Between them come
+      two pauses, 0.05 and then 0.10 seconds, and there is no pause after the last attempt: 1.65 seconds
+      in all. This is the worst case for a single ticker, and it is the number to compare with Naledi's
+      08:00 deadline. Timeouts, attempts and pauses are not three independent settings: together they
+      are a promise about how long the run can take.
+  - id: u3
+    type: mcq
+    concept: py.async_gather
+    prompt: >-
+      The run returns `"ORB": (55.2, "terminal")` and `"SLT": None`. What should Naledi be told about
+      these two holdings?
+    options:
+      - "ORB is priced at 55.2 and SLT is worth nothing this morning"
+      - "ORB's price is as good as any other, and SLT can be left out of the valuation without comment"
+      - "ORB's price came from the fallback source, which may be older than Tidewater's or differ from it, so a valuation that uses it should say so. SLT has no price at all: its value is unknown, not zero, and any total that includes its portfolio is incomplete"
+      - "Both results are errors, and the run should be repeated until every price comes from the primary"
+    answer: 2
+    explain: >-
+      The second element of the tuple is provenance. Two sources can disagree, and a figure taken from
+      the previous close is not the same fact as a live price, so the label has to travel with the
+      number. `None` is the honest way to say "unknown": a zero would silently understate the portfolio,
+      and dropping the holding would silently overstate everyone else's weight. Repeating the run until
+      it looks clean hides the problem from the one person who needs to know about it.
+debrief: >-
+  Every decision in the reference is a decision about where something sits. The semaphore is taken
+  inside the retry loop, around one attempt, so a ticker that is pausing has already given its place
+  back. The timeout wraps the call to the primary alone, so it measures Tidewater and not the firm's own
+  queue. The two kinds of failure have separate `except` clauses, because one deserves patience and the
+  other does not. And the single blocking call in the function is the only one that leaves the event
+  loop's thread. None of this makes Tidewater any faster. It bounds how long a bad morning can take, and
+  it tells Naledi exactly which prices to distrust and which do not exist. The `backoff` generator, six
+  lines from A2.7, is the retry policy: change it and every caller changes with it.

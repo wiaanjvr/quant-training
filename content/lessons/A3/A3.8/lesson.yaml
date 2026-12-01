@@ -1,0 +1,188 @@
+id: A3.8
+title: Testing and debugging data code
+npc: tobias
+location: research
+estimated_minutes: 100
+
+ticket:
+  subject: Minus forty-six per cent, and nobody lost a penny
+  summary: >-
+    Last quarter's pack showed Northgate Brewing down 46.5% because its return was computed on prices that
+    were never adjusted for a 2-for-1 split. Tobias now refuses any figure that does not come with a test
+    showing it is right, and wants faults found by method.
+  dialog:
+    - who: tobias
+      text: "Last quarter's pack. Page eleven. Northgate Brewing, second quarter, minus forty-six and a half per cent."
+    - who: player
+      text: "Northgate split two-for-one in May. The price halved because every share became two."
+    - who: tobias
+      text: "Quite. The code ran, it produced a number to four decimal places, and the number went to fourteen families. Nothing in that code could have told anyone it was wrong."
+    - who: tobias
+      text: "So, a new rule in my department. No figure leaves Research unless it comes with a test that would fail if the figure were wrong. On a table small enough that I can check the answer with a pencil."
+    - who: player
+      text: "And when a test does fail, the fault gets found by method, not by staring at the screen."
+    - who: tobias
+      text: "That is the other half of the rule. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.float_precision
+    prompt: "A return is compared with 0.07 in two ways. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      growth = (104.0 + 3.0) / 100.0 - 1
+      print(growth == 0.07, np.isclose(growth, 0.07))
+    answer: "False True"
+    explain: >-
+      1.07 cannot be stored exactly in binary, so the result is 0.07000000000000006 and `==` reports a
+      difference that means nothing. `np.isclose` compares within a tolerance. A test written with a bare `==`
+      fails on correct code, and a test that fails on correct code soon stops being read.
+  - id: q2
+    type: predict
+    concept: ds.testing_helpers
+    prompt: "Two identical Series of returns, each with a missing first value. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+      import pandas as pd
+
+      expected = pd.Series([np.nan, 0.10, -0.10])
+      result = pd.Series([np.nan, 0.10, -0.10])
+      print((result == expected).all(), result.equals(expected))
+    answer: "False True"
+    explain: >-
+      `NaN == NaN` is `False` by definition, so an element-wise `==` can never confirm a table that has a
+      missing value in it, however right the table is. `equals` and the `pandas.testing` helpers treat a
+      missing value in the same place as a match. Every return table starts with a missing row, so this is not
+      a corner case: it is the first row of every test you will write.
+  - id: q3
+    type: mcq
+    concept: se.unit_tests
+    prompt: "Which one of these tests would have stopped Northgate's -46.5% before it reached the pack?"
+    options:
+      - "`assert returns.notna().any().any()`: the table is not empty"
+      - "`assert (returns[\"NGB\"].dropna().abs() < 1).all()`: no daily return is 100% or more"
+      - "A test on a four-row table with a 2-for-1 split on its third day, whose adjusted return on the split day was worked out by hand as 0.0 and compared with `assert_allclose`"
+      - "`assert len(returns) == len(closes)`: no rows were lost"
+    answer: 2
+    explain: >-
+      A -50% day passes every test that checks only that something plausible came back. Only a test that
+      states a specific value, worked out from the definition for a case in which the split matters, can tell
+      adjusted prices from unadjusted ones. Ask of each assertion: what would have to go wrong for this to
+      fail? For the first, second and fourth, the answer here is: not this.
+  - id: q4
+    type: mcq
+    concept: ds.testing_helpers
+    prompt: "The quantities in a holdings table are compared with the expected ones. What happens?"
+    code: |
+      import pandas as pd
+
+      result = pd.Series([400, 1500, 900])            # quantities from the function under test
+      expected = pd.Series([400.0, 1500.0, 900.0])    # typed in by hand
+      pd.testing.assert_series_equal(result, expected)
+    options:
+      - "It passes: the values are equal"
+      - "It fails: the values are equal, but one Series holds integers (int64) and the other floats (float64), and the helper checks the dtype as well as the values"
+      - "It fails, because the values are not within the default tolerance"
+      - "It raises a TypeError, because integers and floats cannot be compared"
+    answer: 1
+    explain: >-
+      `assert_series_equal` checks the dtype, the index and the name as well as the values. Often that is
+      exactly what you want: a quantity column that has turned into floats usually means a missing value crept
+      in somewhere. When the dtype is not part of what you are testing, write the expected values with the same
+      type or pass `check_dtype=False`.
+  - id: q5
+    type: mcq
+    concept: se.debugging
+    prompt: "The quarterly report dies with this traceback. What does it tell you?"
+    code: |
+      Traceback (most recent call last):
+        File "report.py", line 41, in <module>
+          report = quarterly_report(closes, splits)
+        File "report.py", line 34, in quarterly_report
+          adjusted = adjust_splits(closes, splits)
+        File "report.py", line 12, in adjust_splits
+          for ticker, day, ratio in zip(splits["ticker"], splits["date"], splits["ratio"]):
+        File ".../pandas/core/frame.py", line 4107, in __getitem__
+          indexer = self.columns.get_loc(key)
+        ...
+      KeyError: 'date'
+    options:
+      - "The fault is on line 41, where the report is called"
+      - "pandas itself is broken: the error is raised inside frame.py"
+      - "Line 12 of `adjust_splits` asked the `splits` table for a column called `date`, and the table has no such column. Look at what its columns are actually called"
+      - "The feed is missing some dates"
+    answer: 2
+    explain: >-
+      Read from the bottom. The last line says what went wrong: a lookup by the key `date` failed. The frames
+      inside pandas only say where the lookup was carried out. The last frame in your own code, line 12, says
+      who asked for it, and with what. Line 41 merely started the chain. `print(splits.columns)` would settle
+      the matter in one line.
+  - id: q6
+    type: mcq
+    concept: se.debugging
+    prompt: "A four-step pipeline (load, adjust for splits, fill gaps, quarterly returns) gives a wrong figure for one share. What is the quickest reliable way to find the faulty step?"
+    options:
+      - "Read all four functions carefully until the mistake is visible"
+      - "Rewrite the pipeline from scratch"
+      - "Run it on a small hand-made table whose right answer you know, and check the output of each step in turn (its shape, index and a few values) until you reach the first step whose output is wrong"
+      - "Add `try` and `except` around each step"
+    answer: 2
+    explain: >-
+      Bisecting turns a search through all the code into a search through one step. A small hand-made input
+      makes the right output of every step obvious, so the first wrong one stands out. Reading works only if
+      you happen to look at the right line; wrapping steps in `try` hides errors rather than finding them. Once
+      the step is found, the hand-made table becomes the test that keeps the fault from coming back.
+
+explore:
+  intro: |
+    **The vendor's feed is in your workspace**, and the code below is the pipeline as it ran for last
+    quarter's pack: build a table of closes, compute daily returns, print Northgate around its split. It
+    ends with a hand-made test of `daily_returns` on four rows.
+
+    Nothing here is graded. Break things on purpose, read what Python and pandas tell you, and put them right
+    again. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+  experiments:
+    - id: e1
+      prompt: "Provoke a traceback. In `to_wide`, change `values=\"close\"` to `values=\"Close\"` and run. Read the traceback from the bottom up: the exception, then the last line that is in your file."
+      insight: >-
+        `KeyError: 'Close'`. Between your line and the last one there are frames inside pandas, which say where
+        the lookup happened, not who asked for it. The last frame in your file, inside `to_wide`, is the one
+        that asked for a column the table does not have. The feed's headings are lower case.
+    - id: e2
+      prompt: "Put `\"close\"` back. Now compare the tiny table the naive way: replace the `pd.testing.assert_frame_equal(...)` line with `assert (daily_returns(tiny) == expected).all().all()` and run."
+      insight: >-
+        `AssertionError`, although every number is right. The first row is missing on both sides, and NaN never
+        equals NaN, so an element-wise `==` cannot confirm any return table. `assert_frame_equal` treats a
+        missing value in the same place as a match and compares floats within a tolerance.
+    - id: e3
+      prompt: "Put the `assert_frame_equal` line back. Bisect the pipeline: print `closes.loc[\"2026-05-14\":\"2026-05-19\", \"NGB\"]` to see where the -50% first appears, then add the missing step, `closes = adjust_split(closes, \"NGB\", \"2026-05-18\", 2.0)`, before `returns` is computed."
+      insight: >-
+        The halving is already in `closes`, so `daily_returns` was never at fault: it computed a correct return
+        on the wrong prices. The pipeline simply never called `adjust_split`. With the step added, Northgate's
+        return on 18 May is -0.17%, which is what a holder actually experienced. A unit test of each function
+        would have passed; the fault was in how they were put together.
+    - id: e4
+      prompt: "Build `expected` on a new index, `pd.date_range(\"2026-05-14\", periods=4, freq=\"B\")`, instead of `tiny.index`, and run. Read the message. Then add `check_freq=False` to the `assert_frame_equal` call and run again."
+      insight: >-
+        `(None, <BusinessDay>)` is all the first message says. The dates are identical; one index carries a
+        frequency label from `date_range` and the other does not. `resample` labels its index the same way, so
+        you will meet this again whenever a test compares quarterly or monthly tables. `check_freq=False`
+        compares the dates and ignores the label.
+
+capability:
+  id: tested_research_figures
+  name: Tested research figures
+  description: >-
+    Research's return and adjustment code carries tests on hand-made tables, judged by the faults they would
+    catch, and faults in the quarterly pipeline are found by bisecting it rather than by guesswork.
+
+debrief:
+  - who: tobias
+    text: "I put the unadjusted version back on purpose this morning, to see what would happen. Two of your tests went red, and one of them printed Northgate's split day with both numbers side by side. I found that very satisfactory."
+  - who: tobias
+    text: "The corrected pack has gone out with a note to the fourteen families. Northgate returned seven per cent in the second quarter, which is rather better news than the first version."
+  - who: tobias
+    text: "I shall still check the numbers with a pencil. But now I check the tests, and the tests check everything else."

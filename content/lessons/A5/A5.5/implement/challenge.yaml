@@ -1,0 +1,71 @@
+id: A5.5.implement
+title: The morning price check
+type: data
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.lag_lead, sql.window_frames]
+revisits: [ds.pandas_rolling, ds.pandas_pct_change, fin.simple_return]
+limits: {check_s: 8, wall_s: 30}
+brief: |
+  Every morning Dev checks the vendor's prices for the six Technology companies the way he learned on a
+  trading desk: each close beside the day before, and beside its twenty-day average. A close far from both
+  is the first sign of a bad price. He does it in a spreadsheet, by dragging formulas down 783 rows, six
+  times. He would like a query instead.
+
+  Write one query on `firm.db` that returns a row for every Technology company
+  (`securities.sector = 'Technology'`) on every day it has a price, with these columns, named and ordered
+  exactly so:
+
+  | Column | Meaning |
+  |---|---|
+  | `date` | the trading day |
+  | `ticker` | the company |
+  | `close` | that day's close |
+  | `prev_close` | the same company's close on its previous trading day; `NULL` on its first day in the data |
+  | `daily_return` | `close / prev_close - 1`, as a decimal; `NULL` where `prev_close` is |
+  | `avg_20d` | the average of the company's last 20 closes, that day's included; `NULL` until the company has 20 closes, just as pandas `rolling(20).mean()` gives `NaN` |
+
+  Sort the rows by `ticker`, then `date`. Column names, column order and row order are all part of the
+  specification. Do not round anything.
+
+  Use window functions: they are the point of the exercise, and the fastest way to the answer. **Run**
+  shows your result; **Submit** assesses it.
+acceptance:
+  - "One row per Technology company per trading day (6 companies on 783 days: 4,698 rows), sorted by ticker, then date"
+  - "`prev_close` and `daily_return` come from the same company's previous trading day, and are NULL on its first"
+  - "`avg_20d` averages exactly the last twenty closes, and is NULL on each company's first nineteen days"
+  - "Returns are unrounded decimals"
+hints:
+  - "Each row has to see other rows of the same company: the one before it, and the nineteen before that. What can a window give a row that GROUP BY cannot?"
+  - "`LAG(close)` over a window partitioned by `ticker` and ordered by `date` gives the previous close. `AVG(close)` over the same window with the frame `ROWS BETWEEN 19 PRECEDING AND CURRENT ROW` gives the twenty-day average, and `COUNT(*)` over that frame says how many closes it actually holds."
+  - "Keep the starter's join and `WHERE`: they remove the other sectors, and every Technology company keeps its whole history, so the windows see everything they need. Partition every window by ticker and order it by date. The return is the close divided by the lagged close, minus one. For the average, wrap `AVG` in a `CASE` that returns it only when the frame's `COUNT(*)` is 20; otherwise the `CASE` gives `NULL`. A `WINDOW` clause lets you define each window once and use it several times."
+  - |
+    ```
+    select date, ticker, close,
+           previous close  = LAG(close) over (each company, in date order)
+           daily return    = close / previous close - 1
+           20-day average  = if COUNT(*) over the last-20-rows frame is 20
+                                then AVG(close) over that frame
+                             otherwise nothing
+    from prices joined to securities, Technology only
+    name the windows once, after WHERE
+    sort by ticker, date
+    ```
+  - |
+    ```sql
+    CASE WHEN COUNT(*) OVER last_20 = 20 THEN AVG(p.close) OVER last_20 END AS avg_20d
+    ...
+    WINDOW by_day  AS (PARTITION BY p.ticker ORDER BY p.date),
+           last_20 AS (by_day ROWS BETWEEN 19 PRECEDING AND CURRENT ROW)
+    ```
+    `prev_close` and `daily_return` use `LAG(p.close) OVER by_day`.
+debrief: >-
+  Look at what the query does not contain: no self-join, no subquery per row, no loop. Each window walks a
+  company's prices once, in order, which is why 4,698 rows come back in a blink, and why the same query
+  would cope with the whole universe. Notice also the two rules you carried over from pandas: a return is
+  missing, not zero, on the first day; and a twenty-day average made of five days is not a twenty-day
+  average. SQL's frame would have averaged those five without a word. The `CASE` on `COUNT(*)` is what
+  makes the two tools agree, and agreeing with an independent calculation is the only evidence that either
+  is right.

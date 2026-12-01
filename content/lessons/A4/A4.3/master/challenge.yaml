@@ -1,0 +1,101 @@
+id: A4.3.master
+title: "Assessment: the dividend that went missing"
+type: debugging
+brief_mode: open
+npc: tobias
+concepts: [se.pytest, se.test_design]
+revisits: [py.exceptions, py.float_precision, py.pure_functions]
+brief: |
+  The corrected Lindqvist statement cannot go out yet. To repair Tuesday's damage Dev rewrote the dividend
+  adjustment on Wednesday as a daily total return index, in a hurry, and Tobias's test of the Lindqvist
+  holding fails on the new function. Both are in your editor.
+
+  > Two things are wrong with `total_return_index`, and I know only the symptoms.
+  >
+  > First, the Lindqvists hold a share that went from 50 to 52 and paid a dividend of 1 on the final day
+  > of the period. Their total return was 6%. The new function says 4%.
+  >
+  > Second, last night's run died with `ZeroDivisionError` on a suspended share that the vendor had
+  > priced at 0.0. The docstring says that such a series is refused with a `ValueError`. It was not
+  > refused.
+  >
+  > The docstring is the specification, and it is right. The code is not. Find the two defects and
+  > correct them. Then give me the suite this function should have had from the start: tests that go
+  > red on these two faults, and on the day somebody breaks any other promise in that docstring. I shall
+  > run your tests against your corrected function, where they must all pass, and against broken versions
+  > of my own, some of which I do not intend to describe. Which cases to write is your decision.
+  >
+  > T.H.
+
+  Keep Tobias's test. Write your own as plain functions whose names start with `test_` and which take no
+  arguments. `pytest.approx`, which also compares lists of numbers, and `pytest.raises` are available.
+  Each test is called directly by the assessor, so parametrised tests and fixtures cannot be used here.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "Both defects are corrected, and every promise in the docstring holds"
+  - "Tobias's test is still in the file, unweakened, and it passes along with all of yours"
+  - "Versions that accept a price of zero, change the lists they are given, ignore `base`, or accept lists of different lengths each fail at least one of your tests"
+  - "Hidden broken versions are wrong only on longer or more awkward series, or only in the later decimal places"
+hints:
+  - "A failing test tells you one input for which the code and the specification disagree. Work that input through the function by hand, line by line, with the docstring beside you: at which line does the value in the code stop matching the value the docstring promises? Then turn each sentence of the docstring into a question: what would a version that broke only this sentence get wrong?"
+  - "For the defects, every index into a list and every comparison operator in the code is a candidate: check each one against the exact wording of the docstring, and try the two reported inputs by hand. For the suite, write typical cases of three or more days with a dividend that is not on the last day; boundary cases for the first day's dividend, a single price and a `base` other than 100; a test that copies the lists before the call and compares them afterwards; and one `pytest.raises(ValueError)` test for each kind of input the docstring refuses."
+  - "Fix the dividend's index so that each day uses its own dividend, and make the price check refuse zero as well as negative values; run Tobias's test to confirm the first. Then write one small test per promise. Work expected values out by hand from the formula, and include at least one series whose answers are not round numbers, compared with `pytest.approx` at its default tolerance. A two-day series cannot tell chain-linking from dividing by the first price, and a dividend of zero on the first day cannot tell whether that dividend is ignored, so choose inputs that could."
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.test_design
+    prompt: "Your suite is green on the corrected function. Eleanor asks what that proves. What is the accurate answer?"
+    options:
+      - "That `total_return_index` is correct"
+      - "That for the cases in the suite the function returns the values you expected. It says nothing about inputs nobody thought to test, and nothing about whether the expected values themselves were right"
+      - "That the function is correct for all series up to the length of the longest test"
+      - "That the Lindqvist statement, and every other statement, is now right"
+    answer: 1
+    explain: >-
+      A test compares one output with one expectation. A passing suite therefore shows that a finite list
+      of cases behaves as its author believed it should, and it stops there: a series with two dividends
+      on consecutive days, a price in pence, a holding that changes currency, are all untested unless
+      somebody wrote them down. Testing can show that a bug is present. It cannot show that none is. The
+      honest report to Eleanor is the list of promises the suite checks, and the kinds of fault it has
+      been shown to catch.
+  - id: u2
+    type: mcq
+    concept: se.test_design
+    prompt: "Dev's original suite for this function had fourteen tests and ran every line of it. All fourteen passed on the defective code. How is that possible?"
+    options:
+      - "It is not possible: if every line ran, every defect was found"
+      - "Running a line is not the same as checking its result. If no test placed a dividend on the final day, or a zero among the prices, the faulty lines ran and produced answers that nobody compared with anything that could differ"
+      - "pytest only reports the first failure in a file"
+      - "Fourteen tests are too few; twenty would have found the defects"
+    answer: 1
+    explain: >-
+      Coverage counts the lines a suite executes. It does not ask whether any assertion would notice if
+      those lines were wrong. With dividends of zero everywhere, `dividends[day - 1]` and `dividends[day]`
+      are the same number, so the wrong index is run fourteen times and caught by none of them. The number
+      of tests and the share of lines covered are measures of effort. The measure of a suite is the set of
+      faults that would turn it red, which is why your tests were assessed against broken versions.
+  - id: u3
+    type: mcq
+    concept: se.pytest
+    prompt: "Next month a colleague changes the function and `test_a_dividend_in_the_middle_is_carried_forward` fails. They propose updating the expected numbers in the test to whatever the function now returns, so that the suite is green again. What is the right response?"
+    options:
+      - "Agree: the code is the source of truth, and the test was out of date"
+      - "Delete the test, since it evidently depends on details that change"
+      - "First establish which is right, from the specification and a calculation by hand. If the specification has not changed, the test is doing its job and the code is wrong; expected values are never taken from the code under test"
+      - "Mark the test to be skipped until there is time to look at it"
+    answer: 2
+    explain: >-
+      A red test is a disagreement between the code and a statement of what the code should do. Copying the
+      new output into the test resolves the disagreement by deleting the evidence: the test would then
+      assert that the code does what the code does. Sometimes the specification really has changed, and
+      then the test is updated on purpose, with the new value derived independently. Skipping or deleting
+      it throws away exactly the protection that was missing on Tuesday.
+debrief: >-
+  Both defects were single characters, and each sat where the code was closest to the edge of a rule: the
+  day whose dividend is used, and the value at which a price stops being acceptable. That is where to aim
+  tests. Tobias's hidden versions were wrong only on a series of three or more days with an early dividend,
+  only when the first day paid a dividend, or only in the fourth decimal place. A two-day example with
+  round numbers passes all of them. Compare your suite with the reference: one small test per promise, each
+  named for the promise, each with a value worked out by hand.

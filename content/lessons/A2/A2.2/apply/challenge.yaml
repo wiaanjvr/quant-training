@@ -1,0 +1,143 @@
+id: A2.2.apply
+title: The instruments nobody planned for
+type: programming_puzzle
+brief_mode: specified
+npc: naledi
+concepts: [py.inheritance, py.polymorphism, py.encapsulation]
+revisits: [py.classes, py.methods, py.exceptions, fin.simple_return]
+brief: |
+  Naledi has bought two things for the **Marchetti Family Office** that the valuation run has never heard
+  of, and she wants one report it has never produced.
+
+  > 1. A fixed deposit: 400,000 pounds placed with Garrowby Bank at 4.5% a year. It earns simple interest
+  >    from the day it is placed, and on any day it is worth its principal plus the interest earned so far.
+  > 2. Founder's shares in Verity Cloud that cannot be sold until the lock-up ends. The committee values
+  >    them at a discount to the market price, and I revise that discount every month as the lock-up runs
+  >    down.
+  > 3. How much of the book sits in each currency. Camille wants her clients' houses in that report too.
+  >    Her property valuations come out of the surveyors' system. They have a `currency` and a
+  >    `market_value()`, and they are not ours to change.
+  >
+  > Research, risk and client reporting all import `instruments.py` now. Nobody is to edit it.
+  >
+  > Naledi
+
+  The firm's library is in your workspace as **`instruments.py`**. It is the family you built in
+  Implement: `Instrument`, `Equity`, `Bond`, `Fund`, `Cash` and `total_value`.
+  `from instruments import Instrument, Equity` brings in what you need, and
+  `print(open("instruments.py").read())` shows you the source. Extend it from your own file.
+
+  **`TermDeposit(name, currency, principal, annual_rate, days_held)`** is an instrument.
+
+  - `accrued_interest()` is principal x annual rate x days held / 365: simple interest on the actual/365
+    convention, with `annual_rate` as a decimal.
+  - `market_value()` is the principal plus the accrued interest, in the deposit's currency.
+  - A `principal` that is not above zero is a `ValueError`.
+
+  **`RestrictedEquity(name, currency, quantity, price, discount)`** is an equity.
+
+  - `market_value()` is whatever the same shares are worth as an ordinary `Equity`, reduced by the
+    discount: a discount of `0.15` leaves 85% of it.
+  - `discount` can be read and reassigned. It must be at least 0 and below 1, when the object is created
+    and on every later assignment. Otherwise `ValueError`, and the discount in force stays as it was.
+
+  **`exposure_by_currency(holdings)`** returns a dict of currency to the total market value held in that
+  currency. It accepts anything that has a `currency` and a `market_value()`, whatever its class.
+
+  Both new classes must work with everything the library already offers, `total_value` and `return_since`
+  included, without a line of the library changing.
+acceptance:
+  - "`TermDeposit` is an `Instrument`: the library checks its currency, and `total_value` and `return_since` accept it"
+  - "`RestrictedEquity` is an `Equity`, and its value is the parent's valuation less the discount, so that it follows any change to how equities are valued"
+  - "`discount` is guarded at creation and on assignment, and a refused discount changes nothing"
+  - "`exposure_by_currency` totals market value per currency for any object that has a `currency` and a `market_value()`"
+  - "`instruments.py` is not modified"
+hints:
+  - "For each new class, ask what it *is*. That decides its parent, and its parent decides how much you do not have to write. For the report, ask what the function actually needs from a holding: an ancestor, or two abilities?"
+  - "`class TermDeposit(Instrument)` and `class RestrictedEquity(Equity)`. Each `__init__` calls `super().__init__(...)` with the arguments its parent expects. `RestrictedEquity.market_value` can call `super().market_value()` to get the parent's answer. `discount` is a property with a setter, as `price` was in A2.1. The report is a running total kept per key in a dict."
+  - "`TermDeposit.__init__` hands `name` and `currency` to `super().__init__`, tests the principal, and stores its own three attributes; `market_value` returns the principal plus `self.accrued_interest()`. `RestrictedEquity.__init__` hands the first four arguments to `super().__init__` and then assigns `self.discount = discount`, so that creation goes through the setter. Its `market_value` multiplies `super().market_value()` by one minus the discount: it does not repeat the parent's arithmetic. `exposure_by_currency` loops over the holdings and adds each `market_value()` to the total stored under its `currency`, using `totals.get(currency, 0.0)` for a currency not seen yet."
+  - |
+    ```
+    TermDeposit (an Instrument):
+        __init__:          super().__init__(name, currency)
+                           if principal is not above zero: raise ValueError
+                           store principal, annual_rate and days_held
+        accrued_interest:  principal * annual_rate * days_held / 365
+        market_value:      principal + accrued_interest()
+
+    RestrictedEquity (an Equity):
+        __init__:          super().__init__(name, currency, quantity, price)
+                           assign discount THROUGH the property
+        discount (getter): give back the internal discount
+        discount (setter): if the value is below 0, or is 1 or more: raise ValueError
+                           otherwise store it under the internal name
+        market_value:      the parent's market_value() times (1 - discount)
+
+    exposure_by_currency:
+        totals = {}
+        for each holding:
+            totals[its currency] = what totals has for that currency (0.0 if nothing) + its market_value()
+        give back totals
+    ```
+  - |
+    ```python
+    from instruments import Equity
+
+
+    class RestrictedEquity(Equity):
+        """Shares that cannot yet be sold, valued at a discount to the market price."""
+
+        def __init__(self, name, currency, quantity, price, discount):
+            super().__init__(name, currency, quantity, price)
+            self.discount = discount        # through the setter
+
+        @property
+        def discount(self):
+            """The discount to market value, as a decimal: at least 0 and below 1."""
+            return self._discount
+
+        def market_value(self):
+            """Return the unrestricted market value less the discount, in the share's currency."""
+            return super().market_value() * (1 - self._discount)
+    ```
+    The setter is missing: it is the `price` setter of A2.1 with a different test. `TermDeposit` inherits
+    from `Instrument` directly and defines `accrued_interest` and `market_value`.
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.composition
+    prompt: "`Fund.market_value` and `Equity.market_value` are the same line of arithmetic. A colleague proposes `class Fund(Equity)` so that the line is written once. What is the strongest objection?"
+    options:
+      - "None: avoiding repeated code is the purpose of inheritance"
+      - "Python does not allow two classes to share a method"
+      - "A fund is not an equity. Every piece of code that treats equities specially, such as `RestrictedEquity`, a sector report or any `isinstance(holding, Equity)` test, would silently include funds. Inheritance states what a thing is, and one shared line is not a reason to state something false"
+      - "It would make `Fund` slower, because the method would be looked up on the parent"
+    answer: 2
+    explain: >-
+      Inheritance carries a promise: wherever the parent is expected, the child can stand in. A fund
+      cannot stand in for a share. It has no voting rights, no single sector, and nobody would apply a
+      lock-up discount to it. Two classes that happen to multiply two numbers are not thereby related.
+      Repeating one line is cheap. A false is-a is paid for every time someone trusts it.
+  - id: u2
+    type: mcq
+    concept: py.inheritance
+    prompt: "Risk later changes the library so that `Equity.market_value` uses the bid price instead of the last traded price. Nobody touches your file. What happens to the value of a `RestrictedEquity`, and what does that tell you?"
+    options:
+      - "It follows the change, because your method builds on `super().market_value()`. That is the benefit of extending a parent instead of copying it, and also the obligation: a parent's behaviour is a contract its children depend on, so a change to it must be made knowing they exist"
+      - "Nothing changes: `RestrictedEquity` has its own `market_value`, so it is unaffected"
+      - "It raises a TypeError until `RestrictedEquity` is edited to match"
+      - "It follows the change, which proves that inheritance should never be used for valuation"
+    answer: 0
+    explain: >-
+      `super().market_value()` asks the parent for its answer at the moment of the call, so the restricted
+      shares are valued on the new basis automatically. Had you copied `quantity * price` into your class,
+      the firm would now be valuing ordinary and restricted shares in the same company on two different
+      prices. The other side of that coin is that whoever changes `Equity` changes every class beneath it,
+      whether or not they know those classes exist.
+debrief: >-
+  You added two instruments to a library you were not allowed to open, and every function in it accepted
+  them. `TermDeposit` gave `Instrument` what it asked for, a `market_value`, and received a checked
+  currency and `return_since` in exchange. `RestrictedEquity` wrote only the difference between itself and
+  its parent. And `exposure_by_currency` put a house in the report without anyone pretending that a house
+  is an instrument. One limit to state plainly: the report adds amounts within a currency and never across
+  them. Adding pounds to dollars needs an exchange rate, and that is the next piece of work.

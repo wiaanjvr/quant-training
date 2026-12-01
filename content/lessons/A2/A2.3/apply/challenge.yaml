@@ -1,0 +1,107 @@
+id: A2.3.apply
+title: Prices that cannot be overwritten
+type: programming_puzzle
+brief_mode: specified
+npc: naledi
+concepts: [py.dataclasses, py.immutability, py.type_hints]
+revisits: [py.tuples, py.default_args, py.classes, py.dunder_methods]
+brief: |
+  Naledi Dube values the Hartwell portfolio from closing prices that the vendor sometimes corrects days
+  later. Last Friday a late correction was typed over the original close. The valuation she had already
+  sent to the family changed underneath her, and nobody could say what the old figure had been.
+
+  > A price has to be a fact. Once it is recorded, nobody edits it. A correction is a new fact that sits
+  > beside the old one, so that I can always show what we knew and when. And I need a history per share
+  > that I can add to and ask for the latest close.
+  >
+  > N.D.
+
+  Build the following to her specification. How is up to you.
+
+  **`PriceObservation`**: one closing price. Its fields, in this order, are `obs_date` (text in the form
+  `"2026-03-13"`), `ticker` (text), `price` (a float, per share), `currency` (text, `"USD"` unless stated)
+  and `source` (text, `"vendor"` unless stated).
+  - It cannot be changed once it is built. A price that is not above zero raises `ValueError`.
+  - Observations with the same values are equal, and plain `sorted()` puts a list of them in date order,
+    with the ticker deciding between observations on the same date.
+
+  **`corrected(observation, new_price)`** returns a new `PriceObservation` with the new price and a
+  `source` of `"correction"`. Every other field is carried over, and the original is left exactly as it was.
+
+  **`PriceHistory`**: the closes recorded for one share. It is built from a ticker alone,
+  `PriceHistory("HLX")`, and has `observations`, a list that starts empty. Two histories never share a list.
+  - `add(observation)` appends an observation, and raises `ValueError` if it is for a different ticker.
+  - `latest()` returns the observation with the latest date, or `None` for an empty history. If several
+    observations share that date, the one added most recently wins: that is how a correction supersedes
+    the price it corrects.
+
+  Every field, parameter and return value is annotated. `latest` in particular must say that it can return
+  `None`.
+acceptance:
+  - '`PriceObservation("2026-03-13", "HLX", 41.5)` has a currency of `"USD"` and a source of `"vendor"`, cannot be modified, and refuses a price of zero or less'
+  - "`sorted()` orders observations by date, then by ticker, with no key function"
+  - "`corrected` returns a new observation marked `\"correction\"` and leaves the original untouched"
+  - "Each `PriceHistory` starts with its own empty list; `add` refuses another share's price; `latest` returns `None` when empty"
+  - "On the latest date, the observation added last wins, and every field, parameter and return value is annotated"
+hints:
+  - "There are two kinds of thing here. One is a fact that must never change. The other is a collection that is supposed to grow. Which is which, and what does that say about how each should be declared?"
+  - "`@dataclass(frozen=True, order=True)` for the fact, with the fields declared in the order the sort should use. `dataclasses.replace` makes a changed copy. A plain `@dataclass` for the history, with `field(default_factory=list)` so that every history gets its own list. `PriceObservation | None` is the hint for something that may be missing."
+  - "`PriceObservation`: five annotated fields, date first and ticker second, the last two with defaults, and a `__post_init__` that raises `ValueError` unless the price is above zero. `corrected`: return `replace(observation, ...)` with the new price and the new source. `PriceHistory`: a `ticker` field and an `observations` field built by `default_factory`; `add` compares tickers, raises or appends; `latest` walks the list keeping the best so far, and replaces it whenever the next date is the same or later."
+  - |
+    ```
+    frozen, ordered dataclass PriceObservation:
+        obs_date, ticker, price, currency = "USD", source = "vendor"
+        after init: if price is not above zero: raise ValueError
+
+    corrected(observation, new_price):
+        give back replace(observation, price = new_price, source = "correction")
+
+    dataclass PriceHistory:
+        ticker
+        observations: a new empty list for each history
+
+        add(observation):
+            if its ticker is not this history's ticker: raise ValueError
+            append it
+
+        latest():
+            newest = None
+            for each observation, in the order added:
+                if newest is None, or its date is the same as or later than newest's date:
+                    newest = observation
+            give back newest
+    ```
+  - |
+    ```python
+    def latest(self) -> PriceObservation | None:
+        newest = None
+        for observation in self.observations:
+            if newest is None or observation.obs_date >= newest.obs_date:
+                newest = observation
+        return newest
+    ```
+    This is a method of `PriceHistory`. `>=` and not `>`: on equal dates the later addition replaces the
+    earlier one. The two classes around it, together with `add` and `corrected`, are yours to write.
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.immutability
+    prompt: "On Friday Naledi valued the Hartwell portfolio with the vendor's close for HLX. On Monday a correction for Friday arrived and was added to the history. A family member asks why Friday's valuation differs from the one in their inbox. What can Naledi now do?"
+    options:
+      - "Nothing: the old price was replaced by the correction"
+      - "Reproduce Friday's figure only if she kept a copy of the spreadsheet"
+      - "Show both: the vendor observation she used on Friday is still in the history, unchanged, beside the correction that superseded it"
+      - "Tell the family the corrected figure is the only one that ever existed"
+    answer: 2
+    explain: >-
+      Because observations are frozen and a correction is a new record, the history holds what was known on
+      Friday and what is known now. `latest()` answers "what is the best price today", and the full list
+      answers "what did we believe at the time". An edit in place can only ever answer the first question,
+      and a client who has two different figures in writing is asking the second.
+debrief: >-
+  You built a mutable collection of immutable facts, and that division is the design. The history is
+  supposed to grow, so it is an ordinary dataclass with a list. Each observation is supposed to stay true,
+  so it is frozen. Notice also what `order=True` cost you in `latest`: it compares every field in turn, so
+  `max(observations)` on a shared date and ticker would have preferred the higher price, not the newer
+  record. A generated ordering is a convenience for sorting. It is not a business rule, and when the two
+  disagree the rule has to be written out.

@@ -1,0 +1,177 @@
+id: A3.10
+title: "Seaborn and Plotly: distributions and interactive views"
+npc: tobias
+location: research
+estimated_minutes: 90
+
+ticket:
+  subject: Forty-one times earnings, on average
+  summary: >-
+    The committee was told Healthcare was the dearest sector at an average of 41 times earnings; one company
+    did most of that. Tobias wants valuation multiples shown as distributions, sector by sector, with the
+    outliers named on demand.
+  dialog:
+    - who: tobias
+      text: "At the last committee someone said Healthcare was the dearest sector in the market. Forty-one times earnings, on average."
+    - who: player
+      text: "Was it?"
+    - who: tobias
+      text: "The median was twenty-three. One company traded at a hundred and twenty times, because its earnings had halved. The average did the rest."
+    - who: tobias
+      text: "I want the whole distribution, sector by sector, with every company on it. Losses are not cheap, so do not pretend they are, and two silly numbers must not squash the other fifty."
+    - who: tobias
+      text: "And when a dot sits out on its own, I want to point at it and read its name, not open a spreadsheet."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.outlier_rules
+    prompt: "Four companies, one with a loss and one with no earnings at all. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      net_income = pd.Series([50.0, -20.0, 0.0, 4.0])
+      market_cap = pd.Series([1000.0, 800.0, 600.0, 480.0])
+      pe = (market_cap / net_income).where(net_income > 0)
+      print(pe.notna().sum(), pe.max())
+    answer: "2 120.0"
+    explain: >-
+      `where(net_income > 0)` keeps a value only where the condition holds and puts NaN everywhere else, so the
+      loss (which would have been -40) and the zero (which would have been `inf`) both become not meaningful.
+      Two P/Es remain, 20.0 and 120.0. The 120 is real: tiny positive earnings make a huge multiple, which is
+      why extreme P/Es so often belong to companies whose earnings have just collapsed.
+  - id: q2
+    type: predict
+    concept: ds.pandas_reshape
+    prompt: "A wide table of multiples is reshaped for seaborn. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      table = pd.DataFrame({"ticker": ["ALD", "NGB", "IRA"], "pe": [17.9, 12.7, 11.1], "ev_ebitda": [11.4, 7.9, None]})
+      long = table.melt(id_vars="ticker", var_name="multiple", value_name="value")
+      print(long.shape, long["value"].isna().sum())
+    answer: "(6, 3) 1"
+    explain: >-
+      `melt` makes one row per company per multiple: three companies times two multiples is six rows, with the
+      columns `ticker`, `multiple` and `value`. The missing EV/EBITDA (a Financial, for which the multiple is not
+      used) comes along as one NaN row. Long data like this is what lets one seaborn call draw both multiples,
+      split by `hue="multiple"` or by `col="multiple"`.
+  - id: q3
+    type: mcq
+    concept: ds.seaborn_distributions
+    prompt: "Two sectors have identical box plots: median 15x, quartiles 10x and 20x, whiskers from 6x to 28x. What can the boxes not tell you?"
+    options:
+      - "Which sector has the higher median"
+      - "How many companies each box summarises, and whether the companies sit in one group or in two clusters at 10x and 20x"
+      - "Where the middle half of the companies lie"
+      - "Whether any company is above 28x"
+    answer: 1
+    explain: >-
+      A box is five numbers. Six companies and sixty produce the same box, and a sector with three companies at
+      10x and three at 20x has the same quartiles as one spread evenly between them. That is why, with groups
+      this small, the individual companies go on top as points. The whiskers do say where the 1.5 x IQR fences
+      cut off, and anything beyond them would be drawn as a separate point.
+  - id: q4
+    type: mcq
+    concept: ds.heatmaps
+    prompt: "Every correlation between the ten sectors' daily returns lies between 0.36 and 0.64. Which colour scale shows them honestly?"
+    options:
+      - "Seaborn's default, which stretches its colours from 0.36 to 1, so that the differences are easy to see"
+      - "A diverging palette from -1 to +1 with its neutral colour at zero, so every cell shows a moderate positive correlation"
+      - "A sequential palette from 0.36 to 0.64, ignoring the diagonal"
+      - "Any palette, as long as the values are annotated"
+    answer: 1
+    explain: >-
+      A correlation of 0.36 is a moderate positive relation. A scale stretched from 0.36 to 1 paints it in the
+      colour at the far end, the colour of "no relation or worse", and turns a modest difference into a dramatic
+      one: a truncated axis drawn in colour. Fixing the scale at -1 to +1 with zero in the neutral middle lets the
+      colour mean the same thing in every heatmap the firm draws. Annotations help, but readers see colour first.
+  - id: q5
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: "Why is EBITDA divided by enterprise value, and not by market capitalisation?"
+    options:
+      - "Because enterprise value is always larger, which gives a more conservative multiple"
+      - "Because EBITDA is earned before interest is paid, so it belongs to lenders and shareholders together, and enterprise value prices both claims; market cap over EBITDA makes a heavily indebted company look cheap"
+      - "Because market capitalisation is in a different currency from EBITDA"
+      - "Because enterprise value excludes debt"
+    answer: 1
+    explain: >-
+      Match the numerator to the denominator. Net income is what is left for shareholders, so it goes with market
+      cap in a P/E. EBITDA is earned before lenders are paid, so it goes with the value of everyone's claim: market
+      cap plus debt less cash. Two companies with the same EBITDA and the same market cap are not equally cheap if
+      one of them also owes a billion.
+  - id: q6
+    type: predict
+    concept: ds.plotly_interactive
+    prompt: "A Plotly scatter is built and inspected as an object. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+      import plotly.express as px
+
+      table = pd.DataFrame({
+          "name": ["Aldermoor", "Brightwater", "Northgate", "Oakhaven"],
+          "sector": ["Technology", "Technology", "Consumer Staples", "Consumer Staples"],
+          "pe": [17.9, 33.1, 12.7, 16.7],
+      })
+      fig = px.scatter(table, x="pe", y="sector", color="sector", hover_name="name", log_x=True)
+      print(len(fig.data), fig.data[0].hovertext[1], fig.layout.xaxis.type)
+    answer: "2 Brightwater log"
+    explain: >-
+      `color="sector"` splits the points into one trace per sector, so `fig.data` holds two traces, Technology
+      first because it appears first. Each trace keeps the `hover_name` values for its own points, in order, so
+      the second Technology point's hover text is Brightwater. `log_x=True` sets the x-axis type to `"log"`.
+      A check, or a colleague, can read all of this straight off the figure without looking at a picture.
+
+explore:
+  intro: |
+    **The universe's trailing P/E is in the playground**, computed the naive way: today's market value over
+    FY2025 net income, losses and all. Below it is a heatmap of how five valuation characteristics move
+    together across the sixty companies, on seaborn's default colours.
+
+    Run it and look at the Plots tab. Nothing here is graded. Each experiment is detected automatically when you
+    run code that completes it.
+  datasets: [v1/market/fundamentals.csv, v1/market/securities.csv, v1/market/prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Make the losses not meaningful instead of negative: change the line that builds `pe` to `pe = (market_cap / net_income).where(net_income > 0)` and run. Read the histogram's x-axis again."
+      insight: >-
+        Six loss-makers had been drawn as P/Es between about -67x and -3x, stretching the axis to the left and
+        squeezing fifty-four honest values into a few bars. As NaN they leave the chart, and the count of
+        companies left (54) is now a number you should state beside it. A negative P/E is not a cheap share; it
+        is a different situation, and it needs its own line in the commentary.
+    - id: e2
+      prompt: "Show it sector by sector: draw `sns.boxplot(data=table, x=\"pe\", y=\"sector\", showfliers=False, ax=ax_box)` and put every company on top with `sns.stripplot(data=table, x=\"pe\", y=\"sector\", color=\"#E9E3D5\", ax=ax_box)`, after `fig_box, ax_box = plt.subplots()`."
+      insight: >-
+        With six companies per sector, the dots carry as much information as the boxes. Technology's box sits far
+        to the right, but one of its five profitable companies is at 18x; a box alone would never have told you
+        that. Try
+        `sns.violinplot` in place of the box and notice how confidently it draws a smooth shape through six points.
+    - id: e3
+      prompt: "Fix the heatmap's colour scale: add `vmin=-1, vmax=1, center=0, cmap=\"vlag\"` to the `sns.heatmap` call and run."
+      insight: >-
+        On the default scale the colours stretch from the smallest correlation present to 1, so a weak relation
+        looked as dark as the strongest negative one could. Pinned at -1 to +1 with zero in the neutral middle, the
+        colour now means the same thing in every heatmap: red is positive, blue is negative, pale is nothing much.
+    - id: e4
+      prompt: "Make the outliers readable: `scatter = px.scatter(table.dropna(subset=[\"pe\"]), x=\"pe\", y=\"sector\", color=\"sector\", hover_name=\"name\")`, run, and hover over the dot furthest to the right."
+      insight: >-
+        The hover box names the company, and the figure object knows it too: `scatter.data[0].hovertext` holds the
+        names of the first sector's points. Try adding `log_x=True` and `hover_data=[\"ticker\"]` and see how the
+        bulk of the companies spreads out when the axis counts in ratios.
+
+capability:
+  id: valuation_distribution_views
+  name: Valuation distribution views
+  description: >-
+    Valuation multiples computed with deliberate rules for losses, missing cash and Financials, shown as
+    distributions by sector, with honest colour scales for correlations and interactive charts that name every
+    outlier on demand.
+
+debrief:
+  - who: tobias
+    text: "The committee looked at the dots instead of the averages. Healthcare turned out to be four ordinary companies and one with a problem."
+  - who: tobias
+    text: "I hovered over the dot at a hundred and twenty and opened Sable's accounts. Earnings halved, then a loss the year after. The multiple was the first sign of trouble, not a price tag."
+  - who: tobias
+    text: "Camille has a family asking what return they actually earned this year. They added and withdrew money eleven times. I said you would know."

@@ -1,0 +1,37 @@
+id: R.fee_schedule_family
+title: One fee call for every client
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [py.polymorphism, py.inheritance]
+brief: |
+  > Billing day. Most clients pay a flat percentage of their portfolio each year. The larger families
+  > negotiated a tiered schedule: one rate on the first slice of the portfolio and a lower rate on
+  > everything above it. My billing sheet has an IF for each kind, and Camille has just agreed a third
+  > kind with the Hartwells. I would like the sheet to ask each schedule for its fee and stop caring which
+  > kind it is.
+  >
+  > - **`FeeSchedule`** is what they have in common, and nobody is ever billed on a bare `FeeSchedule`:
+  >   creating one is a `TypeError`. It promises `annual_fee(value)`, the year's fee in currency units for
+  >   a portfolio worth `value`. It supplies `quarterly_fee(value)`, a quarter of the annual fee, written
+  >   once for every schedule.
+  > - **`FlatFee(rate)`**: the value times the rate.
+  > - **`TieredFee(threshold, first_rate, excess_rate)`**: `first_rate` on the value up to `threshold`,
+  >   and `excess_rate` on whatever is above it.
+  >
+  > Rates are decimals, so 0.01 is 1% a year.
+  >
+  > Dev
+acceptance:
+  - "`FlatFee` and `TieredFee` are both `FeeSchedule`s and each works out `annual_fee(value)` its own way"
+  - "`quarterly_fee` is defined once, in `FeeSchedule`, and is right for every schedule, including one written later"
+  - "A bare `FeeSchedule` cannot be created"
+hints:
+  - "The billing sheet should be able to call the same two methods on any schedule. Which of the two is different for every kind of schedule, and which is the same for all of them?"
+  - "`from abc import ABC, abstractmethod`: `FeeSchedule` inherits from `ABC`, and `annual_fee` is marked `@abstractmethod` there and overridden in each subclass. `quarterly_fee` lives in the parent and calls `self.annual_fee(value)`, which runs whichever version belongs to the object. For the tiers, `min(value, threshold)` is the slice charged at the first rate."
+  - "`FlatFee` stores its rate and returns value times rate. `TieredFee` stores its three numbers; its fee is the first rate on `min(value, threshold)` plus the excess rate on `max(value - threshold, 0)`. `FeeSchedule.quarterly_fee` returns `self.annual_fee(value) / 4` and is not repeated in either subclass."
+debrief: >-
+  `quarterly_fee` was written before the Hartwells' schedule existed and will bill it correctly, because
+  it asks the object for its annual fee instead of working one out. That is the whole of polymorphism:
+  the caller states what it wants, and each object decides how. The abstract method is what stops
+  somebody billing a client on a schedule that has no fee.

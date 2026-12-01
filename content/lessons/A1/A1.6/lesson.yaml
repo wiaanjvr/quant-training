@@ -1,0 +1,182 @@
+id: A1.6
+title: Exceptions and validation
+npc: tobias
+location: research
+estimated_minutes: 75
+
+ticket:
+  subject: Sixty companies in, twenty out, no error
+  summary: >-
+    A price of zero in the vendor feed crashed the weekly screen. Somebody silenced the crash, and the screen
+    has been losing forty companies a week without a word ever since. Make bad data fail loudly, one record
+    at a time, with a reason.
+  dialog:
+    - who: tobias
+      text: "Monday's screen came back with twenty companies. The universe has sixty. Nobody noticed until Eleanor asked why the list stopped at Northgate Brewing."
+    - who: player
+      text: "Did it crash?"
+    - who: tobias
+      text: "It crashed a fortnight ago. A suspended share arrived in the vendor feed with a price of zero, the price update divided by it, and the run died at row twenty-one. One of my analysts made the error go away. He wrapped the loop in something that swallows every complaint."
+    - who: player
+      text: "So the first bad row still ends the run. It just no longer says so."
+    - who: tobias
+      text: "Forty companies gone, thirty-nine of them perfectly good, and a report that looks finished. I do not mind code that refuses a bad price. I mind code that refuses it in silence."
+    - who: tobias
+      text: "Every company is to be either screened or listed with the reason it was not. Sixty in, sixty accounted for. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.exceptions
+    prompt: "Four blocks, one conversion that succeeds. What does this print? Type the output exactly."
+    code: |
+      steps = []
+      try:
+          steps.append("try")
+          price = float("66.43")
+      except ValueError:
+          steps.append("except")
+      else:
+          steps.append("else")
+      finally:
+          steps.append("finally")
+      print(" ".join(steps))
+    answer: "try else finally"
+    explain: >-
+      `float("66.43")` succeeds, so nothing is raised and the `except` block is skipped. `else` runs
+      precisely when the `try` block finished without an exception, and `finally` runs whatever happened.
+      Had the text been `"n/a"`, the output would have been `try except finally`: the `else` block is the
+      one that is skipped on a failure.
+  - id: q2
+    type: mcq
+    concept: py.exceptions
+    prompt: "An analyst computes a dividend yield for three companies and protects the division. What does this print?"
+    code: |
+      prices = {"ALD": 66.43, "BWS": 10.59, "OKG": 0.0}
+      yields = {}
+      for ticker, price in prices.items():
+          try:
+              yields[ticker] = 1.20 / pirce
+          except:
+              pass
+      print(len(yields))
+    options:
+      - "3"
+      - "2, because OKG divides by zero and is skipped"
+      - "0, because `pirce` is a typo: every pass raises a NameError, and the bare `except` swallows it"
+      - "Nothing: the program stops with a NameError"
+    answer: 2
+    explain: >-
+      `pirce` does not exist, so the division raises `NameError` on every pass, before the price is even
+      looked at. A bare `except:` catches every kind of exception, including the ones that mean the code
+      itself is wrong, and `pass` throws the evidence away. The program finishes cleanly and has computed
+      nothing. Had the handler been `except ZeroDivisionError:`, the typo would have stopped the program on
+      the first row, which is exactly what you want a typo to do.
+  - id: q3
+    type: numeric
+    concept: py.exceptions
+    prompt: "Five prices arrive as text and two of them are unusable. How many end up in `parsed`?"
+    code: |
+      rows = ["66.43", "n/a", "10.59", "", "18.10"]
+      parsed = []
+      try:
+          for text in rows:
+              parsed.append(float(text))
+      except ValueError:
+          pass
+      print(len(parsed))
+    answer: 1
+    explain: >-
+      One. The `try` surrounds the whole loop, so the first `ValueError`, raised by `"n/a"`, leaves the loop
+      for good and the handler runs once. The two good prices behind it are never read. This is how forty
+      companies went missing. With the `try` and `except` inside the loop, each failure would cost exactly
+      one row and `parsed` would hold three prices.
+  - id: q4
+    type: mcq
+    concept: py.exceptions
+    prompt: "This record has no `eps` field at all. What happens?"
+    code: |
+      record = {"ticker": "ALD", "price": "66.43"}
+      try:
+          eps = float(record["eps"])
+      except ValueError:
+          eps = None
+      print(eps)
+    options:
+      - "It prints None"
+      - "It prints 0.0"
+      - "It stops with KeyError: 'eps', because the handler names ValueError and a missing key is not one"
+      - "It stops with a ValueError, because nothing can be converted"
+    answer: 2
+    explain: >-
+      `record["eps"]` raises `KeyError` before `float` is ever called. The handler is prepared for
+      `ValueError` only, so the `KeyError` carries on outwards and stops the program. That is the handler
+      working as designed: it deals with the failure its author foresaw (text that is not a number) and lets
+      an unforeseen one (a field missing from the feed) be seen. If a missing field should also be handled,
+      say so by naming it: `except (ValueError, KeyError):`.
+  - id: q5
+    type: mcq
+    concept: py.validation
+    prompt: >-
+      In A1.4 `price_to_earnings(price, eps)` returned `None` when earnings were zero or negative. A
+      colleague suggests it should return `None` for a price of zero or below as well, "to be consistent".
+      What is the strongest objection?
+    options:
+      - "A function that normally returns a float is not allowed to return None"
+      - "A loss-making company is a real fact that callers must handle. A price of zero means the data is wrong, and returning None would file a broken feed under 'no meaningful P/E', where nobody will ever look at it"
+      - "Raising an exception is faster than returning None"
+      - "No rule is needed, because a price of zero or below makes the division fail anyway"
+    answer: 1
+    explain: >-
+      `None` and an exception are different contracts. `None` says there is no answer, and that this is a
+      normal state of the world: the caller is expected to carry on and decide what absence means. An
+      exception says the function was not given what it needs, and the caller cannot carry on by accident.
+      Merging the two hides bad data inside a legitimate category. Note also that nothing would fail on its
+      own: `price / eps` never divides by the price, and a negative price divides perfectly well.
+
+explore:
+  intro: |
+    **Eight rows of Monday's vendor feed, and the analyst's "fix".** The code below runs without an error
+    and reports that two companies of eight were screened. Every value in the feed is text, exactly as the
+    vendor sends it, and four of the rows have something wrong with them. Each is wrong in a different way.
+
+    Work through the experiments in order: each one changes what a bad row costs and what you are told
+    about it. Nothing here is graded. Each experiment is detected automatically when you run code that
+    completes it.
+  experiments:
+    - id: e1
+      prompt: "Move the `try` and the `except` inside the `for` loop, so that a bad row is skipped instead of ending the run. Leave the bare `except` as it is for now, and run."
+      insight: >-
+        Five of eight, where there were two. Where the `try` sits decides how much work one failure
+        destroys: around the loop, the first bad row takes every later row with it; inside the loop, it
+        costs one row. But three companies have still vanished, and you cannot say which or why. The bare
+        `except` threw the answers away.
+    - id: e2
+      prompt: "Keep the evidence. Create an empty list called `rejected` before the loop, change the handler to `except (ValueError, ZeroDivisionError, KeyError) as error:` and, inside it, append `(row[\"ticker\"], str(error))` to `rejected`. Print `rejected` at the end."
+      insight: >-
+        Three rejects, three different causes, and five plus three makes eight: every row is accounted for.
+        Look at the reasons, though. `float division by zero` and `'price'` are Python describing its own
+        difficulty, not the firm's. They do not say what is wrong with the data. Now look at KSC among the
+        companies that passed.
+    - id: e3
+      prompt: "KSC shows an earnings yield of -14.22% for a profitable company. Nothing was raised, because Python can divide by a negative price perfectly well. Add your own rule on the line after `price` is converted: `if price <= 0: raise ValueError(f\"price must be positive, got {price}\")`. Run again."
+      insight: >-
+        Four screened, four rejected. Python raises when it cannot carry out an operation; it has no idea
+        that a share price cannot be negative. That is your rule, and `raise` is how you enforce it. Notice
+        also what happened to OKG: your rule now refuses the zero price before the division is attempted,
+        and the reason reads `price must be positive, got 0.0` instead of `float division by zero`.
+
+capability:
+  id: validation_gate
+  name: Validation gate
+  description: >-
+    Functions that refuse impossible inputs with a reason, and loaders that account for every record they
+    are given: accepted, or rejected and why. Nothing entering the firm's analytics is dropped in silence.
+
+debrief:
+  - who: tobias
+    text: "Sixty in. Fifty-nine screened, one rejected: Oakhaven Grocers, price must be positive, got 0.0. I rang the vendor. The listing was suspended and they send a zero. They regard this as a feature."
+  - who: tobias
+    text: "I have also removed my analyst's except-and-carry-on. He asked what harm it did, so I showed him the misspelt variable it had been hiding since March."
+  - who: tobias
+    text: "Dev wants a word about files. Apparently he retypes the custodian's export into a spreadsheet every morning. I would rather not have known."

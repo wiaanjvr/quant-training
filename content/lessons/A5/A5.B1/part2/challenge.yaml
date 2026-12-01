@@ -1,0 +1,81 @@
+id: A5.B1.part2
+title: "Part 2: The committee's questions"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.inner_outer_joins, sql.conditional_aggregation, sql.ctes, sql.window_ranking, sql.lag_lead, sql.point_in_time]
+revisits: [sql.recursive_ctes, sql.reconciliation, sql.star_schema, se.assertions, fin.portfolio_weights, fin.simple_return, sql.security_master]
+limits: {run_s: 8, check_s: 8, cpu_s: 60, wall_s: 90}
+brief: |
+  The committee's twelve questions come down to five views. Read as a warehouse would, they aggregate two
+  facts, trades and closes, by their dimensions: family, company, sector, currency and date. Each view takes
+  its day from `parameters`, which holds 30 September 2026, the date of the next committee pack. Tobias's
+  specification:
+
+  > **Positions and values, wherever they are needed.** A family's position in a company on the day is the
+  > sum of its purchases less its sales up to and including the day, each trade belonging to the company
+  > that used its ticker on the trade's date; a position of zero is no position. A position is valued at the
+  > company's last close on or before the day and converted to US dollars at its currency's last rate on or
+  > before the day; a dollar is worth 1.0.
+  >
+  > | View | Columns, in this order | One row per |
+  > |---|---|---|
+  > | `committee_exposure` | `client_id`, `sector`, `usd`, `gbp`, `eur`, `zar`, `total` | family and sector in which it holds something |
+  > | `committee_valuation_rank` | `quarter_end`, `ticker`, `sector`, `fiscal_year`, `pe`, `sector_rank` | quarter end and company |
+  > | `committee_monthly_returns` | `month`, `ticker`, `close`, `monthly_return` | completed month and company |
+  > | `committee_limit_breaches` | `client_id`, `ticker`, `value_usd`, `family_value_usd`, `weight` | family and company over the limit |
+  > | `committee_position_breaks` | `account_id`, `ticker`, `replayed_quantity`, `book_quantity` | position on which the book and the trades disagree |
+  >
+  > 1. **Exposure.** The family's positions in the sector, in US dollars, split by the currency the companies
+  >    are listed in (`usd` holds the dollar value of its US dollar securities, `gbp` the dollar value of its
+  >    sterling ones, and so on), 0.0 where there are none, and the `total`. Each column rounded to cents.
+  > 2. **Valuation rank.** Every calendar quarter end from 31 December 2023 up to and including the day. For
+  >    each company, the ticker it used that day, its sector, and the P/E it showed: the last close on or
+  >    before the quarter end times `shares_m`, over `net_income_m`, from the newest fiscal year whose figures
+  >    the firm had received by the quarter end, as they stood then; `fiscal_year` says which. No P/E without
+  >    positive earnings. `sector_rank` is `RANK()` by P/E within the quarter end and sector, lowest first,
+  >    among the companies with a P/E; empty for those without one.
+  > 3. **Monthly returns.** For each company, each month that has ended by the day (its last calendar day is
+  >    on or before it, so 30 October 2026, a Friday, would not yet include October), from November 2023: the
+  >    month as `'YYYY-MM'`, the ticker in use on the month's last close, that close, and the simple return
+  >    from the previous month's last close, empty for the first month.
+  > 4. **Limit breaches.** Most mandates cap a single company at 10% of a family's assets with us. A family's
+  >    value is its positions plus its cash: every amount it has booked up to the day (deposits, withdrawals,
+  >    trades, dividends, fees), in each account's currency, converted at the day's rate. A company's weight is
+  >    its value across all the family's accounts over the family's value. One row for each company above
+  >    0.10: the ticker in use on the day, `value_usd` and `family_value_usd` rounded to cents, `weight` to
+  >    four decimals, from the unrounded values.
+  > 5. **The control.** Every position rebuilt from all the trades, against `holdings`, which records
+  >    positions at the close of 30 October 2026 (this view ignores `parameters`): one row for each account and
+  >    company where only one side has a position, or the quantities differ, with the ticker in use on 30
+  >    October 2026 and an empty quantity on the side that has none. On the firm's data it must be empty,
+  >    and no exposure goes to the committee until it is.
+  >
+  > T.H.
+
+  Each view's column names and their order are checked; a view has no row order. The script may end with
+  any query: the checks read the views. While you work, ask a view about another day with `UPDATE
+  parameters SET as_of = '2025-06-30';` before your `SELECT`, and take the `UPDATE` out before you submit.
+  In an ascending sort, and so in `RANK()`, SQLite puts NULL first, where PostgreSQL puts it last. This is an independent assessment: hints stop at level 3 and there is no solution to reveal. Hidden
+  checks run your whole script again on other days and on sources you have not seen.
+acceptance:
+  - "Five views with the specified columns, each reading its day from `parameters`"
+  - "Positions rebuilt from trades on the day, each trade translated to its company on its own date, valued at the last close and rate on or before the day"
+  - "P/E ranks that use only figures received by each quarter end; month-on-month returns unbroken by ticker changes"
+  - "Every company above 10% of a family's positions plus cash; the Vale Charitable Foundation's five match the figures worked out by hand"
+  - "The positions control is empty on the firm's data and reports every break on data that has one"
+hints:
+  - "Several views need the same positions, values and tickers on the day. Which of those are worth a view of their own, so that each is written once? For every view, also ask what one row is and where its date comes from: the day in `parameters`, a quarter end, or a month end."
+  - "A view can read `(SELECT as_of FROM parameters)` anywhere a date is needed. A correlated `MAX(date)` per company and day finds the last close; `ORDER BY date DESC LIMIT 1` finds the last rate. `SUM(CASE WHEN currency = 'GBP' THEN value_usd END)` pivots; a recursive CTE can list the quarter ends; `RANK() OVER (PARTITION BY ...)` ranks; `LAG(close) OVER (PARTITION BY security_id ORDER BY month)` reaches the previous month; a `FULL OUTER JOIN` keeps the positions only one side has."
+  - "Start with a positions view: trades joined to `ticker_history` on the ticker with `valid_from <= date` and (`valid_to` empty or `date < valid_to`), grouped by account and company up to the day, keeping non-zero sums. Value it with the last close and rate. Exposure groups that by family and sector. The ranks: generate the quarter ends with `date(q, '+1 day', '+3 months', '-1 day')`, cross join the companies, look up the close and the newest version known on each quarter end, and rank only the rows with a P/E, giving the rest a separate partition or a NULL. The returns: each company's last date in each month, over the dates before `date(as_of, '+1 day', 'start of month')` so that only finished months count, joined back to its close. The control: the same replay for every trade against `holdings` translated on 30 October 2026."
+debrief: >-
+  The committee pack is now five views that can be asked about any day by changing one row. Notice how much of
+  the work was the same work: a position is a trade translated to its company on its own date, a value is the
+  last close and rate on or before the day, and a figure is the newest version received by the day. Written
+  once and read everywhere, those three rules are what make the answers point-in-time. The valuation ranks
+  in particular changed with every report and restatement that arrived, which is exactly what a committee that
+  met on those days saw. And the control is the reason anyone should believe the rest: the book you value is
+  the book your trades say you hold.

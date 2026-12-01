@@ -1,0 +1,43 @@
+id: R.withdrawal_instructions
+title: Withdrawals before they go out
+type: review
+brief_mode: scaffolded
+npc: camille
+concepts: [py.validation, py.exceptions]
+brief: |
+  > Month-end withdrawals. Each family's office emails an instruction, my team types them into a sheet,
+  > and tomorrow the sheet goes to the custodian, who pays out whatever it says. I cannot stop a typing
+  > error that looks reasonable. I can stop the ones that are impossible, and I want to know which they
+  > were.
+  >
+  > **`clean_instruction(row)`** takes one row, a dict of text with the keys `account`, `amount` and
+  > `currency`. It returns a new dict with the same three keys: account and currency without surrounding
+  > spaces and in upper case, and the amount as a `float`. If the row is unusable it raises `ValueError`
+  > whose message is the reason. Check in this order and stop at the first failure:
+  >
+  > 1. `missing account`: the account is empty.
+  > 2. `unknown currency`: the currency is not one of USD, GBP, EUR, ZAR.
+  > 3. `bad amount`: the amount is not a number. Thousands separators are fine (`25,000.00`); `nan` and
+  >    `inf` are not amounts.
+  > 4. `non-positive amount`: the amount is zero or negative.
+  >
+  > **`split_instructions(rows)`** returns two lists, `(ready, held)`. `ready` holds the clean
+  > instructions in order. `held` holds a pair `(position, reason)` for every row that failed, where
+  > the first row is position 1. Every row ends in exactly one list, and one bad row must not stop the
+  > rest.
+  >
+  > Camille
+acceptance:
+  - "`clean_instruction` returns cleaned text and a float amount, or raises `ValueError` with the first failing reason"
+  - "`split_instructions` returns `(ready, held)` with positions counted from 1"
+  - "Ready plus held equals the number of rows, and the rows passed in are unchanged"
+hints:
+  - "One function knows the rules and nothing about what happens to a failure. The other knows what to do with a failure and nothing about the rules. Which one raises, and which one catches?"
+  - "Guard clauses in the stated order, each ending in `raise ValueError(reason)`, give the first failing rule for free. `float()` raises `ValueError` for text that is not a number, and `math.isfinite` rejects `nan` and `inf`. In the second function, `enumerate(rows, start=1)` supplies the position and a `try` inside the loop keeps one failure from costing the rest."
+  - "`clean_instruction`: strip and upper-case the account and currency; raise for an empty account, then for a currency outside the set of four. Remove commas from the amount and convert it inside a `try`, raising `ValueError('bad amount')` if that fails or if the result is not finite; then raise for an amount that is not above zero; return the new dict. `split_instructions`: loop with `enumerate`; inside a `try`, append the cleaned row to `ready`; in `except ValueError as error`, append `(position, str(error))` to `held`; return both lists."
+debrief: >-
+  The check you cannot write is the one Camille mentioned first: 25,000 typed for 2,500 is a positive,
+  finite number in a known currency, and it passes. Validation removes the impossible so that human
+  attention can go to the plausible. That is why the held list carries a position and a reason: it tells
+  her team exactly which rows to go back to, and the length of the ready list tells her how many payments
+  she is about to authorise.

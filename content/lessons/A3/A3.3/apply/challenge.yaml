@@ -1,0 +1,100 @@
+id: A3.3.apply
+title: Statements on Johannesburg days
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [ds.pandas_io, ds.pandas_index, ds.pandas_dataframe]
+revisits: [py.csv_json, py.pathlib]
+limits: {check_s: 4}
+brief: |
+  Lerato has settled the rule with the family. They report in rand, so their statements are dated on
+  **Johannesburg business days**. On a day London is shut, the London shares are valued at London's last
+  close, which is the price in force while the market is closed.
+
+  From June the London broker sends its own export instead of Dev's tidy file:
+  `exports/lse_amberley_2026-06.csv`. Open it and look before you read it with pandas. The dates are day
+  first, the closes are in **pence** with a thousands separator, and every row carries the SEDOL of the
+  line, `0841273`. The Johannesburg closes (rand) and the rates (rand per pound) are in `prices/`, as before.
+
+  **`read_london(path)`** returns the London closes **in pounds** as a float Series with a
+  `DatetimeIndex` named `date`. If any row's SEDOL is not `0841273`, raise a `ValueError` that says what
+  was found: an export for another line must never be valued as Amberley.
+
+  **`statement_table(london, johannesburg, zar_per_gbp, london_shares, johannesburg_shares)`** returns a
+  DataFrame indexed by `johannesburg`'s dates, every one of them and no others, with these columns in
+  this order:
+
+  | Column | Holds |
+  |---|---|
+  | `london_close` | London's close in force on that date, in pounds |
+  | `london_traded` | `True` if London traded that day, `False` if its close was carried |
+  | `johannesburg_close` | the Johannesburg close, in rand |
+  | `zar_per_gbp` | that date's rate |
+  | `value_zar` | London close x London shares x rate, plus Johannesburg close x Johannesburg shares |
+
+  If London has no close on or before a date, `london_close` and `value_zar` are missing (`NaN`): a price
+  nobody quoted must not be invented. Do not change the Series you are given.
+
+  **`save_table(table, path)`** writes the table as Parquet to `path`, creating any folders on the way
+  that do not exist yet. `pd.read_parquet(path)` must give back the same table: the same dates as the
+  index, the same columns, the same dtypes.
+
+  The family holds 24,000 shares in London and 60,000 in Johannesburg.
+acceptance:
+  - "`read_london` gives pounds, as floats, on the right dates (4 June is not 6 April), and refuses an export for another SEDOL"
+  - "`statement_table` has one row per Johannesburg business day, with London's close in force and a flag where it was carried"
+  - "A date before London's first close has no London price and no value, rather than an invented one"
+  - "`save_table` writes Parquet that reads back as the same table, into folders it creates if needed"
+hints:
+  - "Before any code, open the export and ask of each column: what type should this be, and what would `read_csv` guess? Then: on a Johannesburg date when London was shut, which London close is in force?"
+  - "`read_csv` takes `dayfirst=True`, `thousands=\",\"` and `dtype={...}`; `frame.dtypes` shows what you got. `reindex(dates, method=\"ffill\")` gives each date the last value on or before it, and `Index.isin` answers whether each date is in another index. `Path(path).parent.mkdir(parents=True, exist_ok=True)` creates folders."
+  - "`read_london`: read the export with the SEDOL as text, the dates parsed day first and the separator understood; test the SEDOL column against the one expected and raise if any row differs; make the dates the index named `date`, and divide the pence by 100. `statement_table`: put London onto Johannesburg's dates with `reindex(..., method=\"ffill\")`, take the rates with `.loc` at those dates, and build the DataFrame from a dict of columns indexed by Johannesburg's dates. `save_table`: create the parent folder, then `to_parquet`."
+  - |
+    ```
+    read_london:
+        export = read the file: SEDOL as text, dates day first, "," as thousands separator
+        if any SEDOL differs from "0841273": raise ValueError naming what was found
+        closes = the pence column, indexed by the dates (index named "date"), divided by 100
+        give back closes
+
+    statement_table:
+        dates = johannesburg's index
+        london_in_force = london reindexed onto dates, carrying the last close forward
+        table = a DataFrame indexed by dates with the five columns, in order
+        give back table
+    ```
+  - |
+    ```python
+    def statement_table(london, johannesburg, zar_per_gbp, london_shares, johannesburg_shares):
+        dates = johannesburg.index
+        london_in_force = london.reindex(dates, method="ffill")
+        rates = zar_per_gbp.loc[dates]
+        table = pd.DataFrame(
+            {"london_close": london_in_force, "london_traded": dates.isin(london.index), ...},
+            index=dates,
+        )
+    ```
+    The remaining columns follow the same pattern; `value_zar` is the formula in the brief.
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.pandas_index
+    prompt: "On Monday 31 August London was shut, so the statement carries Friday's London close. Yet `value_zar` on the 31st is not Friday's value. Why not?"
+    options:
+      - "Because `reindex` with `method=\"ffill\"` adjusts the carried price for the weekend"
+      - "Because only the London price is carried. The Johannesburg close and the rand-per-pound rate are that Monday's, and both moved, so the rand value of both blocks of shares changed"
+      - "Because the London close was carried from Thursday, not Friday"
+      - "It is a mistake: a day with a carried price should repeat the previous day's value"
+    answer: 1
+    explain: >-
+      Carrying a price is a statement about one input, not about the result. On 31 August the Johannesburg
+      shares were valued at Monday's close and the London shares at Friday's close converted at Monday's
+      rate. The family's value moved because two of the three inputs moved. Repeating Friday's whole value
+      would have ignored a day of genuine market movement in Johannesburg.
+debrief: >-
+  Three things in that export would have gone wrong quietly. Read naively, the SEDOL became the number
+  841273, the closes stayed as text because of the separator, and the dates stayed as text because pandas
+  could not read 13/06/2026 as a month-first date. Each one was a dtype question, and `frame.dtypes` would
+  have answered it in one line. Notice also that `statement_table` never needed a list of holidays. The
+  Johannesburg index is the calendar, `reindex` puts London onto it, and `london_traded` records, row by
+  row, which London prices were carried. A statement that says what it assumed is one a client can query.

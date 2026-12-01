@@ -1,0 +1,187 @@
+id: A2.3
+title: "Type hints and dataclasses: self-documenting records"
+npc: tobias
+location: research
+estimated_minutes: 80
+
+ticket:
+  subject: A weight of "5%" and an order one hundred times too large
+  summary: >-
+    A rebalancing function that expected a weight of 0.05 was handed the text "5%" and proposed an order
+    one hundred times too large, and a booked trade was quietly edited after the fact. Give the firm
+    interfaces that say what they accept and records that cannot be altered.
+  dialog:
+    - who: tobias
+      text: "Naledi's rebalancing sheet proposed putting five hundred percent of the Marchetti portfolio into a single share this morning. On paper only. She caught it before it reached the dealing desk."
+    - who: player
+      text: "Five hundred percent. So somewhere a weight of 5 arrived where 0.05 was meant."
+    - who: tobias
+      text: "Dev's export says '5%', as text. A helper stripped the sign and converted what was left. The function wanted 0.05, received 5.0 and multiplied without a murmur. Nothing in its signature says what a weight is."
+    - who: tobias
+      text: "It gets worse. Our trades travel around the firm as dictionaries, and last month somebody corrected one in place after it was booked. The audit trail now describes a trade that never happened."
+    - who: tobias
+      text: "I want interfaces that state what they accept, and records that cannot be changed once they are written. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.type_hints
+    prompt: "The signature promises a list of floats. The caller hands over something else. What does this print? Type the output exactly."
+    code: |
+      def total_weight(weights: list[float]) -> float:
+          total = 0.0
+          for weight in weights:
+              total += weight
+          return total
+
+      print(total_weight((0.25, 0.25, 1)))
+    answer: "1.5"
+    explain: >-
+      Python does not check hints when the code runs. The function was promised a list of floats and
+      received a tuple that holds an int. The loop works on any sequence of numbers, so nothing fails, and
+      the result is 1.5: a total weight of 150%, delivered without a murmur. Hints are read by people,
+      editors and static checkers such as mypy. A value that arrives while the program is running is only
+      stopped by a check that runs too.
+  - id: q2
+    type: mcq
+    concept: py.type_hints
+    prompt: "The vendor file sometimes has no dividend yield for a company. Which annotation says that honestly?"
+    options:
+      - "`dividend_yield: float = 0.0`"
+      - "`dividend_yield: float | None`"
+      - "`dividend_yield: Optional`"
+      - "`dividend_yield: float or None`"
+    answer: 1
+    explain: >-
+      `float | None` (older code writes `Optional[float]`) says the value is either a float or `None`, and
+      obliges every reader to deal with the missing case. A default of `0.0` replaces "unknown" with a
+      claim that the company pays nothing. `Optional` on its own names no type, and `float or None` is an
+      ordinary expression that evaluates to `float`. Note that `float | None` does not make an argument
+      optional: only a default value does that.
+  - id: q3
+    type: predict
+    concept: py.dataclasses
+    prompt: "`@dataclass` writes three methods for you. What does this print? Type the output exactly."
+    code: |
+      from dataclasses import dataclass
+
+      @dataclass
+      class Fill:
+          ticker: str
+          quantity: int
+          price: float = 0.0
+
+      first = Fill("HLX", 100, 41.5)
+      second = Fill("HLX", 100, 41.5)
+      print(first == second, first is second, Fill("ORB", 20).price)
+    answer: "True False 0.0"
+    explain: >-
+      The generated `__eq__` compares field by field, so two fills with the same values are equal. They are
+      still two separate objects, so `is` gives False. The generated `__init__` takes the fields in the
+      order they are declared and applies the default, so the third fill has a price of 0.0. Printing a
+      fill would show `Fill(ticker='ORB', quantity=20, price=0.0)`: the generated `__repr__`.
+  - id: q4
+    type: mcq
+    concept: py.immutability
+    prompt: "What happens when this code runs?"
+    code: |
+      from dataclasses import dataclass, replace
+
+      @dataclass(frozen=True)
+      class Trade:
+          ticker: str
+          quantity: int
+
+      booked = Trade("HLX", 100)
+      amended = replace(booked, quantity=150)
+      booked.quantity = 150
+    options:
+      - "Both `booked` and `amended` end with a quantity of 150"
+      - "`replace` fails, because a frozen record cannot be copied"
+      - "The last line is ignored silently, because the record is frozen"
+      - "`replace` builds a second trade with a quantity of 150 and leaves `booked` at 100; the last line then raises `FrozenInstanceError`"
+    answer: 3
+    explain: >-
+      `replace` never touches the original: it builds a new record from the old one's fields with the named
+      changes applied. Assigning to a field of a frozen record raises `FrozenInstanceError`, loudly. So the
+      only way to "change" a frozen trade is to create its successor, and afterwards both exist. That is
+      the property an audit trail needs.
+  - id: q5
+    type: numeric
+    concept: py.dataclasses
+    prompt: "`order=True` lets records be compared and sorted. What number does this print?"
+    code: |
+      from dataclasses import dataclass
+
+      @dataclass(frozen=True, order=True)
+      class PriceObservation:
+          obs_date: str
+          ticker: str
+          price: float
+
+      observations = [
+          PriceObservation("2026-03-02", "ORB", 18.2),
+          PriceObservation("2026-02-27", "ORB", 19.0),
+          PriceObservation("2026-03-02", "HLX", 44.1),
+      ]
+      print(max(observations).price)
+    answer: 18.2
+    tolerance: 0.0001
+    explain: >-
+      Ordered dataclasses compare as tuples of their fields, in the order the fields are declared: date
+      first, then ticker, then price. Two observations share the latest date, and "ORB" comes after "HLX",
+      so the maximum is the ORB observation at 18.2. It is not the highest price (44.1), because price is
+      only consulted when date and ticker are both equal. The order of the fields is the sort order.
+
+explore:
+  intro: |
+    **A promise and a guard are different things.** The playground holds one function with hints and one
+    frozen record. The hints describe what the function expects; the record refuses to be edited. Find out
+    exactly how far each of those goes, and where it stops.
+
+    Nothing here is graded. Three experiments are waiting; each is detected automatically when you run code
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: >-
+        The hints say `quantity: int` and `price: float`. Break the promise: at the bottom, create
+        `nonsense = position_value(3, "41.50")` and print it.
+      insight: >-
+        `41.5041.5041.50`. Python ran the call without complaint, because hints are not checked at runtime,
+        and three times a piece of text is the text three times over. A static checker would have flagged
+        that line before it ran, but data read from a file never passes in front of one. This is the "5%"
+        incident in miniature.
+    - id: e2
+      prompt: >-
+        The trade was booked with the wrong quantity. First add the line `trade.quantity = 1_500` at the
+        bottom, run it and read the error. Then replace that line with
+        `corrected = replace(trade, quantity=1_500)` and print both `trade` and `corrected`.
+      insight: >-
+        The assignment raised `FrozenInstanceError`: a booked trade cannot be edited. `replace` built a
+        second record and left the first exactly as it was, so the before and the after both exist. That
+        pair is an audit trail. An edit in place would have destroyed it.
+    - id: e3
+      prompt: >-
+        Give `Trade` a `__post_init__` method that raises `ValueError` when `price` is not above zero. Then
+        prove it: inside `try` and `except ValueError`, attempt `Trade("ORB", 100, -18.20)` and print a
+        message from the `except` block.
+      insight: >-
+        The generated `__init__` stored the fields and handed over to `__post_init__`, which refused. An
+        impossible trade can no longer exist anywhere in the firm's code, however it is built, `replace`
+        included. Notice what is still unguarded: `Trade("ORB", "100", 18.20)` is accepted, because a hint
+        of `int` is documentation and you wrote no check for it.
+
+capability:
+  id: typed_trade_records
+  name: Typed, immutable records
+  description: >-
+    Function signatures that state what they accept and return, and frozen trade, price and target records
+    that validate themselves when they are built and can never be edited afterwards, only superseded.
+
+debrief:
+  - who: tobias
+    text: "I tried to build a target with a weight of '5%'. It refused, with a message a person can read. I tried 5.0. It refused that too. Good."
+  - who: tobias
+    text: "Ingrid amended a trade this morning and then reproduced yesterday's risk report to the share. She has not been able to do that since she joined."
+  - who: tobias
+    text: "One caution before you feel finished. Your records check what you told them to check and nothing else. Dev's files are all text, and a hint will not stop text. That is the next problem."

@@ -1,0 +1,30 @@
+id: R.a5_4_signoff_chain
+title: Who signs off the trade
+type: review
+brief_mode: scaffolded
+npc: ingrid
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.recursive_ctes]
+brief: |
+  > Dev has raised a rebalancing trade of USD 5,000,000 and wants to know whose signatures it needs. A
+  > trade climbs the approval chain in `approvers`: each person escalates to the one named in
+  > `escalates_to`, and the climb stops at the first person whose `approval_limit_usd` covers the trade,
+  > meaning it is **at least** the trade's size. Everyone on the way signs. I.S.
+
+  Return the chain from Dev Raman (`DR`) up to and including the first person whose limit covers
+  USD 5,000,000, with the columns `level` (0 for Dev, 1 for the person he escalates to, and so on),
+  `name` and `approval_limit_usd`, sorted by `level`.
+acceptance:
+  - "The chain starts with Dev Raman at level 0 and follows `escalates_to` upwards"
+  - "It stops at the first person whose limit is at least USD 5,000,000, who is included"
+  - "Three columns as specified, sorted by `level`"
+hints:
+  - "Each row of the chain tells you who comes next. Which row do you start from, and at which row should the climb stop producing new rows?"
+  - "A recursive CTE: the anchor is Dev's row at level 0; the step joins `approvers` on `person_id = escalates_to` of the previous row, and only continues from a row whose limit is below the trade's size."
+  - "Anchor: `SELECT 0, person_id, name, escalates_to, approval_limit_usd FROM approvers WHERE person_id = 'DR'`. Step: join the CTE to `approvers AS a ON a.person_id = c.escalates_to`, add 1 to the level, and put `WHERE c.approval_limit_usd < 5000000` in the step so that nobody above a person who can approve is reached."
+debrief: >-
+  The ownership walk in the lesson went down a hierarchy; this one goes up, and the stop condition does the
+  real work. It sits in the recursive step, testing the row the climb is leaving, so the person who can
+  approve is included and nobody above them is reached. The boundary mattered: Naledi Dube's limit is
+  exactly USD 5,000,000, which covers the trade, so Ingrid's signature is not needed.

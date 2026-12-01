@@ -1,0 +1,30 @@
+id: R.a5_b1_custodian_refs
+title: Custody fees under three sets of references
+type: review
+brief_mode: specified
+npc: dev
+language: sql
+concepts: [sql.security_master]
+brief: |
+  The custodian moved platforms on 2 March 2026 and gave every account a new reference, and in June it issued
+  one of the freed references, VH-0007, to a different account. Dev has to charge the first half's custody
+  fees back to the firm's accounts. `custody_fees` holds the custodian's lines under the reference in use when
+  each was booked; `custodian_refs` says which account each reference named, from `valid_from`, inclusive,
+  until `valid_to`, exclusive (`NULL`: still in use).
+
+  Return each account's total fees: columns `account_id` and `custody_fees` (the sum of `amount`, rounded to
+  cents, negative as booked), ordered by `account_id`; names, order and row order are checked. The checks
+  also run your query on references you have not seen.
+acceptance:
+  - "Four accounts, each with every fee booked under any of its references"
+  - "The reused reference VH-0007 counted for ACC0012 before March and for ACC0041 from June"
+  - "Each line counted once"
+hints:
+  - "A reference names an account only for a period. What else, besides the reference, do you need to know to find a fee line's account?"
+  - "Join on the reference and on the period: `valid_from <= booked_on` and (`valid_to IS NULL` or `booked_on < valid_to`)."
+  - "Join `custody_fees` to `custodian_refs` on the reference with the half-open test on `booked_on`, group by `account_id`, sum and round, and order by account."
+debrief: >-
+  The same move as the security master: a label is lent for a period, so translating it needs the date as well
+  as the label. Join on the reference alone and VH-0007's June line goes to ACC0012 as well as ACC0041, and
+  every line booked under it in January and February goes to ACC0041 too; the totals would still look
+  plausible, which is the danger.

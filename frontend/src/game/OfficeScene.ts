@@ -183,9 +183,14 @@ export class OfficeScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>
   private unsubscribe?: () => void
   private built = new Set<string>()
+  private roomLights = new Map<string, Phaser.GameObjects.Image>()
+  private openRooms = new Set<string>()
+  private furnitureLights = new Map<Furniture, Phaser.GameObjects.Image[]>()
+  private drawing: Furniture | null = null
   private freshReveals: Placed[] = []
   private lastSaved = { x: 0, y: 0, at: 0 }
   private wasBlocked = false
+  private alive = true
   private interactLock = 0
 
   constructor() {
@@ -193,6 +198,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   create() {
+    this.alive = true
     this.cameras.main.setBackgroundColor(C.void)
     this.physics.world.setBounds(0, 0, WORLD.w, WORLD.h)
     this.solids = this.physics.add.staticGroup()
@@ -226,11 +232,17 @@ export class OfficeScene extends Phaser.Scene {
     this.unsubscribe = useGame.subscribe((next, previous) => {
       if (next.state !== previous.state) this.syncWithState(false)
     })
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    // Leaving to the title screen destroys the game without a scene shutdown, so listen for both:
+    // a subscription that outlives its scene would try to redraw objects that no longer exist.
+    const release = () => {
+      this.alive = false
       this.unsubscribe?.()
+      this.unsubscribe = undefined
       this.scale.off('resize', this.applyZoom, this)
       worldFocus.target = null
-    })
+    }
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, release)
+    this.events.once(Phaser.Scenes.Events.DESTROY, release)
     this.time.delayedCall(500, () => playIntroIfNeeded())
     if (import.meta.env.DEV) (window as unknown as { __scene: OfficeScene }).__scene = this
   }
@@ -258,12 +270,18 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private light(x: number, y: number, radius: number, alpha: number, key = 'light-warm') {
-    return this.add
+    const image = this.add
       .image(x, y, key)
       .setDisplaySize(radius * 2, radius * 2)
       .setAlpha(alpha)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(-500)
+    if (this.drawing) {
+      const owned = this.furnitureLights.get(this.drawing) ?? []
+      owned.push(image)
+      this.furnitureLights.set(this.drawing, owned)
+    }
+    return image
   }
 
   private drawFloors() {
@@ -420,9 +438,8 @@ export class OfficeScene extends Phaser.Scene {
     for (const room of ROOMS.filter((r) => r.row === 'top')) {
       for (const dx of [70, 208, 346]) this.light(room.x + dx, TOP_Y + 46, 90, 0.16, 'light-moon')
     }
-    for (const id of ALWAYS_OPEN) {
-      const room = ROOMS.find((r) => r.id === id)!
-      this.light(room.x + room.w / 2, room.y + room.h / 2 + 10, 300, 0.2)
+    for (const room of ROOMS) {
+      this.roomLights.set(room.id, this.light(room.x + room.w / 2, room.y + room.h / 2 + 10, 300, 0.2))
     }
   }
 
@@ -432,14 +449,16 @@ export class OfficeScene extends Phaser.Scene {
     const sealedSheets: Furniture[] = []
     for (const room of ROOMS.filter((r) => !ALWAYS_OPEN.has(r.id))) {
       sealedSheets.push(
-        { kind: 'sheet', x: room.x + 120, y: room.y + 170, w: 120, h: 50 },
-        { kind: 'sheet', x: room.x + 300, y: room.y + 250, w: 90, h: 44 },
-        { kind: 'sheet', x: room.x + 160, y: room.y + 310, w: 70, h: 38 },
+        { kind: 'sheet', x: room.x + 120, y: room.y + 170, w: 120, h: 50, sealed: room.id },
+        { kind: 'sheet', x: room.x + 300, y: room.y + 250, w: 90, h: 44, sealed: room.id },
+        { kind: 'sheet', x: room.x + 160, y: room.y + 310, w: 70, h: 38, sealed: room.id },
       )
     }
     for (const def of [...FURNITURE, ...sealedSheets]) {
       const object = this.add.graphics({ x: def.x, y: def.y })
+      this.drawing = def
       const footprint = this.drawFurniture(object, def)
+      this.drawing = null
       let body: Phaser.GameObjects.Rectangle | undefined
       if (def.solid && footprint) body = this.solid(def.x + footprint[0], def.y + footprint[1], footprint[2], footprint[3])
       this.placed.push({ def, object, body })
@@ -733,6 +752,37 @@ export class OfficeScene extends Phaser.Scene {
         this.light(def.x, def.y - 30, 100, 0.34)
         return [-16, -14, 32, 14]
       }
+      case 'rack': {
+        depthAt()
+        g.fillStyle(0x000000, 0.32)
+        g.fillRect(-20, -4, 46, 8)
+        g.fillStyle(0x161b22, 1)
+        g.fillRect(-22, -70, 44, 70)
+        g.fillStyle(0x0b0d11, 1)
+        g.fillRect(-19, -67, 38, 62)
+        for (let i = 0; i < 7; i++) {
+          g.fillStyle(0x232d39, 1)
+          g.fillRect(-17, -65 + i * 8.5, 34, 6)
+          g.fillStyle(i % 3 === 0 ? C.brassBright : C.glow, 0.95)
+          g.fillRect(-14, -63 + i * 8.5, 2, 2)
+          g.fillStyle(C.glow, 0.6)
+          g.fillRect(-9, -63 + i * 8.5, 2, 2)
+        }
+        this.light(def.x, def.y - 36, 86, 0.3, 'light-cool')
+        return [-22, -22, 44, 22]
+      }
+      case 'console': {
+        depthAt(36)
+        g.fillStyle(0x0b0d11, 1)
+        g.fillRoundedRect(-13, -20, 26, 20, 2)
+        g.fillStyle(0x2a2012, 1)
+        g.fillRect(-11, -18, 22, 13)
+        g.fillStyle(C.brassBright, 0.95)
+        for (let i = 0; i < 4; i++) g.fillRect(-9, -16 + i * 3, 8 + ((i * 5) % 10), 1.4)
+        g.fillStyle(C.glow, 1)
+        g.fillCircle(9, -3, 1.3)
+        return null
+      }
       case 'sheet': {
         const w = def.w ?? 90
         const h = def.h ?? 44
@@ -783,44 +833,59 @@ export class OfficeScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------------------- state
 
+  /** A room opens when the first work set there becomes available to this player. */
   private roomIsOpen(roomId: string): boolean {
     if (ALWAYS_OPEN.has(roomId)) return true
     const { curriculum, state } = useGame.getState()
     if (!curriculum || !state) return false
-    const location = curriculum.locations.find((l) => l.id === roomId)
-    const hasWork = Object.values(curriculum.lessons).some((l) => l.location === roomId)
-    return hasWork && !!location && state.profile.stage.id >= location.opens_stage
+    return Object.values(curriculum.lessons).some((lesson) => {
+      const status = state.lessons[lesson.id]?.status
+      return lesson.location === roomId && (status === 'available' || status === 'active' || status === 'mastered')
+    })
   }
 
   private syncWithState(initial: boolean) {
     const { curriculum, state } = useGame.getState()
-    if (!curriculum || !state) return
+    if (!curriculum || !state || !this.alive) return
     const built = new Set(state.capabilities.map((c) => c.id))
 
+    const open = new Set(ROOMS.filter((room) => this.roomIsOpen(room.id)).map((room) => room.id))
     for (const item of this.placed) {
       const { def } = item
       let visible = true
       if (def.capability) visible = built.has(def.capability)
       if (def.until) visible = !built.has(def.until)
+      if (def.room) visible = visible && open.has(def.room)
+      if (def.sealed) visible = !open.has(def.sealed)
       if (item.object.visible !== visible) {
         item.object.setVisible(visible)
         if (visible && def.capability && !initial) this.freshReveals.push(item)
       }
+      for (const light of this.furnitureLights.get(def) ?? []) light.setVisible(visible)
       if (item.body) (item.body.body as Phaser.Physics.Arcade.StaticBody).enable = visible
     }
     this.built = built
+    for (const [roomId, light] of this.roomLights) light.setVisible(open.has(roomId))
+    if (!initial) {
+      for (const roomId of open) {
+        if (this.openRooms.has(roomId)) continue
+        const location = curriculum.locations.find((l) => l.id === roomId)
+        if (location) useGame.getState().toast('good', 'A room has opened', `${location.name}. The firm is growing.`)
+      }
+    }
+    this.openRooms = open
 
     for (const room of ROOMS) {
       const door = this.doors.get(room.id)!
-      const open = this.roomIsOpen(room.id)
-      door.slab.setVisible(!open)
-      door.dark.setVisible(!open)
-      door.inlay.setAlpha(open ? 0.62 : 0.3)
-      ;(door.block.body as Phaser.Physics.Arcade.StaticBody).enable = !open
+      const isOpen = open.has(room.id)
+      door.slab.setVisible(!isOpen)
+      door.dark.setVisible(!isOpen)
+      door.inlay.setAlpha(isOpen ? 0.62 : 0.3)
+      ;(door.block.body as Phaser.Physics.Arcade.StaticBody).enable = !isOpen
     }
     this.interactables = this.interactables.filter((i) => i.kind !== 'door')
     for (const room of ROOMS) {
-      if (this.roomIsOpen(room.id)) continue
+      if (open.has(room.id)) continue
       this.interactables.push({
         kind: 'door', id: room.id, x: room.doorX, y: room.row === 'top' ? room.doorY + 50 : room.doorY - 22, radius: 56, label: 'Read the door plaque',
       })

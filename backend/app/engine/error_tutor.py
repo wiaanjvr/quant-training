@@ -146,12 +146,131 @@ def _indentation(error: dict, message: str) -> Explanation:
     )
 
 
+def _sql(error: dict, message: str) -> Explanation:
+    kind = error.get("type", "")
+    line = error.get("line")
+    where = f"the statement starting on line {line}" if line else "your SQL"
+    lowered = message.lower()
+    if kind == "EmptyQuery":
+        return Explanation(
+            "There is nothing to run",
+            "The editor contains no SQL statement, only blank lines or comments.",
+            "A query needs at least a SELECT list and, almost always, a FROM clause naming the table it reads.",
+            "Which table holds the facts you were asked about?",
+        )
+    if kind == "TimeLimitExceeded":
+        return Explanation(
+            "Your query ran out of time",
+            message,
+            "A query that never finishes is nearly always a join with no join condition (every row paired with "
+            "every other row) or a recursive query with nothing to stop it. Two tables of 40,000 rows joined "
+            "without a condition produce 1.6 billion rows.",
+            "For each JOIN, which columns tie a row of one table to a row of the other? Is that written down?",
+        )
+    if "disk i/o error" in lowered or "database or disk is full" in lowered:
+        return Explanation(
+            "Your query produced more intermediate data than the workspace allows",
+            f"While running {where}, SQLite ran out of room for the rows it was building.",
+            "A query that never stops growing is almost always a recursive query with no condition that ends it, or "
+            "a join with no join condition, which pairs every row with every other row.",
+            "If the query is recursive, which condition stops it from going round for ever? Does every JOIN say how "
+            "its rows match?",
+        )
+    if "no such column" in lowered:
+        name = message.split(":", 1)[-1].strip()
+        return Explanation(
+            "That column does not exist here",
+            f"In {where}, SQLite could not find a column called `{name}` in any table the query reads.",
+            "A column belongs to a table. The name must match the schema exactly, the table must appear in FROM "
+            "or a JOIN, and an alias defined in the SELECT list cannot be used in WHERE, because WHERE is "
+            "evaluated before SELECT. Text values need single quotes; double quotes mean an identifier.",
+            "Which table has that column, and is that table part of the query at the point where you use it?",
+        )
+    if "no such table" in lowered:
+        name = message.split(":", 1)[-1].strip()
+        return Explanation(
+            "That table does not exist",
+            f"In {where}, the query reads from `{name}`, which is not a table in this database.",
+            "Table names must match the schema. A name defined with WITH exists only inside the statement that "
+            "defines it.",
+            "What are the tables in this database called? The Brief lists them.",
+        )
+    if "ambiguous column name" in lowered:
+        name = message.split(":", 1)[-1].strip()
+        return Explanation(
+            "Two tables have a column with that name",
+            f"In {where}, `{name}` exists in more than one of the joined tables, so SQLite cannot tell which you mean.",
+            "Once a query reads several tables, qualify columns with the table name or its alias: "
+            "`prices.ticker`, or `p.ticker` after `FROM prices AS p`.",
+            "Which table's value do you want there?",
+        )
+    if "misuse of aggregate" in lowered:
+        return Explanation(
+            "An aggregate was used where rows are still being filtered",
+            f"In {where}: {message}.",
+            "WHERE filters individual rows before any grouping happens, so SUM, COUNT, AVG, MIN and MAX do not "
+            "exist yet at that point. Conditions on a group's aggregate belong in HAVING, which runs after GROUP BY.",
+            "Is your condition about a single row, or about a whole group?",
+        )
+    if "syntax error" in lowered or "incomplete input" in lowered:
+        return Explanation(
+            "SQLite could not parse the statement",
+            f"In {where}: {message}. The word it names is where the parser gave up, which is at or just after the mistake.",
+            "Clauses come in a fixed order: SELECT, FROM, JOIN ... ON, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT. "
+            "A missing comma between columns, a misspelt keyword, or a clause out of order all surface as a "
+            "syntax error at the next word.",
+            "Read the statement up to the word named in the error. What is missing or out of place just before it?",
+        )
+    if "constraint failed" in lowered:
+        return Explanation(
+            "The database refused a change that would break one of its rules",
+            f"In {where}: {message}.",
+            "Constraints are promises the schema makes about the data: a primary key is unique, a foreign key "
+            "points at a row that exists, a NOT NULL column always has a value. The database enforces them so "
+            "that no program, however careless, can store data that breaks them.",
+            "Which rule does the error name, and which row in your statement violates it?",
+        )
+    if "do not have the same number of result columns" in lowered:
+        return Explanation(
+            "The two halves of a set operation do not line up",
+            f"In {where}: {message}.",
+            "UNION, INTERSECT and EXCEPT stack result sets on top of each other, so both sides must have the "
+            "same number of columns, in the same order, with compatible meanings.",
+            "How many columns does each SELECT return, and do they mean the same thing position by position?",
+        )
+    if "no such function" in lowered:
+        name = message.split(":", 1)[-1].strip()
+        return Explanation(
+            "SQLite has no function by that name",
+            f"In {where}, `{name}` is not a function in this database engine.",
+            "SQL dialects differ in their functions. This workstation runs SQLite: dates are text handled with "
+            "`date()` and `strftime()`, and some functions found in PostgreSQL or SQL Server are absent.",
+            "What is the SQLite way to do what that function does?",
+        )
+    if "not authorized" in lowered:
+        return Explanation(
+            "That statement is not permitted on this workstation",
+            "Attaching or detaching other database files is switched off.",
+            "Your queries run against a private copy of the firm's database inside the sandbox.",
+            "Can the task be done within the database you were given?",
+        )
+    return Explanation(
+        "The database reported an error",
+        f"In {where}: {message}.",
+        "Read the message for the object it names (a table, a column, a constraint), then compare your statement "
+        "with the schema in the Brief.",
+        "Which part of the statement refers to the thing the error names?",
+    )
+
+
 def explain(error: dict | None, code: str = "") -> dict | None:
     """Explain an error description produced by the sandbox runner."""
     if not error:
         return None
     kind = error.get("type", "")
     message = error.get("message", "") or ""
+    if error.get("phase") == "sql":
+        return _sql(error, message).to_dict()
     where = _where(error)
     text = (error.get("text") or "").strip()
 

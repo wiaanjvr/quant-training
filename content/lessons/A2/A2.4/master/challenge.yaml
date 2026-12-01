@@ -1,0 +1,118 @@
+id: A2.4.master
+title: "Assessment: instructions that move money"
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [py.pydantic_models, py.pydantic_validators]
+revisits: [py.dataclasses, py.type_hints, py.validation, py.csv_json, py.exceptions]
+brief: |
+  Cash instructions, the deposits and withdrawals on client accounts, reach Operations from Client Advisory
+  as a JSON file: one array, one object per instruction. Each is an order to move a client's money. Ingrid
+  Solberg, Head of Risk, has written down what must be true before any of them is acted on.
+
+  > One gate. Nothing passes it unless every rule below holds, and everything that fails is reported, with
+  > the reason, so that Advisory can put it right. No method from me: these are the rules.
+  >
+  > **A `CashInstruction`** has these fields and no others. An instruction that carries a field I have not
+  > listed is refused: we do not act on instructions we do not fully understand.
+  >
+  > - `instruction_id`: text, not empty.
+  > - `client`: text.
+  > - `kind`: `"DEPOSIT"` or `"WITHDRAWAL"`. Advisory types it in any case, with stray spaces. That is
+  >   harmless: accept it and store it in capitals.
+  > - `amount`: above zero, in units of `currency`. It must arrive as a number. An amount that arrives as
+  >   text is refused even when it looks like a number: `"25.000"` is twenty-five thousand to half of
+  >   Europe, and software is not going to decide which was meant.
+  > - `currency`: `"USD"`, `"GBP"`, `"EUR"` or `"ZAR"`, with the same tolerance for case and spaces.
+  > - `value_date`: a date, written `2026-03-16`.
+  > - `requested_by`: text. `approved_by`: text, or absent. A `null` counts as absent.
+  > - Every withdrawal needs a second pair of eyes: `approved_by` must be present, and must not be the
+  >   person in `requested_by`. A deposit needs no approval.
+  > - Once accepted, an instruction cannot be altered.
+  >
+  > **`intake(json_text)`** returns two lists, `(accepted, rejects)`.
+  >
+  > - `accepted` holds the valid `CashInstruction`s, in file order.
+  > - `rejects` holds one `Reject` for every fault, so a row with three faults contributes three. A
+  >   `Reject` is a small immutable record with `row` (the position in the file, counting from 1),
+  >   `field_name` and `reason`. `field_name` is the field at fault, or `instruction` when no single field
+  >   is to blame. `reason` is text a person can act on. Our own code builds these from data it has
+  >   already examined, so they need no validating of their own.
+  > - An instruction whose `instruction_id` has already been accepted from the same file is a duplicate,
+  >   and paying twice is the most expensive mistake available to us. Reject it, under `instruction_id`.
+  > - If the text is not a JSON array at all, raise `ValueError`. There is no such thing as part of a file.
+  >
+  > **`net_cash(instructions)`** takes accepted instructions and returns a dict of currency to net amount:
+  > deposits minus withdrawals. It is on the inside of the gate, and I do not expect to find checks in it.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tabs of this lesson and the last, and in what you have already built.
+acceptance:
+  - "A sound file is accepted in full: `kind` and `currency` are stored in capitals, `amount` is a float, `value_date` is a date"
+  - "A text amount, an amount that is not above zero, a withdrawal without independent approval and an unlisted field are each rejected"
+  - "`rejects` holds one immutable `Reject(row, field_name, reason)` per fault, with rows counted from 1, and `instruction` where no single field is at fault"
+  - "A repeated `instruction_id` is rejected under `instruction_id`; text that is not a JSON array raises `ValueError`"
+  - "`net_cash` nets deposits against withdrawals per currency. Hidden cases include input of the wrong type and files in which good and bad rows are mixed"
+hints:
+  - "Sort Ingrid's rules by where each can be decided. Some concern one field. Some concern two fields of one instruction. Some concern the whole file. Which of those can a model know about, and which only the function that reads the file? And which of her tolerances repair harmless variation, and which refuse to guess?"
+  - "One field: `Field` constraints, `Literal`, a before-validator for case and spaces, and `Field(strict=True)` where text must not be converted. Two fields: a `model_validator(mode=\"after\")`. The model as a whole: `ConfigDict(frozen=True, extra=\"forbid\")`. The file: `json.loads`, an `isinstance` test for a list, and a set of the ids accepted so far. A `Reject` is a frozen dataclass."
+  - "Build the model first: eight fields, strictness on `amount` only, a before-validator that tidies `kind` and `currency` when they are text, an after model validator for the approval rule, and the configuration that freezes instances and forbids extra fields. `intake`: parse the text, raise `ValueError` unless it is a list, then for each row with its number try `CashInstruction.model_validate(row)`. On `ValidationError`, add one `Reject` per item of `error.errors()`, using `instruction` when its `loc` is empty. Otherwise reject it if its id is already in the set of accepted ids, or else accept it and remember the id. `net_cash`: a running total per currency, adding deposits and subtracting withdrawals."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.pydantic_models
+    prompt: "Advisory copies an amount exactly as a client in Frankfurt wrote it: `\"amount\": \"25.000\"`, meaning twenty-five thousand euros. What would a lax `amount: float` field have done with it, and what does your gate do?"
+    options:
+      - "Lax would have refused it, and so does the gate"
+      - "Lax would have read it as 25000.0; the gate refuses it"
+      - "Lax would have read it as 25.0, a thousand times too small, without any error. The gate refuses it, so a person has to look"
+      - "Both read it as 25.0"
+    answer: 2
+    explain: >-
+      To Python and to Pydantic's lax mode, the text "25.000" is the number 25.0, and the conversion
+      succeeds silently. The client would have received twenty-five euros. Strictness on `amount` does
+      not know what was meant either. It simply declines to guess, and turns a silent wrong answer into a
+      visible question. Coercion is a convenience for data you control, such as your own CSV exports; for
+      money leaving the firm, refusing is cheaper than guessing.
+  - id: u2
+    type: mcq
+    concept: py.pydantic_validators
+    prompt: "`net_cash` has no checks at all: nothing tests that an amount is positive or a currency is known. Why is that correct, and not careless?"
+    options:
+      - "Because its input is a list of `CashInstruction`, and an instruction cannot exist unless it passed every rule. Checking again would put a second copy of the rules somewhere they could drift out of step with the first"
+      - "Because a net figure cannot be wrong"
+      - "Because checks would slow it down"
+      - "It is careless: every function should validate its own input"
+    answer: 0
+    explain: >-
+      Validating at the boundary is what allows the code inside to be simple. The type `CashInstruction`
+      is the evidence that the rules held, and because instances are frozen the evidence cannot be
+      spoiled afterwards. A second set of checks inside `net_cash` would be one more place to update when
+      a rule changes, and the day the two disagree nobody will know which is right.
+  - id: u3
+    type: mcq
+    concept: py.pydantic_models
+    prompt: "A file comes back with every instruction accepted and no rejects. What has `intake` established?"
+    options:
+      - "That the instructions are what the clients asked for"
+      - "That each instruction is well formed and consistent with itself and with the rest of the file. Whether the client really asked for it, whether the amount is the one intended and whether the account holds the cash are questions the file cannot answer"
+      - "That the payments can be released without further review"
+      - "That no instruction in the file is fraudulent"
+    answer: 1
+    explain: >-
+      A validator sees only the data in front of it. It can prove that an amount is a positive number and
+      that a withdrawal names an approver other than its requester. It cannot prove that the approver ever
+      saw it, or that 250,000 was not meant to be 25,000. Those need evidence from outside the file: a
+      call-back to the client, the account balance, the approver's own record. "Passed validation" means
+      "worth a person's attention", and nothing more.
+debrief: >-
+  Notice where each rule ended up. One field: a constraint, a `Literal`, a tidying validator. Two fields:
+  a model validator. The whole file: `intake`, because no single instruction can know that another one
+  has the same id. Putting a rule at the level where the information exists is most of the design. Notice
+  too the two opposite decisions you made about messy input. Case and spaces in `kind` were repaired,
+  because nothing is lost and nothing has to be guessed. A text amount was refused, because repairing it
+  means deciding what somebody meant. And the two record types divide the work as they should: Pydantic
+  at the door, where the data is not yours, and a frozen dataclass for `Reject`, which your own code
+  builds from values it has already examined.

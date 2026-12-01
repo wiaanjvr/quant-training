@@ -1,0 +1,79 @@
+id: A1.B2.part2
+title: "Part 2: Validate every row"
+type: boss
+brief_mode: specified
+npc: dev
+xp: 50
+datasets: [v1/universe.csv]
+concepts: [py.validation, py.exceptions, py.dicts, py.float_precision]
+revisits: [py.modules, py.comprehensions]
+brief: |
+  The files can be read. Now every row has to earn its place in the holdings book, and every row that does
+  not has to leave a reason behind. From Dev's handover note:
+
+  > **`clean_position(row, securities, fx_rates)`** takes one raw row from part 1, the ticker-to-currency
+  > lookup and the FX rates. It returns a clean record, or raises `ValueError` whose message is the
+  > reason. The rules are applied in this order and the **first** one that fails gives the reason. The
+  > reasons are counted later, so use these texts exactly.
+  >
+  > | # | The row is rejected when | Reason |
+  > |---|---|---|
+  > | 1 | the account is empty | `missing account` |
+  > | 2 | the ticker is empty | `missing ticker` |
+  > | 3 | the ticker is not in `securities` | `unknown ticker` |
+  > | 4 | the currency is not the ticker's listing currency | `currency mismatch` |
+  > | 5 | the currency has no rate in `fx_rates` | `no fx rate` |
+  > | 6 | the quantity is not a number | `bad quantity` |
+  > | 7 | the quantity is zero or negative | `non-positive quantity` |
+  > | 8 | the price is not a number | `bad price` |
+  > | 9 | the price is zero or negative | `non-positive price` |
+  > | 10 | the market value is not a number | `bad market value` |
+  > | 11 | the market value differs from quantity x price by half a cent or more | `market value break` |
+  >
+  > Untidiness is not a fault. Before judging a field, remove surrounding spaces; put account, ticker
+  > and currency in upper case; and allow thousands separators in numbers (`12,000` is twelve thousand).
+  > A number is text that `float()` can read once that is done **and** that is finite: Python's
+  > `float()` also accepts `nan` and `inf`, and neither is a quantity. `math.isfinite(x)` is `False`
+  > for both.
+  >
+  > The clean record is a dict with exactly these keys:
+  >
+  > | Key | Type | Value |
+  > |---|---|---|
+  > | `account`, `ticker`, `currency` | `str` | cleaned |
+  > | `quantity`, `price` | `float` | as stated |
+  > | `market_value` | `float` | the custodian's stated value, in the position's own currency |
+  > | `market_value_usd` | `float` | `market_value` times the currency's rate |
+  >
+  > **`ingest(rows, securities, fx_rates)`** validates every row and returns two lists,
+  > `(holdings, rejects)`, each in file order.
+  >
+  > - `holdings` holds the clean records.
+  > - `rejects` holds, for each rejected row, a copy of the row **as it arrived** (its `line` and six
+  >   untouched fields) with one more key, `reason`.
+  > - One more rule lives here, because it needs more than one row: a position whose cleaned account and
+  >   ticker match a position **already accepted** is rejected with `duplicate position`.
+  > - Every row ends in exactly one list. One bad row must never stop the rows behind it, and the rows
+  >   you are given must not be changed.
+  >
+  > Dev
+
+  The starter contains the reference solution to part 1, so `read_positions`, `load_fx_rates` and
+  `load_securities` are there to feed your functions with the real files. The checks call your functions
+  with rows and lookups of their own.
+acceptance:
+  - "`clean_position` returns a seven-key record with cleaned text and float numbers, including `market_value_usd`"
+  - "Each rule raises `ValueError` with exactly its reason, and the first failing rule wins"
+  - "Amounts are compared within half a cent; `nan` and `inf` are not numbers"
+  - "`ingest` returns `(holdings, rejects)` with every row in exactly one list, duplicates rejected, inputs untouched"
+hints:
+  - "There are two jobs here and they fail differently. Judging one row can fail in eleven ways, and the caller needs to know which. Sorting many rows must never fail at all. Which job raises, and which job catches?"
+  - "Guard clauses in the order of the table give the first failing rule for free: each is an `if` followed by `raise ValueError(reason)`. A small helper that turns text into a finite float, or raises, removes most of the repetition; catch its `ValueError` and raise one with the rule's own reason. `abs(a - b) < 0.005` is agreement to the cent. In `ingest`, a `try` inside the loop keeps one bad row from costing the rest, and a set of (account, ticker) pairs remembers what has been accepted."
+  - "`clean_position`: clean the three text fields and test rules 1 to 5 as you go. For each number, call your helper inside a `try` and re-raise with the reason for that field, then test the sign. Compare `quantity * price` with the market value using a tolerance, and build the record last. `ingest`: for each row, call `clean_position` inside a `try`; still inside it, raise `ValueError('duplicate position')` if the record's (account, ticker) is already in your set. In the `except ValueError as error` branch, copy the row with `dict(row)`, add `str(error)` under `reason` and append it to the rejects. In the `else` branch, add the pair to the set and append the record to the holdings."
+debrief: >-
+  Look at where the two halves of exception handling ended up. `clean_position` only raises: it knows what
+  is wrong and nothing about what should happen next. `ingest` only catches: it knows what to do with a
+  failure and nothing about the rules. That separation is why a twelfth rule would be one more guard
+  clause and no change anywhere else. Six sound rows in the real export have a quantity times price that
+  is not equal, as floats, to the stated market value. A validator written with `==` would have rejected
+  all six and looked rigorous while doing it.

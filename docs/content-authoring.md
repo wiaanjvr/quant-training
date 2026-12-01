@@ -77,13 +77,13 @@ debrief:                      # 2 or 3 lines from the colleague once the lesson 
 
 ### understand.md
 
-600 to 1,000 words. Lead with the firm's problem, then the ideas in the order the challenges need them.
+700 to 1,100 words. Lead with the firm's problem, then the ideas in the order the challenges need them.
 For each idea: what it is, a minimal runnable example, why it matters here. For maths: the formula, every
 symbol named, then the Python. Tables for comparisons. End with the caveat a professional would add.
 
 ### Explore
 
-`explore.py` must run cleanly as shipped and must not already satisfy any experiment. Experiments ask the
+`explore.py` must run cleanly as shipped and must not already satisfy any experiment. Experiment checks run even when the player's code raised, so an experiment can ask the player to provoke an error: detect it with `s.error` (`None`, or a dict with `type`, `message` and `line`). Experiments ask the
 player to *change something and observe*: a prediction they can verify, a failure they can provoke, a
 surprising result. `explore_checks.py` detects each one from the namespace, the output (`s.stdout`) or the
 source; keep detection tolerant about names only where the prompt does not fix them.
@@ -131,6 +131,8 @@ xp: 40                        # optional override of the stage default in meta.y
 datasets: [v1/universe.csv]   # optional; copied into the workspace
 quality: {docstrings: true}   # optional review rules: docstrings, required
 limits: {run_s: 6, check_s: 2, memory_mb: 768}   # optional overrides
+check_after_error: true      # optional: grade even when the player's code or SQL raised (read s.error);
+                             # for challenges where a failure part-way is the scenario (transactions)
 ```
 
 Understanding questions must test *interpretation*: what a result means, what it does not mean, what a
@@ -170,20 +172,185 @@ The submission object `s`:
 | Member | Purpose |
 |---|---|
 | `s.expect_call(name, *args, returns=value, tol=1e-9, **kwargs)` | call and compare; floats and lists of floats use the tolerance, everything else is exact |
-| `s.call(name, *args, **kwargs)` | call the player's function (arguments are deep-copied); errors become readable failures |
+| `s.call(name, *args, **kwargs)` | call the player's function (arguments are deep-copied where they can be; modules, files and connections are passed as they are); errors become readable failures |
 | `s.call_with_output(name, *args)` | returns `(result, printed_text)` |
+| `s.fn(name)(*args)` | call without copying, when the check needs object identity (is the same object returned? was the caller's list mutated?) |
 | `s.expect_no_mutation(name, *args)` | fails if the function modified its arguments |
 | `s.fn(name)`, `s.var(name)`, `s.has(name)` | look up names with helpful messages when missing |
 | `s.stdout`, `s.source`, `s.ns` | output of the player's top-level code, their source text, their namespace |
 | `s.seconds(name, *args)` | best-of-three wall time, for efficiency checks |
 | `s.uses_loop(within=None)`, `s.uses_comprehension(within=None)`, `s.uses_call("sum", within=None)`, `s.imports("math")`, `s.has_docstring(name)`, `s.function_node(name)` | static analysis of the source |
 
-`expect`: `equal(actual, expected, what=)`, `close(actual, expected, tol=, rel=, what=)`,
+`expect` works with NumPy arrays and pandas objects as well as plain values (NaN equals NaN in `equal`; `from qcheck import same` gives the same comparison for your own logic, and `short(value)` a readable rendering). `expect`: `equal(actual, expected, what=)`, `close(actual, expected, tol=, rel=, what=)`,
 `seq_close(actual, expected_list, tol=, what=)`, `is_type(actual, type, what=)`, `true(condition, message)`,
 `raises(ExceptionType, fn, *args)`.
 
 Write messages for a learner. `what` should be the expression as the player would type it. Use static
 analysis sparingly and only when the *way* something is done is the learning objective.
+
+## Independence by tier
+
+The module's `tier` in the curriculum map sets how much each stage tells the player.
+
+| Module tier | Implement | Apply | Master |
+|---|---|---|---|
+| 1 Apprentice | `guided` | `scaffolded` | `specified` |
+| 2 Junior Analyst | `scaffolded` | `specified` | `specified`, stated as a business problem with an acceptance specification |
+| 3 Quantitative Analyst | `specified` | `specified` | `open`: the player chooses the design; checks assess behaviour, not structure |
+| 4 and 5 | `specified` | `open` | `open` or `defended` |
+
+Implement and Apply always carry five hints; Master, boss parts and drills carry three.
+
+## Rules that keep the curriculum coherent
+
+- **Predict-the-output questions run for real.** The test suite executes the `code` of every `predict`
+  question as plain Python and compares what it prints with the answer key. The code must therefore be
+  self-contained, run as a single file (no datasets, no workspace files, no other modules), and may import
+  only installed libraries. Ask for output a
+  person can type exactly: a single value or one short line. Never ask the player to retype a DataFrame or
+  array as printed; use `mcq` or `numeric` about it instead. There are no predict questions for SQL: use
+  `mcq` or `numeric`. A `numeric` question whose code runs on its own and prints one number is checked the
+  same way. When code is only illustrative (it reads files the test cannot see, or calls the player's own
+  functions), add `runnable: false` to the question.
+- **Unique names when several authors work at once.** Prefix review drill folders and ids with the lesson,
+  for example `content/reviews/a3_6_fill_forward/` with `id: R.a3_6_fill_forward`, so that two authors can
+  never write to the same folder. Capability ids must be unique across the curriculum (a test enforces it).
+
+- **Use the curriculum map.** A lesson's id, name, concepts introduced, `revisits` and firm context are fixed
+  in `content/curriculum/track_*.yaml`. Use exactly those concept ids in `concepts`, and re-test the listed
+  `revisits` on purpose. Do not invent concept ids.
+- **Only what has been taught.** A challenge may require a construct only if this lesson teaches it or an
+  earlier lesson did: earlier in the same module, or anywhere in a module this one (transitively) requires.
+  Read the earlier lessons' concept lists in the map before writing.
+- **Who hands over the ticket.** `npc` in `lesson.yaml` must be a colleague present in the office:
+  `dev`, `tobias` or `eleanor`. Other cast members (`naledi`, `ingrid`, `camille`) may be the requester named
+  inside a challenge (`npc` in `challenge.yaml`) or in the dialogue.
+- **Capabilities.** Every lesson declares one: a unique snake_case `id`, a `name`, and one or two sentences on
+  what the firm can now do. Do not promise a visible change in the office unless the lesson's brief says an
+  object exists for it.
+- **One drill per lesson.** Each lesson ships at least one review drill (see below) for its most important
+  concept or two, set in a context the lesson did not use.
+- **Datasets.** Use the catalogue below or small files of your own under the challenge's `files/`. Never
+  download anything; the sandbox has no network.
+
+## Challenge variants
+
+### Support files and multi-file work
+
+Anything under `<challenge>/files/` is copied into the run workspace beside the player's code, keeping its
+relative path. Use it for custodian exports the player must read, for a small package the player imports
+(`files/vh/returns.py` is importable as `vh.returns`), or for a module with a planted defect. For a lesson's
+Explore stage, put the files in `<lesson>/files/`. The workspace is writable, so player code can create files
+and checks can read them back; it is deleted after every run, so nothing persists between runs.
+
+Player code can import modules that sit in the workspace, but the workspace comes last on the import path: a file named like a standard-library or installed module (`random.py`, `csv.py`) does not replace it.
+
+### Datasets
+
+`datasets: [v1/universe.csv]` copies files from `content/datasets/` into the workspace by base name.
+For Explore, declare them under `explore.datasets` in `lesson.yaml`.
+
+| File | Contents |
+|---|---|
+| `v1/universe.csv` | 60 fictional companies as a custodian exports them: fundamentals with deliberate defects (see `v1/manifest.json`) |
+| `v1/market/*` | Clean and as-exported market data: securities, daily prices with market regimes, annual fundamentals, clients, accounts, holdings, transactions (see `v1/market/manifest.json`) |
+| `v1/firm.db` | The same market data as a SQLite database, for SQL challenges |
+
+### SQL challenges
+
+Set `language: sql` in `challenge.yaml` and list the database under `datasets` (or put a small one under `files/`). A `setup.sql` file in the challenge folder is executed against the database before the player's script runs, and before the untouched reference copy is taken: use it to create the tables and rows a challenge needs, on its own or on top of `v1/firm.db`. A lesson's playground uses `explore_setup.sql` the same way. `setup.sql` applies to SQL challenges only: a Python challenge that drives SQLite ships its database under `files/`, or its checks build one. The player's file is
+`starter.sql` / `solution.sql`; checks are still `checks.py`. The player's script is executed statement by
+statement against a fresh copy of the database; the rows of its last query are the result.
+
+```python
+from qcheck import check, expect
+
+REFERENCE = """
+SELECT s.sector, COUNT(*) AS companies
+FROM securities AS s
+GROUP BY s.sector
+ORDER BY companies DESC, s.sector
+"""
+
+@check("One row per sector with its company count", concept="sql.group_by",
+       feedback="Each sector should appear once. A count per group needs GROUP BY.")
+def per_sector(s):
+    s.expect_result(REFERENCE, ordered=True)
+```
+
+| Member | Purpose |
+|---|---|
+| `s.expect_result(reference_sql, ordered=False, check_names=True, tol=1e-6)` | compare the player's result set with a reference query run on an untouched copy of the database; reports wrong columns, wrong row count, or the first differing row. Pass `fresh=False` when the reference must see tables or rows the player's statements created (design and DDL challenges) |
+| (foreign keys) | `PRAGMA foreign_keys = ON` is set for the player's connection, so schema challenges can rely on foreign-key enforcement |
+| `s.expect_result(rows=[...], columns=[...])` | compare with literal rows. Prefer this for at least one check per challenge, with rows you have verified by hand |
+| `s.result` | the player's `ResultSet` (`.columns`, `.rows`, `.column("name")`, `len()`), or `None` |
+| `s.query(sql, fresh=False)` | run SQL for the check: on the database as the player's statements left it, or `fresh=True` on the untouched copy |
+| `s.plan()` | SQLite's `EXPLAIN QUERY PLAN` for the player's last `SELECT`, for index and scan checks |
+| `s.sql_uses("group by", "having")` | keywords present in the player's SQL, ignoring comments, strings and case |
+| `s.statements` | the player's statements, in order |
+| `s.query(sql, committed=True)` | run SQL through a second connection that sees only what the player committed |
+| `s.in_transaction` | True if the player opened a transaction with BEGIN and never closed it |
+| `s.rerun(changes_sql)` | run the player's statements again on a fresh copy with `changes_sql` applied first; returns their last result |
+| `s.expect_rerun(changes_sql, reference_sql, ordered=False, seconds=1.5)` | the player's query, re-run on changed data, must match the reference run on the same changed data. Use it in hidden checks to catch answers hard-coded to today's data |
+
+Transactions behave exactly as in the `sqlite3` shell: each statement commits on its own unless the script
+opens a transaction with `BEGIN`, which then lasts until `COMMIT` or `ROLLBACK`. A transaction left open
+stays open for the checks. Up to 250,000 rows of the last query are kept for assessment; the Result tab
+shows the first 200. Several statements may share a line.
+
+For a SQL lesson's playground set `explore.language: sql`, list the database under `explore.datasets`, and
+name the files `explore.sql` and `explore_checks.py`. State in the brief whether row order and column names
+matter; when the brief asks for a sort, check with `ordered=True`. SQLite is the dialect: say so wherever it
+differs from the SQL standard or from PostgreSQL.
+
+### Challenges where the player writes tests
+
+Give the function under test in the starter and ask for `test_*` functions. Assess them by running them
+against the correct implementation and against deliberately faulty ones:
+
+```python
+@check("Your tests pass against the correct implementation")
+def sound(s):
+    s.expect_tests_pass()
+
+@check("Your tests notice a percentage where a decimal belongs", concept="se.unit_tests",
+       feedback="Assert on a specific expected value, not only on the sign or the type.")
+def catches_percent(s):
+    s.expect_tests_catch("simple_return", lambda a, b: (b - a) / a * 100, "returns a percentage")
+```
+
+`s.tests()` lists the player's test functions and `s.run_tests(replace={name: faulty})` returns
+`(name, passed, message)` for each. `pytest` is installed in the sandbox and can be run in-process with
+`pytest.main(["-q", "-p", "no:cacheprovider", "test_file.py"])` when a lesson is about the tool itself.
+
+### Debugging challenges
+
+`type: debugging`: the starter is working-looking code with planted defects and a brief that describes the
+symptom, not the cause. Checks assert the corrected behaviour. State how many defects there are.
+
+### Efficiency
+
+`s.seconds(name, *args)` gives the best of three timings. Set the budget at least five times the reference
+solution's time on the same input, and prefer a comparison the player controls (a vectorised function must
+beat a provided loop by a stated factor) over an absolute number.
+
+### Charts
+
+matplotlib figures are captured automatically in the house style. Plotly figures are captured when the code
+calls `fig.show()` or leaves a figure in a top-level variable; they render interactively in the Plots tab.
+Checks can inspect either: matplotlib figures stay open while checks run (`plt.gcf()`, `plt.get_fignums()`, `fig.axes[0].lines`), and Plotly figures are objects in `s.ns`. The house style left-aligns titles, so read a title with `from qcheck import chart_title; chart_title(ax)` rather than `ax.get_title()`.
+
+### Processes
+
+`sandbox: {processes: true}` in `challenge.yaml` (or under `explore` in `lesson.yaml`) permits `fork` inside
+the sandbox for multiprocessing lessons. Functions sent to worker processes must be picklable: define them in a module under `files/`, not in `checks.py`. A player thread that deadlocks inside a check cannot be interrupted by the per-check time limit; the run's overall time limit stops it instead, and the submission is reported as timed out, so design concurrency checks with timeouts the player's code must honour. Use `multiprocessing.get_context("fork")`; the spawn start method
+cannot import the player's code. Threads and `asyncio` need no option.
+
+### Libraries
+
+Player code can import: `numpy`, `pandas`, `scipy`, `matplotlib`, `seaborn`, `plotly`, `polars`, `pyarrow`,
+`pydantic`, `pytest`, and the standard library (including `sqlite3`, `dataclasses`, `asyncio`, `cProfile`,
+`tracemalloc`). Nothing else is installed.
 
 ## Review drills
 

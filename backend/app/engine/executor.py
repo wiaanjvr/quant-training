@@ -63,6 +63,10 @@ class Job:
     limits: Limits = field(default_factory=Limits)
     inspect: bool = True
     check_after_error: bool = False
+    language: str = "python"  # python | sql
+    database: str | None = None  # workspace-relative SQLite file the SQL runs against
+    setup_sql: str | None = None  # SQL run against the database before the player's script
+    allow_processes: bool = False  # multiprocessing lessons: permit fork inside the sandbox
 
 
 @dataclass
@@ -74,6 +78,7 @@ class ExecutionResult:
     error: dict | None = None
     variables: list[dict] = field(default_factory=list)
     figures: list[str] = field(default_factory=list)
+    plotly: list[dict] = field(default_factory=list)
     checks: list[dict] | None = None
     checks_error: str | None = None
     duration_ms: float = 0.0
@@ -223,6 +228,10 @@ class SubprocessExecutor:
             "OMP_NUM_THREADS": "2",
             "MKL_NUM_THREADS": "2",
             "VECLIB_MAXIMUM_THREADS": "2",
+            # Polars and Arrow use a thread per core by default; the CPU-time limit counts every thread.
+            "POLARS_MAX_THREADS": "2",
+            "RAYON_NUM_THREADS": "2",
+            "ARROW_NUM_THREADS": "2",
         }
 
     # ---- running ---------------------------------------------------------------
@@ -252,6 +261,10 @@ class SubprocessExecutor:
                     "limits": job.limits.to_job(),
                     "inspect": job.inspect,
                     "check_after_error": job.check_after_error,
+                    "language": job.language,
+                    "database": job.database,
+                    "setup_sql": job.setup_sql,
+                    "allow_processes": job.allow_processes,
                     "write_roots": [str(self.mpl_cache)],
                 }
             ),
@@ -307,6 +320,7 @@ class SubprocessExecutor:
                     error=data.get("error"),
                     variables=data.get("variables", []),
                     figures=data.get("figures", []),
+                    plotly=data.get("plotly", []),
                     checks=data.get("checks"),
                     checks_error=data.get("checks_error"),
                     duration_ms=data.get("duration_ms", elapsed_ms),

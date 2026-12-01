@@ -1,0 +1,127 @@
+id: A2.2.master
+title: "Assessment: the family book"
+type: programming_puzzle
+brief_mode: specified
+npc: naledi
+concepts: [py.inheritance, py.polymorphism, py.encapsulation, py.composition]
+revisits: [py.classes, py.methods, py.exceptions, fin.simple_return]
+brief: |
+  Naledi Dube has written down what she needs, with a note in the margin from Eleanor Vale. It says what
+  the book must do. It does not say how to build it.
+
+  > The Marchetti Family Office reports in sterling and holds dollar shares, a euro bond fund, a sterling
+  > bond from Garrowby Bank, a fixed deposit and cash in two currencies. Next month it will hold
+  > gold, and Camille wants the family's houses counted. My valuation has an if-statement for every one
+  > of those and another for every currency. I want one book that I can ask what it is worth, in the
+  > client's currency, whatever is in it.
+  >
+  > **`MissingRate`** is the error for an amount in a currency we cannot convert. Dev's nightly run
+  > already catches `ValueError` and moves on to the next book, and it must go on doing so: a
+  > `MissingRate` has to be a kind of `ValueError`.
+  >
+  > **`FxRates(base, rates)`** is a table of exchange rates into one base currency. `rates` is a dict
+  > such as `{"USD": 0.80, "EUR": 0.85}`: the number of units of the base currency that one unit of each
+  > other currency buys.
+  >
+  > - `base` reads back the base currency and cannot be reassigned.
+  > - `convert(amount, currency)` returns the amount in the base currency. The base currency itself
+  >   converts at 1, whether or not it appears in `rates`. A currency with no rate raises `MissingRate`.
+  > - The table keeps its own copy of the rates. Whatever the caller later does to the dict they passed
+  >   in is no concern of the table's.
+  >
+  > **`Portfolio(client, fx)`** is one client's holdings and the rate table used to value them.
+  >
+  > - `client` reads back the name. `currency` is the base currency of the rate table, and cannot be
+  >   reassigned.
+  > - `add(holding)` accepts anything that has a `currency` and a `market_value()`: our instruments, an
+  >   instrument written next year, one of Camille's property valuations. An object without those is
+  >   refused with `TypeError`, and a holding in a currency the table cannot convert with `MissingRate`.
+  >   A refused holding is not added.
+  > - `holdings` is a tuple of the holdings in the order they were added, and cannot be reassigned.
+  >   Nothing gets into a portfolio except through `add`: a portfolio is not a list.
+  > - `market_value()` is the total value of the holdings in the portfolio's currency. Empty is zero.
+  > - `weights_by_currency()` is a dict of currency to the share of the portfolio's value held in that
+  >   currency, as decimals. A portfolio worth nothing has no weights: return an empty dict.
+  > - `return_since(previous_value)` is the simple return, as a decimal, of today's market value over an
+  >   earlier value in the portfolio's currency. A `previous_value` that is not above zero is a
+  >   `ValueError`.
+  >
+  > Naledi
+  >
+  > *One more requirement. The Marchettis have a trust in dollars, a foundation in euros and a personal
+  > account in sterling. I want the family's total, so a portfolio must itself be something another
+  > portfolio can hold. E.V.*
+
+  The firm's library is in your workspace as **`instruments.py`** (`Instrument`, `Equity`, `Bond`, `Fund`,
+  `Cash`, `total_value`), unchanged. You do not need to edit it, and you may not.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "`MissingRate` is a `ValueError`; `FxRates.convert` raises it for a currency with no rate and converts the base currency at 1"
+  - "`Portfolio.market_value()` values any mixture of holdings in the portfolio's currency, and `return_since` gives its simple return"
+  - "`add` judges a holding by what it can do, refuses what cannot be valued or converted, and adds nothing when it refuses"
+  - "`currency`, `holdings` and `FxRates.base` are read-only, `holdings` is a tuple, and a portfolio is not a list"
+  - "`weights_by_currency()` gives decimals that add up to 1, or an empty dict for a portfolio worth nothing"
+  - "Hidden cases include holdings from outside the library, a portfolio held inside another portfolio with a different base currency, and what callers do to the things you hand them"
+hints:
+  - "Sort the nouns in the specification into two piles: things a portfolio *is*, and things a portfolio *has*. Only one of the three classes needs a parent at all. Then read Eleanor's note again: what does a portfolio need to have in order to be accepted by another portfolio's `add`?"
+  - "`class MissingRate(ValueError)` needs no body beyond a docstring. `FxRates` keeps `dict(rates)`, a copy, behind a read-only `base` property. `Portfolio` keeps a list in `self._holdings` and the rate table in `self._fx`, and exposes `tuple(self._holdings)` through a property. `hasattr(holding, \"market_value\")` asks what an object can do. A portfolio has a `currency` and a `market_value()`, which is all that `add` asks of anything."
+  - "`convert`: return the amount unchanged for the base currency; raise `MissingRate` if the currency is not in the table; otherwise multiply by the rate. `add`: raise `TypeError` unless the holding has both attributes, then convert its market value once, which raises `MissingRate` for you if the currency has no rate, and only then append. `market_value`: the sum of each holding's `market_value()` converted from its `currency`. `weights_by_currency`: work out the total, return `{}` if it is zero, otherwise accumulate each holding's converted value over the total under its currency. `return_since`: the method you wrote for `Instrument`, applied to the portfolio's own `market_value()`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.composition
+    prompt: "A colleague looks at your `Portfolio` and says: 'You could have written `class Portfolio(list)` and had `append`, `len` and looping for nothing.' What is the strongest objection?"
+    options:
+      - "A list cannot hold objects of different classes"
+      - "Inheriting from `list` hands every caller `append`, `insert`, `extend`, `sort`, `clear`, `+=` and item assignment. Each one is a way to put something into the portfolio that `add` would have refused, so every one of them would need overriding, including any that a future version of Python adds"
+      - "Subclasses of built-in types are slower than ordinary classes"
+      - "There is no objection, provided `append` is overridden to call `add`"
+    answer: 1
+    explain: >-
+      A portfolio has a list; it is not one. With composition the public surface is exactly what you
+      chose to write: `add`, `holdings`, three questions. With inheritance it is everything `list` has ever
+      offered, and the rule 'nothing unvalued gets in' holds only for the one door you remembered to
+      guard. Overriding `append` alone leaves `insert`, `extend`, `+=` and `portfolio[0] = ...` wide open.
+  - id: u2
+    type: mcq
+    concept: py.polymorphism
+    prompt: "The family's consolidated book, in sterling, holds the Marchetti US Trust as one of its holdings: a `Portfolio` whose currency is USD. `weights_by_currency()` on the family book reports 0.62 for USD. Inside the trust, half the value is euro bonds. What may Naledi tell the family?"
+    options:
+      - "That 62% of the family's wealth is exposed to the dollar"
+      - "That the figure is wrong, because a portfolio should never be a holding"
+      - "That 62% of the family's wealth is held through a dollar-denominated book. Their exposure to the dollar itself cannot be read from this number, because the trust is reported as one holding in its own currency. Answering that question means looking through to what the trust holds"
+      - "That 31% is in dollars and 31% in euros, since half of the trust is euro bonds"
+    answer: 2
+    explain: >-
+      Polymorphism let the family book treat the trust as just another holding with a `currency` and a
+      `market_value()`. That is what made consolidation three lines of code, and it is also exactly what
+      the number means: the currency the holding is *valued in*, not the currencies it is *exposed to*. The
+      last option is closer to the economic truth but cannot be derived from this output either: it needs
+      the trust's own breakdown and its other holdings. A correct calculation answers the question that
+      was asked of it, and the family may well be asking a different one.
+  - id: u3
+    type: mcq
+    concept: py.inheritance
+    prompt: "Why does the specification make `MissingRate` a subclass of `ValueError`, instead of a new exception that inherits only from `Exception`?"
+    options:
+      - "Because Python does not allow new exception classes that are not subclasses of a built-in error"
+      - "Because subclasses of `ValueError` produce shorter tracebacks"
+      - "So that `MissingRate` is raised automatically whenever a dict lookup fails"
+      - "Because a missing rate is a kind of bad value, so every existing `except ValueError` in the firm, Dev's nightly run included, already handles it, while new code that cares about the difference can catch `MissingRate` by name. The child stands in wherever the parent is expected"
+    answer: 3
+    explain: >-
+      This is inheritance used for what it is good at. `except ValueError` catches `ValueError` and
+      everything descended from it, so the nightly run keeps working without being told that a new error
+      exists. Had `MissingRate` inherited only from `Exception`, the first book with a rand holding and no
+      rand rate would have stopped the whole run. Exception classes are the one family tree in Python
+      that almost everybody uses, usually without noticing that it is polymorphism.
+debrief: >-
+  Count the inheritance in your solution: one line, `class MissingRate(ValueError)`, where the child really
+  is a kind of the parent. Everything else is composition. A `Portfolio` has a rate table and has holdings,
+  and exposes neither. The most useful thing in it is something you did not write: because `add` asks only
+  for a `currency` and a `market_value()`, and a portfolio has both, a book of books needed no code at all.
+  Two cautions for whoever reads the numbers. `return_since` on a multi-currency book mixes what the
+  holdings did with what the exchange rates did, and it assumes no money came in or went out. And a nested
+  portfolio is reported in the currency it is valued in, which is not the same as what it is exposed to.

@@ -1,0 +1,210 @@
+id: A2.12
+title: "Asyncio: fetching many sources at once"
+npc: tobias
+location: research
+estimated_minutes: 90
+
+ticket:
+  subject: Five vendors, in single file
+  summary: >-
+    The morning data pull asks five vendor services for the day's data one after another and waits on
+    each. When one of them is slow the whole research desk starts late. Make the waits overlap, on one
+    thread, without letting a slow or broken vendor take the others down with it.
+  dialog:
+    - who: tobias
+      text: "My analysts were at their desks at seven this morning. The data arrived at twenty to eight. I would like to know what the firm bought with those forty minutes."
+    - who: player
+      text: "What does the morning pull actually do?"
+    - who: tobias
+      text: "It asks five vendors for the day's data. Prices, currencies, fundamentals, estimates, news. One at a time, in that order, waiting politely for each before it troubles the next."
+    - who: tobias
+      text: "This morning the fundamentals vendor took half an hour to answer. The two vendors behind it in the queue had been ready all along. Nobody asked them."
+    - who: player
+      text: "So the total is the sum of five waits, and one slow vendor holds up everything behind it."
+    - who: tobias
+      text: "Ask all five at once. Decide how long we are prepared to wait for any one of them. And when one fails, I want the other four on the desk, not an apology. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.async_await
+    prompt: "A coroutine function is called but not awaited. What does this print? Type the output exactly."
+    code: |
+      import asyncio
+
+      async def price():
+          print("fetching")
+          return 101.5
+
+      result = price()
+      print(type(result).__name__)
+    answer: "coroutine"
+    explain: >-
+      Calling an `async def` function runs none of its body. Like calling a generator function in A2.7, it
+      hands back an object that has yet to start: here a coroutine. "fetching" is never printed and 101.5
+      is never returned, because nothing awaited the coroutine or gave it to an event loop. Python notices
+      and adds a warning that the coroutine "was never awaited", which is usually the sign of a missing
+      `await`.
+  - id: q2
+    type: numeric
+    concept: py.async_await
+    prompt: "About how many seconds does `main` take to run?"
+    code: |
+      import asyncio
+
+      async def fetch(delay):
+          await asyncio.sleep(delay)
+
+      async def main():
+          await fetch(0.3)
+          await fetch(0.1)
+          await fetch(0.2)
+
+      asyncio.run(main())
+    answer: 0.6
+    tolerance: 0.05
+    explain: >-
+      0.6 seconds: the sum. Each `await` runs one coroutine to completion before the next line starts, so
+      three awaits in a row are a queue, exactly like three ordinary calls. `async` and `await` make it
+      possible to overlap waits; they do not do it for you. Handing all three to `asyncio.gather` would
+      take 0.3 seconds, the longest single wait.
+  - id: q3
+    type: mcq
+    concept: py.async_await
+    prompt: "Four coroutines each take one second. One of them waits with `time.sleep`. About how long does `main` take?"
+    code: |
+      import asyncio
+      import time
+
+      async def good():
+          await asyncio.sleep(1)
+
+      async def bad():
+          time.sleep(1)
+
+      async def main():
+          await asyncio.gather(bad(), good(), good(), good())
+
+      asyncio.run(main())
+    options:
+      - "About 1 second: all four waits overlap"
+      - "About 2 seconds: nothing else can start until `bad` has finished blocking"
+      - "About 4 seconds: one blocking call turns the whole gather into a queue"
+      - "It raises an error: `time.sleep` is not allowed inside a coroutine"
+    answer: 1
+    explain: >-
+      The event loop has one thread and can only switch tasks at an `await`. `bad` runs first and holds
+      that thread for a full second without awaiting anything, so the three `good` coroutines cannot even
+      begin. When `bad` returns they start, overlap with each other, and finish a second later: about 2
+      seconds in all. Nothing is raised, which is what makes a blocking call in async code so easy to
+      miss.
+  - id: q4
+    type: mcq
+    concept: py.async_gather
+    prompt: "The currency vendor is down. What does this print?"
+    code: |
+      import asyncio
+
+      async def fetch(vendor):
+          await asyncio.sleep(0.1)
+          if vendor == "fx":
+              raise ConnectionError("fx is down")
+          return vendor + " ok"
+
+      async def main():
+          results = await asyncio.gather(
+              fetch("prices"), fetch("fx"), fetch("news"), return_exceptions=True
+          )
+          print(results)
+
+      asyncio.run(main())
+    options:
+      - "['prices ok', ConnectionError('fx is down'), 'news ok']"
+      - "['prices ok', 'news ok']"
+      - "['prices ok', None, 'news ok']"
+      - "Nothing: the ConnectionError propagates out of `gather` before the print"
+    answer: 0
+    explain: >-
+      With `return_exceptions=True`, an exception is returned as a value, in the place of the source that
+      raised it. The list keeps the order of the arguments, so the second item is the `ConnectionError`
+      object itself, and the two good results are untouched. Without the flag, `gather` would raise the
+      error and `main` would never see the results from the two vendors that answered.
+  - id: q5
+    type: numeric
+    concept: py.async_patterns
+    prompt: "Six requests each take 0.5 seconds, behind a semaphore that admits two at a time. About how many seconds does `main` take?"
+    code: |
+      import asyncio
+
+      limit = asyncio.Semaphore(2)
+
+      async def fetch(ticker):
+          async with limit:
+              await asyncio.sleep(0.5)
+
+      async def main():
+          tickers = ["HLX", "ORB", "VHG", "KDR", "TMS", "PYR"]
+          await asyncio.gather(*(fetch(ticker) for ticker in tickers))
+
+      asyncio.run(main())
+    answer: 1.5
+    tolerance: 0.1
+    explain: >-
+      All six tasks start at once, but only two can be inside `async with limit:` at any moment. The other
+      four wait at the semaphore without using a connection. Two at a time, six requests go through in
+      three waves of 0.5 seconds: 1.5 seconds. Without the semaphore it would take 0.5; one at a time it
+      would take 3.0. The semaphore lets you choose where between those two you sit, which in practice is
+      wherever the vendor's contract says.
+
+explore:
+  intro: |
+    **The sum, or the longest?** The playground runs the morning pull as it works today: five simulated
+    vendors, each awaited before the next is asked. Run it once and note the time. It is the sum of the
+    five delays, and the slow fundamentals vendor accounts for nearly half of it.
+
+    Everything here runs on a single thread. Nothing is graded. Three experiments are waiting; each is
+    detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: >-
+        Ask all five at once. Write `async def all_at_once()` that returns
+        `await asyncio.gather(*(fetch(vendor) for vendor in DELAYS))`, run it with `asyncio.run`, time it
+        the way the starter times its run, and store the seconds in `concurrent_seconds`.
+      insight: >-
+        About 0.30 seconds: the longest single delay, where the queue took the sum of all five. The
+        replies still come back in the order you asked for them. But the desk now waits exactly as long
+        as its slowest vendor, which is the next problem.
+    - id: e2
+      prompt: >-
+        Stop waiting for the slow one. Wrap each fetch as `asyncio.wait_for(fetch(vendor), timeout=0.2)`,
+        gather them with `return_exceptions=True`, and store the list that comes back in `outcomes`.
+        Print it.
+      insight: >-
+        Four replies and one `TimeoutError`, sitting in the fundamentals vendor's place in the list, after
+        about 0.2 seconds. The slow request was cancelled at the deadline, and because exceptions were
+        returned as values, its failure cost you nothing else.
+    - id: e3
+      prompt: >-
+        Now break it. Write `async def blocking_fetch(vendor)`, the same as `fetch` but waiting with
+        `time.sleep(DELAYS[vendor])`. Gather the five of those, time the run, and store the seconds in
+        `blocking_seconds`.
+      insight: >-
+        Back to the sum of the delays, although you used `gather`. `time.sleep` holds the one thread
+        without ever reaching an `await`, so the event loop cannot switch to another task. A single
+        blocking call anywhere in async code stalls everything, and nothing warns you.
+
+capability:
+  id: concurrent_data_pull
+  name: Concurrent data pull
+  description: >-
+    A morning pull that asks every vendor at once on a single thread, respects each vendor's connection
+    limit, abandons a request that overruns its deadline, retries a dropped line, and delivers whatever
+    arrived when one source fails. The research desk starts when its people do.
+
+debrief:
+  - who: tobias
+    text: "The data was on the desk at four minutes past seven. The fundamentals vendor was slow again. This time only the fundamentals were late."
+  - who: tobias
+    text: "I read the list of what failed and why before I read anything else. A pull that tells me what it could not get is one I can rely on."
+  - who: tobias
+    text: "Castlegate have stopped writing to us about connection limits, which I take to be their way of saying thank you."

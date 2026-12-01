@@ -1,0 +1,104 @@
+id: A5.7.master
+title: "Assessment: the 10:40 correction"
+type: data
+brief_mode: specified
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.acid, sql.upserts]
+revisits: [sql.constraints]
+brief: |
+  At 10:40 the custodian's Johannesburg desk sent a corrected position file for some of the rand accounts.
+  The advisers have been working from the 07:00 book all morning, so the correction has to go in while they
+  use it. Last time somebody deleted the accounts' positions and reinserted the file, Ingrid Solberg's
+  compliance restrictions vanished with them, and for twenty minutes the advisers' screen showed four
+  accounts with no positions at all.
+
+  Your copy of `firm.db` has two new tables:
+
+  | Table | Contents |
+  |---|---|
+  | `positions` | the advisers' book: `account_id`, `ticker` (key together), `quantity` (`CHECK (quantity > 0)`), `restricted` (0 or 1, set only by compliance), `updated_at` (text, the time of the load that last changed the row) |
+  | `custodian_snapshot` | the 10:40 file as it arrived: `account_id`, `ticker`, `quantity` |
+
+  Dev's specification:
+
+  > 1. The file is complete for every account it mentions, and says nothing about any other account.
+  > 2. For those accounts, the book must end up holding exactly the positions the file lists with a
+  >    quantity above zero, at the file's quantities. A position the file lists at zero, or does not list
+  >    at all, has been closed and must leave the book.
+  > 3. `restricted` belongs to compliance: a position that stays in the book keeps its flag. A new
+  >    position starts unrestricted.
+  > 4. `updated_at` becomes `'2026-11-02 10:40'` on every row this file inserts or whose quantity it
+  >    changes. A row it leaves as it was keeps its time.
+  > 5. Nobody may ever see half a correction: the whole reload is committed at once, or not at all. If any
+  >    line of the file cannot be loaded, the book must stay exactly as it was at 07:00.
+  > 6. We will run this again whenever the custodian resends. Running it a second time must change
+  >    nothing.
+  > 7. End with a query, one row per account in the file, ordered by `account_id`, with the columns
+  >    `account_id`, `positions` (how many positions it now holds) and `shares` (their total quantity).
+
+  The checks replay your script: twice in a row, and on copies where something goes wrong part way.
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The accounts in the file hold exactly the file's positions above zero; positions at zero or missing are gone"
+  - "Accounts not in the file are untouched"
+  - "Restrictions survive; `updated_at` moves only on rows the file inserts or changes"
+  - "All or nothing: a failure part way leaves the 07:00 book, and nothing is left uncommitted"
+  - "A second run changes nothing; the script ends with the per-account summary"
+hints:
+  - "Rule 2 is really two jobs: putting the file's quantities into the book, and taking out what the file says has gone. Which statement form changes a row in place when it exists and inserts it when it does not, and which leaves every other column alone? And where must the second job stop, given rule 1?"
+  - "`INSERT ... SELECT ... ON CONFLICT (account_id, ticker) DO UPDATE SET ... WHERE ...` for the first job (the SELECT needs a WHERE of its own, which conveniently can exclude the zero lines); `DELETE ... WHERE account_id IN (...) AND NOT EXISTS (...)` for the second; `BEGIN` and `COMMIT` around both."
+  - "The upsert inserts only lines with quantity above zero, sets `quantity = excluded.quantity` and the new time, and has a `WHERE positions.quantity <> excluded.quantity` so that unchanged rows, and every row on a second run, are left alone. It never mentions `restricted`, so existing flags stay and new rows take the default 0. The DELETE removes a position only if its account appears in the file and there is no line for that account and ticker with a quantity above zero. Both run inside one transaction, and the summary query comes after COMMIT."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.acid
+    prompt: >-
+      Every check passes and the summary shows ACC0021 with 7 positions and 3,378,383 shares. Dev asks
+      whether the Nkosi trust's positions are now right. What can you tell him?
+    options:
+      - "Yes: the reload was atomic and idempotent, so the book is correct"
+      - "That the book now agrees with the custodian's 10:40 file for the accounts it covers. Whether the file itself is right is a separate question, answered by reconciling it with our own trade records"
+      - "Yes, provided no constraint failed during the reload"
+      - "No: a reload can never be trusted until it has been run twice"
+    answer: 1
+    explain: >-
+      Atomicity, constraints and idempotency guarantee that the file went into the book whole, once, and
+      without corrupting anything else. They say nothing about whether the custodian's quantities are true.
+      A clean load of a wrong file is a wrongly loaded book that looks perfect. Comparing the custodian's
+      positions with the positions implied by the firm's own trades is reconciliation, and it is a
+      different control.
+  - id: u2
+    type: numeric
+    concept: sql.upserts
+    prompt: >-
+      Suppose the upsert had used `SET quantity = quantity + excluded.quantity`. ACC0021 held 344,200 KGN at
+      07:00 and the file says 353,440. After the reload has been run twice, what would the book say?
+    answer: 1051080
+    tolerance: 0
+    explain: >-
+      344,200 + 353,440 = 697,640 after the first run, and 697,640 + 353,440 = 1,051,080 after the second.
+      The file states a position, so the reload must set it. Adding is right only for changes, such as
+      trades, and then only once something records that each change has been applied.
+  - id: u3
+    type: mcq
+    concept: sql.upserts
+    prompt: "Why did deleting the file's accounts and reinserting the file lose the compliance restrictions, when your reload keeps them?"
+    options:
+      - "Because DELETE is not allowed inside a transaction"
+      - "Because a reinserted row contains only what the file supplied, so `restricted` takes its default of 0; an upsert's DO UPDATE changes only the columns in its SET and leaves the rest of the existing row alone"
+      - "Because the restrictions were stored in a different table"
+      - "Because INSERT ignores CHECK constraints"
+    answer: 1
+    explain: >-
+      A row deleted and inserted again is a new row: every column the insert does not name gets its
+      default. `INSERT OR REPLACE` behaves the same way, because it resolves a conflict by deleting first.
+      Data that someone else owns, such as compliance flags or a note an adviser added, survives a reload
+      only if the reload updates rows in place and names just the columns it is responsible for.
+debrief: >-
+  Look at how little of your script is about the happy path. The upsert's WHERE clause exists for the
+  second run, the IN list on the DELETE exists for the accounts the file never mentioned, and the
+  transaction exists for the morning something fails. Each was a line in Dev's specification because each
+  was once an incident. The replay checks broke the database on purpose to see them work, which is the
+  only way to test a guarantee that matters only on a bad day.

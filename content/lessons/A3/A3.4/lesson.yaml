@@ -1,0 +1,172 @@
+id: A3.4
+title: "Data manipulation: filter, group and join"
+npc: eleanor
+location: boardroom
+estimated_minutes: 90
+
+ticket:
+  subject: Where is each family's money?
+  summary: >-
+    Eleanor wants every client family's exposure by sector and by currency, as shares of that family's
+    wealth. The answer is spread across the holdings book, the security master, the account register, the
+    client list and the exchange rates. Join them so that nothing is lost and nothing is counted twice.
+  dialog:
+    - who: eleanor
+      text: "Every quarter I ask the advisers one question about each family. Where is the money? Which sectors, which currencies. Every quarter I receive forty-one spreadsheets in nine formats."
+    - who: eleanor
+      text: "Dev tells me the answer is already in our files. Several of them, apparently, and not one of them complete on its own."
+    - who: player
+      text: "The holdings book, the security master, the account register and the client list. And the exchange rates, for families whose accounts are in more than one currency."
+    - who: eleanor
+      text: "Then join them. Carefully. The last time someone joined our tables, the firm's total came out larger than the firm."
+    - who: eleanor
+      text: "Each family's exposures as shares of that family's wealth, in its own reporting currency. And the totals must agree with the holdings book to the cent, or I will not read further."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.pandas_merge
+    prompt: "Someone has typed Aldermoor into the security master twice. How many rows does the join return? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      holdings = pd.DataFrame({"ticker": ["ALD", "ALD", "BWS"], "value": [100.0, 50.0, 80.0]})
+      master = pd.DataFrame({"ticker": ["ALD", "ALD", "BWS"], "sector": ["Technology", "Tech", "Technology"]})
+      print(len(holdings.merge(master, on="ticker")))
+    answer: "5"
+    explain: >-
+      Each left row is repeated once for every matching right row. Both ALD holdings meet both ALD rows, so
+      ALD contributes 2 x 2 = 4 rows, and BWS contributes 1. The firm's ALD value has doubled, and nothing
+      raised. `validate="many_to_one"` would have stopped the merge at the duplicated key, which is exactly
+      what you want from a security master that is supposed to list each ticker once.
+  - id: q2
+    type: predict
+    concept: ds.pandas_merge
+    prompt: "The rates table has no USD row. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      book = pd.DataFrame({"currency": ["GBP", "USD", "ZAR"], "value": [10.0, 20.0, 30.0]})
+      rates = pd.DataFrame({"currency": ["GBP", "ZAR"], "usd_per_unit": [1.23, 0.057]})
+      inner = book.merge(rates, on="currency")
+      left = book.merge(rates, on="currency", how="left", indicator=True)
+      print(len(inner), len(left), (left["_merge"] == "left_only").sum())
+    answer: "2 3 1"
+    explain: >-
+      The inner join keeps only currencies found on both sides, so the USD row disappears and nothing
+      says so. The left join keeps all three rows, with `NaN` as the USD rate, and `indicator=True` marks
+      that row `left_only`. A dropped row is invisible; a `NaN` with a label beside it is a question you
+      can answer, here by adding USD at a rate of 1.
+  - id: q3
+    type: predict
+    concept: ds.pandas_groupby
+    prompt: "Two ways to total by account. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      book = pd.DataFrame({"account": ["A", "A", "B"], "value": [30.0, 10.0, 50.0]})
+      total = book.groupby("account")["value"].transform("sum")
+      print(total.tolist(), len(book.groupby("account")["value"].sum()))
+    answer: "[40.0, 40.0, 50.0] 2"
+    explain: >-
+      `sum()` after `groupby` gives one row per group: two accounts, two totals. `transform("sum")` gives the
+      group's total on every original row, so the result lines up with `book` and `book["value"] / total` is
+      each holding's weight in its own account: 0.75, 0.25 and 1.0.
+  - id: q4
+    type: predict
+    concept: ds.pandas_sorting
+    prompt: "Active weights against a model, sorted by size whatever their sign. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      active = pd.Series([0.03, -0.08, 0.05], index=["Energy", "Technology", "Utilities"])
+      print(active.sort_values(key=abs, ascending=False).index[0])
+    answer: "Technology"
+    explain: >-
+      `key` receives the column and returns what to sort by, as `key=` does for `sorted` (A1.5). With
+      `abs`, the sizes are 0.03, 0.08 and 0.05, so the eight-point underweight in Technology comes first.
+      Sorting the signed values from largest to smallest would have put it last, which is the wrong order
+      for a CIO who wants the biggest departures from the model at the top.
+  - id: q5
+    type: mcq
+    concept: ds.pandas_filtering
+    prompt: "Which line keeps the holdings worth more than one million in EUR or GBP?"
+    options:
+      - "`book[book[\"market_value\"] > 1_000_000 and book[\"currency\"].isin([\"EUR\", \"GBP\"])]`"
+      - "`book[(book[\"market_value\"] > 1_000_000) & (book[\"currency\"].isin([\"EUR\", \"GBP\"]))]`"
+      - "`book[book[\"market_value\"] > 1_000_000 & book[\"currency\"].isin([\"EUR\", \"GBP\"])]`"
+      - "`book[book[\"currency\"] == \"EUR\" or \"GBP\"]`"
+    answer: 1
+    explain: >-
+      Masks combine element by element with `&`, and each comparison needs its own brackets because `&`
+      binds more tightly than `>`; without them Python tries `1_000_000 & book[...]` first. Python's `and`
+      asks for one truth value from a whole column and raises `ValueError`. The last option compares the
+      currency with `"EUR"` and then asks whether the text `"GBP"` is true, which it always is.
+  - id: q6
+    type: mcq
+    concept: fin.portfolio_weights
+    prompt: "Dev computes `book[\"weight\"] = book[\"value_base\"] / book[\"value_base\"].sum()` and groups by family. What do the weights within one family add up to?"
+    options:
+      - "One, as weights always do"
+      - "The family's share of the whole book, which is not one, and is not even meaningful when the families report in different currencies"
+      - "Zero"
+      - "One, provided every family has the same base currency"
+    answer: 1
+    explain: >-
+      A weight is a value divided by the total it is a share of. Dividing by the whole column's sum makes
+      every weight a share of the firm, so a family's weights add up to its share of the firm. Here even
+      that is meaningless, because the column mixes pounds, rand, euros and dollars. The family's own total
+      comes from `groupby("client_id")[...].transform("sum")`.
+
+explore:
+  intro: |
+    **The holdings book, the security master and the exchange rates are in your workspace.** The code
+    below joins the holdings to the security master and prints the row count before and after. 607
+    holdings go in, and 607 rows come out, as they should: each holding meets exactly one row of the
+    master.
+
+    The experiments join the exchange rates, which is where the row counts stop behaving. Nothing here is
+    graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/holdings.csv, v1/market/securities.csv, v1/market/fx_rates.csv]
+  experiments:
+    - id: e1
+      prompt: "Join the rates the obvious way: set `with_rates = book.merge(fx_rates, on=\"currency\")` and run. Compare its length with 607."
+      insight: >-
+        221,589 rows. Every GBP, EUR and ZAR holding met that currency's rate on every one of 783 dates, so
+        it now appears 783 times. And the 324 US-dollar holdings have vanished, because there is no USD
+        row in the rates and an inner join keeps only keys on both sides. Two errors, and pandas raised
+        neither.
+    - id: e2
+      prompt: "Add `validate=\"many_to_one\"` to that merge and run it again."
+      insight: >-
+        `MergeError`: the right-hand keys are not unique. `validate` states the cardinality you expect, and
+        pandas checks it before building a single row. A holding should meet one rate, so the rates must be
+        cut to one date before the join.
+    - id: e3
+      prompt: "Cut first, then join honestly: set `today` to the rows of `fx_rates` whose `date` is `\"2026-10-30\"`, and `with_rates` to `book.merge(today, on=\"currency\", how=\"left\", validate=\"many_to_one\", indicator=True)`. Print `with_rates[\"_merge\"].value_counts()`."
+      insight: >-
+        607 rows: 283 `both` and 324 `left_only`. Every holding survives, and the indicator tells you exactly
+        which ones found no rate: the US-dollar holdings. That is not missing data; one dollar is one
+        dollar. Adding a USD rate of 1.0 to `today` before the join closes the gap.
+    - id: e4
+      prompt: "Group: `by_currency = book.groupby(\"currency\")[\"market_value\"].sum()`, and print it."
+      insight: >-
+        Four totals in four currencies. They must never be added together as they stand: 1 rand and 1
+        pound are not two of anything. A family's weights need every holding converted to the family's
+        base currency first, which is why the rates matter.
+
+capability:
+  id: family_exposure_report
+  name: Family exposure report
+  description: >-
+    Every family's holdings joined to the security master, the account register and the client list,
+    converted to the family's base currency and aggregated by sector and currency, with totals that
+    reconcile to the holdings book.
+
+debrief:
+  - who: eleanor
+    text: "Forty-one families, two pages, and the totals agree with Dev's holdings book to the cent. I checked three by hand. I will check fewer next quarter."
+  - who: eleanor
+    text: "The Hartwell office is a long way from its model in technology. That may be a decision or it may be drift; the report cannot tell me which, and I notice that you did not pretend it could."
+  - who: eleanor
+    text: "Keep the row counts in it. A report that tells me how many rows each join produced is a report I can trust when someone changes a file."

@@ -1,0 +1,80 @@
+id: A5.5.apply
+title: Tobias's month-end league tables
+type: data
+brief_mode: specified
+npc: tobias
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.window_ranking, sql.lag_lead]
+revisits: [sql.ctes, fin.simple_return, ds.pandas_pct_change]
+limits: {check_s: 8, wall_s: 30}
+brief: |
+  Tobias Harrow has sent his specification. It arrived on paper, with the word *data* underlined twice.
+
+  > Every month end I want to know how each company did since the month end before, and where that puts it
+  > in its sector. From `prices` in `firm.db`, in one query, so that nobody has to re-run a notebook.
+  >
+  > **Month ends** are the last day in each calendar month on which the market traded. Take them from the
+  > data. The calendar does not know when the market was closed.
+  >
+  > **One row per company per month end**, from the second month end in the data to the last. The first
+  > has no earlier month end to measure from; leave it out.
+  >
+  > **Columns**, named and ordered exactly so: `month_end`, `sector`, `ticker`, `close`, `monthly_return`,
+  > `sector_rank`, `tercile`.
+  >
+  > - `close` is the close on that month end.
+  > - `monthly_return` is that close divided by the same company's close on the previous month end, minus
+  >   one: a decimal, in the share's own currency, unrounded.
+  > - `sector_rank` is 1 for the best return in the sector that month end. Equal returns share a rank and
+  >   the next rank is skipped (1, 2, 2, 4), as in any league table.
+  > - `tercile` splits each sector each month end into thirds by return: 1 for the top third, 3 for the
+  >   bottom. Six companies to a sector makes two to a tercile. Where two returns are equal, the ticker that
+  >   comes first alphabetically takes the higher tercile.
+  >
+  > **Order** by `month_end`, `sector`, `sector_rank`, `ticker`.
+  >
+  > T.H.
+
+  Row order, column names and column order are all part of the specification and are checked.
+acceptance:
+  - "Month ends are the last trading day of each month, taken from `prices`; the first month end is left out (35 month ends, 2,100 rows)"
+  - "`monthly_return` runs from one month-end close to the next, for the same company"
+  - "`sector_rank` ranks each sector on each month end, 1 for the best return, ties sharing a rank and skipping the next"
+  - "`tercile` puts two companies in each third of each sector, alphabetical order deciding ties"
+  - "Rows ordered by month_end, sector, sector_rank, ticker"
+hints:
+  - "Two different questions are hiding in this ticket: which days are month ends, and what each company's previous month-end close was. Answer the first before you ask the second. What does `LAG` mean by 'previous'?"
+  - "`MAX(date)` grouped by `strftime('%Y-%m', date)` finds the month ends. `LAG` over the month-end rows only gives the previous month end. `RANK()` and `NTILE(3)` partitioned by month end and sector do the ranking. A window's result cannot be filtered in `WHERE`, so the steps go in CTEs."
+  - "First CTE: the month ends. Second CTE: join `prices` to those dates (and to `securities` for the sector), so that only month-end rows remain, and compute the return with `LAG(close)` partitioned by ticker and ordered by date: over month-end rows, the previous row is the previous month end. Final query: drop the rows with no return (the first month end), then rank and split into terciles over a window partitioned by month end and sector, ordered by return from best to worst; give `NTILE` the ticker as a tiebreaker."
+  - |
+    ```
+    month_ends = the latest date in each year-month of prices
+    month_end_closes =
+        prices joined to month_ends (and securities for the sector),
+        monthly_return = close / LAG(close) over (each ticker, in date order) - 1
+    select every column,
+           RANK() over (each month end and sector, best return first)  as sector_rank,
+           NTILE(3) over (the same, then by ticker)                    as tercile
+    from month_end_closes where monthly_return is not null
+    order by month_end, sector, sector_rank, ticker
+    ```
+  - |
+    ```sql
+    WITH month_ends AS (
+        SELECT MAX(date) AS month_end
+        FROM prices
+        GROUP BY strftime('%Y-%m', date)
+    )
+    ```
+    The return goes in a second CTE that joins `prices` to `month_ends`, and the two rankings in the final
+    `SELECT`.
+debrief: >-
+  Two orders of operation decided this table. The month ends had to be found before `LAG` ran, so that
+  "previous" meant the previous month end and not the previous day; and the first month end, whose returns
+  are NULL, had to be dropped, or every sector would show six companies tied for first on no evidence at
+  all. The rest is careful wording turned into SQL: `RANK` because Tobias asked for a league
+  table, `NTILE` with a tiebreaker because a split must be repeatable. One caution for when the table is
+  read. These are returns in each share's own currency, so a rand share and a dollar share in the same
+  sector are ranked on numbers that include different currency moves. And a league table describes a month
+  that has ended: it ranks the past, it does not predict the next month.

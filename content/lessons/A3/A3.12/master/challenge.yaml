@@ -1,0 +1,102 @@
+id: A3.12.master
+title: "Assessment: fee revenue for the board"
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [ds.polars_expressions, ds.memory_dtypes, ds.benchmarking]
+revisits: [ds.pandas_merge, ds.pandas_groupby, ds.testing_helpers]
+datasets: [v1/market/transactions.parquet, v1/market/accounts.csv, v1/market/clients.csv, v1/market/fx_rates.csv]
+limits: {run_s: 20, check_s: 20, cpu_s: 120, wall_s: 120}
+brief: |
+  Eleanor Vale presents fee revenue to the partners every quarter, by adviser and in US dollars, and wants
+  it from the new Polars pipeline rather than from Dev's spreadsheet. `transactions.parquet`, `accounts.csv`,
+  `clients.csv` and `fx_rates.csv` are in your workspace.
+
+  > One function, please, and I want to be able to trust it.
+  >
+  > **`revenue_by_adviser(transactions, accounts, clients, fx_rates)`**
+  >
+  > - `transactions` has the columns of `transactions.parquet`. It may arrive as a DataFrame or as a
+  >   LazyFrame, and Dev's loader now compacts it, so its text columns may be `String` or `Categorical`.
+  > - `accounts`, `clients` and `fx_rates` are as `pl.read_csv` reads the three files, with its default
+  >   settings.
+  > - Revenue is the fees charged: the `FEE` rows, as positive amounts in the account's currency. Convert
+  >   each fee to US dollars at `usd_per_unit` for its currency on the fee date. `fx_rates` has no rows for
+  >   US dollars, because a dollar is always one dollar. If any other fee has no rate for its currency and
+  >   date, raise `ValueError`: a fee left out of the total is worse than no total.
+  > - Return a Polars DataFrame with one row per calendar quarter and adviser that had at least one fee, and
+  >   exactly these columns: `quarter` (text such as `"2026Q3"`), `adviser`, `accounts` (the number of
+  >   different accounts charged, `Int64`), `fees_usd` (the sum of the converted fees, rounded to the cent),
+  >   sorted by `quarter` and then `adviser`.
+  > - It must agree to the cent with the figures our finance team produces in pandas, and it must not be
+  >   slow: on the full ledger, no more than ten times as long as a straightforward pandas version, timed
+  >   the same way.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "One row per quarter and adviser with the four columns, sorted, agreeing to the cent with a pandas calculation"
+  - "US dollar fees are counted at one dollar; a missing rate for any other currency raises `ValueError`"
+  - "Works on a DataFrame or a LazyFrame, with text columns as `String` or `Categorical`"
+  - "Takes no more than ten times as long as a pandas version on the full ledger"
+hints:
+  - "Write down the journey of one fee: which account it belongs to, which adviser looks after that account, which rate converts it, and which quarter and adviser it is added to. Each step is a join or an expression. Then ask which of those joins could quietly lose rows."
+  - "`.lazy()` works on both DataFrames and LazyFrames; `cast(pl.String)` makes Categorical and String keys joinable; `str.to_date()` parses the rate dates; a left join on date and currency followed by `pl.when(currency == \"USD\").then(1.0).otherwise(usd_per_unit)`; `dt.year()`, `dt.quarter()`, `group_by().agg()` with `n_unique()` and a sum; `sort`; `collect()`."
+  - "Make everything lazy and String-keyed first. Take the FEE rows with the fee as minus the amount, join accounts on `account_id` and clients on `client_id` for the adviser, left-join the parsed rates on date and currency, and set the rate to 1.0 for US dollars. Before grouping, check whether any rate is still null and raise if so (collect that check, or the converted fees, once). Build the quarter label, group by quarter and adviser, count distinct accounts as Int64 and sum fee times rate rounded to 2, sort, collect. Compare with a pandas version of the same steps before you time anything."
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.benchmarking
+    prompt: "Your function takes 3 ms and the pandas version 9 ms on the firm's ledger. Dev wants to tell the partners that Polars makes the revenue report three times faster. What do you say?"
+    options:
+      - "Agree: three times faster is what was measured"
+      - "Agree, and add that at forty million rows it will be thirty times faster"
+      - "That both versions take a few milliseconds on six thousand rows, which is overhead rather than a speed-up anyone will notice; the claim that matters is that both produce the same figures to the cent, and speed at scale must be measured at scale"
+      - "Disagree: pandas is the industry standard, so it must be faster"
+    answer: 2
+    explain: >-
+      Three times a few milliseconds is a few milliseconds. The measurement is real, but it is not the
+      finding: the report runs in a blink either way, and timings this small are dominated by fixed costs that
+      say nothing about forty million rows. The finding that matters to the partners is that the new
+      pipeline reproduces the finance team's figures exactly. A benchmark is evidence about the conditions it
+      was run under, not a forecast about others.
+  - id: u2
+    type: mcq
+    concept: ds.polars_expressions
+    prompt: >-
+      A colleague's version uses an inner join to `fx_rates`. It runs faster than yours, raises nothing, and
+      produces a tidy table whose total is about half of yours. What happened?
+    options:
+      - "Their version is right: an inner join is the correct join for rates"
+      - "The inner join dropped every US dollar fee, because `fx_rates` has no US dollar rows. Half the firm's fee revenue vanished without an error, and the table still looks complete"
+      - "Their version rounded differently"
+      - "The rates were applied in the wrong direction"
+    answer: 1
+    explain: >-
+      An inner join keeps only rows with a match, and US dollar fees have none, so about half of the revenue
+      disappeared. Nothing failed and the result has the right shape, which is what makes it dangerous: a
+      fast query is not a right query. Reconciling a total against an independent figure, or counting rows
+      before and after each join, catches it.
+  - id: u3
+    type: mcq
+    concept: ds.memory_dtypes
+    prompt: "Dev suggests storing `amount` as Float32 in the compacted ledger to halve the memory of that column. What is the right response for this report?"
+    options:
+      - "Fine: Float32 is precise to about seven digits, which is plenty for fees"
+      - "Not for money: a quarterly total such as 188,177.73 needs eight significant digits and Float32 keeps about seven, so some board figures would move by a cent. Keep amounts in Float64 and save memory on the text columns instead"
+      - "Use Int32 for amounts instead"
+      - "Store amounts as text"
+    answer: 1
+    explain: >-
+      Seven significant digits sounds generous until a figure is in the hundreds of thousands with cents:
+      188,177.73 has eight digits that matter, and the largest rand fee, 683,003.79, has eight too. Run this
+      report with `amount` stored in 32 bits and 10 of the 72 figures move by a cent: small, and exactly the
+      difference that makes the partners' figures disagree with finance's. The memory a ledger really wastes is
+      in its repeated text, where categories cost nothing in accuracy.
+debrief: >-
+  Eleanor's specification hid three ways to be quietly wrong: a join that drops the dollar fees because a
+  dollar has no exchange rate, keys that will not join because one side is Categorical, and a rate that is
+  simply missing. Each produces a tidy table and no error unless the code insists on one. The timing
+  requirement was the least of it, and was stated relatively for a reason: on six thousand rows the only
+  thing a stopwatch can catch is a design that does the same work hundreds of times.

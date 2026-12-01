@@ -1,0 +1,166 @@
+id: A2.7
+title: "Iterators and generators: streaming a decade of prices"
+npc: dev
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: The tick file that took the network down
+  summary: >-
+    The vendor's ten-year tick file is larger than the memory of the machine that has to read it, and loading
+    it whole froze the shared drive. Process it one record at a time instead.
+  dialog:
+    - who: dev
+      text: "Do not open ticks_2015_2024.csv. I mean it. I tried this morning and the shared drive stopped answering. Eleanor's call with the Okafor trustees froze in the middle of a sentence."
+    - who: player
+      text: "How big is it?"
+    - who: dev
+      text: "Thirty-eight gigabytes. Ten years of every trade in every company we follow. This machine has sixteen gigabytes of memory. A spreadsheet could not open it, so I tried Python and readlines(). Same result, only slower."
+    - who: dev
+      text: "The annoying part is that nobody wants the whole file. Naledi wants one average price out of it. Tobias wants a bar a day. They need every line once, not every line at once."
+    - who: dev
+      text: "I have cut the first week into a sample that is safe to open. Whatever you build has to survive the real one. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.iterators
+    prompt: "A `for` loop is these calls made for you. What does this print? Type the output exactly, on two lines."
+    code: |
+      closes = [101.5, 102.0, 99.8]
+      cursor = iter(closes)
+      print(next(cursor), next(cursor))
+      print(list(cursor), list(cursor))
+    answer: |
+      101.5 102.0
+      [99.8] []
+    explain: >-
+      `iter(closes)` returns an iterator that remembers its position. Two calls to `next` hand over the
+      first two closes. The first `list(cursor)` takes what is left, one value, and in doing so uses the
+      iterator up; the second finds nothing and returns an empty list without complaint. The list `closes`
+      is untouched throughout: it is the iterator that is spent, not the data.
+  - id: q2
+    type: mcq
+    concept: py.generators
+    prompt: "In what order do the two messages appear?"
+    code: |
+      def ticks():
+          print("opening feed")
+          yield 101.5
+          yield 102.0
+
+      stream = ticks()
+      print("ready")
+      first = next(stream)
+    options:
+      - "opening feed, then ready"
+      - "ready, then opening feed"
+      - "Only ready: the body of a generator function never prints"
+      - "opening feed twice, then ready"
+    answer: 1
+    explain: >-
+      Calling a generator function runs none of its body. It returns a generator object and stops there, so
+      `ready` is printed first. The body starts only when the first value is asked for: `next(stream)` runs
+      it as far as the first `yield`, printing `opening feed` on the way. This is why a pipeline can be
+      built in full before a single line of a file has been read.
+  - id: q3
+    type: numeric
+    concept: py.generators
+    prompt: "An analyst counts the up days and then the total number of days, to compute a hit rate. What value does `days` hold?"
+    code: |
+      returns = (change for change in [0.01, -0.02, 0.03, 0.01])
+      gains = sum(1 for change in returns if change > 0)
+      days = sum(1 for change in returns)
+    answer: 0
+    explain: >-
+      Zero. `returns` is a generator, and the first `sum` consumed every value in it while counting the
+      three gains. The second `sum` loops over an exhausted generator, which yields nothing and raises
+      nothing, so it adds up to 0. The hit rate `gains / days` would then fail with a ZeroDivisionError,
+      which is the lucky outcome: a calculation that used the empty total without dividing by it would
+      simply be wrong.
+  - id: q4
+    type: mcq
+    concept: py.lazy_pipelines
+    prompt: "Ticks for two companies arrive interleaved. What does this print?"
+    code: |
+      from itertools import groupby
+
+      tickers = ["HLX", "ORB", "HLX", "HLX"]
+      print([(ticker, len(list(group))) for ticker, group in groupby(tickers)])
+    options:
+      - "[('HLX', 3), ('ORB', 1)]"
+      - "[('HLX', 1), ('ORB', 1), ('HLX', 2)]"
+      - "[('HLX', 1), ('ORB', 1), ('HLX', 1), ('HLX', 1)]"
+      - "It raises an error, because the input is not sorted"
+    answer: 1
+    explain: >-
+      `groupby` starts a new group each time the key changes and never looks back at earlier groups. It
+      merges neighbours: the last two HLX ticks become one group, but the first HLX tick is separated from
+      them by ORB and stays on its own. There is no error and no warning. To get one group per ticker the
+      input must already be ordered by ticker, which is the price of doing the work in a single pass.
+  - id: q5
+    type: predict
+    concept: py.lazy_pipelines
+    prompt: "Two itertools stages over four month-end prices. What does this print? Type the output exactly, on two lines."
+    code: |
+      from itertools import accumulate, islice, pairwise
+
+      prices = [100, 110, 99, 120]
+      peaks = accumulate(prices, max)
+      print(list(islice(peaks, 3)))
+      print([later - earlier for earlier, later in pairwise(prices)])
+    answer: |
+      [100, 110, 110]
+      [10, -11, 21]
+    explain: >-
+      `accumulate(prices, max)` yields the running maximum, the peak so far: 100, 110, 110, 120. `islice`
+      takes the first three and stops asking, so the fourth is never computed. `pairwise` yields each price
+      with its successor, (100, 110), (110, 99), (99, 120), which is exactly what a change or a return
+      needs: three differences from four prices.
+
+explore:
+  intro: |
+    **The sample is one week of the real file: 4,500 ticks for three companies.** The playground reads it
+    with a generator function, so you can watch a file being consumed one record at a time, and it measures
+    memory with `tracemalloc` so that "lazy" stops being an adjective and becomes a number.
+
+    Nothing here is graded. Three experiments are waiting; each is detected automatically when you run code
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: "`stream` has already handed over its first tick. Count what is left with `sum(1 for tick in stream)` and store the answer in `remaining`. Then run exactly the same expression again and store that answer in `second_pass`."
+      insight: >-
+        4,499 and then 0. The second pass raised no error and printed no warning: an exhausted generator
+        has nothing more to give, and a sum over nothing is zero. A total that is silently zero is how
+        single-pass iterators find their way into incident reports. To go round again you call `read_ticks`
+        again and get a new generator.
+    - id: e2
+      prompt: "Write `total_lazy()`: the same total as `total_eager()`, computed with a generator expression straight over `read_ticks(...)` and no list anywhere. Measure it with `peak_kb` and store the result in `peak_lazy`."
+      insight: >-
+        Roughly 1,500 KB against 40 KB, and the ratio is not the interesting part. The eager peak grows
+        with the file: on the real one it would be several times 38 GB, because a dict per record is far
+        larger than the line it came from. The lazy peak is one record and a read buffer, whether the file
+        holds a week or a decade.
+    - id: e3
+      prompt: "Count the groups that `groupby(tickers)` produces and store the number in `runs`. Then count the groups of `groupby(sorted(tickers))` and store that in `groups`."
+      insight: >-
+        About two hundred runs against three groups. `groupby` starts a new group whenever the key changes
+        and never looks back, so interleaved tickers shatter into fragments. Sorting mends it for 300 ticks
+        and is not an option for 38 GB. Grouping the same stream by date needs no sort at all, because
+        ticks already arrive in date order: know what your data is ordered by before you reach for
+        `groupby`.
+
+capability:
+  id: tick_streaming
+  name: Streaming price pipeline
+  description: >-
+    Lazy readers and itertools stages that turn a price file of any size into average prices, daily bars,
+    returns and drawdowns while holding one record in memory at a time.
+
+debrief:
+  - who: dev
+    text: "It ran over the whole thirty-eight gigabytes during lunch. I watched the memory graph the entire time. It never moved. I have not been this happy about a flat line since my last blood test."
+  - who: dev
+    text: "Naledi has her average price, Tobias has ten years of daily bars, and Ingrid has asked whether the drawdown monitor can stay attached to the live feed. I said yes before I had checked with you. It can, can it not?"
+  - who: dev
+    text: "One thing still bothers me. Your reader keeps the file open the whole time it is working. Last night a job of mine died holding a file open, and I would like to talk to you about that."

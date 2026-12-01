@@ -1,0 +1,109 @@
+id: A3.1.master
+title: "Assessment: the price screen"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [ds.numpy_arrays, ds.numpy_indexing, ds.numpy_aggregation]
+revisits: [fin.simple_return]
+datasets: [v1/market/prices.csv, v1/market/exports/prices_feed_with_gaps.csv]
+brief: |
+  Tobias Harrow wants price behaviour in the screener, and has written the specification. No method: only
+  what the function must do.
+
+  > The screen will run on the firm's price history and on vendor feeds with holes in them, so I will be
+  > testing it on cases you have not seen.
+  >
+  > **`price_screen(dates, tickers, closes, start, end)`**
+  >
+  > `closes` is a float array of shape `(T, n)`, one row per date and one column per ticker, with NaN
+  > where a close is missing. `dates` is a list of the `T` dates as ISO text, in order, and `tickers` a
+  > list of the `n` tickers.
+  >
+  > The window is every row whose date lies from `start` to `end`, both included. Either may be a day
+  > with no prices, such as a weekend or a date outside the data. If no row at all falls in the window,
+  > raise `ValueError`: a screen of nothing is a mistake in the request.
+  >
+  > A close is usable when it is a number above zero. A gap is not usable, and neither is a zero or a
+  > negative price: one of our vendors sends 0.00 for a suspended share.
+  >
+  > A ticker's window return is its close on the window's last day over its close on the window's first
+  > day, minus one, as a decimal. A ticker without a usable close on both of those days has no return.
+  >
+  > Return a tuple `(ranked, excluded)`. `ranked` is a list of `(ticker, window_return, unusable_days)`
+  > for every ticker with a return, highest return first and equal returns in alphabetical order of
+  > ticker, where `unusable_days` counts the days in the window on which that ticker's close was not
+  > usable. `excluded` is a list of the tickers with no return, in the order of `tickers`.
+  >
+  > `closes` is the firm's price history. It must be exactly the same after your function has run.
+  >
+  > T.H.
+
+  `prices.csv` and `prices_feed_with_gaps.csv` are in your workspace, and the firm's loader is in
+  `pricebook.py`: `from pricebook import load_prices`, then `dates, tickers, closes = load_prices(...)`.
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The one-year window `\"2025-10-30\"` to `\"2026-10-30\"` on `prices.csv` ranks all 60 tickers, highest return first"
+  - "On the vendor feed, tickers without a usable close on the window's first or last day are excluded, and gaps inside the window are counted"
+  - "Zero and negative closes count as unusable, exactly like gaps"
+  - "A window with no prices in it raises `ValueError`; `closes` is unchanged afterwards"
+hints:
+  - "Three questions, in order: which rows are in the window, which closes are usable, and which tickers have a usable close at both ends. Each is a mask; the answer is what the masks select."
+  - "`np.array(dates)` compares with an ISO date as text, element by element. `window > 0` is False for a gap as well as for a bad price. Summing a mask down the days counts per ticker. A mask (rather than a slice) selects a copy, and `.copy()` makes one explicitly. Python's `sorted` with a `key` handles the order and the ties."
+  - "Build a mask of the rows whose date is within the window and raise `ValueError` if it has no `True` in it. Take those rows, then a mask of usable closes. The unusable days per ticker are the `False` values of that mask, counted down the days. A ticker has a return when its first and its last row in the window are both usable; select those tickers' columns from the first and last rows to compute the returns, build the tuples, and sort them by negative return and then by ticker. The tickers with no return, in order, are the excluded list."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.simple_return
+    prompt: "On the one-year window, your screen puts Juniper Foods (JNF) first with a return of about +69.9%. Tobias asks how the result should be used in Monday's research meeting. What is the right answer?"
+    options:
+      - "JNF should go to the top of the buy list: it has the strongest momentum in the universe"
+      - "JNF's return shows it is undervalued, because the market is catching up with it"
+      - "The ranking describes how prices moved over one past year, nothing more. It tells the analysts where to start reading, not what JNF will do next year"
+      - "The ranking is reliable because it has no unusable days"
+    answer: 2
+    explain: >-
+      A window return is a description of a past path between two dates; move either date and the order
+      changes. Nothing in the calculation knows about earnings, valuation or what is already in the price,
+      which is exactly what Eleanor's analysts are paid to read. A screen narrows the reading list. Treating
+      a past return as a forecast, or as evidence of value, is over-reading a correct number.
+  - id: u2
+    type: mcq
+    concept: ds.numpy_aggregation
+    prompt: "On the vendor feed, from 2026-01-07 to 2026-10-15, Northgate Brewing (NGB) comes bottom at -50.04% with no unusable days. On the firm's own `prices.csv` the same window gives NGB about -0.08%. What is the most likely explanation?"
+    options:
+      - "The vendor's prices are right and the firm's file is out of date"
+      - "NGB had a two-for-one share split during the window, and the vendor's feed shows the old, unadjusted price before it, so the share appears to have halved"
+      - "The screen has a bug that affects only NGB"
+      - "Two unusable days were missed by the count"
+    answer: 1
+    explain: >-
+      A fall of almost exactly half, on a feed that otherwise agrees with the firm's prices, is the
+      signature of an unadjusted 2-for-1 split: every close before the split date is the pre-split price,
+      twice the adjusted one. Every close is a usable number, so your screen correctly counts no unusable
+      days, and the return is computed exactly as specified. The number is clean and it is wrong. A data
+      check can only catch the faults it looks for; a figure that is wildly out of line with its history
+      needs a person to look before it reaches a meeting.
+  - id: u3
+    type: mcq
+    concept: ds.numpy_indexing
+    prompt: "A colleague's version of the screen begins `window = closes[first:last + 1]` and then `window[window <= 0] = np.nan` to mark the suspended prices. It returns the right answer. What else has it done?"
+    options:
+      - "Nothing: `window` is a new array, so the master price history is untouched"
+      - "It has written NaN into the firm's price history itself, because a slice is a view of the same memory, so every later calculation on `closes` sees the changed prices"
+      - "It raises an error the second time it is run"
+      - "It has converted `closes` to an integer array"
+    answer: 1
+    explain: >-
+      A basic slice such as `closes[first:last + 1]` is a view: assigning into it through a mask writes into
+      `closes`. The function gives the right answer once, and afterwards the master history holds NaN where
+      the vendor sent zeros, so a later run, or someone else's report, works on altered data with nothing to
+      show that it was altered. Selecting the rows with a boolean mask gives a copy, and so does `.copy()`.
+      The safest rule is the one in the specification: never write into an array you were handed.
+debrief: >-
+  Notice how little arithmetic the screen contains: one division. Everything else is selection. A mask of
+  dates picked the window, `window > 0` dealt with gaps and bad prices in a single comparison because
+  every comparison with NaN is False, and a mask of tickers picked the columns that had a return. The hidden
+  cases were the ordinary awkwardness of a date window: ends that fall on a weekend or outside the data, a
+  window one day long, a ticker with nothing usable in it. If your version looked dates up with
+  `dates.index(start)`, the weekend broke it; a comparison of dates as text does not care whether the
+  exact day exists.

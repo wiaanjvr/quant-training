@@ -1,0 +1,104 @@
+id: A5.11.apply
+title: The price archive, in columns
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [sql.parquet, sql.arrow]
+revisits: [ds.memory_dtypes, ds.polars_expressions]
+datasets: [v1/market/prices.csv]
+limits: {run_s: 20, check_s: 15, cpu_s: 90, wall_s: 90}
+brief: |
+  Tobias Harrow wants the price history moved out of the vendor's CSV and into the lake, in a form his
+  backtests can read a few months at a time and Naledi's Polars notebooks can use without copying.
+
+  > Four functions, please. The lake will hold ten years before long, so build it as if it already did.
+  >
+  > **`load_prices(csv_path)`** returns the CSV as a `pyarrow.Table` with exactly this schema, rows in the
+  > order of the file: `date` as `date32`, `ticker` as `string`, `close` as `double` (`float64`), `volume` as
+  > `int64`. A date is a date: not text, and not a timestamp with a time of midnight.
+  >
+  > **`write_lake(table, root)`** writes the table as one Parquet file per calendar year, at
+  > `<root>/year=<YYYY>/prices.parquet`. Each file holds that year's rows sorted by date and then ticker,
+  > with the columns `date`, `ticker`, `close`, `volume` (the year lives in the path, not in the file),
+  > compressed with zstd, and with **one row group per calendar month**. Running it again on the same table
+  > replaces the files: every price is in the lake once. It returns nothing.
+  >
+  > **`read_window(root, start, end, columns)`** returns a `pyarrow.Table` holding exactly the named
+  > `columns`, in that order, for every price dated from `start` to `end` inclusive (both
+  > `datetime.date`), sorted by date and then ticker. It must open only the files of the years the window
+  > touches: a year being rewritten while my backtest runs must not break it. A window with no prices in it
+  > returns a table with the requested columns and no rows.
+  >
+  > **`to_polars(table)`** returns a Polars DataFrame with the same columns and values, sharing the
+  > table's numeric memory instead of copying it. The checks hand it a table with one chunk per column and
+  > look at the addresses of the buffers.
+  >
+  > T.H.
+
+  Use pyarrow for the files (`pyarrow.parquet`, `pyarrow.compute`, `pyarrow.dataset`); Polars may read
+  them too. The checks write lakes of their own in fresh folders, so do not rely on anything your top-level
+  code leaves behind.
+acceptance:
+  - "`load_prices(\"prices.csv\")` returns 46,980 rows with the schema `date32`, `string`, `double`, `int64`"
+  - "`write_lake` leaves `year=2023` to `year=2026`, each with one `prices.parquet`: sorted, zstd, one row group per month, no `year` column; a second run changes nothing"
+  - "`read_window` returns the right rows and columns, opens no file outside the window's years, and returns an empty table for a window with no prices"
+  - "`to_polars` shares the `date`, `close` and `volume` buffers with the Arrow table"
+hints:
+  - "Three different things are being asked for: the right types in memory, a layout on disk that lets a reader skip what it does not need, and a hand-over that moves no bytes. Which part of the Understand tab answers each?"
+  - "`pyarrow.csv.read_csv` with `ConvertOptions(column_types=...)`; `pyarrow.compute.year` and `strftime` to split by year and month; `pq.ParquetWriter(path, schema, compression=\"zstd\")`, whose every `write_table` call starts a new row group; `pq.read_table(root, columns=..., filters=[...])` with a filter on the partition column `year` as well as on `date`; `pl.from_arrow`."
+  - "`load_prices`: read with explicit column types, so that nothing is guessed. `write_lake`: sort the table by date and ticker, then for each year make the directory, open a `ParquetWriter` on `prices.parquet` and write that year's rows one month at a time; opening the writer with the same file name replaces the old file. `read_window`: filter on `date` between start and end and also on `year` between `start.year` and `end.year`, because only a filter on the partition column lets the reader skip a whole file; then select the columns and sort. `to_polars`: hand the Arrow table to Polars directly, never through pandas or Python lists."
+  - |
+    ```
+    write_lake(table, root):
+        table = table sorted by date, ticker
+        years  = year of each date;  months = "YYYY-MM" of each date
+        for each distinct year:
+            make the folder root/year=YYYY
+            with a ParquetWriter on root/year=YYYY/prices.parquet (the table's schema, zstd):
+                for each distinct month of that year, in order:
+                    write the rows of that month     # one call, one row group
+
+    read_window(root, start, end, columns):
+        read root with the columns, filtered by
+            year between start.year and end.year   # skips whole files
+            date between start and end             # skips row groups, then rows
+        sort by date, ticker
+    ```
+  - |
+    ```python
+    def read_window(root, start, end, columns):
+        filters = [
+            ("year", ">=", start.year), ("year", "<=", end.year),
+            ("date", ">=", start), ("date", "<=", end),
+        ]
+        table = pq.read_table(root, columns=["date", "ticker", *columns], filters=filters, partitioning="hive")
+        ...
+    ```
+    The sort keys must be read even when they are not requested; select the requested columns after sorting.
+    An empty window is a case to try: what does `pq.read_table` return when no file matches?
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.polars_expressions
+    prompt: >-
+      Naledi queries your lake lazily: `pl.scan_parquet("lake/**/*.parquet", hive_partitioning=True)`
+      `.filter(pl.col("date") >= date(2026, 1, 1)).select("ticker", "close").collect()`. What does Polars
+      read?
+    options:
+      - "Only `year=2026/prices.parquet`, because the filter asks for 2026"
+      - "Every year's file: a filter on `date` cannot rule out a partition named by `year`. In each file the row-group statistics then skip the months before 2026, and only the `date`, `ticker` and `close` chunks are read. Adding `pl.col(\"year\") >= 2026` to the filter would skip the other files without opening them"
+      - "The whole lake, every column, because `collect()` reads everything before filtering"
+      - "Nothing until `.explain()` is called"
+    answer: 1
+    explain: >-
+      As in A3.12, the lazy plan pushes the projection and the filter down into the scan, so unread columns
+      and rows that statistics rule out cost nothing. But the engine only knows that `year=2025` holds no 2026
+      prices if the filter mentions `year`; it does not derive the year from the date. The damaged-file check
+      on your `read_window` showed the same thing in pyarrow. Name the partition column in the filter.
+debrief: >-
+  Look at what each choice buys. The explicit schema means a date is a `date32` everywhere it goes, not a
+  string in one notebook and a timestamp in another. Monthly row groups give every file twelve sets of
+  statistics, so a reader asked for March decompresses one group in twelve. The `year` filter is the one
+  that skips whole files, and the damaged 2026 file in the checks shows why it matters beyond speed: a reader
+  that opens every file fails whenever any file is being rewritten. And `to_polars` moved no data at all;
+  the checks compared the addresses of the buffers, which is the only honest way to claim "zero-copy".

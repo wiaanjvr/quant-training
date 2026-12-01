@@ -1,0 +1,86 @@
+id: A3.7.apply
+title: The morning price check
+type: data
+brief_mode: scaffolded
+npc: ingrid
+concepts: [ds.outlier_rules, ds.robust_summaries]
+revisits: [ds.pandas_rolling, ds.missing_data, ds.numpy_aggregation]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+brief: |
+  Ingrid Solberg, Head of Risk, recomputes every share's volatility each morning from the vendor's feed. Last
+  December SBT's single bad price held its 20-day volatility above 200% a day for four weeks, against a usual
+  1 to 2%, and every portfolio that held SBT breached its risk limit until somebody noticed.
+
+  > Before risk runs, I want a price check: not a repair, a list of what a person must look at. Two kinds of
+  > thing. First, moves that are extreme for that share at that time: a 10% fall in a stormy December is not
+  > the same as a 10% fall in a quiet September, so judge each day against the days just before it, and
+  > never let a day be part of its own yardstick. Second, prices that have stopped moving. Four identical
+  > closes in a row from a share that trades every day is not a market. It is a feed that has stopped.
+  >
+  > Ingrid
+
+  Your functions receive wide tables: one row per date, one column per ticker, as `pivot` produces them.
+
+  | Function | What it returns |
+  |---|---|
+  | `rolling_scores(returns, window=20, min_periods=15)` | a table shaped like `returns`: each return minus the median of that share's previous `window` returns, divided by their interquartile range over 1.349. The day itself is not among the previous returns. Where fewer than `min_periods` of those previous returns are present, the score is missing. Quartiles use pandas' default interpolation. |
+  | `stale_closes(closes, min_run=4)` | a table of `True`/`False` shaped like `closes`: `True` for a close that repeats the close on the row before, for the same share, inside a run of at least `min_run` identical closes in a row. The first close of a run was a real price and stays `False`. A missing close is never stale and ends any run. |
+  | `morning_flags(closes, threshold=12.0)` | a DataFrame with columns `date`, `ticker` and `check`, one row per flag: `"move"` where the absolute rolling score (default window) of the day's return is above `threshold`, `"stale"` where `stale_closes` (default run) marks the close. Sort by `date`, then `ticker`, then `check`, with a fresh index from 0. |
+
+  A return is `close / previous close - 1`; a missing close gives a missing return. None of the functions
+  may change the table it is given. The bottom of your file loads the feed: run your price check on it and
+  read the list before you submit.
+acceptance:
+  - "`rolling_scores` uses only the previous `window` returns, robust centre and spread, and leaves a score missing until `min_periods` of them exist"
+  - "`stale_closes` marks the repeats in runs of at least `min_run` identical closes, never the first close of a run, never a missing close"
+  - "`morning_flags` on the feed lists the keying errors and their reversals, Northgate's split, Amberley's September fall and Highveld's frozen closes, in date order"
+  - "Inputs are unchanged and the tables keep their dates and tickers"
+hints:
+  - "How do you stop today's return from entering the window that judges it? And what single operation turns 'the closes before today' into 'the closes up to yesterday'?"
+  - "`shift(1)` moves every value down a row; `.rolling(window, min_periods=...)` then gives `.median()` and `.quantile(q)` over the previous days. For runs, `closes.eq(closes.shift(1))` marks a close equal to the one before it (missing values never compare equal). `mask.stack()` turns a table of True and False into one row per date and ticker."
+  - "`rolling_scores`: take the rolling window of the shifted returns once, then compute the median and the 25% and 75% quantiles from it; the score is the return minus the median, over (upper minus lower quartile) / 1.349. `stale_closes`: for each column, mark repeats; give each run a number that goes up by one whenever a close is not a repeat (a cumulative sum of 'not a repeat'); a repeat is stale when its run has at least `min_run` closes. A loop over the closes that counts the run length works just as well. `morning_flags`: compute returns, both masks, turn each into rows with a `check` label, put them together and sort."
+  - |
+    ```
+    rolling_scores:
+        previous = returns shifted down one row, as a rolling window (window, min_periods)
+        centre = previous median; spread = (previous 75% quantile - previous 25% quantile) / 1.349
+        give back (returns - centre) / spread
+
+    stale_closes, for one column:
+        repeat = close equals the close on the row before
+        run = cumulative count of the closes that are not repeats   (each run gets its own number)
+        length = how many closes carry the same run number
+        stale = repeat and length >= min_run
+    ```
+  - |
+    ```python
+    def rolling_scores(returns, window=20, min_periods=15):
+        previous = returns.shift(1).rolling(window, min_periods=min_periods)
+        centre = previous.median()
+        spread = (previous.quantile(0.75) - previous.quantile(0.25)) / 1.349
+        return (returns - centre) / spread
+    ```
+    For `stale_closes`, `run.map(run.value_counts())` gives every close the length of its run.
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: "Your price check lists AMM's return of -10.7% on 2026-09-02 as a `move`. AMM closed at 266.77, then 238.30, then 243.05. What should Ingrid's team do with it?"
+    options:
+      - "Set the close of 238.30 to missing: it was flagged"
+      - "Winsorise it, so that the risk figures are not disturbed"
+      - "Treat the flag as a question. The next close did not return to 266.77, so this looks like a genuine fall that belongs in the risk figures; confirm it against the news before closing the flag"
+      - "Ignore it: over the whole year a 10.7% move in AMM is unremarkable"
+    answer: 2
+    explain: >-
+      A flag says the move is unusual for AMM in a quiet late summer, nothing more. The evidence that it is
+      real is that the price stayed down; the evidence that it is an error would have been a return to the
+      earlier level. Repairing or clipping a genuine fall would make every risk figure for AMM's holders
+      too comfortable, which is the opposite of what a risk team is for.
+debrief: >-
+  Look at what your list contains and what it does not. SBT's 677.90 is there twice, once going in and once
+  coming out, because both moves are extraordinary against the weeks before. AMM's September fall is there
+  although its whole-year robust score was only -5.7, because the twenty days before it were calm. And
+  Highveld's six identical closes are there although not one of its returns was unusual: an error can look
+  like calm, and no rule that hunts for extremes would ever have found it. The list is a set of questions.
+  Answering them is a different job.

@@ -1,0 +1,90 @@
+id: A2.7.implement
+title: One tick at a time
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [py.iterators, py.generators, py.lazy_pipelines]
+revisits: [py.files, py.accumulators, py.loops]
+brief: |
+  Dev has cut the first week of the vendor's 38 GB tick file into `ticks_sample.csv`, which is in your
+  workspace. Every line after the header is one trade:
+
+  ```
+  timestamp,ticker,price,size
+  2015-01-02T09:30:06,VHG,23.12,50
+  ```
+
+  `price` is in the share's trading currency and `size` is the number of shares that changed hands. Lines
+  are in time order and the three companies in the sample are interleaved.
+
+  The first question the file has to answer is Naledi Dube's: **what was the volume-weighted average price
+  of HLX?** The VWAP is the average price paid per share, counting every share traded: the total of
+  `price * size` over all the trades, divided by the total `size`. Naledi compares it with the price the
+  firm's broker achieved for clients over the same period. A plain average of the prices would let a trade
+  of 25 shares count as much as a trade of 1,500.
+
+  Four functions. The interfaces are fixed and the method is yours, on one condition that is the whole
+  point of the exercise: nothing may hold the file, or a stream, in memory.
+
+  **`read_ticks(path)`** yields one dict per trade, in file order, shaped like
+  `{"timestamp": "2015-01-02T09:30:06", "ticker": "VHG", "price": 23.12, "size": 50}`: timestamp and
+  ticker as text, price as a float, size as an int. The header is not a trade. A line is read only when
+  somebody asks for the next tick.
+
+  **`only_ticker(ticks, ticker)`** takes any iterable of such dicts and yields, lazily and in order, the
+  ones whose ticker is `ticker`.
+
+  **`first_ticks(ticks, count)`** returns a **list** of the first `count` ticks of a stream, or all of them
+  if there are fewer, and takes no more than `count` ticks from it. Dev wants to look at the top of a feed
+  that may never end, without losing any of the ticks that follow.
+
+  **`vwap(ticks)`** returns the volume-weighted average price of a stream of ticks as a float, in the
+  units of the prices, reading the stream once. If no shares traded, it returns `None`.
+
+  Use **Run** to try the functions on the sample and **Submit** when you want them assessed. The checks
+  include a file many times the size of the sample and a feed that never ends.
+acceptance:
+  - "`read_ticks` yields parsed dicts one at a time and reads the file only as far as it has been asked"
+  - "`only_ticker` does no work until a tick is asked for, and works on a feed that never ends"
+  - "`first_ticks(ticks, 5)` returns a list of five ticks and takes exactly five from the stream"
+  - "`vwap` weights each price by its size in a single pass, and returns `None` when no shares traded"
+  - '`vwap(only_ticker(read_ticks("ticks_sample.csv"), "HLX"))` answers Naledi''s question with memory that does not grow with the file'
+hints:
+  - "A function that returns a list has to finish all of its work before the caller sees any of it. What kind of function can hand over one record and then wait until it is asked for the next?"
+  - "`read_ticks` and `only_ticker` are generator functions: a `for` loop with a `yield` inside it. `csv.DictReader` from A1.7 already reads one line at a time when you loop over it. `itertools.islice` takes the first few items of any iterable. `vwap` is the accumulator pattern with two running totals."
+  - "`read_ticks`: open the file, loop over `csv.DictReader(handle)`, and for each row `yield` a dict with the price converted by `float` and the size by `int`. Never call `read`, `readlines` or `list` on the file. `only_ticker`: loop over `ticks` and yield the ones whose ticker matches. `first_ticks`: `islice(ticks, count)` stops asking after `count` items, and `list` collects what it gives. `vwap`: start two totals at zero; for each tick add `price * size` to one and `size` to the other; after the loop, return `None` if the share total is zero and the ratio otherwise."
+  - |
+    ```
+    read_ticks(path):
+        open the file
+        for each row the csv reader produces:
+            yield a dict: timestamp, ticker, price as float, size as int
+
+    only_ticker(ticks, ticker):
+        for each tick in ticks:
+            if it is for this ticker: yield it
+
+    first_ticks(ticks, count):
+        give back a list of islice(ticks, count)
+
+    vwap(ticks):
+        traded value = 0, shares = 0
+        for each tick: add price * size to traded value, add size to shares
+        if shares is 0: give back None
+        give back traded value / shares
+    ```
+  - |
+    ```python
+    def only_ticker(ticks, ticker):
+        for tick in ticks:
+            if tick["ticker"] == ticker:
+                yield tick
+    ```
+    `read_ticks` has the same shape. Its loop is `for row in csv.DictReader(handle):` inside
+    `with open(path, newline="") as handle:`, and what it yields is a new dict built from `row`.
+debrief: >-
+  Compare your `vwap` with the reference: it never asks how many ticks there are, because a stream cannot
+  say. It carries two totals and lets the data go past. Notice also what `first_ticks` taught about
+  ownership: a stream has one reading position, shared by everybody holding it, so a function that takes
+  one tick too many has lost that tick for the next reader. Lists forgive that kind of carelessness.
+  Iterators do not.

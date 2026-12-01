@@ -63,19 +63,41 @@ export function QuestionCard({ question, index, onAnswer }: { question: Question
             </div>
           )}
 
-          {question.type !== 'mcq' && !solved && (
+          {question.type === 'numeric' && !solved && (
             <input
               value={text}
               onChange={(event) => { setText(event.target.value); setReply(null) }}
               onKeyDown={(event) => { if (event.key === 'Enter') void submit() }}
-              placeholder={question.type === 'numeric' ? 'A number' : 'Exactly what Python prints'}
+              placeholder="A number"
               spellCheck={false}
+              inputMode="decimal"
               aria-label="Your answer"
               className="mt-3 h-9 w-full rounded-[5px] border border-ink-500 bg-ink-950 px-3 font-mono text-[13px] text-paper placeholder:text-paper-faint focus:border-[var(--accent)] focus:outline-none"
             />
           )}
+          {question.type === 'predict' && !solved && (
+            <>
+              <textarea
+                value={text}
+                onChange={(event) => { setText(event.target.value); setReply(null) }}
+                onKeyDown={(event) => {
+                  // Enter starts a new line, because output often has several; Ctrl/Cmd+Enter checks.
+                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault()
+                    void submit()
+                  }
+                }}
+                rows={Math.min(8, Math.max(2, text.split('\n').length + 1))}
+                placeholder={'Exactly what Python prints.\nOne line of output per line.'}
+                spellCheck={false}
+                aria-label="What Python prints"
+                className="mt-3 block w-full resize-y rounded-[5px] border border-ink-500 bg-ink-950 px-3 py-2 font-mono text-[13px] leading-relaxed text-paper placeholder:text-paper-faint focus:border-[var(--accent)] focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-paper-faint">Enter for a new line · Ctrl or Cmd + Enter to check</p>
+            </>
+          )}
           {question.type !== 'mcq' && solved && (
-            <div className="mt-2 font-mono text-[13px] text-verdigris">{String(question.answer)}</div>
+            <pre className="mt-2 font-mono text-[13px] whitespace-pre-wrap text-verdigris">{String(question.answer).trimEnd()}</pre>
           )}
 
           {!solved && (

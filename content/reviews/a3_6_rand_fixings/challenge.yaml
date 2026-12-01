@@ -1,0 +1,35 @@
+id: R.a3_6_rand_fixings
+title: A rand rate for every day of the quarter
+type: review
+brief_mode: scaffolded
+npc: camille
+concepts: [ds.missing_data, ds.imputation]
+brief: |
+  > The Nkosi Family Trust's quarterly statement converts every rand cash movement to dollars at that day's
+  > fixing. The fixing service had a few bad days in the third quarter: some days are missing from the file
+  > and one has an empty rate. Our policy is the last published fixing, for at most two business days;
+  > anything longer goes to me, unfilled. And I want the list of days we filled. C.L.
+
+  `zar_fixings_2026q3.csv` in your workspace has the columns `date` and `usd_per_unit`.
+
+  **`fill_fixings(fixings, limit=2)`**: `fixings` is a Series of rates with a `DatetimeIndex` that may skip
+  business days and may hold `NaN`. Return a tuple `(filled, filled_days)`:
+  - `filled` has one value for **every** business day from the first date to the last, with a missing rate
+    replaced by the last published one for at most `limit` consecutive days; longer gaps keep their
+    remaining days `NaN`, and nothing is ever filled backwards;
+  - `filled_days` is a list of the `pd.Timestamp` days that were filled, in date order.
+
+  Do not change `fixings`.
+acceptance:
+  - "One rate for each of the quarter's 66 business days, including days absent from the file"
+  - "Gaps filled forward for at most `limit` days, never backwards; the six filled days are listed"
+  - "The input Series is unchanged"
+hints:
+  - "Two kinds of gap are in the file. Which one is invisible until something expects every business day to be there?"
+  - "`reindex(pd.bdate_range(first, last))` for the calendar, `ffill(limit=limit)` for the policy, and a mask of the days missing before and present after for the list."
+  - "Reindex to every business day, keep that as `calendar`, forward-fill it with the limit, then list the index values where `calendar` is missing and the filled Series is not."
+debrief: >-
+  Six days filled and two left for Camille, and she can see which is which. The day with an empty rate was
+  visible from the start; the five days with no row at all became gaps only once the calendar said they
+  should exist. A conversion that had used the file as it arrived would have skipped them, and with them
+  every cash movement on those days.

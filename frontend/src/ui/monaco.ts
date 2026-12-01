@@ -3,6 +3,7 @@
 import 'monaco-editor/features/register.all'
 import * as monaco from 'monaco-editor/editor/editor.api'
 import 'monaco-editor/languages/definitions/python/register'
+import 'monaco-editor/languages/definitions/sql/register'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
 import { loader } from '@monaco-editor/react'
 
@@ -23,6 +24,9 @@ monaco.editor.defineTheme('lamplight', {
     { token: 'type', foreground: 'C6A2E0' },
     { token: 'delimiter', foreground: '9AA3AE' },
     { token: 'tag', foreground: '8FB6E0' },
+    { token: 'operator.sql', foreground: 'D9A66A' },
+    { token: 'predefined.sql', foreground: '8FB6E0' },
+    { token: 'string.sql', foreground: '8FBF9A' },
   ],
   colors: {
     'editor.background': '#0D1016',

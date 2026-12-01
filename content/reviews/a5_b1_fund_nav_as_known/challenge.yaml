@@ -1,0 +1,31 @@
+id: R.a5_b1_fund_nav_as_known
+title: What the committee could have known about the funds
+type: review
+brief_mode: specified
+npc: naledi
+language: sql
+concepts: [sql.point_in_time]
+brief: |
+  Naledi Dube is writing up the committee meeting of 15 May 2026 and wants to show the private-markets
+  funds as the committee could have seen them that day. `fund_navs` in your workspace holds every statement
+  the fund administrators sent: the quarter end a NAV describes (`valuation_date`), the day the statement
+  arrived (`received_on`), and the NAV per unit. A later statement for the same quarter end revises the
+  earlier one.
+
+  For each fund, return the newest quarter end for which a statement had arrived by 15 May 2026 (that day
+  included), with the NAV of the latest statement for that quarter end that had arrived by then. Columns
+  `fund`, `valuation_date`, `nav_per_unit`, `received_on`, ordered by `fund`; names, order and row order are
+  checked. The checks also run your query on statements you have not seen.
+acceptance:
+  - "Four rows, one per fund, with what had arrived by 15 May 2026"
+  - "A statement that arrived on 15 May counts; one that arrived later does not"
+  - "The newest quarter end wins, even when an older quarter's revision arrived more recently"
+hints:
+  - "Two dates describe each statement: what it is about and when it arrived. Which one decides whether the committee could have seen it, and which one decides which NAV is the newest?"
+  - "Filter on `received_on` first, then rank each fund's surviving statements with `ROW_NUMBER() OVER (PARTITION BY fund ORDER BY ...)`."
+  - "Keep the statements with `received_on <= '2026-05-15'`, number each fund's statements by `valuation_date` descending and then `received_on` descending, and keep number 1."
+debrief: >-
+  Two clocks, as in the research database: the quarter a figure describes and the day the firm received it.
+  The second decides what could have been known; the first, among what could have been known, decides what is
+  newest. Northmoor's revision of December arrived after its March statement and changes nothing about which
+  quarter the committee saw; Kestrel's revision arrived too late to have been seen at all.

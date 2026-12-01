@@ -1,0 +1,80 @@
+id: A2.11.implement
+title: Loading the book, eight waits at a time
+type: programming_puzzle
+brief_mode: scaffolded
+npc: dev
+concepts: [py.thread_pools, py.gil]
+revisits: [py.context_managers, py.references]
+brief: |
+  Before Ingrid's scenario run computes anything, it asks the custodian for every client's positions, one
+  client at a time. Each call takes about four seconds, nearly all of it waiting, and there are 300 clients.
+  Dev's attempt with threads made the waiting shorter, but one dropped call lost the whole load, and the
+  control total he reconciles against the custodian came out different every night. Two pieces.
+
+  **`load_positions(client_ids, fetch, max_workers=8)`**
+
+  `fetch(client_id)` returns that client's positions, or raises `ConnectionError` when the custodian drops
+  the call. Run the calls on a thread pool so that the waits overlap, with at most `max_workers` in flight.
+  Return a pair `(loaded, failed)`:
+
+  - `loaded`: a dict of client id to positions, for every client that loaded
+  - `failed`: a dict of client id to the text of the error, for every client that did not
+
+  Both keep the order of `client_ids`. One dropped call must not cost you the others.
+
+  **`ControlTotal(sheet)`** with a method **`add(amount)`**
+
+  The control total lives in Dev's sheet on the shared drive. `sheet.read()` returns the current total and
+  `sheet.write(value)` stores a new one; each takes a millisecond or two. `add` reads the total, adds
+  `amount` and writes the result back. The loader's worker threads will all call `add` on the same
+  `ControlTotal`, at the same time, and when they have finished the sheet must hold exactly the sum of
+  everything added. If the sheet raises an error, let the caller see it, and make sure the next `add`
+  still works.
+
+  The scratch area has a simulated custodian and sheet to try your code against. **Run** executes the
+  file; **Submit** assesses it.
+acceptance:
+  - "`load_positions` returns `(loaded, failed)`, two dicts that keep the order of `client_ids`"
+  - "The calls overlap, never more than `max_workers` are in flight, and each client is fetched once"
+  - "A client whose fetch raises `ConnectionError` appears in `failed` with the error's text, and the others still load"
+  - "After any number of simultaneous `add` calls the sheet holds exactly the sum of the amounts"
+  - "An error from the sheet reaches the caller and does not leave later `add` calls stuck"
+hints:
+  - "Two different problems. For the loader: what is the program doing during the seconds each call takes, and could it be doing that for eight clients at once? For the total: what can another thread do between your read of the sheet and your write to it?"
+  - "The loader wants `concurrent.futures.ThreadPoolExecutor`. `pool.submit(fetch, client_id)` returns a future, and `future.result()` either gives the positions or re-raises that one call's error. The total wants a `threading.Lock`, used as a context manager."
+  - "`load_positions`: inside a `with ThreadPoolExecutor(max_workers=max_workers)` block, submit every client and keep the futures in the order of `client_ids`. Then walk the client ids and their futures together, asking each future for its result inside a `try`: store the positions in `loaded`, or the text of the `ConnectionError` in `failed`. `ControlTotal`: create one lock in `__init__`. In `add`, hold it around the read, the addition and the write together, so that no other thread can read a total you are about to replace."
+  - |
+    ```
+    load_positions:
+        loaded = {}, failed = {}
+        with a thread pool of max_workers:
+            futures = [submit fetch(client_id), for each client_id]
+            for each client_id with its future:
+                try:    loaded[client_id] = the future's result
+                except ConnectionError: failed[client_id] = the error as text
+        give back (loaded, failed)
+
+    ControlTotal:
+        __init__: remember the sheet; create ONE lock
+        add: with the lock held:
+                 write (read + amount) to the sheet
+    ```
+  - |
+    ```python
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = [pool.submit(fetch, client_id) for client_id in client_ids]
+        for client_id, future in zip(client_ids, futures):
+            try:
+                loaded[client_id] = future.result()
+            except ConnectionError as error:
+                failed[client_id] = str(error)
+    ```
+    That is the heart of the loader. `ControlTotal.add` is one `with self._lock:` block containing the
+    read and the write, where `self._lock = threading.Lock()` was created once in `__init__`.
+debrief: >-
+  Look at where the `try` sits in the reference: around `future.result()`, not around `submit`. Submitting
+  only schedules a call; its error surfaces when you ask for the result, which is what lets you handle one
+  client's failure without disturbing the rest. Look, too, at how little the lock covers: one read, one
+  addition, one write. The same lock held around a whole download would still give the right total, and
+  would put your eight threads back in single file. Because the lock is taken with `with`, it is released
+  on the way out even when the sheet raises, which is why one bad write did not freeze the load.

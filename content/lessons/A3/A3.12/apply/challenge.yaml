@@ -1,0 +1,104 @@
+id: A3.12.apply
+title: Will it fit, and is it faster?
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [ds.memory_dtypes, ds.benchmarking, ds.polars_expressions]
+revisits: [ds.pandas_groupby, ds.testing_helpers, ds.numpy_vectorisation]
+datasets: [v1/market/transactions.parquet]
+limits: {run_s: 20, check_s: 15, cpu_s: 90, wall_s: 90}
+brief: |
+  Dev has to decide what to do with the rest of his scripts, and wants numbers rather than opinions: how much
+  memory the transaction history really takes, how small it can be made without losing a cent, and whether
+  Polars is faster on the job he runs most. `transactions.parquet` is in your workspace.
+
+  **`frame_sizes(path)`**
+  Read the file with pandas and with Polars and return a dict of whole numbers of bytes:
+  `"pandas_shallow"` (`memory_usage()` summed), `"pandas_deep"` (the same with `deep=True`) and `"polars"`
+  (`estimated_size()`).
+
+  **`compact(frame)`**
+  `frame` is the file as `pd.read_parquet` gives it. Return a **new** pandas DataFrame with the same columns
+  and values, stored more cheaply, and leave `frame` unchanged:
+
+  - `account_id`, `type`, `ticker` and `currency` as `category`;
+  - `date` as `datetime64`;
+  - `quantity` as pandas' nullable `"Int32"` (cash rows have no quantity);
+  - `price` as `float32`: every price has at most four decimals and is below 1,000, so rounding back to four
+    decimals recovers it exactly;
+  - `amount` stays `float64`: it is money, and money must reconcile;
+  - `transaction_id` stays as it is: every value is different, so a category would only add a lookup table.
+
+  The result must be no more than 40% of the original's deep size.
+
+  **`benchmark(fn, *args, repeats=5, warmup=1)`**
+  Call `fn(*args)` `warmup` times without timing it, then `repeats` times timing each call with
+  `time.perf_counter()`. Return a dict: `"times"`, the list of the `repeats` timings in seconds, and
+  `"median"`, their median.
+
+  **`fees_by_quarter(transactions)`**
+  Dev's pandas version, `fees_by_quarter_pandas`, is in your starter: fees charged per calendar quarter and
+  currency. Write the same in Polars. `transactions` is the file as `pl.read_parquet` gives it; return a
+  Polars DataFrame which, converted with `.to_pandas()`, passes `pandas.testing.assert_frame_equal` against
+  Dev's result: columns `quarter` (text such as `"2026Q3"`), `currency`, `fees` (positive, rounded to the cent,
+  `Float64`) and `accounts` (the number of different accounts charged, `Int64`), sorted by `quarter` then
+  `currency`. Use Polars expressions only: no `to_pandas` and no Python function per row inside it.
+
+  Then, in the scratch area, check the two versions agree and benchmark both. Report what you find to Dev,
+  without promising him anything about forty million rows.
+acceptance:
+  - "`frame_sizes` measures the file three ways, and the deep pandas figure is far above the shallow one"
+  - "`compact` is at most 40% of the original size, with every amount identical and every price recoverable"
+  - "`benchmark` skips the warm-up calls, times exactly `repeats` calls and returns their median"
+  - "`fees_by_quarter(...).to_pandas()` passes `assert_frame_equal` against Dev's pandas function"
+hints:
+  - "Four small questions: what does the frame weigh, what can be stored more cheaply without changing a value, how do you time something fairly, and does the Polars version give the same table?"
+  - "`memory_usage(deep=True)`, `estimated_size()`, `astype({...})` with `\"category\"`, `\"Int32\"` and `\"float32\"`, `pd.to_datetime`, `time.perf_counter` and `statistics.median`; in Polars, `filter`, `with_columns`, `pl.format` or string concatenation for the quarter label, `group_by().agg()` with `n_unique()`, `cast` and `sort`."
+  - "`compact` starts from `frame.copy()` (or `astype`, which returns a new frame) and converts one group of columns at a time. `benchmark` is two loops: the first only calls, the second records `perf_counter()` before and after each call. For the quarter label, `pl.col(\"date\").dt.year()` and `dt.quarter()` give the parts; the fee total is minus the sum of `amount`, rounded to 2; `n_unique()` returns an unsigned integer, so cast it to `pl.Int64`."
+  - |
+    ```
+    benchmark:
+        repeat warmup times: call fn(*args)
+        times = empty list
+        repeat repeats times:
+            start = perf_counter(); call fn(*args); add perf_counter() - start to times
+        give back {"times": times, "median": median of times}
+
+    fees_by_quarter:
+        FEE rows
+          + quarter label from year and quarter of date
+        group by quarter, currency: fees = -(sum of amount) rounded to 2, accounts = distinct account_id as Int64
+        sort by quarter, currency
+    ```
+  - |
+    ```python
+    def compact(frame):
+        smaller = frame.astype({"account_id": "category", "type": "category", "ticker": "category",
+                                "currency": "category", "quantity": "Int32", "price": "float32"})
+        smaller["date"] = pd.to_datetime(smaller["date"])
+        return smaller
+    ```
+    `frame_sizes`, `benchmark` and `fees_by_quarter` are yours.
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.benchmarking
+    prompt: "On this file your medians are a few milliseconds for each library, and Polars happens to be ahead. Dev asks whether converting the fee scripts will make them ten times faster on the full history. What can you tell him?"
+    options:
+      - "Yes: Polars was faster here, so it will be faster there by a similar factor"
+      - "No: pandas will be faster on large data"
+      - "Not from this: on six thousand rows the timings are dominated by fixed overheads. What this run shows is that both give the same table; the speed at forty million rows has to be measured on data of that size"
+      - "Yes, provided the machine has more cores"
+    answer: 2
+    explain: >-
+      A benchmark answers the question it was asked, at the size it was run. At a few milliseconds, function
+      calls, thread start-up and memory allocation dominate, and the ranking can flip from one machine to the
+      next. Speed-ups at scale come from the engine's behaviour on large columns, which this file is too small
+      to show. The honest report is the equality check, the medians and their spread, and a plan to measure
+      at full size.
+debrief: >-
+  The deep size was the number that mattered: the shallow one hid three quarters of the memory in Python
+  string objects. The compact frame is about a quarter of the original with every amount unchanged, because
+  each saving was chosen for its column: categories where values repeat, 32 bits where the digits allow, 64
+  bits where money must reconcile, and nothing where nothing repeats. And the benchmark had a rule before it
+  had a result: same table first, then warm-up, repeats and the median.

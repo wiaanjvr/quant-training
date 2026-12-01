@@ -1,0 +1,39 @@
+id: R.a5_p1_statement_navs
+title: The NAVs on the statements
+type: review
+brief_mode: specified
+npc: camille
+language: sql
+concepts: [sql.point_in_time]
+revisits: [sql.null_semantics, sql.conditional_aggregation]
+brief: |
+  Two families have rung Camille Laurent: the September value of their private fund holdings on the
+  quarterly statements, sent on **5 October 2026**, differs from what their online view shows today.
+  Before she replies she wants both figures side by side.
+
+  > `fund_navs` holds every NAV per unit the fund administrators have reported, including the ones they
+  > later corrected. A row was what we believed from `known_from`, inclusive, until `known_to`,
+  > exclusive; `known_to` is `NULL` for what we believe now.
+  >
+  > One row per fund that has a NAV for month end `2026-09-30`: the columns `fund`, `statement_nav` (the
+  > September NAV as we knew it on 2026-10-05, or `NULL` if we had none yet) and `current_nav` (the
+  > September NAV we believe now), ordered by `fund`.
+  >
+  > C.L.
+
+  Column names, their order and the row order are checked. The checks also run your query on corrections
+  you have not seen.
+acceptance:
+  - "Four funds, with the September NAV as known on 5 October beside the one believed now"
+  - "A correction that arrived on 5 October itself was on the statement; one that arrived later was not"
+  - "A fund whose September NAV arrived after the statements shows `NULL` for `statement_nav`"
+hints:
+  - "Each fund's September NAV has one or more versions. Which one was the firm's belief on the morning of 5 October, and which one is its belief today?"
+  - "The half-open test on the second clock: `known_from <= '2026-10-05' AND (known_to IS NULL OR '2026-10-05' < known_to)`; today's belief is `known_to IS NULL`. Conditional aggregation, `MAX(CASE WHEN ... THEN nav_per_unit END)`, puts both on one row per fund and leaves `NULL` where no version matches."
+  - "Keep the rows for month end 2026-09-30, group by fund, and take two conditional maxima: one over the version known on 2026-10-05, one over the version with no `known_to`. Order by fund."
+debrief: >-
+  Both figures are correct answers to different questions. The statement showed what the administrator
+  had reported by 5 October; the online view shows what it reports now. Because nothing was overwritten,
+  Camille can tell each family exactly which correction changed their figure and when it arrived, rather
+  than telling them the statement was wrong. A table that kept only the latest NAV could not even
+  reproduce the statement it sent.

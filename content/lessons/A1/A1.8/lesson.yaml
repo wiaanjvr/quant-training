@@ -1,0 +1,170 @@
+id: A1.8
+title: Modules, packages and environments
+npc: tobias
+location: research
+estimated_minutes: 80
+
+ticket:
+  subject: It works on one desk
+  summary: >-
+    Tobias copied the month-end script to his laptop and it died on the first import, then again inside a
+    different pandas. Turn the firm's functions into a package, say exactly what it depends on, and check
+    a machine against that list before anything runs.
+  dialog:
+    - who: tobias
+      text: "I ran your month-end script on my laptop on the train. It stopped at line one. ModuleNotFoundError: no module named vh. I had copied the script. Apparently the script is not the whole of it."
+    - who: player
+      text: "It imports the firm's return functions from another file. That file stayed on my machine."
+    - who: tobias
+      text: "So Dev sent me the other file, and it stopped at line forty instead, somewhere inside pandas. He says my laptop has a different pandas from yours. I had not realised pandas came in vintages."
+    - who: tobias
+      text: "I do not want analytics that work on one desk. I want to be told exactly what the code needs, and I want to be told before it starts if my machine does not have it."
+    - who: player
+      text: "A package everyone imports, a pinned list of what it depends on, and a check that compares the list with the machine."
+    - who: tobias
+      text: "Then we agree. Dev has put the shared functions in a folder called vh. Start there. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.modules
+    prompt: "This file is run directly. Two import forms, then two names. What does it print? Type the output exactly, one line per line."
+    code: |
+      import math
+      from math import sqrt as root
+
+      print(math.floor(2.7), root(49.0))
+      print(__name__, math.__name__)
+    answer: |
+      2 7.0
+      __main__ math
+    explain: >-
+      `import math` binds the module itself, so its functions are reached through the dot:
+      `math.floor(2.7)` is 2. `from math import sqrt as root` binds one function under a new name, so
+      `root(49.0)` calls `math.sqrt` and gives 7.0, a float. Every module has a `__name__`. In the file
+      that was run directly it is `"__main__"`; in an imported module it is the name it was imported under,
+      here `math`.
+  - id: q2
+    type: mcq
+    concept: py.modules
+    prompt: "Two files sit in the same folder. You run `python report.py`. What is printed?"
+    code: |
+      # ---- fees.py ----
+      def annual_fee(value, rate=0.01):
+          return value * rate
+
+      print("fees says:", __name__)
+      if __name__ == "__main__":
+          print("checking:", annual_fee(200_000))
+
+      # ---- report.py ----
+      import fees
+
+      print("report says:", __name__)
+    options:
+      - "`report says: __main__` only, because importing a module defines its functions without running it"
+      - "`fees says: fees`, then `report says: __main__`"
+      - "`fees says: __main__`, then `checking: 2000.0`, then `report says: __main__`"
+      - "`fees says: fees`, then `checking: 2000.0`, then `report says: report`"
+    answer: 1
+    explain: >-
+      Importing `fees` runs the whole of fees.py, so its top-level `print` executes, and inside an imported
+      module `__name__` is the module's name: `fees`. The guarded block is skipped, because `__name__` is
+      not `"__main__"` there. Then report.py continues; it is the file that was run directly, so its own
+      `__name__` is `"__main__"`. The unguarded print in fees.py is exactly the kind of line that ends up
+      in a colleague's output uninvited.
+  - id: q3
+    type: numeric
+    concept: py.pip
+    prompt: "Dev's requirements file is shown. How many packages does it pin to an exact version?"
+    code: |
+      numpy==2.2.6
+      pandas>=2.0
+      scipy
+      matplotlib==3.10.9   # charts for the committee pack
+      # pytest==9.0.0
+    answer: 2
+    explain: >-
+      Two: numpy and matplotlib. `pandas>=2.0` is a range, so a new machine gets whichever pandas is newest
+      on the day it is set up. `scipy` with no version is the same wish with nothing to limit it. The
+      pytest line is a comment and installs nothing. Only `name==version` records what the code was
+      actually tested with, and the comment after the matplotlib pin does not weaken it.
+  - id: q4
+    type: mcq
+    concept: py.packages
+    prompt: "Your project folder holds `report.py` and a folder `vh` containing `__init__.py` and `returns.py`, which defines `simple_return`. You run `python report.py`. Which line in report.py makes `simple_return(100, 110)` work?"
+    options:
+      - "`import returns`"
+      - "`from vh.returns import simple_return`"
+      - "`import vh`"
+      - "`from vh import returns.simple_return`"
+    answer: 1
+    explain: >-
+      The module's full name is `vh.returns`: package, dot, module. `import returns` fails with
+      ModuleNotFoundError, because no folder on `sys.path` contains a `returns.py`; it lives one level down,
+      inside `vh`. `import vh` succeeds but binds only the package, so the bare name `simple_return` is
+      still undefined. The last option is not valid Python: after `import` comes a name, not a dotted path
+      into a module.
+  - id: q5
+    type: mcq
+    concept: py.venv
+    prompt: "Camille's new laptop has Python and no third-party packages. There, `sys.prefix` and `sys.base_prefix` print the same folder. Dev's requirements file contains the single line `pandas`. She runs `pip install -r requirements.txt`. What does she get?"
+    options:
+      - "The version of pandas that Dev had, in a new virtual environment"
+      - "The newest pandas available that day, installed into the laptop's base Python, where every other project on the machine will also see it"
+      - "An error, because the line has no version"
+      - "Nothing: pandas is part of the standard library"
+    answer: 1
+    explain: >-
+      Equal prefixes mean Python is not running in a virtual environment, so packages go into the base
+      installation's single `site-packages`, shared by everything on the laptop. And a line with no version
+      asks for whatever is newest when the command is run, which need not be what the code was tested
+      with. Two separate faults, and both are invisible until something breaks: no isolation, and no pin.
+      Some system Pythons now refuse to install into the base installation at all, for exactly this
+      reason.
+
+explore:
+  intro: |
+    **An import is a search.** The playground starts with the firm's package, `vh`, already in your
+    workspace. Run the starter and read what it prints: the name each file runs under, the file a module was
+    loaded from, the folders Python searches, and whether this Python is a virtual environment. On this
+    workstation your workspace is the last folder searched; on your own machine the folder of the script
+    you run comes first.
+
+    Nothing here is graded. Three experiments are waiting; each is detected automatically when you run code
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: "Reproduce the error Tobias saw, and catch it. Inside a `try`, write `import vh.attribution`. In `except ModuleNotFoundError as error:`, store `str(error)` in a variable called `missing` and print it."
+      insight: >-
+        `No module named 'vh.attribution'`. Python found the package `vh` and then found no `attribution`
+        inside it. On Tobias's laptop the same error named `vh` itself, because the folder had never been
+        copied. The message always tells you which link of the dotted name was missing, and the fix is
+        always about where files are, never about the line that failed.
+    - id: e2
+      prompt: "A module is only a file, so make one. Add `from pathlib import Path`, write the text `BASE_CURRENCY = 'USD'` to a file called `house_rules.py` with `Path(\"house_rules.py\").write_text(...)`, then `import house_rules` and print `house_rules.BASE_CURRENCY`."
+      insight: >-
+        You created a text file whose name ends in `.py`, and Python imported it, because your workspace is
+        one of the folders on `sys.path`. Nothing else was needed. The file is the module, and every name
+        assigned at its top level became an attribute of it.
+    - id: e3
+      prompt: "Ask this environment what it has installed. Add `from importlib.metadata import version`, store `version(\"numpy\")` in a variable called `numpy_version` and print it."
+      insight: >-
+        That text is a fact about this environment, not about NumPy. Tobias's laptop gives a different
+        answer to the same question, which is the whole of his second failure. A pinned requirements file
+        is nothing more than this answer, written down at the moment the code was known to work.
+
+capability:
+  id: firm_package
+  name: The vh package
+  description: >-
+    The firm's calculations live in one importable package with a pinned list of what it depends on, and
+    any machine can be checked against that list before a line of analysis runs.
+
+debrief:
+  - who: tobias
+    text: "I ran your check on my laptop before anything else. Three lines told me what was wrong with the machine. Not with your code. With the machine. That is the first time software has apologised to me in advance."
+  - who: tobias
+    text: "Naledi imported your risk module this morning without asking anyone where it was. I take that as the measure of a package: nobody had to be told."
+  - who: tobias
+    text: "Dev is on leave next week and the morning position load cannot go with him. He will want a word."

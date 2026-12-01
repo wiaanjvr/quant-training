@@ -1,0 +1,33 @@
+id: R.a5_11_sector_as_paid
+title: Dividends by sector, as it was then
+type: review
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.star_schema]
+brief: |
+  > Naledi wants last year's income attribution for the 2024 review: dividends received in 2024, in US
+  > dollars, by sector. Lowther Offices was reclassified from Industrials to Real Estate at the start of
+  > 2025, and the 2024 review has to show it where it was in 2024. The data team built a little dividend
+  > star for exactly this. D.R.
+
+  The star is in your database: `fact_dividend` (one row per dividend received: `transaction_id`, `date`,
+  `account_id`, `security_key`, `amount_usd`) and `dim_security` (`security_key`, `ticker`, `name`,
+  `sector`, `valid_from`, `valid_to`), in which Lowther Offices (`LWO`) has two rows, one for each
+  classification. Return `sector` and `dividends_usd` (unrounded) for dividends dated in 2024, with each
+  dividend counted once, under the sector its security had when it was paid. One row per sector that
+  received dividends, ordered by `sector`. Column names and row order are checked.
+acceptance:
+  - "One row per sector, ordered by sector, columns `sector` and `dividends_usd`"
+  - "Lowther Offices' 2024 dividends count under Industrials, once"
+  - "The total equals all 2024 dividends in US dollars"
+hints:
+  - "The fact already records which dimension row was true when each dividend was paid. What does joining on `ticker` do when a ticker has two rows?"
+  - "Join `fact_dividend` to `dim_security` on `security_key`, filter the 2024 dates, `GROUP BY sector`."
+  - "`SELECT s.sector, SUM(f.amount_usd) AS dividends_usd FROM fact_dividend AS f JOIN dim_security AS s ON s.security_key = f.security_key WHERE f.date BETWEEN '2024-01-01' AND '2024-12-31' GROUP BY s.sector ORDER BY s.sector`"
+debrief: >-
+  The surrogate key did the work. Each fact was pointed at the dimension row that was true on its date when
+  it was loaded, so the question "as classified then" is an ordinary join. Join on the ticker instead and
+  Lowther's dividends appear under both sectors, a fan-out of exactly one company; read the sector from
+  today's `securities` table and they move to Real Estate, which is right for 2025 and wrong for the review.

@@ -1,0 +1,149 @@
+id: A2.B1.part3
+title: "Part 3: The audit trail and the statement"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+quality: {docstrings: true}
+concepts: [py.decorators, py.context_managers, py.type_hints, fin.portfolio_weights, fin.simple_return]
+revisits: [py.functools_wraps, py.contextlib, py.fstrings, py.exceptions]
+brief: |
+  One valuation is not yet one answer. When Ingrid asks which analytics ran last night, with what result
+  and how long they took, somebody has to be able to tell her; and the three desks still each lay out
+  their own statement. Tobias's specification for the last part:
+
+  > **`audit_trail(path)`** is a context manager. Inside `with audit_trail(path):` the trail is open, and
+  > every call to an audited function appends one line to the text file at `path`. When the block ends,
+  > whether it finishes or raises, the trail is retired and the file is closed; an exception raised inside
+  > the block reaches the caller unchanged. A trail **appends**: a file that already has entries keeps
+  > them. Each entry is on disk as soon as its call has finished, so that a run which dies leaves a record
+  > of how far it got. If a trail is opened inside another, the inner one receives the entries until it
+  > closes, and then the outer one resumes. What `as` binds is yours to choose.
+  >
+  > **`audited`** is a decorator, applied bare: `@audited`. The decorated function behaves exactly as it
+  > did: the same positional and keyword arguments, the same result, the same exceptions, the same
+  > `__name__` and `__doc__`. While a trail is open, each call writes one JSON object on its own line with
+  > exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `function` | the function's name |
+  > | `status` | `"ok"` if it returned, `"error"` if it raised |
+  > | `error` | `null`, or the name of the exception's class |
+  > | `seconds` | how long the call took, as a float |
+  >
+  > A call that raises is recorded and the exception then continues to the caller. With no trail open, an
+  > audited function runs as an ordinary function and records nothing.
+  >
+  > **`statement(portfolio, rates, previous_value=None)`** is audited, and returns the valuation statement
+  > as **one string**, lines separated by `"\n"`, no newline at the end. For the Okafor Family Trust (the
+  > feed in your workspace, valued in dollars at the rates in the starter, with
+  > `previous_value=2_780_000.00`) it is exactly:
+  >
+  > ```text
+  > Okafor Family Trust: valuation in USD
+  > bond            818,643.00    28.9%
+  > cash            139,640.00     4.9%
+  > equity        1,402,378.50    49.5%
+  > fund            472,710.00    16.7%
+  > total         2,833,371.50   100.0%
+  > change since previous valuation: +1.92%
+  > ```
+  >
+  > The first line is the portfolio's name, then `: valuation in `, then its base currency. Then one line
+  > per asset class held, in alphabetical order, and a `total` line. Each of those lines has three
+  > columns with no separator between them:
+  >
+  > | Column | Width | Aligned | Content |
+  > |---|---|---|---|
+  > | label | 10 | left | the asset class, or `total` |
+  > | value | 16 | right | base-currency value, thousands separators, two decimals |
+  > | weight | 9 | right | share of the total, as a percentage with one decimal |
+  >
+  > The last line appears only when `previous_value` is given: the portfolio's value at the previous
+  > valuation, in base currency. The change is the simple return from that value to this one, shown as a
+  > signed percentage with two decimals (`+1.92%`, `-3.20%`). A `previous_value` that is not positive is
+  > a `ValueError`, and so is a portfolio whose total value is zero: there is nothing to state.
+  >
+  > State in the docstring what that last line is not. It is the change in value. It is not investment
+  > performance, because money paid in or withdrawn moves it too.
+  >
+  > Type hints on the public functions, as before.
+  >
+  > T.H.
+
+  The starter contains the reference solutions to parts 1 and 2. When the checks pass, three questions
+  follow about decisions you made along the way.
+acceptance:
+  - "An audited function is indistinguishable from the original to its callers, including its name and docstring"
+  - "Inside `with audit_trail(path)`, each audited call appends one JSON line with `function`, `status`, `error` and `seconds`; failures are recorded and re-raised"
+  - "Outside a trail nothing is recorded; a trail closes and is retired even when the block raises; an existing file is appended to"
+  - "`statement` matches the specified layout exactly, adds the change line only when `previous_value` is given, and is itself audited"
+hints:
+  - "There are two separate mechanisms here and one piece of shared knowledge between them. The decorator needs to know, at the moment a function is called, whether a trail is open and where to write. The context manager is what opens and closes it. Decide where that shared knowledge lives, and what must happen to it when a block ends badly."
+  - "A decorator is a function that takes a function and returns a wrapper; `functools.wraps` copies the original's name and docstring on to the wrapper, and `*args, **kwargs` pass every argument through. `try` / `except` / `finally` lets the wrapper note a failure, re-raise it with a bare `raise`, and record the call either way. `time.perf_counter()` measures elapsed time. `contextlib.contextmanager` turns a generator with one `yield` into a context manager, and a `try` / `finally` around that `yield` is what makes the exit certain. Opening a file with mode `\"a\"` appends."
+  - "Keep a module-level list of open trail files, used as a stack. `audit_trail` opens the file for appending inside a `with`, pushes it on the list, yields inside `try`, and pops it in `finally`. The wrapper made by `audited` checks whether the list is empty: if so it simply calls the function; otherwise it notes the start time, calls the function inside `try`, records the exception's class name in `except` before re-raising, and in `finally` writes one `json.dumps` line to the last trail on the list and flushes it. For the statement, get the total and the exposure by asset class from the portfolio, build a list of lines with one f-string format for label, value and weight, add the change line if a previous value was given, and join with newlines."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.composition
+    prompt: "A fund has holdings and can total them. A portfolio has positions and can total them. A colleague proposes `class Fund(Portfolio)` so that the fund inherits `value` and `exposure` instead of repeating the idea. What is the strongest objection?"
+    options:
+      - "Inheritance is slower than composition, and the nightly run is already slow"
+      - "Inheriting says a fund IS a portfolio, so every fund would also promise a name, a base currency, `add` and `weights(rates)`, and could be passed wherever a client portfolio is expected. A fund is an instrument that HAS holdings; if the two share a calculation, share it as a function both call"
+      - "Python does not allow a class to inherit from both `Instrument` and `Portfolio`"
+      - "There is no objection: less code is always the better design"
+    answer: 1
+    explain: >-
+      Inheritance is a promise about substitutability, not a way of borrowing code. A `Fund(Portfolio)` could
+      be handed to the statement function, added to after it was priced, and asked for weights in a base
+      currency it does not have. None of that is true of a fund, and the frozen, validated instrument you
+      built in part 1 would have inherited a mutable container's interface. What the two genuinely share is
+      one small calculation, the sum of some positions' market values, and that is shared by both having
+      positions and asking them. Python does allow multiple inheritance; that it is permitted is not a
+      reason. Speed is not the issue either.
+  - id: u2
+    type: mcq
+    concept: py.pydantic_models
+    prompt: "`position_from_record` refuses a bond record with a negative clean price and the load stops. Dev suggests an alternative: accept every record, and have `Portfolio.value` skip any position whose value looks wrong, so that one bad line never holds up month end. Why does the library validate at the boundary instead?"
+    options:
+      - "Because validating inside `value` would make valuation slower"
+      - "Because a record refused at the boundary is refused once, with its line number, before anything depends on it; after that every object in the library is known to be valid and no method has to check or guess. Skipping inside `value` produces a total that looks plausible, is wrong, and says nothing"
+      - "Because Pydantic can only be used on dictionaries, not on objects"
+      - "Because the custodian is contractually responsible for the data, so the error should be visible to them"
+    answer: 1
+    explain: >-
+      Validation at the boundary buys an invariant: if a `Position` exists, it is valid. Every later
+      function can then be simple, and the three desks cannot disagree about what to do with a bad record
+      because none of them ever sees one. Dev's version moves the decision into every calculation and makes
+      the failure silent: the portfolio is quietly valued without one of its bonds, the number goes to the
+      family, and nothing anywhere records that a line was dropped. A load that stops and names line 4,117
+      is an inconvenience. A valuation that is missing a holding is the incident this library was
+      commissioned to prevent.
+  - id: u3
+    type: mcq
+    concept: py.optimisation
+    prompt: "Profiling the nightly run shows time going into `Portfolio.value(rates)`, which several reports call for the same portfolio. Dev proposes storing the result on the portfolio after the first call and returning the stored number from then on. What would that silently break?"
+    options:
+      - "Nothing, provided the stored value is a float"
+      - "The value depends on things that change after the first call: `add` can put a new position into the portfolio, and the next call may be made with different rates. The stored number would be returned for inputs it was not computed from, with no error. Caching is safe only for a pure function of unchanging inputs, such as a frozen bond's accrued interest"
+      - "The audit trail, because cached calls take less time and `seconds` would be wrong"
+      - "Type checking, because the method would sometimes return a cached value and sometimes a computed one"
+    answer: 1
+    explain: >-
+      A cache is a claim that the answer cannot have changed. For `value` that claim is false twice over:
+      the portfolio is a mutable container, and `rates` is an argument that differs from one call to the
+      next (tomorrow's rates, or a different base). Storing the first answer returns yesterday's valuation
+      for today's question, and nothing fails: the number is merely wrong. Compare the instruments, which
+      you made immutable: a frozen bond's accrued interest depends only on fields that can never change, so
+      it could be cached safely, though it is too cheap to be worth it. The honest fixes are to compute the
+      value once in the caller and pass it on, or to cache with a key that includes everything the answer
+      depends on. Measure first; then make sure the faster answer is still the right one.
+debrief: >-
+  You have built the three layers of any dependable financial library: a validated model, calculations that
+  each exist once, and a record of what ran. Notice how little the layers know about each other. The audit
+  decorator has never heard of a portfolio; the statement has never heard of a bond. That is what lets
+  Naledi add bullion, or Ingrid audit her own risk functions, without anyone editing your code. One caution
+  travels with the last line of the statement: a change in value is not a return on investment whenever
+  money has moved in or out, and the library should never be quoted as if it measured performance. That
+  calculation, done properly, is waiting for you in the finance track.

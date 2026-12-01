@@ -1,0 +1,83 @@
+id: A4.1.implement
+title: The screen nobody else can read
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+quality: {docstrings: true, required: true}
+concepts: [se.clean_code, se.refactoring, se.linting]
+revisits: [py.comprehensions, py.type_hints, py.pure_functions]
+brief: |
+  The first page of Tobias's review is about twenty lines of Screener v0: the quality screen that Research
+  has relied on every Monday since you wrote it. It has never given a wrong answer. His notes:
+
+  > I can run `chk`. I cannot read it. I do not know what `d` is, why 15 matters, or which of five nested
+  > conditions I am inside by the time I reach the bottom. Before anyone extends this screen I want it
+  > rewritten so that I can review it in one reading, and I want proof that it still gives the answers it
+  > gives today.
+  >
+  > 1. **Names.** `chk` becomes `passes_screen(company)` and `chk_all` becomes `shortlist(companies)`. The
+  >    old names go.
+  > 2. **Limits.** The three thresholds become module-level constants: `MAX_PE`, `MAX_DEBT_TO_EQUITY` and
+  >    `MIN_MARKET_CAP_M`. No function may contain the numbers themselves.
+  > 3. **Shape.** `passes_screen` uses guard clauses: no `if` inside another `if`. `shortlist` is a list
+  >    comprehension, not a loop over positions.
+  > 4. **Contract.** Both functions have a docstring and type hints on their parameter and return value.
+  > 5. **Nothing for a linter to find.** No unused import, no `!= None`, no `== True`, no one-letter
+  >    names.
+  > 6. **Same behaviour.** Every company gets the answer it gets now, including a company whose P/E is
+  >    undefined and one that sits exactly on a limit. The records keep their keys; other systems produce
+  >    them.
+  >
+  > T.H.
+
+  The starter is the code as he reviewed it, followed by a **safety net**: eight companies and the answers
+  the original gives for them. Press Run now and it prints that behaviour is unchanged. Work in small
+  steps, one kind of change at a time, and run after each. The net calls the functions by name, so it
+  needs the same rename the code gets.
+
+  In this module a submission does not pass while Tobias's review still raises notes, whatever the checks
+  say.
+acceptance:
+  - "`passes_screen(company)` and `shortlist(companies)` return exactly what `chk` and `chk_all` returned; the old names no longer exist"
+  - "`MAX_PE`, `MAX_DEBT_TO_EQUITY` and `MIN_MARKET_CAP_M` hold the limits, and no function contains 15, 1.5 or 500"
+  - "`passes_screen` has no `if` nested inside another; `shortlist` is a comprehension"
+  - "Both functions have docstrings and type hints, and the review raises no notes"
+hints:
+  - "Which of the six notes can change what the code does if you get it wrong, and which cannot? Renaming something everywhere is safe. Inverting a condition is not. Do the safe changes first, so that the safety net is green when you start the risky one."
+  - "The tools are a rename, three module-level constants written in capitals, guard clauses (an early `return False` for each reason to reject), `is None` in place of a comparison with `None`, and a list comprehension with a condition. Type hints go on the `def` line: `company: dict` and `-> bool`."
+  - "Work in this order, running the safety net after each step. Rename the two functions and their parameters, in the safety net as well. Remove the unused import. Introduce the three constants above the functions and use them in the conditions. Then flatten `passes_screen` one level at a time: take the outermost condition, invert it, return False if the inverted condition holds, and move everything that was inside it back to the left margin. Finally replace the body of `shortlist` with a comprehension that keeps the ticker of each company for which `passes_screen` is true, and add docstrings and hints."
+  - |
+    ```
+    passes_screen(company):
+        if the P/E is missing:              reject
+        if the P/E is not above zero:       reject
+        if the P/E is above MAX_PE:         reject
+        if debt to equity is above its limit: reject
+        accept exactly when market cap is at least its limit
+
+    shortlist(companies):
+        [ticker of company, for each company, if passes_screen(company)]
+    ```
+    Each inverted condition must reject exactly what the original rejected: the opposite of `<=` is `>`.
+  - |
+    ```python
+    MAX_PE = 15.0  # a price/earnings ratio above this is too expensive for the quality screen
+
+
+    def passes_screen(company: dict) -> bool:
+        """True if a company is profitable, not expensive, not over-borrowed and large enough."""
+        if company["pe"] is None:
+            return False
+        if company["pe"] <= 0:
+            return False
+        if company["pe"] > MAX_PE:
+            return False
+        ...
+    ```
+    The remaining two conditions follow the same pattern, and `shortlist` is one line.
+debrief: >-
+  Read the two versions side by side. The new one is barely shorter. What changed is that each line can be
+  judged on its own: a reviewer can stop at `company["pe"] > MAX_PE` and ask whether fifteen is the right
+  limit, which is an investment question, instead of working out which branch they are in, which is not.
+  Notice also the order you worked in. The renames could not break anything; the inverted conditions could,
+  and the two recorded companies sitting exactly on a limit were there to catch you if they did.

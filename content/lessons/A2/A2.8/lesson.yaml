@@ -1,0 +1,200 @@
+id: A2.8
+title: "Context managers: resources that always close"
+npc: dev
+location: quant_lab
+estimated_minutes: 85
+
+ticket:
+  subject: Half a holdings file and a lock nobody released
+  summary: >-
+    A crashed overnight job left the holdings file half-written and locked, and the morning load waited two
+    hours for a job that was already dead. Make clean-up something code cannot leave without doing.
+  dialog:
+    - who: dev
+      text: "Two hours. That is what last night cost me, and I still had to tell Naledi that her morning positions were late."
+    - who: player
+      text: "What happened?"
+    - who: dev
+      text: "The overnight valuation crashed on a row with no price. Fine, jobs crash. But it was holding the lock on the holdings file when it went, and it had already written half of the new one. This morning's load saw the lock, assumed something was still running, and waited politely for a job that had been dead since midnight."
+    - who: dev
+      text: "The lines that close the file and remove the lock were there. They were underneath the line that blew up, so they never ran."
+    - who: dev
+      text: "I do not want code that remembers to tidy up. I want code that cannot leave without tidying up. Files, locks, the cash ledger, all of it. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.context_managers
+    prompt: "A block raises half-way through. What does this print? Type the output exactly, one word per line."
+    code: |
+      class Vault:
+          def __enter__(self):
+              print("open")
+              return self
+
+          def __exit__(self, exc_type, exc, tb):
+              print("close")
+
+      try:
+          with Vault():
+              print("work")
+              raise ValueError("bad row")
+      except ValueError:
+          print("handled")
+    answer: |
+      open
+      work
+      close
+      handled
+    explain: >-
+      `__enter__` runs first, then the block. When the block raises, Python calls `__exit__` before the
+      exception goes anywhere, so `close` is printed before `handled`. This `__exit__` has no `return`,
+      so it returns `None`, which is not true, and the ValueError continues to the `except` clause
+      outside. The clean-up happened and the error was not hidden: that combination is the purpose of
+      `with`.
+  - id: q2
+    type: mcq
+    concept: py.context_managers
+    prompt: "This `__exit__` returns `True`. What is printed?"
+    code: |
+      class Quiet:
+          def __enter__(self):
+              return self
+
+          def __exit__(self, exc_type, exc, tb):
+              return True
+
+      with Quiet():
+          total = 1 / 0
+          print("computed")
+      print("finished")
+    options:
+      - "computed, then finished"
+      - "finished"
+      - "Nothing: the ZeroDivisionError stops the program"
+      - "computed"
+    answer: 1
+    explain: >-
+      The division raises, so the rest of the block is skipped and `computed` is never printed. `__exit__`
+      returns `True`, which tells Python the exception has been dealt with, and execution resumes after
+      the `with`: `finished`. Nothing reports that the block failed, and `total` was never assigned. A
+      context manager that returns `True` for every error makes a crashed valuation look like a
+      successful one.
+  - id: q3
+    type: mcq
+    concept: py.contextlib
+    prompt: "A generator-based context manager with no `try/finally`. What is printed?"
+    code: |
+      from contextlib import contextmanager
+
+      @contextmanager
+      def locked(name):
+          print("lock", name)
+          yield
+          print("unlock", name)
+
+      try:
+          with locked("holdings"):
+              raise RuntimeError("crash")
+      except RuntimeError:
+          print("caught")
+    options:
+      - "lock holdings, unlock holdings, caught"
+      - "lock holdings, caught"
+      - "lock holdings, caught, unlock holdings"
+      - "caught"
+    answer: 1
+    explain: >-
+      The block's exception is raised inside the generator, at the `yield`. Nothing there catches it, so
+      the generator ends at that line and `unlock holdings` never runs. The lock is left in place on
+      precisely the occasion it most needed removing, which is last night's incident in six lines.
+      Wrapping the `yield` in `try` with the release in `finally` makes the release run on every way out.
+  - id: q4
+    type: numeric
+    concept: py.context_managers
+    prompt: "A `sqlite3` connection used with `with` is a transaction. What number does this print?"
+    code: |
+      import sqlite3
+
+      conn = sqlite3.connect(":memory:")
+      conn.execute("CREATE TABLE trades (ticker TEXT, quantity INTEGER)")
+      try:
+          with conn:
+              conn.execute("INSERT INTO trades VALUES ('HLX', 100)")
+              conn.execute("INSERT INTO trades VALUES ('ORB', 250)")
+              raise ValueError("price missing")
+      except ValueError:
+          pass
+      with conn:
+          conn.execute("INSERT INTO trades VALUES ('VHG', 40)")
+      print(conn.execute("SELECT COUNT(*) FROM trades").fetchone()[0])
+    answer: 1
+    tolerance: 0
+    explain: >-
+      One. The first block inserted two rows and then raised, so the connection's `__exit__` rolled the
+      transaction back and both rows were undone together. The second block completed, so its single row
+      was committed. Note that the connection is still open and usable after the first `with`: for a
+      `sqlite3` connection, `with` means commit or roll back. It does not mean close.
+  - id: q5
+    type: predict
+    concept: py.contextlib
+    prompt: "`suppress` swallows one named exception. What does this print? Type the output exactly."
+    code: |
+      from contextlib import suppress
+
+      prices = {"HLX": 84.2}
+      with suppress(KeyError):
+          print(prices["ORB"])
+          print("looked up")
+      print("carried on")
+    answer: "carried on"
+    explain: >-
+      The lookup raises KeyError before anything is printed. `suppress(KeyError)` swallows it, but
+      swallowing does not resume the block: the rest of the block is abandoned and execution continues
+      after the `with`. Only `carried on` is printed. `suppress` suits clean-up that may find nothing to
+      clean. Used around a calculation it produces a missing answer and no explanation.
+
+explore:
+  intro: |
+    **Three context managers, three ways for a block to end.** The playground has a class that records
+    how its block was left, a generator-based lock with a fault that only a crash reveals, and a two-account
+    cash ledger in an in-memory database.
+
+    Nothing here is graded. Three experiments are waiting; each is detected automatically when you run code
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: "Add a second block, `with Tracked(\"report\"):`, whose body raises `ValueError(\"bad row\")`. Wrap the whole `with` in `try`/`except ValueError` so that the script carries on, then print `events`."
+      insight: >-
+        `exit report (ValueError)` is in the list: `__exit__` ran, was told what had gone wrong, and, because
+        it returned False, let the error continue to your `except`. This is `try/finally` that nobody can
+        forget to write, because it lives in the object and not in the code that uses it.
+    - id: e2
+      prompt: "Break `locked`, then mend it. Raise an error inside a `with locked(\"holdings.csv\"):` block, catch it outside, and print `locks`: the file is still locked. Now wrap the `yield` in `try`/`finally` so that the lock is always released, and run again."
+      insight: >-
+        Without `finally`, the line after `yield` is skipped whenever the block raises, so the lock outlives
+        the crash that should have released it. With it, the release runs on every way out. In a
+        generator-based context manager, anything that must happen belongs in `finally`.
+    - id: e3
+      prompt: "Interrupt a transfer. Inside one `with conn:` block, execute `DEBIT`, then raise `RuntimeError(\"power cut\")` before `CREDIT` can run. Catch the error outside the block and store `balances()` in `after_crash`."
+      insight: >-
+        Both balances are exactly as they were. The debit happened, and you can print `balances()` inside
+        the block to see it, and was then undone when the block raised. Money left the cash account and
+        was put back, as one unit with the credit that never ran. The connection is still open afterwards:
+        this `with` governs the transaction, not the connection.
+
+capability:
+  id: guaranteed_cleanup
+  name: Clean-up guarantees
+  description: >-
+    Locks that are always released, files that are replaced whole or not at all, ledger postings that commit
+    together or roll back together, and temporary changes that are always undone, whatever goes wrong
+    inside the block.
+
+debrief:
+  - who: dev
+    text: "I killed the valuation job on purpose last night. Twice. Both times the old holdings file was still there in the morning, whole, with no lock beside it."
+  - who: dev
+    text: "Naledi's transfers either happen or they do not. The ledger has agreed with the custodian to the cent for a week, and nobody has had to notice anything."
+  - who: dev
+    text: "Ingrid says her stress tests no longer leave the price book looking like the end of the world. She also said thank you, which I am told is rare. Keep the memory graphs handy: Naledi has a question about lists that change when nobody touched them."

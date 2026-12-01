@@ -1,0 +1,80 @@
+id: A3.5.implement
+title: One column per company, one row per month-end
+type: data
+brief_mode: guided
+npc: tobias
+concepts: [ds.pandas_reshape, ds.pandas_resample, ds.pandas_pct_change]
+revisits: [ds.pandas_index, fin.simple_return, fin.compounding]
+datasets: [v1/market/prices.csv]
+limits: {check_s: 5}
+brief: |
+  The vendor's file `prices.csv` is in your workspace: one row per company per business day, 46,980 rows,
+  with the columns `date`, `ticker`, `close` and `volume`. Tobias's monthly performance pack needs the
+  opposite shape: one column per company, one row per month-end, and the return over each month. Write the
+  four steps as four functions, each taking the previous one's result.
+
+  **`to_wide(prices)`**
+  `prices` is the long table as `pd.read_csv` gives it; its `date` column may be text or may already be
+  dates. Return a DataFrame of closing prices with one row per date and one column per ticker:
+  - the index is a `DatetimeIndex` named `date`, in ascending order (convert with `pd.to_datetime`);
+  - the columns are the tickers in alphabetical order;
+  - the values are the closes.
+
+  Use `pivot`, not `pivot_table`: if the same company appears twice on one date, the function must raise
+  the `ValueError` that `pivot` raises. Do not change `prices`: convert the dates on a copy.
+
+  **`month_end_prices(wide)`**
+  The last close of every calendar month, from `wide.resample("ME").last()`. The index labels are calendar
+  month-ends: March 2024 is labelled 31 March even though the last trading day was Friday 29 March, and
+  its row holds that Friday's closes.
+
+  **`monthly_returns(month_end)`**
+  The simple return of every company from one month-end to the next, as a decimal, using
+  `pct_change(fill_method=None)`. Drop the first row, which has no earlier month-end to compare with. A
+  company with no month-end price must get `NaN` for that month and the next, never `0.0`.
+
+  **`to_long(returns)`**
+  The report database stores returns one row per month per company. Given the frame `monthly_returns`
+  returns (its index is named `date`), return a DataFrame with exactly the columns `month`, `ticker` and
+  `monthly_return`, one row for every month and company, sorted by `month` and then `ticker`, with a fresh
+  index `0, 1, 2, ...`. `melt` or `stack` will do it.
+
+  Use **Run** to try the chain on `prices.csv`, and **Submit** when you want it assessed.
+acceptance:
+  - "`to_wide` returns 783 rows and 60 columns with a sorted `DatetimeIndex`, does not change its input, and raises `ValueError` on a duplicated date and ticker"
+  - "`month_end_prices` returns 36 rows labelled with calendar month-ends, each holding the month's last close"
+  - "`monthly_returns` returns 35 rows of month-end to month-end returns, with `NaN` (never 0.0) where a month-end price is missing"
+  - "`to_long` returns 2,100 rows with the columns `month`, `ticker`, `monthly_return`, sorted by month then ticker"
+hints:
+  - "Every step changes either the shape of the table or the frequency of its rows. Which steps change the shape, and which change the frequency?"
+  - "`pd.to_datetime` turns the date column into dates, `DataFrame.pivot(index=..., columns=..., values=...)` turns rows into columns, `resample(\"ME\").last()` keeps the last value of each month, `pct_change(fill_method=None)` gives period returns, and `melt` (after `reset_index`) turns columns back into rows."
+  - "`to_wide`: copy the frame, convert its `date` column, pivot with the dates as the index, the tickers as the columns and the closes as the values, and sort the index. `monthly_returns`: compute `pct_change(fill_method=None)` on the month-end prices and drop the first row with `.iloc[1:]`. `to_long`: move the index back into a column with `reset_index`, `melt` everything except that column, rename it to `month`, sort, and reset the index."
+  - |
+    ```
+    to_wide:
+        frame = a copy of prices
+        frame's date column = the dates, converted
+        wide = frame pivoted: index date, columns ticker, values close
+        give back wide sorted by its index
+
+    to_long:
+        table = returns with its index turned into a column called date
+        long = table melted: id column date, other columns become (ticker, monthly_return)
+        rename date to month, sort by month and ticker, number the rows afresh
+    ```
+  - |
+    ```python
+    def to_wide(prices):
+        frame = prices.copy()
+        frame["date"] = pd.to_datetime(frame["date"])
+        return frame.pivot(index="date", columns="ticker", values="close").sort_index()
+    ```
+    `month_end_prices` and `monthly_returns` are one line each; `to_long` is `reset_index`, `melt`,
+    `rename`, `sort_values` and `reset_index(drop=True)` in a chain.
+debrief: >-
+  Look at the first row of your month-end table: 30 November 2023 holds the close of the 30th, but the
+  return for November is missing, because the data begins on 1 November and there is no October month-end
+  to measure from. A return needs two prices, and a month-end return needs two month-ends. The other thing
+  worth noticing is what you did not do: you never averaged or added up daily returns. The month-end return
+  comes from the month-end prices, and the 35 of them compound exactly to the whole period's return, which
+  one of the checks confirmed.

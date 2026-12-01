@@ -1,0 +1,29 @@
+id: R.a5_5_volume_against_average
+title: Is today's volume unusual?
+type: review
+brief_mode: specified
+npc: naledi
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.window_frames]
+brief: |
+  > Before I trade HVU or KGN I look at whether today's volume is out of the ordinary. Out of the ordinary
+  > against the days before today, mind: a spike should not be allowed to raise its own yardstick. N.D.
+
+  From `prices` in `firm.db`, return one row for each of `HVU` and `KGN` on every trading day, with the
+  columns `ticker`, `date`, `volume`, `avg_prior_20` (the average volume of the company's 20 previous
+  trading days, not counting that day; `NULL` until 20 earlier days exist) and `volume_ratio` (`volume`
+  divided by `avg_prior_20`; `NULL` where it is). Order by `ticker`, `date`. Column names, their order and
+  the row order are checked.
+acceptance:
+  - "1,566 rows: both companies on every trading day, ordered by ticker, date"
+  - "`avg_prior_20` averages the 20 days before, never the day itself, and is NULL until 20 such days exist"
+  - "Each company's average uses only its own volumes"
+hints:
+  - "A frame does not have to end at the current row. How would you describe 'the twenty rows before this one' in a ROWS frame?"
+  - "`ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING`, in a window partitioned by ticker and ordered by date, with `COUNT(*)` over the same frame to know when it is full."
+  - "Name the window with `WINDOW prior_20 AS (PARTITION BY ticker ORDER BY date ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING)`. `avg_prior_20` is `AVG(volume)` over it when `COUNT(*)` over it is 20, and NULL otherwise; the ratio divides by that column, which you can compute in a CTE first. On a company's first day the frame is empty."
+debrief: >-
+  The frame ended one row before the current one, so a day of panic selling is compared with the calm that
+  came before it instead of diluting its own benchmark. In pandas this is `rolling(20).mean().shift(1)`: the
+  same twenty days, moved down one row.

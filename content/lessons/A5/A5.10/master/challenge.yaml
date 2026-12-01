@@ -1,0 +1,106 @@
+id: A5.10.master
+title: "Assessment: the price gate"
+type: data
+brief_mode: specified
+npc: camille
+concepts: [sql.data_lineage, sql.quality_checks, sql.reconciliation]
+revisits: [sql.pipeline_stages, sql.anti_joins, ds.outlier_rules, sql.idempotent_batches, se.assertions]
+datasets: [v1/firm.db, v1/market/exports/prices_feed_with_gaps.csv]
+limits: {run_s: 10, check_s: 8, cpu_s: 60, wall_s: 90}
+brief: |
+  Client statements value every holding at the vendor's closing price. Camille has had one conversation
+  with a client about a price that did not move for a week, and does not intend to have another. Her
+  acceptance specification, agreed with Tobias:
+
+  > **`quality_gate(db_path, feed_path, batch_id)`** stands between the vendor's price file and
+  > `prices_clean`, the table client statements read. `db_path` is a copy of the firm's database; create
+  > the gate's tables by running `quality_schema.sql` (in your workspace), whose tables and columns are
+  > part of this specification.
+  >
+  > 1. **Stage** every line of the file in `feed_staging`, with the batch, the file's name (without its
+  >    folder) and the line's number (the header is line 1). An empty close is NULL.
+  > 2. **Check** the batch's lines. Each failure is one row of `quality_failures`, with the line it was
+  >    found on:
+  >
+  >    | `check_name` | Fails |
+  >    |---|---|
+  >    | `missing_row` | every weekday from the batch's first date to its last, for every ticker in the batch, with no line (no line, so `source_line` is NULL) |
+  >    | `missing_close` | a line whose close is empty |
+  >    | `duplicate_key` | every line whose date and ticker appear on more than one line |
+  >    | `unknown_ticker` | a line whose ticker is not in `securities` |
+  >    | `stale_close` | in a run of four or more consecutive lines of one ticker, in date order, with the same close, every line after the first (an empty close ends a run) |
+  >    | `price_spike` | a line whose close is more than 1.5 times both the previous and the next line's close (the ticker's adjacent lines in date order), or less than both divided by 1.5; if either adjacent line is missing or has no close, it is not a spike |
+  >
+  >    Write one `quality_report` row per check, with the number of failures and `pass` or `fail`.
+  > 3. **Publish** to `prices_clean` every staged line with a close and no failure against its line,
+  >    with its lineage: batch, file and line. Each of these replaces any price already published for
+  >    the same date and ticker, whichever batch published it.
+  >
+  > Running the gate again on a batch first removes that batch's own staging, failures, report and
+  > published prices, then does all three stages again; other batches' staging, failures and reports
+  > are never touched, and their prices change only where step 3 replaces one. Return `{"lines": ..., "published": ..., "withheld": ...}`; lines is
+  > published plus withheld, always.
+  >
+  > C.L.
+
+  The vendor's file is in your workspace. The checks also run your gate on the firm's own clean prices,
+  where nothing may fail, and on damaged copies and corrections they write themselves. This is an
+  independent assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "On the vendor's file: 2,985 lines, 2,967 published, 18 withheld (10 empty closes, 5 stale Highveld closes, 3 spikes); 15 missing rows reported"
+  - "Every published price records its batch, file and line, and that line of the file holds that price"
+  - "On the firm's clean prices for the same tickers and dates, every check passes and all 3,000 lines are published"
+  - "Running a batch twice changes nothing; a second batch replaces only its own dates and tickers"
+hints:
+  - "Two things must be true of every row in `prices_clean`: nothing found anything wrong with its line, and anyone can find that line again. Which of the three tables makes each of those possible, and what must every row of them carry?"
+  - "The rules are queries over `feed_staging`: a recursive CTE of weekdays and an anti-join for missing rows; `GROUP BY ... HAVING` or a correlated `COUNT(*)` for duplicates; `LEFT JOIN securities ... IS NULL` for unknown tickers; `LAG` and `LEAD` partitioned by ticker for runs and spikes, with a running `SUM` to number runs and `COUNT(*)` and `ROW_NUMBER()` over each run. Publishing is `INSERT ... SELECT ... WHERE NOT EXISTS (failure on this line) ON CONFLICT (date, ticker) DO UPDATE`."
+  - "Read the file with `csv.DictReader`, numbering lines from 2. In one transaction: delete the batch's staged lines and insert the new ones; delete the batch's failures and report; for each check, run its query to get (date, ticker, line) rows, insert them as failures and insert a report row with their count; delete the batch's rows from `prices_clean` and insert every staged line of the batch that has a close and whose line has no failure. Then count what was published: withheld is lines minus published."
+understanding:
+  - id: u1
+    type: mcq
+    concept: sql.quality_checks
+    prompt: "Every one of NGB's 130 lines before 18 May passes all six checks and is published. The firm's own price table shows NGB at half those prices on the same days. What does this tell you?"
+    options:
+      - "The firm's table must be wrong, because the vendor's lines passed every check"
+      - "The checks found nothing because there is nothing within the file to find: NGB split two-for-one on 18 May and the vendor never adjusted the history, so every earlier price is consistently double. Rules that compare a file with itself cannot see an error it makes consistently; reconciling against an independent source can"
+      - "The spike rule's threshold is too high and should be lowered until NGB fails"
+      - "NGB's prices are fine because they are internally consistent"
+    answer: 1
+    explain: >-
+      A passing gate means "no rule we wrote found a problem", not "the data is right". The split is
+      visible only at its boundary (a fall of almost exactly half on one day, which the spike rule rightly
+      does not call a spike because the next day agrees) and in a comparison with a second source, where
+      every one of the 130 lines breaks by a factor of two. Lowering the threshold would start failing
+      genuine moves without catching a consistent error.
+  - id: u2
+    type: numeric
+    concept: sql.quality_checks
+    prompt: "How many of Highveld Utilities' lines did the gate withhold as stale?"
+    answer: 5
+    tolerance: 0
+    explain: >-
+      Six lines carry 337.07, from 25 June to 2 July. The first is the genuine close of 25 June and is
+      published; the five that repeat it are withheld. A client statement for 30 June now shows no
+      price from this batch for Highveld, which is a question someone must answer, instead of an answer
+      nobody questions.
+  - id: u3
+    type: mcq
+    concept: sql.data_lineage
+    prompt: "A client disputes the Highveld price on her statement for 24 June. Why does it help that `prices_clean` records the batch, file and line of every price rather than only the date it was loaded?"
+    options:
+      - "It does not help; the date of loading is enough"
+      - "It lets you go from the number on the statement to the exact line the vendor sent, show what was received and when, check whether any rule flagged that line, and re-run the checks on precisely those lines if a rule changes"
+      - "It makes the table faster to query"
+      - "It proves the price was correct"
+    answer: 1
+    explain: >-
+      Lineage turns "where did this number come from?" from an investigation into a query. It does not make
+      a price right: the vendor's line can be wrong and faithfully traced. What it gives is evidence and
+      reproducibility, which is what a dispute, an auditor or a corrected rule needs.
+debrief: >-
+  The gate does three different jobs, and you can see each in its own table. The failures say what is
+  wrong and exactly where. The report says how this batch compares with the standard, in one screen. The
+  lineage on every published price says where it came from, so that a statement can be defended line by
+  line. Notice the control total in the return value: lines published plus lines withheld equals lines
+  received, so a price cannot disappear between the file and the statement without the numbers showing
+  it. And notice what the gate cannot do: NGB's unadjusted history passed every rule you wrote.

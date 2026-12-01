@@ -1,0 +1,86 @@
+id: A3.3.implement
+title: Prices that meet by date
+type: data
+brief_mode: guided
+npc: dev
+concepts: [ds.pandas_series, ds.pandas_dataframe, ds.pandas_index, ds.pandas_io]
+revisits: [py.dicts, ds.numpy_indexing]
+limits: {check_s: 4}
+brief: |
+  Dev's three files for March to May are in your workspace, in the folder `prices`:
+  `amberley_london.csv` (close in GBP), `amberley_johannesburg.csv` (close in ZAR) and `zar_per_gbp.csv`
+  (rand per pound, every weekday). Each has a `date` column, ISO formatted. The family holds **24,000**
+  shares on the London register and **60,000** on the Johannesburg register.
+
+  Lerato needs two things: to see what the spreadsheet did, and the right values. Write four functions.
+
+  **`load_series(path, column)`**
+  Read the file with `pd.read_csv(path, parse_dates=["date"], index_col="date")` and return its `column`
+  as a Series. The index is then a `DatetimeIndex` named `date`, and the values are floats.
+
+  **`pair_by_row(london, johannesburg)`**
+  Reproduce the spreadsheet, so that Lerato can see the damage. Pair the first close of each Series, then
+  the second, and so on, up to the length of the shorter one (`n = min(len(london), len(johannesburg))`).
+  Return a DataFrame indexed by the London dates of those `n` rows, with three columns:
+
+  | Column | Holds |
+  |---|---|
+  | `london_close` | London's close in that row |
+  | `johannesburg_close` | the Johannesburg close the spreadsheet put beside it |
+  | `johannesburg_date` | the date that Johannesburg close really belongs to |
+
+  Work by position: `london.iloc[:n]` takes the first `n` values, `.to_numpy()` strips the labels so that
+  pandas cannot line them up, and `johannesburg.index[:n]` gives the dates.
+
+  **`closed_days(london, johannesburg)`**
+  Return a dict with two keys. `"london"` holds the dates on which Johannesburg traded and London did not;
+  `"johannesburg"` holds the dates on which London traded and Johannesburg did not. Use
+  `Index.difference`; each value is a `DatetimeIndex`.
+
+  **`holding_value(london, johannesburg, zar_per_gbp, london_shares, johannesburg_shares)`**
+  The holding's value in rand on every date **both** exchanges traded: London close times London shares
+  times that day's rand per pound, plus Johannesburg close times Johannesburg shares. Use
+  `london.align(johannesburg, join="inner")` to keep only the shared dates, and take the rates for exactly
+  those dates with `zar_per_gbp.loc[...]`. Return a Series indexed by those dates. Do not change the
+  Series you are given.
+
+  Use **Run** to try your functions on the files, and **Submit** when you want them assessed.
+acceptance:
+  - "`load_series` returns a float Series with a `DatetimeIndex` named `date`"
+  - "`pair_by_row` reproduces the row-by-row pairing, showing which Johannesburg date sat beside each London date"
+  - "`closed_days` returns the dates each exchange was shut while the other traded"
+  - "`holding_value` returns values in rand only on the dates both exchanges traded, each built from prices and a rate of that same date, and leaves its inputs unchanged"
+hints:
+  - "A Series is values plus labels. Two of these functions should use the labels and one should deliberately ignore them. Which one ignores them, and why does that reproduce the spreadsheet?"
+  - "`pd.read_csv(..., parse_dates=..., index_col=...)` for reading, `.iloc[:n]` and `.to_numpy()` for working by position, `Index.difference` for the closed days, and `Series.align(other, join=\"inner\")` for the shared dates."
+  - "`load_series`: read the file and select the column with `[column]`. `pair_by_row`: find `n`, then build `pd.DataFrame({...}, index=london.index[:n])` from the first `n` values of each Series as bare arrays, plus the first `n` Johannesburg dates. `closed_days`: one difference each way, in a dict. `holding_value`: align the two price Series, take the rates at the aligned index, and combine the three Series with `*` and `+`. Because all three now share one index, every value is built from the same date."
+  - |
+    ```
+    pair_by_row:
+        n = the length of the shorter Series
+        give back a DataFrame indexed by London's first n dates, with
+            london_close        = London's first n values, without labels
+            johannesburg_close  = Johannesburg's first n values, without labels
+            johannesburg_date   = Johannesburg's first n dates
+
+    holding_value:
+        london_both, johannesburg_both = the two Series cut to their shared dates
+        rates = the rand-per-pound rates on those dates
+        give back london_both x london_shares x rates + johannesburg_both x johannesburg_shares
+    ```
+  - |
+    ```python
+    def holding_value(london, johannesburg, zar_per_gbp, london_shares, johannesburg_shares):
+        london_both, johannesburg_both = london.align(johannesburg, join="inner")
+        rates = zar_per_gbp.loc[london_both.index]
+        ...
+    ```
+    The last line is the formula in the brief, written with the three aligned Series.
+debrief: >-
+  Look at what `pair_by_row` returned for 27 April: a London close with the Johannesburg close of the 28th
+  beside it, and so on for nineteen rows, until the English bank holiday on 25 May put the files back in
+  step by accident. Nothing in the numbers looked wrong; only the dates did. Your `holding_value` cannot
+  make that mistake, because every multiplication and addition matches dates before it matches anything
+  else, and you chose the shared dates on purpose instead of letting a `NaN` or a zero choose for you. The
+  four dates it leaves out are not lost: `closed_days` names them, and the next ticket decides what they
+  are worth.

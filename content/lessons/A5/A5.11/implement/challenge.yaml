@@ -1,0 +1,82 @@
+id: A5.11.implement
+title: A star for the transactions
+type: architecture
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.star_schema]
+revisits: [sql.normal_forms, sql.group_by]
+limits: {check_s: 4, wall_s: 30}
+brief: |
+  Every month someone asks the transactions the same kind of question: by year, by client segment, by
+  sector, in US dollars. Each time it means joining `transactions` to `accounts` to `clients`, remembering
+  that deposits have no ticker, and converting four currencies by hand. Build a star schema beside the
+  source tables so that every such question has the same shape.
+
+  The tables are already declared in your starter, with their columns and keys: that is the interface, so
+  do not change it. Load them with `INSERT INTO ... SELECT` from the source tables in `firm.db`, which you
+  must not modify.
+
+  | Table | Grain and contents |
+  |---|---|
+  | `dim_date` | one row per business day in `prices` (783). `date_key` is the date as an integer, `20260130` for 2026-01-30; `year`, `quarter` (1 to 4) and `month` as integers |
+  | `dim_security` | one row per security, with its `ticker`, `name`, `sector` and `currency`, plus one **unknown member**: `security_key` 0 with ticker `'n/a'` and `'Not applicable'` as its name and sector, `'n/a'` as its currency |
+  | `dim_client` | one row per client, with its attributes from `clients` |
+  | `dim_account` | one row per account, with its attributes from `accounts` |
+  | `fact_transaction` | one row per transaction: its `transaction_id`, the four dimension keys, `type`, `quantity`, `amount`, `currency`, and `amount_usd` |
+
+  - Surrogate keys (`security_key`, `client_key`, `account_key`) are integers the database assigns. Their
+    values are yours; what matters is that each fact points at the right dimension row.
+  - Cash movements (deposits, withdrawals, fees) have no security: they point at the unknown member.
+  - `amount_usd` is `amount` converted at that day's rate in `fx_rates` (US dollars per unit). `fx_rates`
+    has no rows for USD, because a dollar is always worth one dollar.
+  - SQLite stores dates as text: `strftime('%Y', date)` and `strftime('%m', date)` give text, so `CAST`
+    them to `INTEGER`. In PostgreSQL you would use `EXTRACT(YEAR FROM date)`.
+
+  **Finish** with the first question the star must answer, for the partners' meeting: for each `year` and
+  client `segment`, the dividends received as `dividends_usd` and the fees paid as `fees_usd`, both in US
+  dollars and both **positive**, unrounded, `0` where there were none. Order by `year`, then `segment`.
+  Column names, their order and the row order are all checked. Answer it from the star, not from the source
+  tables.
+acceptance:
+  - "Four dimensions and one fact, loaded with the declared columns: 783 dates, 61 securities including the unknown member, 41 clients, 72 accounts, 6,166 facts"
+  - "Every fact finds all four of its dimension rows with an inner join, and each key leads back to the transaction's own date, account, client and security"
+  - "`amount_usd` converts GBP, EUR and ZAR at the day's rate and leaves US dollars unchanged"
+  - "The final query gives eight rows of `year`, `segment`, `dividends_usd`, `fees_usd`, ordered by year and segment"
+hints:
+  - "Load the dimensions before the fact: the fact's keys must already exist. For each fact column, ask which source table knows it, and which dimension turns that natural key (a ticker, an account id) into a surrogate key."
+  - "`INSERT INTO dim_x (...) SELECT ... FROM source` leaves out the key column so that `INTEGER PRIMARY KEY` numbers the rows. The unknown member is one `INSERT ... VALUES` with its key given explicitly. The fact load is one `INSERT ... SELECT` with joins from `transactions` to each dimension by natural key, a `LEFT JOIN` where a match may be missing, and `COALESCE` or `CASE` where a missing match has a meaning."
+  - "The fact's client comes through `accounts`: join `transactions` to `accounts` on `account_id`, then `dim_client` on `client_id`. The security is a `LEFT JOIN` to `dim_security` on ticker, with `COALESCE(security_key, 0)` for the rows that found nothing. The rate is a `LEFT JOIN` to `fx_rates` on date and currency; for USD use 1.0. The final query joins the fact to `dim_date` and `dim_client`, groups by year and segment, and adds up `CASE WHEN type = 'DIVIDEND' THEN amount_usd ELSE 0 END`, and the same for fees with the sign turned round."
+  - |
+    ```
+    dim_date      <- DISTINCT dates of prices, with integer key YYYYMMDD, year, quarter = (month + 2) / 3, month
+    dim_security  <- the unknown member (key 0), then every security
+    dim_client    <- every client;  dim_account <- every account
+    fact          <- transactions
+                       join dim_date on date
+                       join dim_account on account_id
+                       join accounts, then dim_client on client_id
+                       left join dim_security on ticker      -> key, or 0
+                       left join fx_rates on date, currency   -> rate, or 1.0 for USD
+    final query   <- fact join dim_date, dim_client; group by year, segment
+    ```
+  - |
+    ```sql
+    INSERT INTO dim_date (date_key, date, year, quarter, month)
+    SELECT DISTINCT CAST(strftime('%Y%m%d', date) AS INTEGER), date,
+           CAST(strftime('%Y', date) AS INTEGER),
+           (CAST(strftime('%m', date) AS INTEGER) + 2) / 3,
+           CAST(strftime('%m', date) AS INTEGER)
+    FROM prices;
+    ```
+    In SQLite, dividing two integers gives an integer, which is what `quarter` needs. The fact load has the
+    same shape with five joins.
+debrief: >-
+  Look at the final query: two joins and a GROUP BY, and nothing about tickers, NULLs or exchange rates. All of
+  that was decided once, when the fact was loaded, which is the point of a star. Two decisions deserve a
+  second look. The unknown member means an inner join never loses a deposit; a NULL key would have made every
+  analyst who forgot a LEFT JOIN report fees that do not add up. And if you converted with `CASE WHEN currency
+  = 'USD' THEN 1.0 ELSE usd_per_unit END` rather than `COALESCE(usd_per_unit, 1.0)`, a missing sterling rate
+  would leave a NULL that the `NOT NULL` on `amount_usd` refuses, instead of quietly treating a pound as a
+  dollar. Prefer the version that fails loudly.

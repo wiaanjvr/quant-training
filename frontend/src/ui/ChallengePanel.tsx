@@ -5,7 +5,7 @@ import { CodeEditor } from './CodeEditor'
 import { Button, Kbd, Meter, Spinner, Tag } from './kit'
 import { Inline, Markdown } from './Markdown'
 import { QuestionCard } from './QuestionCard'
-import { ErrorTutor, OutputView, PlotsView, Tabs, VariablesView } from './RunOutput'
+import { ErrorTutor, OutputView, PlotsView, ResultView, Tabs, VariablesView } from './RunOutput'
 
 const TYPE_LABELS: Record<string, string> = {
   programming_puzzle: 'Programming puzzle', data: 'Data challenge', mathematical: 'Mathematical challenge',
@@ -25,7 +25,7 @@ const CATEGORY_TONE: Record<string, string> = {
 }
 
 type LeftTab = 'brief' | 'hints' | 'reference' | 'history'
-type BottomTab = 'checks' | 'output' | 'variables' | 'plots' | 'review' | 'interpret'
+type BottomTab = 'checks' | 'output' | 'variables' | 'plots' | 'review' | 'interpret' | 'result'
 
 interface Props {
   challenge: ChallengeData
@@ -77,13 +77,15 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
       const { execution: result } = await api.run(pid, challenge.id, source ?? codeRef.current)
       setExecution(result)
       setSaved(true)
-      setBottom(result.figures.length > 0 && !result.error && !result.stdout ? 'plots' : 'output')
+      const charts = result.figures.length + (result.plotly?.length ?? 0)
+      if (challenge.language === 'sql') setBottom(result.error ? 'output' : 'result')
+      else setBottom(charts > 0 && !result.error && !result.stdout ? 'plots' : 'output')
     } catch (error) {
       fail(error)
     } finally {
       setBusy(null)
     }
-  }, [busy, pid, challenge.id, fail])
+  }, [busy, pid, challenge.id, challenge.language, fail])
 
   const submit = useCallback(async (source?: string) => {
     if (busy) return
@@ -106,6 +108,9 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
         }
       } else if (outcome.first_pass) {
         toast('good', 'All checks passed', `+${outcome.xp} XP`)
+        if (outcome.credited && outcome.credited.length > 0) {
+          toast('info', 'Earlier concepts reinforced', `Unaided, so this also counts as review for: ${outcome.credited.slice(0, 4).join(', ')}${outcome.credited.length > 4 ? ' and more' : ''}.`)
+        }
       }
       setBottom(response.report.passed && response.challenge.understanding_pending ? 'interpret' : 'checks')
       if (outcome.stage_complete || outcome.review) onProgress?.()
@@ -153,6 +158,9 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
   const canHint = hints.revealed.length < hints.cap
   const notes = report?.review_notes ?? []
   const figures = execution?.figures ?? []
+  const plotly = execution?.plotly ?? []
+  const sql = challenge.language === 'sql'
+  const fileName = sql ? 'query.sql' : 'solution.py'
   const interpretationOpen = challenge.passed && challenge.understanding.length > 0
   const isReview = challenge.stage === 'review'
 
@@ -328,7 +336,8 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
       <section className="grid min-h-0 grid-rows-[minmax(0,1.3fr)_minmax(0,1fr)] gap-3">
         <div className="panel flex min-h-0 flex-col overflow-hidden">
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-ink-600 pr-2 pl-3">
-            <span className="font-mono text-[12px] text-paper-dim">solution.py</span>
+            <span className="font-mono text-[12px] text-paper-dim">{fileName}</span>
+            {sql && <span className="rounded-[3px] border border-ink-500 px-1 font-mono text-[10px] text-paper-faint">SQLite</span>}
             <span className="font-mono text-[10.5px] text-paper-faint">{saved ? 'saved' : 'unsaved'}</span>
             <div className="ml-auto flex items-center gap-1.5">
               {confirmReset ? (
@@ -349,7 +358,7 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
             </div>
           </div>
           <div className="min-h-0 flex-1">
-            <CodeEditor path={`${challenge.id}.py`} value={code} onChange={edit} onRun={(source) => void run(source)} onSubmit={(source) => void submit(source)} errorLine={execution?.error?.line ?? null} notes={notes} />
+            <CodeEditor path={`${challenge.id}.${sql ? 'sql' : 'py'}`} language={challenge.language} value={code} onChange={edit} onRun={(source) => void run(source)} onSubmit={(source) => void submit(source)} errorLine={execution?.error?.line ?? null} notes={notes} />
           </div>
         </div>
 
@@ -360,9 +369,13 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
             tabs={[
               { id: 'checks', label: 'Checks', badge: report ? `${report.checks_passed}/${report.checks_total}` : challenge.passed ? 'passed' : challenge.checks.length, tone: report ? (report.passed ? 'good' : 'bad') : challenge.passed ? 'good' : undefined },
               { id: 'output', label: 'Output', badge: execution?.error ? '!' : undefined, tone: 'bad' },
-              { id: 'variables', label: 'Variables', badge: execution?.variables.length || undefined },
-              { id: 'plots', label: 'Plots', badge: figures.length || undefined },
-              { id: 'review', label: 'Code review', badge: notes.length || undefined, tone: 'warn' },
+              ...(sql
+                ? [{ id: 'result' as const, label: 'Result', badge: execution?.variables[0]?.shape?.[0] }]
+                : [
+                    { id: 'variables' as const, label: 'Variables', badge: execution?.variables.length || undefined },
+                    { id: 'plots' as const, label: 'Plots', badge: figures.length + plotly.length || undefined },
+                    { id: 'review' as const, label: 'Code review', badge: notes.length || undefined, tone: 'warn' as const },
+                  ]),
               ...(interpretationOpen ? [{ id: 'interpret' as const, label: 'Interpretation', badge: challenge.understanding_pending ? 'due' : '✓', tone: challenge.understanding_pending ? 'warn' as const : 'good' as const }] : []),
             ]}
           />
@@ -437,7 +450,8 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
             )}
             {bottom === 'output' && <OutputView execution={execution} />}
             {bottom === 'variables' && <VariablesView variables={execution?.variables ?? []} />}
-            {bottom === 'plots' && <PlotsView figures={figures} />}
+            {bottom === 'plots' && <PlotsView figures={figures} plotly={plotly} />}
+            {bottom === 'result' && <ResultView execution={execution} />}
             {bottom === 'review' && (
               <div className="p-4">
                 {!report ? (

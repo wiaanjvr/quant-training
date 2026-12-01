@@ -1,0 +1,93 @@
+id: A1.7.implement
+title: The morning load, without the typing
+type: data
+brief_mode: guided
+npc: dev
+concepts: [py.files, py.csv_json, py.pathlib]
+revisits: [py.string_methods, py.loops, py.dicts, py.exceptions]
+quality: {docstrings: true}
+brief: |
+  Dev's hour of typing has four steps: find today's export, read it, total the market value held in each
+  currency, and save that summary where the spreadsheet picks it up. Write one function for each. The
+  custodian's files are in your workspace, in the folder `exports`.
+
+  **`latest_export(folder)`**
+  `folder` is a folder name, as text or as a `Path`. Return the `Path` of the most recent position export
+  in it: the files are called `positions_YYYY-MM-DD.csv`, so the most recent is the last one when the
+  matching paths are sorted. Use `Path(folder).glob(...)`. Other files in the folder are not exports. If
+  nothing matches, raise a `FileNotFoundError` whose message names the folder.
+
+  **`read_positions(path)`**
+  Open the file with `with`, `encoding="utf-8"` and `newline=""`, and read it with `csv.DictReader`.
+  Return a list with one dict per row, holding exactly these five keys:
+
+  | Key | Type | |
+  |---|---|---|
+  | `account` | `str` | stripped |
+  | `ticker` | `str` | stripped, upper case |
+  | `quantity` | `int` | number of shares |
+  | `price` | `float` | in the position's currency |
+  | `currency` | `str` | stripped, upper case |
+
+  Take every value by its column name. The custodian adds columns and moves them about, and neither should
+  matter to you.
+
+  **`value_by_currency(positions)`**
+  Given the list `read_positions` returns, return a dict of currency to the total market value held in
+  that currency, where market value is quantity times price. Amounts in different currencies are never
+  added together.
+
+  **`write_summary(summary, path)`**
+  Write the dict to `path` as JSON, using `with`, mode `"w"`, `encoding="utf-8"` and
+  `json.dump(..., indent=2)`. It returns nothing; the file is the result.
+
+  These exports are clean, so no row needs rejecting today. That is the next ticket. Use **Run** to try
+  your functions on the files in `exports`, and **Submit** when you want them assessed.
+acceptance:
+  - "`latest_export(\"exports\")` returns the `Path` of `positions_2026-01-13.csv`; a folder with no export raises `FileNotFoundError`"
+  - "`read_positions` returns typed, cleaned dicts with exactly the five keys, whatever order the columns are in"
+  - "`value_by_currency` totals quantity times price separately for each currency"
+  - "`write_summary` leaves a JSON file that `json.load` reads back as the same dict, however often it is run"
+hints:
+  - "Each function is one tool from the Understand tab. For `read_positions`, what is the difference between asking a row for its fourth value and asking it for its quantity?"
+  - "`sorted(Path(folder).glob(\"positions_*.csv\"))` for the exports, `csv.DictReader` inside a `with open(...)` block for the rows, a dict of running totals with `.get(currency, 0.0)` for the values, and `json.dump` inside a `with open(path, \"w\", ...)` block for the summary."
+  - "`latest_export`: sort the matching paths; if the list is empty raise `FileNotFoundError`, otherwise return its last item. `read_positions`: inside the `with` block, loop over the `DictReader` and, for each row, build a new dict from the five columns you need, cleaning the text and converting quantity with `int()` and price with `float()`; append it to a list and return the list after the block. `value_by_currency`: for each position, add quantity times price to the running total stored under its currency. `write_summary`: open the path for writing and hand the dict and the file handle to `json.dump`."
+  - |
+    ```
+    latest_export:
+        matches = the paths in the folder matching "positions_*.csv", sorted
+        if there are none: raise FileNotFoundError naming the folder
+        give back the last of them
+
+    read_positions:
+        positions = []
+        with the file open (utf-8, newline=""):
+            for each row of a DictReader on it:
+                add to positions a dict with
+                    account  = the row's account, stripped
+                    ticker   = the row's ticker, stripped, upper case
+                    quantity = the row's quantity as an int
+                    price    = the row's price as a float
+                    currency = the row's currency, stripped, upper case
+        give back positions
+    ```
+  - |
+    ```python
+    def latest_export(folder):
+        matches = sorted(Path(folder).glob("positions_*.csv"))
+        if not matches:
+            raise FileNotFoundError(f"no positions export in {folder}")
+        return matches[-1]
+    ```
+    `read_positions` has the same shape as the reading example in the Understand tab: `with open(...)`,
+    a `csv.DictReader`, and a loop that builds one clean dict per row from `row["account"]`,
+    `row["ticker"]` and the rest.
+debrief: >-
+  The file for the 13th has its columns in a different order from the file for the 12th, and your code did
+  not notice, which is the point: it asks for `quantity`, not for the fourth thing. Look also at what
+  `latest_export` does when the folder is empty. It could have returned `None`, and tomorrow's load would
+  have failed somewhere else with a confusing message about `None`. Raising `FileNotFoundError` at the
+  moment the export is found to be missing puts the failure where the cause is. One more thing to notice
+  in your summary file: a total such as `15929.999999999998`. That is the float approximation from A1.1,
+  written out faithfully. A file read by another program should keep the number as it is; rounding is for
+  the moment a person reads it.

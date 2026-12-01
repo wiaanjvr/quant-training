@@ -1,0 +1,95 @@
+id: A2.B1.part1
+title: "Part 1: Instruments and validated records"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+quality: {docstrings: true}
+concepts: [py.classes, py.polymorphism, py.composition, py.encapsulation, py.immutability, py.dataclasses, py.pydantic_models, py.type_hints]
+revisits: [py.inheritance, py.validation]
+brief: |
+  Before anything can be valued, the firm needs one definition of what a client can hold. Tobias's
+  specification for the first part:
+
+  > **One interface.** `Instrument` is abstract: it cannot be instantiated. Every instrument offers four
+  > members.
+  >
+  > | Member | Meaning |
+  > |---|---|
+  > | `identifier` | `str`, not empty |
+  > | `currency` | `"USD"`, `"GBP"`, `"EUR"` or `"ZAR"` |
+  > | `asset_class` | `"equity"`, `"bond"`, `"cash"` or `"fund"` |
+  > | `unit_value` | `float`: the value of **one unit of quantity**, in the instrument's own currency |
+  >
+  > **Four instruments.** Each is built with exactly these keyword arguments.
+  >
+  > | Class | Arguments | One unit is | `unit_value` |
+  > |---|---|---|---|
+  > | `Equity` | `identifier`, `currency`, `price` | one share | `price`, which must be positive |
+  > | `Bond` | `identifier`, `currency`, `clean_price`, `coupon_rate`, `days_accrued` | 1 of nominal | `dirty_price / 100` |
+  > | `Cash` | `currency` | one unit of the currency | `1.0`; its `identifier` is `"CASH."` plus the currency |
+  > | `Fund` | `identifier`, `currency`, `units_in_issue`, `holdings` | one fund unit | `net_asset_value / units_in_issue` |
+  >
+  > A **bond** is quoted per 100 of nominal. `clean_price` (positive) leaves out the interest earned since
+  > the last coupon. `coupon_rate` is the annual coupon as a decimal of nominal and cannot be negative;
+  > `days_accrued` is the whole number of days since the last coupon and cannot be negative. The bond
+  > also offers `accrued_interest`, which is `100 * coupon_rate * days_accrued / 365` (per 100 of nominal,
+  > the house actual/365 convention), and `dirty_price`, which is `clean_price + accrued_interest`. We
+  > value at the dirty price: it is what the client would receive on a sale.
+  >
+  > A **fund** holds positions of its own. `holdings` is given as any sequence of positions and offered
+  > back as a `tuple`; every holding must be in the fund's currency, because this library never adds
+  > amounts in different currencies without a rate. `net_asset_value` is the sum of the holdings' market
+  > values, and `units_in_issue` must be positive.
+  >
+  > **`Position(instrument, quantity)`** is a holding. It offers `market_value`, which is
+  > `quantity * instrument.unit_value`, and `currency`, the instrument's. We run long-only books, so
+  > `quantity` must be positive; the one exception is cash, whose balance may be zero or negative (an
+  > overdrawn account is a liability).
+  >
+  > **Values, not variables.** Instruments and positions built from the same data compare equal, and none
+  > of them can be changed after it is built. Anything that breaks a rule above is refused with a
+  > `ValueError` when it is built.
+  >
+  > **Open to instruments not yet written.** Bullion is coming. Anything that is an `Instrument` and offers
+  > the four members must work in a `Position` and as a fund holding without this library being edited.
+  >
+  > **`position_from_record(record)`** is the boundary. It takes one raw dict from the custodian's feed and
+  > returns a `Position`.
+  >
+  > | `kind` | Other fields | `quantity` is |
+  > |---|---|---|
+  > | `equity` | `identifier`, `currency`, `price` | shares held |
+  > | `bond` | `identifier`, `currency`, `clean_price`, `coupon_rate`, `days_accrued` | nominal held |
+  > | `cash` | `currency` | the balance |
+  > | `fund` | `identifier`, `currency`, `units_in_issue`, `holdings` (a list of records like these) | units held |
+  >
+  > Text fields may arrive with stray spaces and in any case: `kind` is read in lower case, `identifier`
+  > and `currency` in upper case. Numbers may arrive as numeric text. A record with an unknown or missing
+  > `kind`, a missing field, a value that is not a number, or a value the constructors would refuse raises
+  > a `ValueError` (Pydantic's `ValidationError` is one).
+  >
+  > Public functions, methods and properties carry type hints. Standard library and Pydantic only.
+  >
+  > T.H.
+
+  How you build this is yours to decide: plain classes, dataclasses, Pydantic models, or a mixture. The
+  checks build objects with the keyword arguments above and read the members the specification names.
+  Nothing else about your design is inspected except that the public interface is typed.
+acceptance:
+  - "`Instrument` cannot be instantiated; `Equity`, `Bond`, `Cash` and `Fund` are instruments with the four members"
+  - "A bond offers `accrued_interest`, `dirty_price` and a `unit_value` per 1 of nominal; a fund offers `net_asset_value` and its `holdings` as a tuple"
+  - "`Position.market_value` is quantity times unit value, for any instrument, including kinds not yet written"
+  - "Invalid values raise `ValueError` when built; built objects compare equal by content and cannot be changed"
+  - "`position_from_record` cleans text, converts numeric text, builds nested fund holdings, and raises `ValueError` for any record it cannot trust"
+hints:
+  - "Separate three questions before writing code. What does every instrument have in common, and what differs? What must be true of an object for it to be allowed to exist? And what is the difference between a value that arrives as clean Python and one that arrives as text from a file? Each question has its own home in the design."
+  - "An abstract base class states the interface and refuses to be instantiated. A frozen dataclass gives a record equality by content and refuses assignment, and `__post_init__` is where it can refuse to exist. A Pydantic model converts and cleans what arrives from outside. A property computes a value on every read, so it can never go stale. A position should need nothing from its instrument but `unit_value`."
+  - "Give the base class abstract properties for `asset_class` and `unit_value`. Make each instrument a frozen record whose constructor checks its own rules and raises ValueError, and whose derived figures (`accrued_interest`, `dirty_price`, `net_asset_value`, `unit_value`) are read-only properties. Have the fund copy its holdings into a tuple as it is built, and check each holding's currency against its own. For the boundary, read and normalise `kind`, choose what to build from a mapping of kind to builder, convert and clean the fields, then construct through the same constructors so that every rule is enforced in exactly one place. A fund record's holdings go back through `position_from_record`."
+debrief: >-
+  Look at where each rule lives. The shape of the custodian's record is checked at the boundary; the rules
+  about values are enforced by the constructors, once; and a position knows nothing about bonds or funds,
+  only that an instrument has a unit value. That last point is what the hidden bullion case tested: a new
+  instrument costs one new class and no edits. Note also what the fund refused to do. It would not add a
+  sterling holding to a dollar total, because it had no rate. Refusing loudly is how a library avoids being
+  the third desk with a third answer.

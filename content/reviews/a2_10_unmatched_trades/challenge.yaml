@@ -1,0 +1,31 @@
+id: R.a2_10_unmatched_trades
+title: The reconciliation that ran through lunch
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [py.complexity, py.optimisation]
+brief: |
+  > Quarter-end trade reconciliation. The custodian sends the ids of every trade they settled, and I need
+  > the ones that are not on our blotter, each once, in the order the custodian listed them, because that
+  > is the order I ring them about. My function is at the top of your file. It is right, and on forty
+  > thousand trades it runs through lunch.
+  >
+  > **`unmatched(custodian_ids, blotter_ids)`** must return exactly the list that `unmatched_slow` returns.
+  > Both arguments are lists of trade ids, and either may repeat an id. On 4,000 ids a side it has to be
+  > at least **10 times faster** than mine. Do not change the lists you are given.
+  >
+  > D.R.
+acceptance:
+  - "`unmatched` returns the same list as `unmatched_slow`: ids missing from the blotter, each once, in the custodian's order"
+  - "Empty lists and a fully matched file give an empty list, and neither argument is modified"
+  - "At least 10 times faster than `unmatched_slow` on 4,000 ids a side"
+hints:
+  - "The slow function asks the same kind of question twice for every trade: is this id somewhere in a list? How much work is that question when the list has forty thousand items, and how many times is it asked?"
+  - "Membership of a list is a scan; membership of a set is a single lookup. A set forgets order, so it can answer the two questions, but it cannot be the result: the result still has to be a list, built in the custodian's order."
+  - "Turn `blotter_ids` into a set once, before the loop. Keep a second set of the ids already reported. Loop over `custodian_ids` in order; when an id is in neither set, add it to the second set and append it to the result list. Return the list. `sorted(set(a) - set(b))` is fast too, and gives a different order, so it is not the same answer."
+debrief: >-
+  Both versions read every custodian id once. The difference is what each id costs: a walk down two lists,
+  or two lookups. Forty thousand walks of forty thousand items is why the old function ran through lunch,
+  and no faster machine would have changed its shape. The part worth remembering is the constraint you kept:
+  the answer had to be the same list in the same order, so the sets did the asking and a list did the
+  remembering. An optimisation is a change in how long it takes, and in nothing else.

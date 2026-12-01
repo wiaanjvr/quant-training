@@ -116,3 +116,397 @@ def test_check_timeout_does_not_take_down_the_run(executor):
 def test_job_file_with_hidden_checks_is_not_readable_by_player_code(executor):
     result = executor.run(Job(code="import os\nprint(sorted(os.listdir('.')))\n", checks=CHECKS))
     assert ".job.json" not in result.stdout
+
+
+# ---------------------------------------------------------------------------- Milestone 2 features
+
+SQL_CHECKS = '''
+from qcheck import check, expect
+
+REFERENCE = "SELECT sector, COUNT(*) AS companies FROM securities GROUP BY sector ORDER BY companies DESC, sector"
+
+@check("One row per sector, largest first", concept="sql.group_by")
+def per_sector(s):
+    s.expect_result(REFERENCE, ordered=True)
+
+@check("Verified by hand")
+def literal(s):
+    s.expect_result(rows=[("Healthcare", 2), ("Energy", 1)], columns=["sector", "companies"], ordered=True)
+
+@check("Hidden check", hidden=True, category="edge", feedback="Think about what GROUP BY does to duplicates.")
+def uses_group_by(s):
+    expect.true(s.sql_uses("group by"), "no GROUP BY")
+'''
+
+
+def _database(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "firm.db"
+    connection = sqlite3.connect(path)
+    connection.executescript(
+        "CREATE TABLE securities(ticker TEXT PRIMARY KEY, sector TEXT);"
+        "INSERT INTO securities VALUES ('HLX','Healthcare'),('FNM','Healthcare'),('SLP','Energy');"
+    )
+    connection.commit()
+    connection.close()
+    return path
+
+
+def test_sql_is_run_and_compared_as_a_result_set(executor, tmp_path):
+    database = _database(tmp_path)
+    good = "-- companies per sector\nSELECT sector, COUNT(*) AS companies\nFROM securities\nGROUP BY sector\nORDER BY companies DESC, sector;"
+    result = executor.run(Job(code=good, checks=SQL_CHECKS, files={"firm.db": database}, language="sql", database="firm.db"))
+    assert result.status == "ok" and all(c["passed"] for c in result.checks), result.checks
+    grid = result.variables[0]
+    assert grid["name"] == "result" and grid["preview"]["columns"] == ["sector", "companies"]
+    assert grid["preview"]["rows"][0] == ["Healthcare", 2]
+
+    wrong = "SELECT sector, COUNT(*) AS n FROM securities GROUP BY sector ORDER BY sector"
+    result = executor.run(Job(code=wrong, checks=SQL_CHECKS, files={"firm.db": database}, language="sql", database="firm.db"))
+    assert "specification asks for (sector, companies)" in result.checks[0]["message"]
+
+
+def test_sql_errors_time_limits_and_isolation(executor, tmp_path):
+    import sqlite3
+
+    database = _database(tmp_path)
+    job = lambda code, **kw: Job(code=code, files={"firm.db": database}, language="sql", database="firm.db", **kw)  # noqa: E731
+    bad = executor.run(job("SELECT ticker\nFROM securities\nWHERE sectr = 'Energy'"))
+    assert bad.error["phase"] == "sql" and "no such column" in bad.error["message"] and bad.error["line"] == 1
+    runaway = executor.run(
+        job("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT COUNT(*) FROM c", limits=Limits(run_s=1.0, wall_s=5))
+    )
+    assert runaway.error["type"] == "TimeLimitExceeded"
+    executor.run(job("DELETE FROM securities; SELECT COUNT(*) FROM securities"))
+    assert sqlite3.connect(database).execute("SELECT COUNT(*) FROM securities").fetchone() == (3,)  # the source is never touched
+    attach = executor.run(job("ATTACH DATABASE 'other.db' AS other"))
+    assert attach.error is not None and "not authorized" in attach.error["message"]
+
+
+def test_player_code_is_a_real_module(executor):
+    code = (
+        "from __future__ import annotations\nfrom dataclasses import dataclass\nimport pickle\nfrom pydantic import BaseModel\n\n"
+        "@dataclass(frozen=True)\nclass Position:\n    ticker: str\n    shares: int\n\n"
+        "class Trade(BaseModel):\n    ticker: str\n    parent: Trade | None = None\n\n"
+        "trade = Trade(ticker='HLX', parent={'ticker': 'ORB'})\n"
+        "print(pickle.loads(pickle.dumps(Position('HLX', 3))), trade.parent.ticker)\n"
+    )
+    result = executor.run(Job(code=code))
+    assert result.status == "ok", result.error
+    assert result.stdout.strip() == "Position(ticker='HLX', shares=3) ORB"
+    assert [v["name"] for v in result.variables] == ["Position", "Trade", "trade"]  # imports are not listed
+
+
+def test_support_files_and_packages_are_mounted(executor, tmp_path):
+    (tmp_path / "vh").mkdir()
+    (tmp_path / "vh" / "__init__.py").write_text("")
+    (tmp_path / "vh" / "returns.py").write_text("def simple_return(a, b):\n    return (b - a) / a\n")
+    (tmp_path / "export.csv").write_text("ticker,price\nHLX,102.5\n")
+    files = {"vh/__init__.py": tmp_path / "vh" / "__init__.py", "vh/returns.py": tmp_path / "vh" / "returns.py", "export.csv": tmp_path / "export.csv"}
+    code = "from vh.returns import simple_return\nimport csv\nrow = next(csv.DictReader(open('export.csv')))\nprint(simple_return(100, 110), row['ticker'])\n"
+    result = executor.run(Job(code=code, files=files))
+    assert result.status == "ok" and result.stdout.strip() == "0.1 HLX"
+
+
+def test_plotly_figures_are_captured_without_a_browser(executor):
+    code = "import plotly.graph_objects as go\nfig = go.Figure(go.Scatter(x=[1, 2, 3], y=[100, 104, 99]))\nfig.show()\n"
+    result = executor.run(Job(code=code))
+    assert result.status == "ok", result.error
+    assert len(result.plotly) == 1 and result.plotly[0]["data"][0]["type"] == "scatter"
+
+
+def test_processes_need_explicit_permission(executor):
+    code = (
+        "import multiprocessing as mp\n\ndef square(n):\n    return n * n\n\n"
+        "with mp.get_context('fork').Pool(2) as pool:\n    print(pool.map(square, [2, 3]))\n"
+    )
+    denied = executor.run(Job(code=code))
+    assert denied.error["type"] == "PermissionError"
+    allowed = executor.run(Job(code=code, allow_processes=True))
+    assert allowed.status == "ok" and allowed.stdout.strip() == "[4, 9]"
+
+
+def test_player_written_tests_are_assessed_against_faulty_implementations(executor):
+    checks = '''
+from qcheck import check
+
+@check("Sound")
+def sound(s):
+    s.expect_tests_pass()
+
+@check("Catches a percentage")
+def percent(s):
+    s.expect_tests_catch("simple_return", lambda a, b: (b - a) / a * 100, "returns a percentage")
+'''
+    weak = "def simple_return(a, b):\n    return (b - a) / a\n\ndef test_flat():\n    assert simple_return(5, 5) == 0\n"
+    result = executor.run(Job(code=weak, checks=checks))
+    assert [c["passed"] for c in result.checks] == [True, False]
+    strong = weak + "\ndef test_gain():\n    assert abs(simple_return(100, 110) - 0.1) < 1e-12\n"
+    result = executor.run(Job(code=strong, checks=checks))
+    assert all(c["passed"] for c in result.checks)
+
+
+def test_pytest_runs_in_process(executor):
+    code = (
+        "import pytest\nopen('test_x.py', 'w').write('def test_a():\\n    assert 1 + 1 == 2\\n')\n"
+        "print('exit', int(pytest.main(['-q', '-p', 'no:cacheprovider', 'test_x.py'])))\n"
+    )
+    result = executor.run(Job(code=code))
+    assert result.status == "ok" and "exit 0" in result.stdout
+
+
+def _prices_database(tmp_path, rows=5_000):
+    import sqlite3
+
+    path = tmp_path / "prices.db"
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE prices(day INTEGER PRIMARY KEY, close REAL)")
+    connection.executemany("INSERT INTO prices VALUES (?, ?)", [(i, 100 + i / 100) for i in range(rows)])
+    connection.execute("CREATE TABLE ledger(entry TEXT)")
+    connection.commit()
+    connection.close()
+    return path
+
+
+def test_large_sql_results_are_assessed_in_full(executor, tmp_path):
+    database = _prices_database(tmp_path)
+    checks = '''
+from qcheck import check
+
+@check("Every row")
+def every_row(s):
+    s.expect_result("SELECT day, close FROM prices ORDER BY day", ordered=True)
+'''
+    result = executor.run(Job(code="SELECT day, close FROM prices ORDER BY day", checks=checks,
+                              files={"prices.db": database}, language="sql", database="prices.db"))
+    assert result.checks[0]["passed"], result.checks[0]["message"]
+    assert "5,000 rows" in result.stdout and "first 200" in result.stdout
+    assert len(result.variables[0]["preview"]["rows"]) == 200  # the display stays small
+
+
+def test_sql_transactions_behave_as_in_sqlite(executor, tmp_path):
+    database = _prices_database(tmp_path, rows=10)
+    checks = '''
+from qcheck import check, expect
+
+@check("State")
+def state(s):
+    rows = s.query("SELECT entry FROM ledger ORDER BY rowid").rows
+    committed = s.query("SELECT entry FROM ledger ORDER BY rowid", committed=True).rows
+    print_state = f"{rows}|{committed}|{s.in_transaction}"
+    raise AssertionError(print_state)
+'''
+    def run(script):
+        result = executor.run(Job(code=script, checks=checks, files={"prices.db": database}, language="sql", database="prices.db"))
+        assert result.error is None, result.error
+        return result.checks[0]["message"]
+
+    # autocommit, then an explicit transaction that is rolled back: the first insert survives
+    assert run("INSERT INTO ledger VALUES ('a'); BEGIN; INSERT INTO ledger VALUES ('b'); ROLLBACK;") == "[('a',)]|[('a',)]|False"
+    # a committed transaction
+    assert run("BEGIN; INSERT INTO ledger VALUES ('a'); INSERT INTO ledger VALUES ('b'); COMMIT;") == "[('a',), ('b',)]|[('a',), ('b',)]|False"
+    # a transaction left open: the player's connection sees it, a second connection does not
+    assert run("INSERT INTO ledger VALUES ('a'); BEGIN; INSERT INTO ledger VALUES ('b');") == "[('a',), ('b',)]|[('a',)]|True"
+
+
+def test_sql_setup_script_builds_the_challenge_database(executor, tmp_path):
+    setup = (
+        "CREATE TABLE owners(entity TEXT, parent TEXT, share REAL);"
+        "INSERT INTO owners VALUES ('Okafor Holdings', NULL, 1.0), ('Okafor Trust', 'Okafor Holdings', 0.6);"
+    )
+    checks = '''
+from qcheck import check
+
+@check("Household")
+def household(s):
+    s.expect_result(rows=[("Okafor Trust", "Okafor Holdings")], columns=["entity", "parent"])
+'''
+    # no database file at all: the setup alone creates the tables, and the reference copy has them too
+    result = executor.run(Job(code="SELECT entity, parent FROM owners WHERE parent IS NOT NULL", checks=checks,
+                              language="sql", setup_sql=setup))
+    assert result.error is None and result.checks[0]["passed"], (result.error, result.checks)
+    # on top of a mounted database
+    database = _prices_database(tmp_path, rows=3)
+    result = executor.run(Job(code="SELECT COUNT(*) AS n FROM prices JOIN owners ON 1 = 1", files={"prices.db": database},
+                              language="sql", database="prices.db", setup_sql=setup))
+    assert result.error is None and result.variables[0]["preview"]["rows"] == [[6]]
+
+
+def test_data_science_libraries_work_in_the_sandbox(executor):
+    code = (
+        "import polars as pl, pyarrow as pa, seaborn as sns, pandas as pd, numpy as np\n"
+        "frame = pl.DataFrame({'ticker': ['HLX', 'HLX', 'ORB'], 'value': [1.0, 2.0, 3.0]})\n"
+        "totals = frame.group_by('ticker').agg(pl.col('value').sum()).sort('ticker')\n"
+        "print(totals['value'].to_list())\n"
+        "table = pa.table({'x': [1, 2]})\n"
+        "sns.histplot(pd.Series(np.random.default_rng(1).normal(size=200)))\n"
+        "frame.write_parquet('out.parquet')\nprint(pl.read_parquet('out.parquet').height)\n"
+    )
+    result = executor.run(Job(code=code))
+    assert result.status == "ok", result.error
+    assert result.stdout.split() == ["[3.0,", "3.0]", "3"] and len(result.figures) == 1
+
+
+def test_player_code_does_not_inherit_the_harness_future_imports(executor):
+    # In Python 3.12 annotations are evaluated eagerly unless the player asks otherwise.
+    code = "def value(quantity: int) -> float:\n    return 1.0\n\nprint(value.__annotations__)\n"
+    result = executor.run(Job(code=code))
+    assert result.stdout.strip() == "{'quantity': <class 'int'>, 'return': <class 'float'>}"
+    forward = executor.run(Job(code="def f(x: Missing) -> None:\n    pass\n"))
+    assert forward.error is not None and forward.error["type"] == "NameError"
+
+
+def test_explore_checks_can_see_a_provoked_error(executor):
+    checks = '''
+from qcheck import check
+
+@check("provoked")
+def e1(s):
+    assert s.error is not None and s.error["type"] == "ZeroDivisionError"
+'''
+    result = executor.run(Job(code="ratio = 1 / 0\n", checks=checks, check_after_error=True))
+    assert result.checks[0]["passed"], result.checks
+
+
+def test_test_writing_checks_credit_only_sound_tests(executor):
+    checks = '''
+from qcheck import check
+
+@check("Catches a percentage")
+def percent(s):
+    s.expect_tests_catch("simple_return", lambda a, b: (b - a) / a * 100, "returns a percentage")
+'''
+    # a test that fails on correct code must not count as catching anything
+    always_fails = "def simple_return(a, b):\n    return (b - a) / a\n\ndef test_wrong():\n    assert simple_return(100, 110) == 10\n"
+    result = executor.run(Job(code=always_fails, checks=checks))
+    assert not result.checks[0]["passed"] and "None of your tests passes" in result.checks[0]["message"]
+    # pytest.raises that does not raise is a failed test, not an aborted check
+    code = (
+        "import pytest\n\ndef simple_return(a, b):\n    return (b - a) / a\n\n"
+        "def test_gain():\n    assert abs(simple_return(100, 110) - 0.1) < 1e-12\n\n"
+        "def test_raises_on_zero():\n    with pytest.raises(ValueError):\n        simple_return(0, 1)\n"
+    )
+    result = executor.run(Job(code=code, checks=checks))
+    assert result.checks[0]["passed"], result.checks[0]["message"]
+
+
+def test_pytest_in_the_sandbox_ignores_the_backend_configuration(executor):
+    code = (
+        "import pytest\nopen('test_x.py', 'w').write('def test_a():\\n    assert 1 + 1 == 2\\n')\n"
+        "pytest.main(['-p', 'no:cacheprovider', 'test_x.py'])\n"
+    )
+    result = executor.run(Job(code=code))
+    assert "rootdir" in result.stdout and "backend" not in result.stdout.split("rootdir:")[1].splitlines()[0]
+
+
+def test_checks_handle_numpy_and_pandas_values(executor):
+    checks = '''
+from qcheck import check, expect, short
+import numpy as np, pandas as pd
+
+@check("Equal arrays")
+def arrays(s):
+    expect.equal(s.call("double", np.array([1.0, np.nan])), np.array([2.0, np.nan]), what="double(...)")
+
+@check("Wrong array")
+def wrong(s):
+    expect.equal(s.call("double", np.array([1.0, 2.0])), np.array([2.0, 5.0]), what="double(...)")
+
+@check("No mutation")
+def mutation(s):
+    s.expect_no_mutation("double_in_place", np.array([1.0, 2.0]))
+
+@check("Readable numbers")
+def readable(s):
+    raise AssertionError(short(np.float64(0.25)) + " | " + short(pd.Series([1.5, 2.5], index=["HLX", "ORB"])))
+'''
+    code = (
+        "import numpy as np\n\ndef double(values):\n    return values * 2\n\n"
+        "def double_in_place(values):\n    values *= 2\n    return values\n"
+    )
+    result = executor.run(Job(code=code, checks=checks))
+    by_id = {c["id"]: c for c in result.checks}
+    assert by_id["arrays"]["passed"], by_id["arrays"]["message"]
+    assert not by_id["wrong"]["passed"] and "[2. 5.]" in by_id["wrong"]["message"]
+    assert not by_id["mutation"]["passed"] and "changed the data" in by_id["mutation"]["message"]
+    assert by_id["readable"]["message"] == "0.25 | Series of 2 (HLX: 1.5, ORB: 2.5)"
+
+
+def test_charts_and_timestamps_can_be_checked(executor):
+    checks = '''
+from qcheck import check, expect, same, chart_title
+import matplotlib.pyplot as plt
+import pandas as pd
+
+@check("Figure is still open for the checks")
+def figure(s):
+    ax = plt.gcf().axes[0]
+    expect.equal(chart_title(ax), "Growth of 100")
+    expect.equal(list(ax.lines[0].get_ydata()), [100.0, 104.0, 99.0])
+
+@check("Timestamps compare")
+def timestamps(s):
+    expect.equal(s.var("start"), pd.Timestamp("2026-01-30"))
+    expect.true(same(float("nan"), float("nan")), "nan")
+'''
+    code = (
+        "import matplotlib.pyplot as plt\nimport pandas as pd\n"
+        "start = pd.Timestamp('2026-01-30')\n"
+        "fig, ax = plt.subplots()\nax.plot([100.0, 104.0, 99.0])\nax.set_title('Growth of 100')\n"
+    )
+    result = executor.run(Job(code=code, checks=checks))
+    assert all(c["passed"] for c in result.checks), [c["message"] for c in result.checks]
+    assert len(result.figures) == 1
+
+
+def test_sql_can_be_rerun_on_changed_data(executor, tmp_path):
+    database = _prices_database(tmp_path, rows=10)
+    checks = '''
+from qcheck import check
+
+@check("Hidden check", hidden=True, feedback="Your query must work on any day's prices, not only today's.")
+def changed(s):
+    s.expect_rerun("UPDATE prices SET close = close * 2 WHERE day = 9;",
+                   "SELECT MAX(close) AS top FROM prices")
+'''
+    honest = executor.run(Job(code="SELECT MAX(close) AS top FROM prices", checks=checks,
+                              files={"prices.db": database}, language="sql", database="prices.db"))
+    assert honest.checks[0]["passed"], honest.checks[0]["message"]
+    hardcoded = executor.run(Job(code="SELECT 100.09 AS top", checks=checks,
+                                 files={"prices.db": database}, language="sql", database="prices.db"))
+    assert not hardcoded.checks[0]["passed"]
+
+
+def test_sql_setup_errors_and_locks_are_reported_cleanly(executor, tmp_path):
+    broken = executor.run(Job(code="SELECT 1", language="sql", setup_sql="CREATE TABLE t(x INT); INSERT INTO nowhere VALUES (1);"))
+    assert broken.status == "error" and broken.error["type"] == "SetupError"
+    checks = '''
+from qcheck import check
+
+@check("Committed view")
+def committed(s):
+    s.query("SELECT COUNT(*) FROM ledger", committed=True)
+'''
+    database = _prices_database(tmp_path, rows=3)
+    result = executor.run(Job(code="BEGIN EXCLUSIVE; INSERT INTO ledger VALUES ('a');", checks=checks,
+                              files={"prices.db": database}, language="sql", database="prices.db"))
+    check = result.checks[0]
+    assert not check["passed"] and check["kind"] == "fail" and "exclusive transaction open" in check["message"]
+
+
+def test_checks_can_run_after_a_failed_script(executor, tmp_path):
+    database = _prices_database(tmp_path, rows=3)
+    checks = '''
+from qcheck import check, expect
+
+@check("Nothing half-done")
+def atomic(s):
+    expect.true(s.error is not None, "the script should fail")
+    rows = s.query("SELECT COUNT(*) FROM ledger", committed=True).rows
+    expect.equal(rows[0][0], 0, what="committed ledger rows")
+'''
+    script = "BEGIN;\nINSERT INTO ledger VALUES ('debit');\nINSERT INTO nowhere VALUES (1);\nCOMMIT;"
+    result = executor.run(Job(code=script, checks=checks, files={"prices.db": database}, language="sql",
+                              database="prices.db", check_after_error=True))
+    assert result.error is not None and result.checks[0]["passed"], result.checks

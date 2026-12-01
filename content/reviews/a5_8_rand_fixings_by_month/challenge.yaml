@@ -1,0 +1,35 @@
+id: R.a5_8_rand_fixings_by_month
+title: Average rand fixing by month
+type: review
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.sargability]
+brief: |
+  For the South African families' tax packs, Dev needs the average rand fixing for each month of 2025.
+  His query gives the right answer and reads every row of `fx_rates` to do it:
+
+  ```sql
+  SELECT substr(date, 1, 7) AS month, AVG(usd_per_unit) AS average_rate, COUNT(*) AS fixings
+  FROM fx_rates
+  WHERE currency = 'ZAR' AND strftime('%Y', date) = '2025'
+  GROUP BY month
+  ORDER BY month;
+  ```
+
+  `fx_rates` has only its primary key's index, on `(date, currency)`. Rewrite the query, without creating
+  any index, so that it returns exactly the same rows and its plan **searches** `fx_rates` by a date range.
+  End your script with the rewritten query.
+acceptance:
+  - "Twelve rows, `month`, `average_rate`, `fixings`, identical to Dev's query"
+  - "`EXPLAIN QUERY PLAN` shows a SEARCH of fx_rates with `(date>? AND date<?)`"
+  - "No index is created"
+hints:
+  - "The primary key's index starts with date. What has the WHERE clause done to date that stops SQLite using it?"
+  - "Compare the column as it is stored: a year of text dates is a range from its first day up to the first day of the next year."
+  - "`WHERE currency = 'ZAR' AND date >= '2025-01-01' AND date < '2026-01-01'`. The `substr` in SELECT and GROUP BY can stay: it shapes the output, it does not filter."
+debrief: >-
+  Only the filter needed rewriting. A function in the SELECT list or the GROUP BY is computed for the rows
+  already found and costs nothing in the search; a function on the column in the WHERE clause decides
+  whether the index can find them at all.

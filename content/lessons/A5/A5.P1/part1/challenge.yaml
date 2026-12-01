@@ -1,0 +1,76 @@
+id: A5.P1.part1
+title: "Part 1: Land every delivery exactly once"
+type: data
+brief_mode: specified
+npc: dev
+xp: 50
+concepts: [sql.pipeline_stages, sql.idempotent_batches, sql.incremental_loads, ds.pandas_io, ds.data_cleaning, py.validation]
+limits: {run_s: 10, check_s: 10, cpu_s: 60, wall_s: 90}
+brief: |
+  Before anything can be checked or published, each delivery has to be **landed**: read, tidied, typed
+  and stored in staging, once, whatever happened the last time the job ran. Dev's specification:
+
+  > **`land(db_path, inbox)`** stages every complete delivery in the folder `inbox` that has not been
+  > staged before, oldest business date first, and returns the list of the batch ids it staged in this
+  > run, in that order. A run with nothing new to do returns `[]` and changes nothing.
+  >
+  > **The database.** Create the tables by running `research_schema.sql` (in your workspace) on every
+  > connection before anything else; read it, because its tables and columns are part of this
+  > specification. Never drop or empty a table: the database lives from one morning to the next.
+  >
+  > **The inbox.** Each subfolder is one business day, named `YYYY-MM-DD`. It holds `securities.csv`,
+  > `prices.csv`, `positions.csv` and `manifest.json`. A folder without `manifest.json` is still
+  > arriving: leave it for a later run. A **batch** is one delivery of one day; its id is the date and
+  > the manifest's delivery number joined by a slash, `2026-10-29/2`. A batch already in `load_log` with
+  > any status other than `failed` is not staged again; a batch that failed is tried again.
+  >
+  > **Staging.** Every data row of the three files becomes one row of `stg_securities`, `stg_prices` or
+  > `stg_positions`, with its batch id and its line number in the file (the header is line 1). Values
+  > are tidied and typed, not judged:
+  >
+  > - tickers, currencies and account ids lose surrounding spaces and are written in capitals; security
+  >   ids and names lose surrounding spaces;
+  > - a quantity is a whole number, with or without thousands separators (`"12,000"`); zero and negative
+  >   quantities are staged as they are, because judging them is part 2's job;
+  > - a close is a number, and a price date is a real `YYYY-MM-DD` date.
+  >
+  > **What fails a batch.** The manifest is not valid JSON, or is for another date; a file is missing,
+  > or lacks one of its columns (columns are found by name, in any order, and other columns are
+  > ignored); a file holds a different number of data rows from the manifest's count; a value is empty
+  > or will not convert. Raise `ValueError` with a message that names the file, and the line where
+  > there is one.
+  >
+  > **All or nothing.** A batch's staged rows are committed together with its `load_log` row: status
+  > `staged`, `rows_staged` (the rows of its three files together), `manifest` (the manifest's text
+  > exactly as delivered) and `message` NULL. If anything goes wrong, a bad file or the database itself
+  > failing half-way, **nothing** of that batch may remain in staging. Record it in `load_log` with
+  > status `failed`, `rows_staged` 0 and the error's text as `message` (if the manifest could not be
+  > read, under the batch id `<date>/0`), then raise the error again. The run stops there; batches
+  > staged before it stay staged, and the next run tries the failed batch again.
+  >
+  > The deliveries are evidence: read them, never change or move them.
+  >
+  > Dev
+
+  In your workspace: the week as it arrived, in `inbox/`; the custodian's resend of the 29th, in
+  `redelivery/2026-10-29/`; and `research_schema.sql`. The checks build their own inboxes from these
+  files, run `land` more than once, and make the database fail half-way through a batch. This is an
+  independent assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The week lands as five batches, `2026-10-26/1` to `2026-10-30/1`, holding 727 rows each except the 29th's 729"
+  - "Staged values are tidied and typed (`\" Hrl\"` becomes `HRL`, `\"12,000\"` becomes 12000), each with its line number"
+  - "A second run returns `[]` and changes nothing; a new day, a resend or a day whose manifest has just arrived is staged by the next run"
+  - "A short file or a bad value fails the batch with a `ValueError` naming the file; a failure half-way leaves nothing of the batch in staging; both are logged and retried"
+hints:
+  - "Three questions decide the design. How does the job know what it has already done? Which checks can be made before anything is written? And which writes must stand or fall together, and which one must survive their falling?"
+  - "`pd.read_csv(path, dtype=str, keep_default_na=False)` reads every value as the text that arrived; `.strip().upper()` and `.replace(\",\", \"\")` tidy it; `int()`, `float()` and `date.fromisoformat()` raise `ValueError` for what will not convert. `conn.executescript(...)` for the schema; `with conn:` makes one transaction that commits at the end or rolls back if the block raises; `executemany` writes many rows; `INSERT ... ON CONFLICT (batch_id) DO UPDATE` writes a log row whether or not one exists."
+  - "Read the batch ids already in `load_log` that did not fail. For each folder, in name order, that has a manifest: read it, build the batch id and skip it if it is already done. Read each file as text, check its columns and its row count against the manifest, then tidy and convert every row into a tuple (line number, values), raising `ValueError` with the file and line on the first bad value. Only then open one `with conn:` block that inserts the three files' rows and the `staged` log row. Around all of this, `except Exception as error`: roll back, write the `failed` log row in a transaction of its own, and `raise`."
+debrief: >-
+  Look at the order inside your `land`. Every question that can be answered from the files alone (is it
+  all here, does every column exist, does every value convert) is answered before the first write, and
+  the writes that remain are one transaction that the log row belongs to. That is what lets the job be
+  stopped at any line and started again: the log never claims a batch that staging does not hold, and
+  staging never holds a batch the log does not know about. Notice also what staging is not. It holds the
+  custodian's duplicate on the 29th and every negative quantity the custodian might one day send. Landing
+  vouches that the delivery was read completely and faithfully; whether it is fit to publish is a separate
+  question, asked by the next stage.

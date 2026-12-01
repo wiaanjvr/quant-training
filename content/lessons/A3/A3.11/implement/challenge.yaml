@@ -1,0 +1,83 @@
+id: A3.11.implement
+title: What the Iyers' money earned
+type: mathematical
+brief_mode: guided
+npc: camille
+concepts: [ds.scipy_optimize, fin.money_weighted_return]
+revisits: [py.lambda, ds.numpy_vectorisation, fin.compounding, se.unit_tests]
+datasets: [v1/market/transactions.csv]
+brief: |
+  Camille Laurent meets the Iyer Family Trust's trustees on Thursday. The custodian's year-end statement
+  valued the account (`ACC0033`, pounds) at **1,662,995.89 on 31 December 2025**. This year the trustees took
+  out 5,100 ten times and paid in 220,000 once: the eleven `DEPOSIT` and `WITHDRAWAL` rows for `ACC0033`
+  dated 2026 in `transactions.csv`. At the close on **30 October 2026** the account, cash plus holdings, was
+  worth **2,263,627.94**. The scratch code at the bottom of your file already assembles these into two lists.
+
+  Every amount you are given is **from the family's point of view**: money paid in (the opening value and the
+  September deposit) is negative, money taken out (the withdrawals and the closing value) is positive. Write
+  the money-weighted return in four small functions, and one test.
+
+  **`year_fractions(dates)`**
+  `dates` is a list of dates, as ISO text (`"2026-01-12"`) or as Timestamps, in order. Convert them with
+  `pd.to_datetime`, and return a NumPy array of floats: the calendar days from the first date to each date,
+  divided by 365. The first element is `0.0`.
+
+  **`npv(rate, times, amounts)`**
+  The net present value at an annual `rate`: the sum of `amounts / (1 + rate) ** times`. `times` and
+  `amounts` may arrive as lists; convert them with `np.asarray` and compute the sum in one vectorised
+  expression, with no loop.
+
+  **`money_weighted_return(dates, amounts, low=-0.99, high=10.0)`**
+  1. `times = year_fractions(dates)`.
+  2. Define `f = lambda rate: npv(rate, times, amounts)`.
+  3. If `f(low)` and `f(high)` have the same sign (their product is positive), raise `ValueError` with a
+     message saying there is no sign change between `low` and `high`.
+  4. Otherwise return `brentq(f, low, high)`: the annual rate, as a decimal.
+
+  **`period_return(annual_rate, days)`**
+  The return over `days` calendar days at `annual_rate`: `(1 + annual_rate) ** (days / 365) - 1`. The
+  trustees' year is 303 days long, and this is the figure Camille will quote.
+
+  **`test_single_deposit()`**
+  A test, in the style of lesson A3.8. A family pays in 1,000,000 on `"2025-01-01"` and the account is worth
+  1,050,000 on `"2025-07-01"`, 181 days later. Assert that `money_weighted_return` returns
+  `1.05 ** (365 / 181) - 1` to within `1e-9`. With one deposit and one closing value the rate has this
+  closed form, which is what makes it a good test.
+
+  Use **Run** to see the trustees' figures, and **Submit** when you want your work assessed.
+acceptance:
+  - "`year_fractions([\"2025-01-01\", \"2026-01-01\"])` returns `array([0., 1.])`"
+  - "`npv` is one vectorised expression; `npv(0.10, [0, 1], [-100, 110])` is `0.0`"
+  - "`money_weighted_return` returns `0.10` for 1,000,000 paid in and 1,100,000 taken out a year later, and raises `ValueError` when the NPV does not change sign over the bracket"
+  - "`period_return(0.21, 182.5)` is `0.10`"
+  - "`test_single_deposit` passes on correct code and fails on code that uses a 360-day year or ignores the dates"
+hints:
+  - "The money-weighted return is the rate at which the family's flows are worth nothing in total. What does the net present value look like at a very low rate, and at a very high one?"
+  - "`pd.to_datetime` and the `.days` of a difference of dates give the year fractions; NumPy's `**` and `np.sum` work on whole arrays; `scipy.optimize.brentq(f, low, high)` finds where `f` is zero, provided `f(low)` and `f(high)` differ in sign."
+  - "`year_fractions`: convert the list, subtract the first date, take the days, divide by 365. `npv`: turn both inputs into arrays and sum amounts divided by one plus the rate to the power of the times. `money_weighted_return`: build the times once, wrap `npv` in a lambda of the rate alone, compare signs at the two ends, and only then call `brentq`. The test calls your function with two dates and two amounts and compares with the closed form using `abs(...) < 1e-9`."
+  - |
+    ```
+    year_fractions:
+        stamps = the dates, converted
+        give back (days between each stamp and the first) divided by 365, as floats
+
+    money_weighted_return:
+        times = year_fractions(dates)
+        f = a function of rate only, returning npv(rate, times, amounts)
+        if f(low) times f(high) is above zero: raise ValueError
+        give back brentq(f, low, high)
+    ```
+  - |
+    ```python
+    def npv(rate, times, amounts):
+        times = np.asarray(times, dtype=float)
+        amounts = np.asarray(amounts, dtype=float)
+        return float(np.sum(amounts / (1 + rate) ** times))
+    ```
+    The lambda in `money_weighted_return` is one line: `f = lambda rate: npv(rate, times, amounts)`.
+debrief: >-
+  Look at what the four functions do not know: anything about families, pounds or the Iyers. They take dated
+  amounts and find a rate, so the same code values a bond, a private-equity fund or a property. The guard
+  before `brentq` matters as much as the call: a root finder given a bracket with no sign change has nothing
+  honest to return, and an error that says so is the only correct answer. And the test pins the function to a
+  case whose answer is known exactly, which is the cheapest protection a numerical routine can have.

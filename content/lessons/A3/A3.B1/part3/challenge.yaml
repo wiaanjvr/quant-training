@@ -1,0 +1,133 @@
+id: A3.B1.part3
+title: "Part 3: Prove the returns and draw them"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets:
+  - v1/market/prices.csv
+  - v1/market/transactions.csv
+  - v1/market/accounts.csv
+  - v1/market/clients.csv
+  - v1/market/fx_rates.csv
+concepts: [fin.money_weighted_return, ds.numpy_broadcasting, ds.subplots, fin.drawdown, se.unit_tests, se.reproducibility]
+revisits: [ds.testing_helpers, ds.scipy_optimize, ds.chart_design, ds.matplotlib_basics, fin.compounding]
+limits: {run_s: 15, check_s: 10}
+brief: |
+  The figures are corrected. Now they must be proved, and shown to the families in a form they can read.
+  Tobias Harrow wrote this part's specification; Camille Laurent will put its output in front of clients.
+
+  > **`family_totals(values, flows, accounts, clients, fx)`** turns account figures into family figures.
+  > `values` and `flows` are as `valuation` returns them: one column per account, each in the account's
+  > currency. `accounts`, `clients` and `fx` are as `pd.read_csv` gives `accounts.csv`, `clients.csv` and
+  > `fx_rates.csv`. Return `(family_values, family_flows)`: two DataFrames with the same dates as
+  > `values` and one column for each family that owns at least one of the accounts, in `client_id`
+  > order. Each amount is converted into the family's base currency at that date's rates, then the
+  > family's accounts are added together. `fx` gives US dollars per unit of EUR, GBP and ZAR; a US dollar
+  > is worth 1.0.
+  >
+  > **`money_weighted_return(values, flows)`** returns, as a float, the money-weighted return for the
+  > period as the briefing defines it, from one family's daily values and flows: two Series with the
+  > same dates, the first of which starts the period. Not annualised.
+  >
+  > **`chart_pack(values, flows, title)`** draws one family's period and returns the matplotlib Figure:
+  >
+  > - two panels, one above the other, sharing one time axis;
+  > - above, the time-weighted growth of 100: a single line with a point for every date of the period,
+  >   exactly 100 on the first, beside a horizontal line at 100; `title` is the chart's title;
+  > - below, the drawdown of that growth in percent, as a line or as an area filled down from zero, on a
+  >   y axis that ends at exactly zero;
+  > - each panel labelled with what it measures.
+  >
+  > For both functions, a family with no value on the first date starts at its first close with a value.
+  >
+  > **Tests.** At least three `test_` functions, each on a small case you can work out by hand, with no
+  > files, comparing numbers with `numpy.testing` or `pandas.testing`. Between them they must prove
+  > `money_weighted_return`, `daily_returns` and `monthly_returns`. I shall run them against correct
+  > code, which they must pass, and against versions containing mistakes I have seen before, each of
+  > which at least one test must catch:
+  >
+  > - a money-weighted return that ignores when the flows arrived;
+  > - one that takes deposits for withdrawals and withdrawals for deposits;
+  > - daily returns that count deposits and withdrawals as performance;
+  > - monthly returns that add the days up instead of compounding them.
+  >
+  > T.H.
+
+  The starter contains part 2's `valuation` and corrected return code, and values every account over the
+  reporting period from the master's prices: part 2 showed that the repaired feed agrees with them to
+  within a basis point. When your functions work, print each family's two returns side by side and draw
+  the Vandenberg Family's chart (client `C040`). The questions after you pass are about what you see.
+acceptance:
+  - "`family_totals` gives every family's daily value and flows in its base currency, families in `client_id` order"
+  - "`money_weighted_return` returns the period's rate as a float, with each flow grown for the time it was invested"
+  - "`chart_pack` returns a Figure: growth of 100 above, drawdown in percent below, one time axis, honest baselines"
+  - "Three or more hand-checkable tests, using `numpy.testing` or `pandas.testing`, pass on correct code and catch the four listed mistakes"
+  - "Hidden cases include families whose money arrived mid-period, accounts in any order and further faulty code"
+hints:
+  - "Each function is one idea from the briefing made exact. A family figure is a sum of account figures once they are in one currency. A money-weighted return is the single rate at which the money that went in grows into the money that came out. A test is a case whose answer you know without running the code: choose numbers that make the arithmetic easy."
+  - "Pivot the rates to dates by currency and add a `USD` column of 1.0; selecting columns with a list of currencies gives a table of factors, one per date and account, the same shape as `values`. `.T.groupby(labels).sum().T` adds columns by family. `scipy.optimize.brentq(f, low, high)` finds where `f` changes sign. `plt.subplots(2, 1, sharex=True)`, `axhline`, `fill_between` and `set_ylim(top=0)` draw the chart. `from numpy.testing import assert_allclose` and `from pandas.testing import assert_frame_equal` compare numbers."
+  - "Family totals: for each account, look up its currency and its family's base currency, and divide the first rate column by the second, both selected for every account at once; multiply `values` and `flows` by that factor table, then add by family. Money-weighted return: start at the first positive value; work out each later flow's fraction of the period still to run from the calendar days; write a function of the rate that is zero when the first value grown for the whole period, plus each flow grown for its fraction, equals the last value; solve it on a bracket such as -0.99 to 10. Chart: daily returns from part 2, growth = 100 times their running product with 100 put in front, drawdown = growth over its running maximum less one, times 100. Tests: three dates and one flow give a case you can check with a calculator; with 1.21 and 1.1 the square root is exact."
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.unit_tests
+    prompt: "Every discrepancy now has a cause, the repaired feed agrees with the master to within a basis point, and your tests pass. Eleanor asks whether that proves the year-end reports are right. What is the honest answer?"
+    options:
+      - "Yes: three sources have been reconciled, so any error would have shown up as a discrepancy"
+      - "No. It proves the sources agree with one another and that the code does what the tests check. A fact recorded wrongly in the same way on both sides, such as a trade booked at the wrong quantity by us and by the custodian, reconciles perfectly; 30 closes are still estimates; and tests prove the code only on the cases they contain"
+      - "No: a reconciliation is valid only when it finds no discrepancies at all"
+      - "Yes, provided the tests are run again on the day the reports are sent"
+    answer: 1
+    explain: >-
+      A reconciliation detects disagreement, not error. Where two records share a mistake (both books keyed
+      from the same wrong trade ticket, or the vendor and the master copying the same bad exchange print),
+      they agree and nothing is flagged. The repair's 30 estimates are reasonable guesses that happen to sit
+      within a basis point of the truth for these returns; they are not observations. And a passing test
+      shows that the code is right for the cases it tried. What the audit does give Eleanor is narrower and
+      valuable: every figure traces to a source, and every difference between sources has a named cause.
+      Running the tests again proves only that nothing changed.
+  - id: u2
+    type: mcq
+    concept: fin.money_weighted_return
+    prompt: "For the reporting period the Vandenberg Family's time-weighted return is 17.0% and its money-weighted return 18.6%. The family added 140,000 EUR in March and again in May, just before a strong June and July. Which statement is right?"
+    options:
+      - "The 18.6% is the true return, and the 17.0% understates the manager's skill"
+      - "The time-weighted 17.0% judges the manager, because it removes the effect of when and how much the family chose to add. The money-weighted 18.6% is what the family's own money earned; it is higher because more of their money was invested in the stronger months, which was the family's timing, not the manager's"
+      - "The two should be equal; the difference means one of the calculations is wrong"
+      - "The money-weighted return judges the manager, because it uses the family's actual cash flows"
+    answer: 1
+    explain: >-
+      The time-weighted return compounds daily returns with each day's flow taken out, so a deposit neither
+      helps nor hurts it: it is the return on 100 left alone for the whole period, which is what the
+      manager controlled. The money-weighted return weights each stretch of the period by how much money was
+      in it. The Vandenbergs had more invested in June and July, when the portfolio rose 8% and 4%, than in
+      November, when it fell 4.7%, so their money did better than the portfolio did. Both numbers are
+      correct answers to different questions; a report that shows one should say which question it answers.
+  - id: u3
+    type: mcq
+    concept: se.reproducibility
+    prompt: "Dev suggests keeping only the repaired price history, since returns built on it agree with the master to within a basis point, and deleting the audit trail to keep the archive tidy. Why must the trail be kept?"
+    options:
+      - "It need not be: agreement with the master proves every repair was right"
+      - "Because once a repaired close sits in a table it looks exactly like an observed one. The trail is the only record of which closes were estimated or changed, what the vendor actually sent and why, so that a repair can be checked, reversed when the vendor sends a correction, reproduced next year, and disclosed when a client's figure rests on an estimate"
+      - "Because the trail makes next year's repair run faster"
+      - "Because every intermediate file must be kept for seven years whatever it contains"
+    answer: 1
+    explain: >-
+      Agreement within a basis point is a statement about period returns. A wrong price that is put right
+      the next day cancels out of a period return unless money moved on that day, so the returns can agree
+      while a price underneath them is badly wrong. A drawdown, a volatility or a month-end valuation built
+      on the same history can depend heavily on a single estimate.
+      Without the trail nobody can tell an estimate from an observation, undo a repair when better data
+      arrives, or show an auditor how the history was produced. From January, with no master to compare
+      against, the trail is the only evidence the repair leaves behind.
+debrief: >-
+  Look at the two columns you printed. For most families the money-weighted and time-weighted returns sit
+  within a few tens of basis points of each other; for the Vandenbergs, the Mahlangus and the Mokoenas
+  they differ by more than a percentage point, because more of those families' money was invested during
+  the stronger months than during the weaker ones. Neither figure is wrong. The time-weighted figure is the manager's report card; the
+  money-weighted figure is the family's experience, and a client letter that quotes one should say which.
+  Your tests are the other half of this part: each one is a fact worked out by hand that the code must
+  reproduce, and Tobias's faulty versions show what a test is worth. A test that would pass on broken code
+  proves nothing at all.

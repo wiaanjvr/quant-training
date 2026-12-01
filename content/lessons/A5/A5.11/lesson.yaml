@@ -1,0 +1,186 @@
+id: A5.11
+title: Warehouses, lakes and columnar formats
+npc: dev
+location: data_eng
+estimated_minutes: 100
+
+ticket:
+  subject: Where should ten years of prices live?
+  summary: >-
+    A hosting firm has quoted Eleanor for ten years of prices, filings text and broker PDFs, and it charges by
+    the byte each query reads. Model the transactions for analysis, put the prices in columnar files, and
+    measure what each standard question would read.
+  dialog:
+    - who: eleanor
+      text: "I have a quote on my desk to host our data. Ten years of prices, every filing, every broker PDF. They charge by the byte a query reads, and I do not sign what I do not understand."
+    - who: dev
+      text: "And firm.db was built to record trades. Ask it about three years of anything and it reads the whole table."
+    - who: player
+      text: "Then there are two questions. What shape the data should have, and how the bytes should sit on disk."
+    - who: eleanor
+      text: "I have one question. Where should each thing go, and what will it cost to query? Answer it with numbers."
+    - who: dev
+      text: "Start with the transactions. Everyone asks them the same things: by year, by client segment, in dollars. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: sql.star_schema
+    prompt: >-
+      `fact_transaction` has one row per transaction. Dev adds a column `account_value_at_close`, the
+      account's total value at that day's close, so that reports can show it beside the trades. What goes
+      wrong when Eleanor sums it by client segment?
+    options:
+      - "Nothing: the value is correct on every row"
+      - "Each account's value is counted once for every transaction it had that day, so the total grows with trading activity, not with wealth. The column belongs to a different grain: one row per account per day"
+      - "SQLite cannot sum a column that was added after the table was created"
+      - "The sum is right but slow, because the column is not indexed"
+    answer: 1
+    explain: >-
+      A fact table makes one promise: its grain. Every measure must be a fact about one row at that grain, so
+      that adding rows up is meaningful. An account value is a fact about an account on a day; on a table of
+      transactions it is repeated on every trade, and a busy account looks five times richer than a quiet one.
+      Values at a different grain go in their own fact table (a daily snapshot of account values), which is
+      also how warehouses store holdings.
+  - id: q2
+    type: mcq
+    concept: sql.star_schema
+    prompt: >-
+      In the star, `fact_transaction` stores `client_key` as well as `account_key`, although the client can
+      be derived from the account. In A5.6 that would be a transitive dependency. Why is it acceptable here?
+    options:
+      - "It is not acceptable; the star should be normalised to third normal form"
+      - "Because SQLite does not enforce normal forms"
+      - "Because facts are appended and never updated, so the update anomaly normalisation prevents cannot happen, and in exchange every dimension is one join from the fact. If an account changed owner, its later facts would carry the new client and its earlier ones the old"
+      - "Because client_key is an integer and integers do not count as redundancy"
+    answer: 2
+    explain: >-
+      Normal forms protect data that is edited: store a fact twice and one copy will be changed without the
+      other. A fact table records what happened and is not edited, so the duplication is harmless, and it
+      buys a uniform query shape: fact in the middle, each dimension one join away. Notice the bonus in the
+      last sentence of the answer: recording the client on the fact at load time preserves who owned the
+      account when the transaction happened, which deriving it through today's `accounts` table would not.
+  - id: q3
+    type: mcq
+    concept: sql.lake_vs_warehouse
+    prompt: "Where should the broker research PDFs and the text of company filings go?"
+    options:
+      - "Into the warehouse, one table row per PDF with the file stored in a column, so everything is in one place"
+      - "Into the lake's raw zone exactly as received, with a catalogue table in the warehouse (ticker, date, source, path, checksum) and the figures extracted from them loaded to the warehouse after validation"
+      - "Converted to Parquet, because Parquet is cheaper to query than PDF"
+      - "Nowhere: once the analyst has read a PDF it can be deleted"
+    answer: 1
+    explain: >-
+      Documents are evidence of what the firm was told and when, so they are kept unchanged, and object
+      storage keeps large files cheaply. They have no columns and no statistics: a question asked of the files
+      themselves reads every byte. What makes them findable is the catalogue, which is small structured data
+      and belongs in the warehouse, and what makes them useful is the extracted figures (a broker's target
+      price, a reported revenue), loaded as rows once checked. Turning a PDF into a Parquet file does not give
+      it columns.
+  - id: q4
+    type: numeric
+    concept: sql.parquet
+    runnable: false
+    prompt: >-
+      `prices.parquet` has one row group. Its column chunks are compressed to: `date` 3,323 bytes, `ticker`
+      674, `close` 133,497, `volume` 248,208. A query asks for `ticker` and `close` for every day in 2025. How
+      many compressed bytes must a Parquet reader fetch?
+    answer: 137494
+    tolerance: 0
+    explain: >-
+      3,323 + 674 + 133,497 = 137,494. The query selects `ticker` and `close`, and it filters on `date`, so the
+      reader needs the date chunk too. `volume` is never touched: that is column pruning, and it saves almost
+      two thirds of the file. The date filter saves nothing, because the only row group runs from 2023 to 2026
+      and its statistics cannot rule anything out. Written with a row group per month, the same file lets the
+      reader skip every month outside 2025, and the query reads about 76,000 bytes: a little over half, not a
+      third, because small row groups compress less well and each carries its own dictionary of tickers.
+  - id: q5
+    type: predict
+    concept: sql.arrow
+    prompt: "An integer column with one missing value crosses from Arrow to pandas. What does this print? Type the output exactly."
+    code: |
+      import pyarrow as pa
+
+      quantities = pa.array([400, None, 1500])
+      print(quantities.type, quantities.null_count, quantities.to_pandas().dtype)
+    answer: "int64 1 float64"
+    explain: >-
+      Arrow keeps the integers as integers and marks the gap in a separate validity bitmap, so the type stays
+      `int64` with one null. A NumPy-backed pandas Series has no way to mark a missing integer, so the column
+      becomes `float64` with NaN: a new buffer, and a copy. That conversion is the most common reason a
+      "zero-copy" hand-over is not one, and why a quantity can arrive in pandas as `400.0`.
+  - id: q6
+    type: predict
+    concept: sql.parquet
+    prompt: "A thousand rows are written with a row-group size of 300. What does this print? Type the output exactly."
+    code: |
+      import io
+
+      import pyarrow as pa
+      import pyarrow.parquet as pq
+
+      table = pa.table({"day": list(range(1000)), "close": [100.0] * 1000})
+      buffer = io.BytesIO()
+      pq.write_table(table, buffer, row_group_size=300)
+      meta = pq.read_metadata(io.BytesIO(buffer.getvalue()))
+      print(meta.num_row_groups, meta.row_group(3).num_rows, meta.row_group(1).column(0).statistics.min)
+    answer: "4 100 300"
+    explain: >-
+      Three full groups of 300 and a last group of the remaining 100: four row groups, the fourth holding 100
+      rows. Each group keeps its own statistics, and because the days were written in order the second group
+      starts at day 300. A reader looking for days 0 to 50 can therefore skip three of the four groups
+      without decompressing them. Written as one group, the statistics would say 0 to 999 and nothing could be
+      skipped.
+
+explore:
+  datasets: [v1/market/prices.csv, v1/market/prices.parquet]
+  intro: |
+    **The same prices, twice: once as the CSV the vendor sends and once as Parquet.** The code prints both
+    sizes and reads the Parquet footer: the row groups, and for each column its compression, its size and
+    its statistics. Nothing is decompressed to print any of that.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Read only what a question needs: set `closes = pq.read_table(\"prices.parquet\", columns=[\"date\", \"close\"])`, and set `needed_bytes` to the compressed size of those two column chunks, added up from `group`."
+      insight: >-
+        136,820 bytes: about a third of the file, and about a tenth of the CSV, which must be read in full to
+        find the same two columns. `volume`, the largest column, is never touched. This is column pruning, and
+        it is why a columnar file is billed by the columns a query names, not by the rows it returns.
+    - id: e2
+      prompt: "Give the reader something to skip. Write `pq.write_table(table, \"monthly.parquet\", row_group_size=1260)` (60 shares times 21 days, about a month), set `small = pq.read_metadata(\"monthly.parquet\")`, and print the date `statistics.min` and `.max` of a few of its row groups."
+      insight: >-
+        38 row groups, each with its own date range. A reader asked for March 2025 compares the request with
+        those ranges and decompresses only the one or two groups that can contain it. The delivered file has a
+        single row group running from 2023 to 2026, so the same request has to read the whole date range.
+        Statistics only help when the file is split and sorted by the column you filter on.
+    - id: e3
+      prompt: "Turn the clever parts off: write `pq.write_table(table, \"plain.parquet\", compression=\"none\", use_dictionary=False)` and set `plain_bytes = os.path.getsize(\"plain.parquet\")`."
+      insight: >-
+        About 1.27 million bytes, close to the CSV. Storing columns together does not shrink anything on its
+        own; it makes each column a long run of one kind of value, which dictionary encoding and compression
+        then shrink to a third. A ticker column of 46,980 rows drawn from 60 values is almost free once it is
+        encoded.
+    - id: e4
+      prompt: "Ask Arrow for the closes as a NumPy array without a copy: `close_view = table[\"close\"].chunk(0).to_numpy(zero_copy_only=True)`. Then add a line doing the same with `table[\"ticker\"]`, and run."
+      insight: >-
+        The closes come back as a view of Arrow's own buffer: no bytes copied. The tickers raise `ArrowInvalid`,
+        because Arrow stores text as one buffer of bytes plus offsets, and NumPy can only hold text as separate
+        Python objects, which must be built. Numbers without nulls cross between Arrow, NumPy and Polars for
+        free; text and nullable integers do not.
+
+capability:
+  id: analytical_star_and_lake
+  name: Analytical star and price lake
+  description: >-
+    The firm's transactions are modelled as a star schema that answers questions by date, client, account and
+    security in US dollars, and the price history sits in partitioned Parquet files with a meter that says what
+    each standard question would read.
+
+debrief:
+  - who: eleanor
+    text: "I read your table twice. Transactions in the warehouse, prices in the lake, the PDFs kept as they arrived with a catalogue beside them. And a number of bytes against every question we ask."
+  - who: eleanor
+    text: "I asked the hosting firm why Aldermoor's volume history reads a quarter of a million bytes from prices sorted by date and forty-three thousand from prices sorted by ticker. They are sending someone."
+  - who: dev
+    text: "Next problem is mine. The exposure report is nine scripts I run in an order I keep in my head. You will want to see that."

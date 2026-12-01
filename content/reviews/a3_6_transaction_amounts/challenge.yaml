@@ -1,0 +1,33 @@
+id: R.a3_6_transaction_amounts
+title: September's cash movements, as numbers
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [ds.data_cleaning, se.assertions]
+datasets: [v1/market/exports/transactions_export.csv]
+brief: |
+  > The custodian's September transaction export won't add up. Some amounts have a currency code and
+  > thousands separators in them ("USD 79,317.80"), some fees came through as positive numbers although a
+  > fee always takes cash out of the account, and a few rows are in there twice. I need the month's net cash
+  > flow per currency by this afternoon. D.R.
+
+  `transactions_export.csv` is in your workspace.
+
+  **`clean_transactions(raw)`**: `raw` is the export as `pd.read_csv` gives it. Return a new DataFrame with
+  the same columns in which rows identical in every column appear once, `amount` is a float (currency code
+  and thousands separators removed, sign kept), and every `FEE` amount is negative. Before returning, state
+  the contract with an `assert` and a message: no `transaction_id` appears twice. Do not change `raw`.
+acceptance:
+  - "149 transactions, with `amount` as floats and every fee negative"
+  - "Net cash flow per currency matches the custodian's own ledger"
+  - "A transaction id on two different rows fails the `assert`, with a message"
+hints:
+  - "Three faults, three steps: which one must come first so that the contract can hold at the end?"
+  - "`drop_duplicates()`; `.str.replace(\",\", \"\")` and `.str.split().str[-1]` (or a regular expression) on the text of `amount`, then `astype(float)`; `-abs(...)` on the FEE rows with `.loc`; `assert not frame[\"transaction_id\"].duplicated().any(), \"...\"`."
+  - "Copy and drop exact duplicates. Convert `amount` to text, remove the commas, keep the last space-separated piece (the number), and convert to float. Set the FEE rows' amount to minus its absolute value. Assert that the ids are unique, then return."
+debrief: >-
+  Cleaning came first and the contract last, and the order matters: the five repeated rows are exact copies,
+  so once they are gone a duplicated id can only mean two different transactions sharing a number, which is
+  a fault for the custodian, not for you to tidy away. The net flows now agree with the ledger in every
+  currency, each total stated in its own currency, because adding rand to dollars is not a net flow of
+  anything.

@@ -1,0 +1,158 @@
+id: A5.9
+title: ETL, ELT and batch pipelines
+npc: dev
+location: data_eng
+estimated_minutes: 120
+
+ticket:
+  subject: Run it again and everything doubles
+  summary: >-
+    The morning position load fell over, Dev ran it again, and every position in the book appeared twice.
+    He now deletes rows by hand before each re-run. Make the load safe to repeat, able to pick up only
+    what is new, and able to recover from a bad morning by itself.
+  dialog:
+    - who: dev
+      text: "Wednesday. The load fell over just after it had written the positions. So I ran it again, like you do."
+    - who: dev
+      text: "Naledi rang at half eight to ask why the Hartwell Family Office owned twice as much Ashcombe as it did on Tuesday. Every position in the book, twice."
+    - who: player
+      text: "Because the second run added to what the first one had left."
+    - who: dev
+      text: "And now before I re-run anything I open the database and delete that morning's rows by hand. Which works, until the morning I delete the wrong day."
+    - who: dev
+      text: "I want to be able to press the button twice and get the same answer. And when the custodian's file stops half way, I want the job to notice, keep what it got, and carry on tomorrow."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: sql.idempotent_batches
+    prompt: "The first load of the 28th succeeds. The custodian's resend is damaged on its third row, so the second load raises. How many rows does `positions` hold at the end?"
+    code: |
+      import sqlite3
+
+      conn = sqlite3.connect(":memory:")
+      conn.execute("CREATE TABLE positions (as_of TEXT, ticker TEXT, quantity INTEGER)")
+
+
+      def load(rows):
+          conn.execute("DELETE FROM positions WHERE as_of = '2026-10-28'")
+          conn.commit()
+          with conn:
+              for ticker, quantity in rows:
+                  conn.execute("INSERT INTO positions VALUES ('2026-10-28', ?, ?)", (ticker, int(quantity)))
+
+
+      load([("ALD", "400"), ("BWS", "1500"), ("QLN", "150"), ("DNP", "250")])
+      try:
+          load([("ALD", "400"), ("BWS", "1500"), ("QLN", "n/a"), ("DNP", "250")])
+      except ValueError:
+          pass
+      print(conn.execute("SELECT COUNT(*) FROM positions").fetchone()[0])
+    answer: 0
+    tolerance: 0
+    explain: >-
+      None. The delete was committed on its own, before the transaction that holds the inserts began. When
+      `int("n/a")` raised, `with conn:` rolled back ALD and BWS, but the delete was already permanent, so
+      the 28th has vanished entirely. The tempting answers are 4 (as if everything had been rolled back) and
+      2 (as if nothing had). Delete-and-reload is only safe when the delete and the inserts are one
+      transaction.
+  - id: q2
+    type: mcq
+    concept: sql.etl_elt
+    prompt: "A custodian's client file includes each client's tax number. The research database must never hold tax numbers. Which design fits?"
+    options:
+      - "ELT: land the whole file in the research database, then drop the column with SQL"
+      - "ETL: remove or mask the tax numbers in code before anything is written to the research database"
+      - "Either: the column is removed in both cases, so the result is the same"
+      - "Neither: tax numbers cannot be handled by a pipeline"
+    answer: 1
+    explain: >-
+      ELT lands everything first, so for a while, and in every backup taken in that while, the research
+      database holds data it must never hold. When a field may not be stored at all, the transformation has
+      to happen before the load. ELT's strength, keeping the raw data to re-transform later, is exactly the
+      thing that is forbidden here.
+  - id: q3
+    type: mcq
+    concept: sql.incremental_loads
+    prompt: "An incremental load remembers the latest `date` it has loaded and asks the source for rows dated after it. On Tuesday morning it loads everything to Monday. On Tuesday afternoon a dividend is booked, dated Monday. What happens to that dividend?"
+    options:
+      - "Wednesday's load picks it up, because it is new"
+      - "It is never loaded: its date is not after the mark, so no future increment asks for it"
+      - "The load raises an error, because the dates are out of order"
+      - "It is loaded twice, once on Tuesday and once on Wednesday"
+    answer: 1
+    explain: >-
+      A high-water mark must follow the order in which rows are created, not a business date that can be
+      in the past when the row appears. A sequential id, or the time the row was written, keeps that order.
+      Late bookings, corrections and back-dated trades are routine, so a date-based mark loses data quietly,
+      and a backfill is then the only way to find it.
+  - id: q4
+    type: mcq
+    concept: sql.idempotent_batches
+    prompt: "Monday's position file is resent: one quantity is corrected and one position, sold on Friday evening, no longer appears. The load upserts each row on (as_of, account_id, ticker). What does Monday look like afterwards?"
+    options:
+      - "Exactly like the resent file"
+      - "The corrected quantity is updated, but the sold position is still there, because nothing in the new file touched it"
+      - "The sold position is removed and the correction is lost"
+      - "The load fails on the primary key"
+    answer: 1
+    explain: >-
+      An upsert acts only on the rows it is given. A positions file is a snapshot, and a snapshot also
+      says what is *not* held. Replacing the whole batch (delete the day, insert the file) is what makes
+      the table say exactly what the file says. Upserts are right for rows with their own identity, such as
+      transactions, where absence from a file does not mean deletion.
+  - id: q5
+    type: mcq
+    concept: sql.pipeline_stages
+    prompt: "A loader commits the positions, then writes its load_log row in a second transaction. The process is killed between the two commits. Next morning the scheduler reads the log and sees no entry for that day. What happens if the loader appends rows?"
+    options:
+      - "Nothing goes wrong: the log is only for information"
+      - "The day is loaded a second time, because the log says it was never loaded, and every position is doubled"
+      - "The scheduler skips the day"
+      - "SQLite repairs the log automatically on restart"
+    answer: 1
+    explain: >-
+      A log that disagrees with the table is worse than no log: the pipeline trusts it to decide what to do.
+      Writing the log row in the same transaction as the data makes the disagreement impossible. Making the
+      load replace its batch makes the consequence harmless even if it happened. Robust pipelines do both.
+
+explore:
+  intro: |
+    **Dev's loader appends and commits after every row.** The playground loads the custodian's export
+    for the 27th once and prints what the exposure report would see. Break it the ways it breaks in the
+    morning, then build the version that does not break.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Run the morning twice: call `load_appending(\"explore.db\", \"positions_2026-10-27.csv\")` a second time before `book = report(...)`."
+      insight: >-
+        1,214 positions and twice the shares, with no error anywhere. Nothing in the table says which rows
+        came from which run, so nothing can tell a second run from a genuine doubling of the book.
+    - id: e2
+      prompt: "Make the job die part of the way through the 28th: call `load_appending(\"explore.db\", \"positions_2026-10-28.csv\", crash_after=300)` inside `try` / `except RuntimeError`, then report."
+      insight: >-
+        Three hundred positions dated the 28th, committed one by one before the crash. The report shows a
+        smaller book for that day, not an error. Re-running the load now would add 607 to those 300.
+    - id: e3
+      prompt: "Write `load_batch(db, path, crash_after=None)`: read the rows, then inside one `with conn:` block delete the rows dated with the file's `as_of` and insert the file's rows, raising `RuntimeError` after `crash_after` rows as `load_appending` does. Close the connection in `finally`. Run it twice on the 27th."
+      insight: >-
+        Twice gives 607, and a crash part of the way leaves the day as it was before the call: the delete
+        and the inserts made before the crash are rolled back together. The check called your function
+        itself, twice and with a crash, to see.
+
+capability:
+  id: idempotent_position_pipeline
+  name: Restartable position pipeline
+  description: >-
+    The morning position load lands what the custodian sent, refuses what it cannot vouch for, publishes
+    each day as one all-or-nothing batch, and can be run again after any failure without doubling or
+    losing a position.
+
+debrief:
+  - who: dev
+    text: "Thursday the custodian's file stopped half way again. The pipeline said failed, kept the three hundred lines, and published nothing. I went and got a coffee."
+  - who: dev
+    text: "When the resend came in I ran it. It did the 28th, the 29th and the 30th and left Monday and Tuesday alone. I ran it again to be sure. Nothing happened. That is the best nothing I have ever seen."
+  - who: dev
+    text: "Naledi has asked whether it can also tell her when the custodian's numbers are wrong, not just when the file is short. I said that sounded like a different job."

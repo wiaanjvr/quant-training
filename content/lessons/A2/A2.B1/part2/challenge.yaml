@@ -1,0 +1,75 @@
+id: A2.B1.part2
+title: "Part 2: The portfolio"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+quality: {docstrings: true}
+concepts: [py.classes, py.composition, py.polymorphism, py.generators, py.optimisation, fin.portfolio_weights]
+revisits: [py.validation, py.iterators, py.csv_json, py.context_managers]
+brief: |
+  The instruments exist. Now the three desks need the same answer to the question they each answer
+  differently: what is this client's portfolio worth, in the client's currency, and what is it made of?
+  Tobias's specification for the second part:
+
+  > **Exchange rates.** Wherever `rates` appears it is a dict that maps a currency code to **the number of
+  > base-currency units that one unit of that currency buys**. For a dollar portfolio,
+  > `{"GBP": 1.27, "EUR": 1.08, "ZAR": 0.055}` says that one pound buys 1.27 dollars. The base currency is
+  > worth exactly one of itself and needs no entry. A position in a currency that has no rate raises a
+  > `KeyError`. The library never guesses, and it never adds two currencies without converting.
+  >
+  > **`Portfolio(name, base_currency, positions=())`** holds positions. `positions` is any iterable of
+  > `Position`, read once when the portfolio is built. `base_currency` must be one of the firm's four, or
+  > the portfolio is refused with a `ValueError`. It offers `name` and `base_currency`, and:
+  >
+  > | Member | Gives |
+  > |---|---|
+  > | `add(position)` | adds one position |
+  > | `len(portfolio)`, iteration | the number of positions; the positions in the order added, as often as asked |
+  > | `value(rates)` | total market value, in the base currency |
+  > | `exposure(rates, by="asset_class", look_through=False)` | a dict of base-currency value per asset class, or per position currency when `by="currency"`; any other `by` raises `ValueError` |
+  > | `weights(rates)` | a dict of identifier to share of total value, as a decimal; positions in the same instrument are combined |
+  > | `look_through()` | an iterator over the positions, with every fund position replaced by positions in what the fund holds |
+  >
+  > **Weights** sum to one. An overdraft has a negative weight. A portfolio whose total value is zero has
+  > no weights, and `weights` says so with a `ValueError`.
+  >
+  > **Looking through.** A client who holds 30,000 of a fund's 100,000 units in issue holds 30% of each of
+  > the fund's holdings. `look_through()` yields ordinary positions unchanged and, in place of each fund
+  > position, one position per fund holding with its quantity scaled by that share, in the fund's order.
+  > A fund inside a fund is looked through in turn. It produces positions one at a time and leaves the
+  > portfolio as it was. With `look_through=True`, `exposure` reports what the client really owns.
+  >
+  > **`stream_positions(path)`** reads the custodian's feed: a text file with one JSON record per line, as
+  > `position_from_record` accepts them. Blank lines are ignored. It returns an iterator that delivers one
+  > validated `Position` at a time and never holds the whole file in memory, because the firm-wide feed is
+  > larger than this machine. A record that cannot be trusted raises a `ValueError` whose message contains
+  > `line N`, its line number in the file counting from 1, at the moment the stream reaches it: the
+  > positions before it have already been delivered.
+  >
+  > **Fast enough for the nightly run.** Three hundred portfolios are valued every night. Nothing here may
+  > do work that grows with the square of the number of positions.
+  >
+  > As in part 1: anything that is an `Instrument` must work in a portfolio, public methods carry type
+  > hints, and only the standard library and Pydantic are used.
+  >
+  > T.H.
+
+  The starter contains the reference solution to part 1; build on it or replace it with your own.
+  `okafor_positions.jsonl` is in your workspace so that you can try the stream on a real feed.
+acceptance:
+  - "`Portfolio` counts and iterates its positions in order, and each portfolio owns its own positions"
+  - "`value`, `exposure` and `weights` work in any base currency; a missing rate raises `KeyError`; weights sum to one"
+  - "`look_through()` is an iterator that expands funds, and funds inside funds, by the client's share"
+  - "`stream_positions(path)` delivers positions lazily and names the line of any record it refuses"
+  - "`weights` works out the total once: the work grows in step with the number of positions, not with its square"
+hints:
+  - "Almost everything here is one small idea used four times: the base-currency value of a single position. Decide where that idea lives, and `value`, `exposure` and `weights` become three ways of adding it up. For the two streams, ask what it means to hand over an item before the next one has been looked at."
+  - "A helper that converts an amount with the rates table gives you one place to refuse a missing rate. A dict with `get(key, 0.0)` accumulates totals per group. A generator function with `yield` delivers items one at a time, and `yield from` hands over everything another generator produces, which is how a fund inside a fund is unpacked. `enumerate(lines, start=1)` numbers the lines of an open file as it is read."
+  - "Store the positions in a list created inside `__init__` from whatever iterable was passed. Write a method for the base-currency value of one position: its market value, multiplied by the rate for its currency unless that currency is the base, raising KeyError if the rate is absent. `value` sums it; `exposure` adds it into a dict keyed by asset class or currency; `weights` computes the total once, adds values into a dict keyed by identifier, then divides each by the total. For `look_through`, write a generator that yields a position unless its instrument is a fund, in which case it works out quantity divided by units in issue and yields from itself for a scaled position in each holding. For `stream_positions`, open the file in a `with` block, loop over its lines with their numbers, skip blank ones, parse and validate each inside a `try`, and re-raise a ValueError that includes the line number before yielding the position."
+debrief: >-
+  Three methods, one idea: the base-currency value of one position, written once. That is why the three
+  desks can no longer disagree. Notice also where the one type check in the library ended up. Looking
+  through is a question only a fund can answer, so asking "is this a fund?" there is honest; asking it
+  inside `value` would not be. And notice what the stream gave you beyond memory: when line 4,117 of the
+  firm-wide feed is bad, the error says so, and the 4,116 positions before it were already delivered.

@@ -1,0 +1,103 @@
+id: A5.9.apply
+title: Only what is new
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [sql.incremental_loads, sql.idempotent_batches]
+revisits: [sql.upserts, sql.acid, py.pathlib]
+datasets: [v1/firm.db]
+limits: {run_s: 10, check_s: 6, cpu_s: 40, wall_s: 60}
+brief: |
+  Research keeps its own copy of the firm's transactions, taken from the order system's database
+  (`firm.db` in your workspace, table `transactions`). Every night a job copies the whole table across.
+  The order system is where the advisers book trades, the copy holds it up for longer each month, and
+  three years of history are read again every night to find a dozen new rows. Tobias has written what he
+  wants instead.
+
+  > Two functions, please. Both create the research tables if they are missing:
+  >
+  > ```sql
+  > CREATE TABLE IF NOT EXISTS transactions (
+  >     transaction_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, date TEXT NOT NULL,
+  >     type TEXT NOT NULL, ticker TEXT, quantity INTEGER, price REAL,
+  >     amount REAL NOT NULL, currency TEXT NOT NULL
+  > );
+  > CREATE TABLE IF NOT EXISTS load_state (
+  >     feed TEXT PRIMARY KEY, high_water_mark TEXT NOT NULL, updated_at TEXT NOT NULL
+  > );
+  > ```
+  >
+  > **`load_increment(source_path, target_path)`** copies into the research `transactions` every source
+  > transaction that is new since the last load, and returns how many it copied.
+  >
+  > - "Since the last load" is a high-water mark kept in the target: the row of `load_state` with
+  >   `feed = 'transactions'` holds the largest `transaction_id` loaded so far. With no such row,
+  >   everything is new. Rows at or below the mark are not read.
+  > - The order system issues ids in order (`T000001`, `T000002`, ...), so a trade booked late for an
+  >   earlier date still has a higher id than everything before it. The mark is an id, never a date.
+  > - The copied rows and the new mark are committed together. If the load fails part of the way, the
+  >   target is exactly as it was and the next load starts from the old mark.
+  > - A row the target already holds (a backfill may have brought it in early) is replaced, never
+  >   duplicated, and is not an error. When nothing is new, return 0 and leave the mark as it is.
+  >
+  > **`backfill(source_path, target_path, first_date, last_date)`** makes the research rows dated from
+  > `first_date` to `last_date`, inclusive, exactly what the source holds for those dates: corrections
+  > applied, cancelled transactions removed, and nothing outside the range read or changed. It returns
+  > the number of source rows in the range, leaves the mark alone, and commits all or nothing.
+  >
+  > Neither function writes to the order system's database. Dates are ISO text, as in `firm.db`.
+  >
+  > T.H.
+
+  The checks build their own copies of the order system as it stood on different mornings, book new
+  trades into them between loads, correct history, and make the research database fail part of the way
+  through a load. They compare the research rows with the source's, row for row.
+acceptance:
+  - "A first `load_increment` copies all 6,149 transactions booked to 23 October and records `T006149`; the next morning copies only the four booked on the 26th"
+  - "Rows at or below the mark are not read; a late booking for an earlier date is still loaded"
+  - "`backfill` applies corrections and cancellations in its range only and returns the source's row count for it"
+  - "A backfill ahead of the mark followed by an increment produces no duplicates and no error"
+  - "A failure part of the way through leaves the target and its mark unchanged; the source is never written"
+hints:
+  - "Two different questions are being asked of the source. One is \"what has happened since I last looked?\", the other is \"what is the truth for these days?\". Which needs a remembered position, and which needs a batch it can replace?"
+  - "The increment: read `high_water_mark` from `load_state`, select `WHERE transaction_id > ? ORDER BY transaction_id`, write with `INSERT ... ON CONFLICT (transaction_id) DO UPDATE`, and upsert the new mark, all inside one `with conn:` on the target. The backfill: delete-and-reload a date range with `date BETWEEN ? AND ?`. Open the source read-only with `sqlite3.connect(f\"file:{path}?mode=ro\", uri=True)`."
+  - "`load_increment`: connect to the target and create the tables. Read the mark, or use the empty string, which sorts below every id. Read the rows above it from the source in id order; if there are none, close and return 0. Otherwise, in one transaction, upsert every row and upsert `('transactions', <last id read>, <now>)` into `load_state`. `backfill`: read the source rows in the range, then in one transaction on the target delete the range and upsert the rows (a corrected row can move into the range from a date outside it). Close every connection in a `finally`."
+  - |
+    ```
+    load_increment(source, target):
+        connect to the target; create the tables
+        mark = the high-water mark for 'transactions', or "" if there is none
+        rows = source rows with transaction_id > mark, in id order
+        if no rows: return 0
+        in one transaction on the target:
+            upsert every row
+            upsert the mark: the id of the last row
+        return the number of rows
+
+    backfill(source, target, first, last):
+        rows = source rows dated first..last
+        in one transaction on the target:
+            delete target rows dated first..last
+            upsert rows
+        return the number of rows
+    ```
+  - |
+    ```python
+    mark_row = target.execute(
+        "SELECT high_water_mark FROM load_state WHERE feed = 'transactions'"
+    ).fetchone()
+    mark = mark_row[0] if mark_row else ""
+    rows = source.execute(
+        "SELECT transaction_id, account_id, date, type, ticker, quantity, price, amount, currency "
+        "FROM transactions WHERE transaction_id > ? ORDER BY transaction_id",
+        (mark,),
+    ).fetchall()
+    ```
+debrief: >-
+  The two functions answer different questions and so remember different things. The increment keeps
+  a position in an ordered stream and must never lose it, which is why the mark moves in the same
+  transaction as the rows. The backfill keeps nothing: it names its batch by dates and replaces it, which
+  is why it can be run as often as a correction requires. Notice the comparison `transaction_id > ?`
+  between two pieces of text. It orders correctly only because every id has the same width: had the
+  order system issued `T999999` and then `T1000000`, text order would put the new id first and the
+  increment would never see it. A mark is only as reliable as the ordering it relies on.

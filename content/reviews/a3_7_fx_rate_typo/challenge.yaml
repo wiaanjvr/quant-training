@@ -1,0 +1,32 @@
+id: R.a3_7_fx_rate_typo
+title: The rand that was worth ten times as much
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [ds.outlier_rules, ds.robust_summaries]
+datasets: [v1/market/fx_rates.csv]
+brief: |
+  > The statement run on 8 October picked up a ZAR rate of 0.5955 US dollars instead of 0.05955, and every
+  > South African holding went out ten times too large in dollars. I want a check on the rates file before
+  > statements run. The rates are in your workspace as `fx_rates.csv`; the starter takes out the rand.
+  >
+  > **`suspect_dates(rates, threshold=10.0)`**: `rates` is a Series of one currency's daily rate, indexed by
+  > date. A day's change is its rate divided by the previous day's, minus one. Return a list of the dates
+  > whose change lies more than `threshold` robust standard deviations from the median change, in date
+  > order. The robust standard deviation is 1.4826 times the median absolute deviation of the changes. A
+  > missing change is never suspect. Do not change the Series you are given.
+  >
+  > D.R.
+acceptance:
+  - "A rate keyed ten times too large is caught on its own date and on the day after, when it comes back"
+  - "A clean currency gives an empty list; missing rates are never flagged"
+  - "The yardstick is the median and the MAD, so one bad rate cannot hide its neighbour"
+hints:
+  - "A bad rate makes two strange changes: into it and out of it. Which yardstick would one change of +900% inflate so much that the change of -90% after it looks ordinary?"
+  - "`rates / rates.shift(1) - 1` gives the changes; `.median()` and `.abs()` give the centre and the deviations; a boolean mask over the scores picks the dates, and `list(scores.index[mask])` turns them into a list."
+  - "Compute the changes, their median, and `1.4826 * (changes - median).abs().median()`. Score every change as (change - median) / that spread. Keep the dates where the absolute score is above `threshold`; a missing score compares as False, so missing changes drop out by themselves."
+debrief: >-
+  The bad rate produced two extraordinary changes, +900% and -90%, and your list holds both dates. With a
+  mean and a standard deviation the second would have scored about -1.6 and gone through, because the first
+  had inflated the yardstick. Notice what the list does not decide: whether 0.5955 was a typing error or the
+  rand's best day in history. The next day's rate settles that, and on 9 October it was back at 0.0593.

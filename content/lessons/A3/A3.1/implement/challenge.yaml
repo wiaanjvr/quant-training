@@ -1,0 +1,70 @@
+id: A3.1.implement
+title: The universe in one matrix
+type: data
+brief_mode: guided
+npc: tobias
+concepts: [ds.numpy_arrays, ds.numpy_indexing, ds.numpy_aggregation]
+revisits: [fin.simple_return, py.lists, py.float_precision]
+datasets: [v1/market/prices.csv]
+brief: |
+  Tobias wants the screener to know how every name's price has behaved, and Dev's list of lists cannot
+  carry three years of it. The starter's `load_closes` reads `prices.csv` and returns three things:
+  `dates` (a list of 783 ISO dates), `tickers` (a list of 60 tickers, alphabetical) and `closes`, a
+  `float64` array of shape `(783, 60)` with **one row per day and one column per ticker**, in the order of
+  `dates` and `tickers`. Read it before you start: it is the whole loading job, done once.
+
+  Write five functions. Each one is a single expression, and none of them needs a `for` loop. Every
+  return is a decimal (0.10 means 10%), and every function returns a NumPy array.
+
+  **`daily_returns(closes)`**
+  The simple return of every day against the previous close: $P_t / P_{t-1} - 1$, built from the two
+  slices `closes[1:]` and `closes[:-1]`. For a `(T, n)` matrix it returns shape `(T - 1, n)`; for one
+  price series of shape `(T,)` it returns shape `(T - 1,)`. The same expression does both.
+
+  **`prices_for(ticker, tickers, closes)`**
+  Every close of one ticker, shape `(T,)`: the column of `closes` at position `tickers.index(ticker)`. A
+  ticker that is not in the list raises `ValueError`, which `list.index` already does for you.
+
+  **`period_returns(closes)`**
+  Each ticker's simple return from the first row of `closes` to the last, shape `(n,)`.
+
+  **`up_day_share(returns)`**
+  Given the matrix `daily_returns` produces, the fraction of days on which each ticker's return was above
+  zero, shape `(n,)`. A return of exactly zero is not an up day. The mean of a boolean mask is the
+  fraction of its values that are `True`.
+
+  **`breadth(returns)`**
+  The fraction of tickers whose return was above zero, for each day, shape `(T,)`. Analysts call this
+  market breadth: a rise led by a few large names looks very different from one in which most shares rose.
+
+  Use **Run** to try your functions on the real prices, and **Submit** when you want them assessed.
+acceptance:
+  - "`daily_returns` of a `(783, 60)` matrix has shape `(782, 60)`, and of `[100.0, 110.0, 99.0]` is `[0.10, -0.10]`"
+  - "`prices_for(\"ALD\", tickers, closes)` is ALD's column, shape `(783,)`; an unknown ticker raises `ValueError`"
+  - "`period_returns` and `up_day_share` give one value per ticker, `(60,)`; `breadth` gives one per day, `(782,)`"
+  - "A return of exactly zero counts as neither up nor down, and every result is a NumPy array"
+hints:
+  - "Every function is one idea from the Understand tab: slicing on the first axis, choosing a column, choosing two rows, a mask, and an aggregation along an axis. For the last two, ask which axis has to disappear."
+  - "`closes[1:]` and `closes[:-1]` line each close up over the one before it. `closes[:, j]` is a column and `closes[0]`, `closes[-1]` are the first and last rows. `returns > 0` is a mask; `.mean(axis=...)` turns it into fractions."
+  - "`daily_returns`: divide the later slice by the earlier one and subtract one. `prices_for`: find the column number with `tickers.index(ticker)` and take that column. `period_returns`: the last row over the first row, minus one. `up_day_share`: average the mask down the days, which is `axis=0`, leaving one value per ticker. `breadth`: average the same mask across the tickers, `axis=1`, leaving one value per day."
+  - |
+    ```
+    daily_returns:   give back (every close but the first) / (every close but the last) - 1
+    prices_for:      j = position of ticker in tickers; give back column j of closes
+    period_returns:  give back last row / first row - 1
+    up_day_share:    up = returns above zero (a mask); give back its mean down the days
+    breadth:         the same mask; give back its mean across the tickers
+    ```
+  - |
+    ```python
+    def daily_returns(closes):
+        return closes[1:] / closes[:-1] - 1
+    ```
+    `up_day_share` and `breadth` differ only in the `axis` you give to `(returns > 0).mean(...)`.
+debrief: >-
+  Look at what you did not write: no loop over 783 days, no loop over 60 tickers, and no index arithmetic
+  of the kind that put Dev's days and tickers the wrong way round. The shape did that bookkeeping for you,
+  which is also why the shape is the first thing to check when a result looks wrong: `(60,)` where you
+  expected `(782,)` means you collapsed the wrong axis. One check compounded your daily returns and
+  compared the product with your period return. They agree to about the sixteenth digit and not exactly,
+  which is float arithmetic doing what it always does, and why the check used a tolerance.

@@ -1,0 +1,118 @@
+id: A2.1.master
+title: "Assessment: the book that cannot lie"
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [py.classes, py.methods, py.dunder_methods]
+revisits: [py.dicts, py.validation, py.functions, fin.portfolio_weights]
+brief: |
+  Tobias Harrow has read Tuesday's incident report and written a specification. It says what the book must
+  guarantee. It does not say how.
+
+  > On Tuesday Dev's dictionary told the investment committee three things that cannot be true. That the
+  > Lindqvist Estate held Orbis at a price of minus 31.50. That it held a line of nought shares in Kestrel.
+  > And that it held 1,500 Helix, when the custodian's file listed two Helix lines and the second had
+  > silently replaced the first. A dictionary will say anything. I want a book that cannot.
+  >
+  > **A position** is a ticker, a quantity and a price per unit. Everything in one book is in that book's
+  > own currency.
+  >
+  > - `Position("HLX", 1500, 84.20)` has a `ticker`, a `quantity` and a `price`, and a `market_value` that
+  >   is read like an attribute and is always the quantity times the current price.
+  > - It cannot exist with a quantity that is not above zero, or with a negative price: `ValueError`.
+  >   Prices move, so `price` may be assigned later, under the same rule, and a refused price changes
+  >   nothing. A price of exactly zero is a holding we have written off, and is allowed.
+  > - Two positions are equal when their ticker, quantity and price are equal.
+  > - Positions order by market value, which is what this firm means by a bigger position:
+  >   `sorted(positions)` runs from smallest to largest, and `max(positions)` is the largest.
+  > - `repr` gives `Position('HLX', 1500, 84.2)`.
+  >
+  > **A book** is one client's positions.
+  >
+  > - `Book("Lindqvist Estate")` is empty, and `client` reads back the name.
+  > - `add(position)` puts a position in the book. A ticker the book already holds is refused with
+  >   `ValueError`, and the line already there is untouched.
+  > - `positions()` returns a list of the positions, largest market value first. What the caller then does
+  >   to that list is the caller's business, and must not alter the book.
+  > - `value()` is the total market value. An empty book is worth zero.
+  > - `weights()` is a dict of ticker to weight, as decimals. A book worth nothing has no weights: return
+  >   an empty dict.
+  > - `reprice(prices)` takes the vendor's file as a dict of ticker to price. The file covers the whole
+  >   market, so tickers this book does not hold are ignored, and a held ticker missing from the file
+  >   keeps its price. If any price meant for this book is refused, `reprice` raises `ValueError` and
+  >   **every** position keeps the price it had before the call. A half-repriced book is worse than a
+  >   stale one.
+  > - Two books are equal when they have the same client and equal positions, in whatever order those
+  >   were added. This is how Dev will reconcile ours against the custodian's.
+  > - `repr` gives `Book('Lindqvist Estate', positions=3)`.
+  >
+  > Two books share nothing. I shall be testing with more than one.
+  >
+  > T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "A `Position` cannot be created with, or later given, an impossible quantity or price; `market_value` is a read-only figure that follows the current price"
+  - "Positions compare with `==` on ticker, quantity and price, and order by market value for `sorted`, `min` and `max`"
+  - "A `Book` holds at most one position per ticker, lists them largest first, and reports `value()` and `weights()` that always reflect current prices"
+  - "`reprice` applies every price meant for the book or none of them"
+  - "Books are equal when client and positions match in any order, and no two books share state"
+  - "Hidden cases include a price file with one bad line, what a caller does with the list you return, comparisons with other kinds of object, tied market values and a book worth nothing"
+hints:
+  - "The specification contains two kinds of rule: rules about one position, and rules about the collection. Decide which object is responsible for each before you write anything. Which container from A1.3 already refuses to hold two entries under one name, and what would the book have to do to notice the clash instead of overwriting?"
+  - "`Position`: the property and setter from Apply, plus `__eq__`, `__lt__` and `__repr__`. `Book`: a dict of ticker to `Position`, created inside `__init__` and reached only through the book's methods. `sorted` uses your `__lt__`, and `reverse=True` gives largest first. Comparing two dicts with `==` already ignores the order of insertion and compares the values with your `Position.__eq__`."
+  - "`add`: if the ticker is already a key, raise; otherwise store the position under its ticker. `positions`: return `sorted(...)` of the dict's values, which is always a new list. `weights`: work out the total once, return `{}` if it is zero, otherwise a comprehension of each market value over the total. `reprice`: first pick out the entries of the file that apply to this book. Then either test every one of them before changing anything, or remember the old prices and put them back if an assignment is refused. Getting all-or-nothing is only a matter of the order in which you test and change."
+understanding:
+  - id: u1
+    type: numeric
+    concept: fin.portfolio_weights
+    prompt: "A book holds 1,000 Helix at 60.00 and 2,000 Orbis at 20.00, so `weights()` gives Helix 0.6. The vendor file then reprices Orbis to 30.00 and leaves Helix alone. What is Helix's weight now, as a decimal?"
+    answer: 0.5
+    tolerance: 0.0005
+    explain: >-
+      Helix is still worth 60,000, but the book is now worth 120,000, so its weight is 0.5. Nobody traded
+      Helix and its weight fell by ten points. That is why `weights()` is computed from current prices
+      every time it is called: a weight is a statement about the whole book, and it changes whenever any
+      price in the book does.
+  - id: u2
+    type: mcq
+    concept: py.validation
+    prompt: "A client's mandate says no position may exceed 40% of the book. A colleague suggests that `Book` should enforce this the way it enforces 'no duplicate tickers': refuse, with a `ValueError`, any `add` or `reprice` that would leave a position above 40%. What is the best response?"
+    options:
+      - "Agreed: a rule that matters this much belongs in the class, where nobody can forget it"
+      - "Agreed for `add`, but `reprice` should silently cap the price so that the weight stays at 40%"
+      - "No. An invariant must be something the object can always keep true. The market can push a position above 40% without anyone touching the book, and a book that refuses the real price would then be wrong about what the client owns. A breach is a fact to measure and report, not a state to forbid"
+      - "No, because raising exceptions inside a class is bad practice"
+    answer: 2
+    explain: >-
+      A negative price and a duplicate line are impossible: no true state of the world contains them, so
+      refusing them loses nothing. A 45% position is entirely possible. It is what the client owns after
+      one holding has outperformed. If the book refused to record it, the book would become the thing that
+      was lying. The right design is a method that reports the breach, and a portfolio manager who
+      decides what to do about it.
+  - id: u3
+    type: mcq
+    concept: py.validation
+    prompt: "The vendor file gives Orbis at 315.00. Yesterday it was 31.50. What does your `reprice` do, and what should the firm conclude?"
+    options:
+      - "It accepts the price, because 315.00 is a possible price. The class guarantees the book is never impossible; it cannot know whether the book is right. Catching a misplaced decimal point needs a separate control, such as flagging any move beyond a threshold for a person to confirm"
+      - "It raises `ValueError`, because the price has moved too far"
+      - "It accepts the price, and since the book validates its data the new weights can go straight into the committee pack"
+      - "It ignores the line, because Orbis already has a price"
+    answer: 0
+    explain: >-
+      Every rule in your classes rejects states that cannot exist. None of them can reject a state that
+      merely did not happen. Orbis at 315.00 would make its weight balloon, and `weights()` would report
+      that with complete confidence. Validation inside a class is the first control, not the last:
+      plausibility checks and reconciliation against a second source are what catch a wrong but possible
+      number.
+debrief: >-
+  Compare your `Book` with the reference. The positions live in a dict keyed by ticker, created inside
+  `__init__`, so the duplicate test is a single `in` and two books cannot share anything. `positions()`
+  hands out a new sorted list, so nothing a caller does to it reaches the book. Book equality is one
+  comparison of two dicts, and it works only because `Position` has an `__eq__` for the dict to call.
+  `reprice` remembers the old prices and puts them back if any assignment is refused, which keeps the
+  price rule in one place: the setter. Lastly, look at the ordering. Two positions of equal market value
+  are neither less than each other nor equal. An order built on one field is a ranking, not an identity,
+  which is why `__lt__` deserves a moment's thought every time you are tempted to write one.

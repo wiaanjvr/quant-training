@@ -1,0 +1,31 @@
+id: R.a5_5_currency_month_ends
+title: How the currencies moved, month by month
+type: review
+brief_mode: specified
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.lag_lead]
+brief: |
+  > Our rand and sterling families keep asking how much of their return was the currency. Could you give
+  > me each currency's month-end rate against the dollar and its change since the month end before? C.L.
+
+  `fx_rates` in `firm.db` holds `usd_per_unit` for EUR, GBP and ZAR on every business day. A month end is
+  the last date in a calendar month on which the currency has a rate. Return one row per currency per month
+  end, leaving out each currency's first month end (it has nothing to compare with), with the columns
+  `currency`, `month_end`, `usd_per_unit` and `change`: that month end's rate divided by the previous month
+  end's rate for the same currency, minus one, as an unrounded decimal. Order by `currency`, `month_end`.
+  Column names, their order and the row order are checked.
+acceptance:
+  - "Month ends are the last date with a rate in each calendar month, 35 per currency after the first"
+  - "`change` compares each month end with the previous month end of the same currency"
+  - "Ordered by currency, month_end"
+hints:
+  - "Which rows should `LAG` see: every business day, or only the month ends?"
+  - "A CTE of month ends (`MAX(date)` grouped by currency and `strftime('%Y-%m', date)`), then `LAG(usd_per_unit) OVER (PARTITION BY currency ORDER BY date)` over those rows only."
+  - "Find each currency's month ends, join `fx_rates` to them so that only month-end rows remain, compute the change with `LAG` partitioned by currency and ordered by date, and drop the rows where the change is NULL in an outer query: a window's result cannot be filtered in the same query's WHERE."
+debrief: >-
+  The same shape as Tobias's league table, in a different currency: reduce the rows to month ends first, so
+  that "the previous row" means the previous month end. A rise in `usd_per_unit` is a rise in the currency:
+  a rand family's dollar assets were worth fewer rand that month, and their dollar return in rand was lower
+  than the dollar figure.

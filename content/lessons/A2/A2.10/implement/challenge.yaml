@@ -1,0 +1,77 @@
+id: A2.10.implement
+title: A stopwatch, a profile and one fix
+type: programming_puzzle
+brief_mode: scaffolded
+npc: tobias
+concepts: [py.profiling, py.complexity, py.optimisation]
+revisits: [py.dicts]
+brief: |
+  Tobias will not hear another theory about the nightly valuation until something has been measured. He
+  wants the measuring tools first, written once so that every later argument uses the same ones, and then
+  the first fix.
+
+  At the top of your file is the core of the job as it runs today. `value_book_slow(positions, prices)`
+  takes `positions`, a list of `(client, ticker, quantity)` tuples, and `prices`, a list of
+  `(ticker, price)` tuples in which each ticker appears once, and returns a dict of client to total market
+  value. Leave it and `find_price` as they are: they are your reference.
+
+  **`best_of(function, *args, repeat=5)`** calls `function(*args)` `repeat` times and returns the shortest
+  wall-clock time of a single call, in seconds.
+
+  **`hot_spots(function, *args, top=3)`** runs `function(*args)` once under `cProfile` and returns a list of
+  `(function_name, own_seconds)` pairs for the `top` functions with the most own time (`tottime`), largest
+  first.
+
+  **`value_book(positions, prices)`** returns exactly what `value_book_slow` returns, including the
+  `KeyError` for a position whose ticker has no price, without reading down the price list for every
+  position. On 4,000 positions and 2,000 prices it must be at least **10 times faster** than
+  `value_book_slow`.
+
+  The interface is fixed; the method is yours. Use your own `best_of` and `hot_spots` on the scratch data
+  before you write `value_book`: the point of the exercise is to see the problem before fixing it.
+acceptance:
+  - "`best_of` returns the fastest of `repeat` runs, in seconds, and calls the function exactly `repeat` times"
+  - "`hot_spots` ranks functions by their own time, not by cumulative time, and returns at most `top` pairs"
+  - "`value_book` returns the same totals as `value_book_slow` and raises `KeyError` for a ticker with no price"
+  - "`value_book` is at least 10 times faster than `value_book_slow` on 4,000 positions and 2,000 prices"
+hints:
+  - "Three questions, three tools. How long does it take? Where does the time go? And why does each position cost a walk down a list when all it wants is one price?"
+  - "`time.perf_counter()` read before and after a call gives its duration. `cProfile.Profile()` with `enable()` and `disable()` records a run, and `pstats.Stats(profiler).get_stats_profile().func_profiles` holds each function's `tottime`. A dict finds a value by its key without scanning."
+  - "`best_of`: loop `repeat` times; each time read the clock, call `function(*args)`, read the clock again, and keep the smallest difference. `hot_spots`: create a profiler, enable it, call the function, disable it; take the `func_profiles` dict, sort its items by `tottime` from largest to smallest and return the first `top` as `(name, tottime)` pairs. `value_book`: build `dict(prices)` once, before the loop, then use the same loop as the slow version with a dict lookup in place of `find_price`."
+  - |
+    ```
+    best_of:
+        best = infinity
+        repeat times:
+            start = clock
+            call function with args
+            elapsed = clock minus start
+            if elapsed is below best: best = elapsed
+        give back best
+
+    hot_spots:
+        profiler on; call function with args; profiler off
+        profiles = the dict of function name -> profile record
+        ranked = profiles sorted by record.tottime, largest first
+        give back (name, record.tottime) for the first `top` of ranked
+    ```
+  - |
+    ```python
+    def hot_spots(function, *args, top=3):
+        profiler = cProfile.Profile()
+        profiler.enable()
+        function(*args)
+        profiler.disable()
+        profiles = pstats.Stats(profiler).get_stats_profile().func_profiles
+        ranked = sorted(profiles.items(), key=lambda item: item[1].tottime, reverse=True)
+        return [(name, profile.tottime) for name, profile in ranked[:top]]
+    ```
+    `best_of` is a loop around two readings of `time.perf_counter()`. `value_book` differs from the slow
+    version by one line before the loop and one expression inside it.
+debrief: >-
+  Run `hot_spots(value_book_slow, positions, prices)` and then `hot_spots(value_book, positions, prices)` and
+  compare the two lists. In the first, `find_price` owns nearly all of the time. In the second it is not
+  there at all, and what remains is the loop itself. You did not make the scan faster; you removed the need
+  for it, which is the difference between tuning and choosing the right data structure. Notice too that
+  `value_book` kept the `KeyError`. Reaching for `.get(ticker, 0.0)` would have been just as fast and would
+  have valued every unpriced position at nothing, silently. Speed that changes the answer is not a saving.

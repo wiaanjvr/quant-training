@@ -1,0 +1,3 @@
+def last_change(store, commit_id, path):
+    """The newest commit, walking back from commit_id, that changed the file at path; None if none did."""
+    ...

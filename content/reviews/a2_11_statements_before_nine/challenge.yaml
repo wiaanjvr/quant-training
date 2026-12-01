@@ -1,0 +1,30 @@
+id: R.a2_11_statements_before_nine
+title: Twelve statements before nine
+type: review
+brief_mode: scaffolded
+npc: camille
+concepts: [py.thread_pools]
+brief: |
+  > The review meetings start at nine and every adviser needs their clients' statements in hand. The
+  > document service takes about two seconds a statement, nearly all of it waiting, and it will accept
+  > four requests at a time. At the moment we ask for them one by one.
+  >
+  > Write **`render_statements(client_ids, render, max_workers=4)`**. `render(client_id)` waits on the
+  > document service and returns the statement as text, or raises `RuntimeError` when a client's template
+  > is missing. Return a dict of client id to statement, in the order of `client_ids`, with `None` for any
+  > client whose statement could not be rendered. The waits should overlap, with never more than
+  > `max_workers` requests in flight.
+  >
+  > C.L.
+acceptance:
+  - "Returns a dict of client id to statement text, in the order of `client_ids`"
+  - "The requests overlap, and never more than `max_workers` are in flight"
+  - "A client whose render raises `RuntimeError` maps to `None`; the other statements are still returned"
+hints:
+  - "While one statement is being rendered your program is only waiting. What could it be doing with that time, and which kind of pool is meant for work that waits?"
+  - "`concurrent.futures.ThreadPoolExecutor(max_workers=max_workers)`. `pool.submit(render, client_id)` returns a future, and `future.result()` gives the statement or re-raises that one request's error."
+  - "Inside a `with ThreadPoolExecutor(...)` block, submit a request for every client first, keeping each future beside its client id in the original order. Then go through them in that order, asking each future for its result inside a `try`: store the text, or `None` when `RuntimeError` is raised."
+debrief: >-
+  Submitting everything before collecting anything is what makes the waits overlap, and collecting in the
+  order you submitted is what keeps each statement with its client. The pool size is not a tuning knob
+  here: it is the document service's limit, and exceeding it would simply move the queue to their side.

@@ -1,0 +1,80 @@
+id: A2.3.implement
+title: Interfaces that say what they accept
+type: programming_puzzle
+brief_mode: scaffolded
+npc: tobias
+concepts: [py.type_hints, py.dataclasses, py.immutability]
+revisits: [py.classes, py.dunder_methods, py.default_args]
+brief: |
+  This morning's incident fits on one line: `target_value(2_400_000.0, 5.0)` returned twelve million, for a
+  portfolio worth 2.4 million, and nothing objected. Tobias wants the weight to travel inside a record that
+  cannot be built wrongly, and functions whose signatures say what they take and what they give back.
+
+  **`Target`**: a frozen dataclass, one rebalancing target.
+
+  | Field | Hint | Meaning |
+  |---|---|---|
+  | `ticker` | `str` | the share to rebalance |
+  | `weight` | `float` | the share of the portfolio it should be, as a decimal: `0.05` means 5% |
+  | `note` | `str` | free text for the dealing desk; `""` unless one is given |
+
+  - A weight that is not a number (an `int` or a `float`) raises `TypeError`. `Target("HLX", "5%")` must
+    never exist.
+  - A weight below 0 or above 1 raises `ValueError`. That is what stops `5.0`.
+  - A `Target` cannot be changed after it is built.
+
+  **`target_value(portfolio_value: float, target: Target) -> float`**
+  The value the holding should have, in the portfolio's currency.
+
+  **`target_values(portfolio_value: float, targets: list[Target]) -> dict[str, float]`**
+  A dict of ticker to target value, one entry for each target.
+
+  Annotate every field, parameter and return value exactly as shown. The checks read your signatures as
+  well as calling your code. How you build it is up to you.
+acceptance:
+  - '`Target("HLX", 0.05)` holds its fields, has a `note` of `""`, equals another target with the same values, and cannot be modified'
+  - '`Target("HLX", "5%")` raises `TypeError`; `Target("HLX", 5.0)` and `Target("HLX", -0.01)` raise `ValueError`; weights of 0 and 1 are accepted'
+  - '`target_value(2_400_000.0, Target("HLX", 0.05))` returns `120000.0`'
+  - "`target_values` returns a dict of ticker to target value, and `{}` for an empty list"
+  - "Every field, parameter and return value carries the hint given in the brief"
+hints:
+  - "A hint tells a reader what a weight is. What tells Python? And where can a check live so that no `Target`, however it is built, is able to skip it?"
+  - "`@dataclass(frozen=True)` goes above the class. The fields are annotated names in the class body, the one with a default last. `__post_init__` runs after the generated `__init__` and is the place for checks. `isinstance(value, (int, float))` tests for a number."
+  - "Declare the three fields with their hints and give `note` its default. In `__post_init__`, first raise `TypeError` if the weight is not an int or a float, then raise `ValueError` if it is below 0 or above 1. `target_value` multiplies the portfolio value by the target's weight. `target_values` builds a dict with one entry per target, calling `target_value` for each."
+  - |
+    ```
+    frozen dataclass Target:
+        ticker: text
+        weight: float
+        note: text, default ""
+
+        after init:
+            if weight is not an int or a float: raise TypeError
+            if weight is below 0 or above 1: raise ValueError
+
+    target_value(portfolio_value, target) -> float:
+        give back portfolio_value times the target's weight
+
+    target_values(portfolio_value, targets) -> dict of text to float:
+        give back {ticker of target: target_value(portfolio_value, target), for each target}
+    ```
+  - |
+    ```python
+    @dataclass(frozen=True)
+    class Target:
+        ticker: str
+        weight: float
+        note: str = ""
+
+        def __post_init__(self) -> None:
+            if not isinstance(self.weight, (int, float)):
+                raise TypeError(f"weight must be a number, got {self.weight!r}")
+    ```
+    The range check is a second `if` in the same method. The two functions are one line each, with the
+    hints from the brief on their `def` lines.
+debrief: >-
+  Look at what `target_value` does not contain: a single check. It does not need one, because its parameter
+  is a `Target`, and a `Target` that exists has a sound weight. Put the rule in the record and every
+  function that accepts the record inherits it, including functions nobody has written yet. Notice also
+  what you did not guard. `ticker: str` is still only a promise, and `Target(5, 0.05)` is accepted. A
+  dataclass enforces exactly what you write in `__post_init__` and not one field more.

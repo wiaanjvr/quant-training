@@ -1,0 +1,34 @@
+id: R.a5_6_mandate_rules
+title: A table for signed mandates
+type: review
+brief_mode: specified
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.constraints]
+brief: |
+  > Signed investment mandates live in a folder on my desk. I would like them in the database, and I would
+  > like the database to refuse a mandate that could not possibly be right. C.L.
+
+  In `firm.db`, create a table `mandates` with exactly the columns `client_id TEXT`, `risk_profile TEXT`,
+  `max_equity_weight REAL` and `signed_on TEXT`, enforcing these rules:
+
+  - every column is required, and the client must be in `clients`;
+  - `risk_profile` is `conservative`, `balanced` or `growth`;
+  - `max_equity_weight` is a number from 0 to 1 inclusive (0.6 means 60%), and text such as `'60%'` is refused;
+  - a client signs at most one mandate on a given day, though a new one may be signed later.
+
+  Then record the two mandates Camille signed this week: `C001`, conservative, 0.35, signed `2026-11-24`;
+  and `C004`, balanced, 0.6, signed `2026-11-26`. Finish with `SELECT * FROM mandates ORDER BY client_id`.
+acceptance:
+  - "`mandates` has the four columns and holds Camille's two mandates"
+  - "A mandate for an unknown client, an unknown profile, a weight outside 0 to 1 or not a number, a missing value, or a second mandate on the same day is refused"
+hints:
+  - "Which constraint does each rule need: a key, a reference, a list of allowed values, a range, a type?"
+  - "`PRIMARY KEY (client_id, signed_on)`, `REFERENCES clients (client_id)`, `CHECK (risk_profile IN (...))`, `CHECK (max_equity_weight BETWEEN 0 AND 1)`, `NOT NULL`, and `STRICT`."
+  - "Create the table `STRICT` with every column `NOT NULL`, a foreign key from `client_id` to `clients`, the two `CHECK`s and a composite primary key on client and signing date. Insert the two rows, then select them."
+debrief: >-
+  Five rules, five constraints, and no loader code to forget them. Notice why `'60%'` was refused. In an
+  ordinary SQLite table it would be stored as text, and text sorts above every number, so the upper bound of
+  `BETWEEN 0 AND 1` happened to catch it; a rule with only a lower bound, `>= 0`, would have let it in.
+  `STRICT` (or `CHECK (typeof(max_equity_weight) = 'real')`) says what you mean instead of relying on luck.

@@ -1,0 +1,31 @@
+id: R.a5_3_loss_years
+title: Sectors that lose money
+type: review
+brief_mode: scaffolded
+npc: tobias
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.having, sql.conditional_aggregation]
+brief: |
+  > Before the sector review I want to know where losses live. From `fundamentals` (fiscal years 2021 to
+  > 2025, one row per company and year) and the sector in `securities`: for each sector, how many
+  > company-years there are, how many of them were loss-making (`net_income_m` below zero), and how many
+  > different companies made at least one loss. Show me only the sectors with **two or more** loss-making
+  > company-years, the worst first. T.H.
+
+  Return the columns `sector`, `company_years`, `loss_years` and `loss_companies`, in that order. Sort by
+  `loss_years`, largest first, and then by `sector`. Column names and row order are part of the
+  specification.
+acceptance:
+  - "One row per sector with at least two loss-making company-years, and no other"
+  - "`loss_years` counts loss-making rows; `loss_companies` counts different companies"
+  - "Sorted by `loss_years`, largest first, then by sector"
+hints:
+  - "Which condition is about one company-year, and which is about a whole sector? Each belongs in a different clause."
+  - "`COUNT(*) FILTER (WHERE f.net_income_m < 0)` (or `SUM(CASE ... THEN 1 ELSE 0 END)`) counts loss-making rows; `COUNT(DISTINCT CASE WHEN f.net_income_m < 0 THEN f.ticker END)` counts companies; `HAVING` keeps sectors by a count."
+  - "Join `fundamentals` to `securities` on `ticker`, group by sector, compute the three counts, keep the groups whose loss-making count is at least 2 in `HAVING` (repeat the aggregate there), and order by that count descending, then sector."
+debrief: >-
+  Two counts that look alike answer different questions: Healthcare has six loss-making company-years but
+  only two companies behind them, which is a story about two businesses, not a sector. The sector filter
+  had to go in `HAVING` because it is about the group's count; a condition on `net_income_m` in `WHERE`
+  would have removed the profitable rows and left `company_years` meaning something else entirely.

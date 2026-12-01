@@ -1,0 +1,73 @@
+id: A3.P1.part1
+title: "Part 1: The universe table"
+type: data
+brief_mode: specified
+npc: tobias
+xp: 50
+datasets: [v1/market/securities.csv, v1/market/fundamentals.csv, v1/market/prices.csv]
+concepts: [ds.pandas_io, ds.pandas_merge, ds.pandas_groupby, ds.pandas_sorting, ds.missing_data]
+revisits: [ds.pandas_filtering]
+brief: |
+  v0 trusted the P/E the custodian sent. v1 computes every multiple itself, from the statements and the
+  prices the firm now holds, so that Research knows exactly what each number is. Tobias's specification
+  for the first part:
+
+  > **`build_universe(folder, fiscal_year=2025)`** reads `securities.csv`, `fundamentals.csv` and
+  > `prices.csv` from `folder` and returns the **universe table**: a DataFrame with one row per security
+  > in `securities.csv`, indexed by ticker (index name `ticker`, sorted A to Z), with exactly these
+  > columns, in this order:
+  >
+  > | Column | dtype | Value |
+  > |---|---|---|
+  > | `name`, `sector`, `currency` | text | from `securities.csv` |
+  > | `price_date` | datetime64 | the date of the security's latest close |
+  > | `close` | float64 | the latest close: the security's price on the latest date for which it has one |
+  > | `market_cap_m` | float64 | `close` × `shares_m`, in millions of the listing currency |
+  > | `pe` | float64 | `market_cap_m` / `net_income_m` |
+  > | `pb` | float64 | `market_cap_m` / `total_equity_m` |
+  > | `ev_ebitda` | float64 | (`market_cap_m` + `total_debt_m`) / `ebitda_m` |
+  > | `fcf_yield` | float64 | `free_cash_flow_m` / `market_cap_m` |
+  > | `dividend_yield` | float64 | `dividend_per_share` / `close` |
+  > | `roe` | float64 | `net_income_m` / `total_equity_m` |
+  > | `debt_to_equity` | float64 | `total_debt_m` / `total_equity_m` |
+  >
+  > Statement figures are those of `fiscal_year`. Yields and ROE are decimals; multiples are plain ratios.
+  >
+  > **Undefined is not a number.** A multiple that means nothing is `NaN`:
+  >
+  > - a P/E needs positive earnings; P/B, ROE and debt-to-equity need positive equity; EV/EBITDA needs
+  >   positive EBITDA;
+  > - EV/EBITDA is undefined for every company in Financials, whose debt is its raw material, not its
+  >   financing;
+  > - anything computed from a missing figure is missing.
+  >
+  > No cell may hold an infinity. A negative free cash flow is a real, negative yield, and a company that
+  > paid no dividend has a yield of 0.0: both are defined.
+  >
+  > **Nothing dropped, nothing invented.** A security with no statements for `fiscal_year`, or with no
+  > prices at all, keeps its row with what is known about it. A ticker that is not in `securities.csv` is
+  > not in the universe.
+  >
+  > The statements carry no cash figure, so enterprise value here is market capitalisation plus gross
+  > debt. And `market_cap_m` is in the listing currency, so a rand figure and a dollar figure cannot be
+  > compared: v1 has no size criterion until the exchange rates join the screener.
+  >
+  > T.H.
+
+  Your functions must work on any folder they are given: the checks call them on deliveries of their own
+  as well as on the real files in your workspace (`build_universe(".")`).
+acceptance:
+  - "`build_universe(\".\")` returns 60 rows indexed by `ticker`, sorted, with the thirteen columns in order and the specified dtypes"
+  - "Every multiple is computed from the FY statements and each security's own latest close"
+  - "Undefined multiples are NaN: the six loss-makers have no P/E, Financials and negative-EBITDA companies no EV/EBITDA, and nothing is infinite"
+  - "Every security appears once, even without statements or prices; nothing else appears"
+hints:
+  - "Three tables have to become one row per security. Before writing any arithmetic, decide which table defines the rows, and reduce each of the other two to at most one row per ticker so that nothing can multiply or vanish when they are combined."
+  - "`parse_dates` when reading, a boolean filter on `fiscal_year`, `sort_values` then `groupby(...).tail(1)` (or `idxmax` on the date) for the latest close, and `reindex` or a left join onto the securities' tickers. For the ratios, `Series.where(condition)` keeps values where the condition holds and puts NaN everywhere else."
+  - "Index the securities by ticker and sort them. Filter the statements to `fiscal_year` and index them by ticker; sort the prices by ticker and date and keep each ticker's last row; `reindex` both onto the securities' index, which leaves NaN for anything missing and ignores extra tickers. Then compute the columns with one helper, `(top / bottom).where(bottom > 0)`, which returns NaN for zero, negative or missing denominators. Finally blank EV/EBITDA where the sector is Financials and select the columns in the specified order."
+debrief: >-
+  Notice where the decisions sit: one helper decides what "undefined" means for every ratio, and one
+  `reindex` decides which rows exist. In v0 those decisions were scattered across a parser and a screen;
+  here they are each written once, and a reviewer can check them in a line. The rule about Financials is
+  not pedantry. A bank's debt is the deposits it lends out, so EV/EBITDA would rank every bank by the size
+  of its balance sheet. A multiple is only comparable between businesses that are financed the same way.

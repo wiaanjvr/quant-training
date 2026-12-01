@@ -1,0 +1,79 @@
+id: A3.7.implement
+title: Yardsticks one bad price cannot bend
+type: data
+brief_mode: guided
+npc: dev
+concepts: [ds.outlier_rules, ds.robust_summaries, ds.winsorisation]
+revisits: [ds.numpy_aggregation, ds.missing_data, se.assertions]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+brief: |
+  Dev's monthly summary of the vendor's feed shows each share's average daily return and its volatility.
+  This year it says that Sable Therapeutics earned 3.4% a day, because one price was keyed as 677.90 instead
+  of 67.79. Before anything can be repaired, the firm needs yardsticks that one bad price cannot bend.
+
+  Write four functions. Each receives a pandas Series of daily returns for one share: decimals, indexed by
+  date, with `NaN` wherever a close was missing. None of them may change the Series it is given.
+
+  **`zscores(returns)`**
+  Return a Series with the same index: each return minus the mean, divided by the standard deviation
+  (`returns.mean()` and `returns.std()`, which skip missing values). A missing return stays missing.
+
+  **`mad_scores(returns)`**
+  Return a Series with the same index: each return minus the median, divided by `1.4826 * mad`, where `mad`
+  is the median of the absolute differences between the returns and their median. A missing return stays
+  missing. If `mad` is zero, which happens when more than half of the returns are identical, there is no
+  yardstick to divide by: raise a `ValueError` that says so, instead of returning infinities.
+
+  **`winsorise(returns, lower=0.01, upper=0.99)`**
+  Return a new Series in which every return below the `lower` quantile is replaced by that quantile and
+  every return above the `upper` quantile by that one. Take the quantiles from `returns.quantile(...)`
+  (pandas' default interpolation, missing values ignored) and use `clip`. A missing return stays missing.
+
+  **`trimmed_mean(returns, proportion=0.05)`**
+  Return a float: drop the missing returns, sort the rest into a NumPy array, discard the
+  `int(proportion * n)` smallest and the same number of largest, where `n` is the number of returns left,
+  and return the mean of what remains. With `proportion=0` it is the ordinary mean.
+
+  The bottom of your file loads the feed and prints SBT's figures. Use **Run** to compare the ordinary and
+  the robust versions, and **Submit** when you want the functions assessed.
+acceptance:
+  - "`zscores` and `mad_scores` return Series with the input's index, leave missing returns missing, and on SBT's year the robust score flags the fall out of the bad price that the z-score misses"
+  - "`mad_scores` raises `ValueError` when the median absolute deviation is zero"
+  - "`winsorise` clips at the given quantiles and keeps missing values missing"
+  - "`trimmed_mean` discards `int(proportion * n)` values from each end, ignores missing values, and equals the mean when `proportion` is 0"
+  - "No function changes the Series it is given"
+hints:
+  - "Each function is a sentence of the Understand tab. Which summary of the returns can one value of +9.34 drag a long way, and which can it barely move?"
+  - "`returns.mean()`, `.std()`, `.median()` and `.quantile(q)` all skip missing values; `.abs()` gives sizes; `.clip(lower=..., upper=...)` caps values. For the trimmed mean: `returns.dropna().to_numpy()`, `np.sort` and slicing."
+  - "`zscores` and `mad_scores` are one line of arithmetic each on the whole Series, after computing a centre and a spread; arithmetic with NaN gives NaN, so missing returns look after themselves. Compute `mad` first and raise before dividing if it is zero. `winsorise` computes two quantiles and clips. `trimmed_mean` counts the values left after `dropna`, works out `k = int(proportion * n)`, and averages the slice that runs from `k` up to `n - k`."
+  - |
+    ```
+    mad_scores:
+        centre = median of returns
+        mad = median of |returns - centre|
+        if mad is zero: raise ValueError explaining there is no spread to measure with
+        give back (returns - centre) / (1.4826 * mad)
+
+    trimmed_mean:
+        values = the non-missing returns as a sorted array
+        n = how many values; k = int(proportion * n)
+        give back the mean of values from position k up to (not including) position n - k
+    ```
+  - |
+    ```python
+    def mad_scores(returns):
+        centre = returns.median()
+        mad = (returns - centre).abs().median()
+        if mad == 0:
+            raise ValueError("the median absolute deviation is zero: no spread to measure against")
+        return (returns - centre) / (1.4826 * mad)
+    ```
+    `zscores` has the same shape with the mean and the standard deviation. In `trimmed_mean`, slice with
+    `values[k:n - k]`, not `values[k:-k]`: when `k` is 0, `-0` is 0 and the slice is empty.
+debrief: >-
+  Run your functions on SBT once more. The mean daily return was 3.4% and the trimmed mean is -0.09%; the
+  standard deviation was 60% and the robust one is 1.5%. Not one of those robust figures needed you to find
+  the bad price first, which is their whole value: they let you summarise a feed you have not yet cleaned.
+  Notice also what they cannot do. The robust score of -61 says the fall out of 677.90 was extraordinary; it
+  does not say whether the fall was real. And `mad_scores` refuses a series with no spread rather than
+  returning infinities, because a figure computed from nothing should fail loudly, not quietly.

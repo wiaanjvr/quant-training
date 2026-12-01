@@ -1,0 +1,83 @@
+id: A3.6.implement
+title: The custodian's month-end statement, cleaned and checked
+type: data
+brief_mode: guided
+npc: dev
+concepts: [ds.data_cleaning, ds.missing_data, ds.imputation, se.assertions]
+revisits: [ds.pandas_io, ds.pandas_filtering, py.string_methods]
+datasets: [v1/market/exports/custodian_positions_2026-10-31.csv, v1/market/prices.csv]
+limits: {check_s: 5}
+brief: |
+  The custodian's month-end position statement is in your workspace as
+  `custodian_positions_2026-10-31.csv`; the starter prints its first and last lines, so run it before you
+  write anything. Dev's list of what is wrong with it:
+
+  > Two lines of preamble before the header. Quantities written as text with thousands separators. A TOTAL
+  > line at the bottom whose quantity is the control total. Six tickers in the wrong case or padded with
+  > spaces. Dates as day/month/year. Four positions priced "n/a". And three positions listed twice. D.R.
+
+  Write four functions.
+
+  **`load_positions(path)`** returns a tuple `(positions, control_total)`.
+  - Read the file with `pd.read_csv(path, skiprows=2, thousands=",")`. pandas already reads `n/a` as
+    missing; check that it did.
+  - The row whose `Account` is `TOTAL` is not a position: take its `Quantity` as `control_total` (an `int`)
+    and remove the row.
+  - Rename every column by name with `rename(columns={...})`: `Account` to `account`, `Ticker` to
+    `ticker`, `Security Name` to `name`, `Currency` to `currency`, `Quantity` to `quantity`, `Average Cost`
+    to `average_cost`, `Price` to `price`, `Market Value` to `market_value`, `Price Date` to `price_date`.
+    Never assign a list to `.columns`: that relabels by position, and A1.7 showed what a moved column does.
+  - Clean `ticker` with `.str.strip().str.upper()`. Convert `price_date` with
+    `pd.to_datetime(..., format="%d/%m/%Y")`: never let pandas guess which number is the day.
+  - Then drop rows that are identical in every column (`drop_duplicates()`), keep `quantity` as integers,
+    and return a fresh index `0, 1, 2, ...`.
+  - Leave a missing price missing. It is not zero.
+
+  **`firm_closes(prices, date)`** returns the firm's own closing prices on `date` (text such as
+  `"2026-10-30"`) as a Series indexed by ticker, from a long table like `prices.csv`.
+
+  **`fill_prices(positions, closes)`** returns a new DataFrame in which every missing `price` is taken
+  from `closes` (a Series indexed by ticker), `market_value` is recomputed as `quantity * price` on those
+  rows only, and a new last column, `price_source`, records where each price came from: `"custodian"`,
+  `"firm"` for a price you filled, or `"missing"` where neither source had one (the price stays `NaN`).
+  Do not change `positions`.
+
+  **`check_positions(positions, control_total)`** is the statement's data contract. It returns nothing
+  when the table is sound and fails with `AssertionError` otherwise. Write one `assert` with a message for
+  each rule: no account holds the same ticker twice; the quantities add up to `control_total`; every
+  quantity is positive; every ticker is three or four capital letters (`str.fullmatch("[A-Z]{3,4}")`);
+  every position has a price.
+acceptance:
+  - "`load_positions` returns 607 positions with the nine clean columns and the control total 19,002,059"
+  - "Tickers are clean, dates are 30 October 2026 as real dates, duplicates are gone, and four prices are still missing"
+  - "`fill_prices` fills the four missing prices from the firm's closes, recomputes their market values, and records the source of every price"
+  - "`check_positions` passes the clean statement and raises `AssertionError` with a message for each broken rule"
+hints:
+  - "Open the file and read it the way pandas will: which line is the header, which values will not parse as numbers, and which row is not a position at all?"
+  - "`skiprows` and `thousands` in `read_csv`; boolean filtering to split off the TOTAL row; `rename(columns={...})`; `.str.strip().str.upper()` for the tickers; `pd.to_datetime` with `format=`; `drop_duplicates`; `fillna` with a Series mapped by ticker; and `assert condition, \"message\"` for the contract."
+  - "In `load_positions`, read, split the frame into the TOTAL row and the rest with a boolean mask on `Account`, rename, clean, deduplicate and reset the index. In `fill_prices`, find the missing prices with `isna()` before you fill anything, look up a close for each ticker with `.map(closes)`, fill, recompute market value where you filled, and build `price_source` from the two masks. In `check_positions`, each rule is one boolean expression reduced to a single True or False with `.any()`, `.all()` or `==`."
+  - |
+    ```
+    fill_prices:
+        result = a copy of positions
+        was_missing = result's price is missing
+        firm_price  = result's ticker mapped through closes
+        result's price = result's price filled from firm_price
+        on rows that were missing: market_value = quantity times price
+        price_source = "custodian", then "firm" where was_missing and now priced,
+                       and "missing" where the price is still missing
+    ```
+  - |
+    ```python
+    def check_positions(positions, control_total):
+        assert not positions.duplicated(["account", "ticker"]).any(), "an account holds the same ticker twice"
+        assert positions["quantity"].sum() == control_total, "quantities do not add up to the control total"
+    ```
+    The other three rules are one `assert` each, in the same form.
+debrief: >-
+  Four of the 607 positions had no price, and pandas would have summed the market-value column without a
+  murmur: `sum` skips NaN, so the total would have looked complete and been short by four positions. You
+  filled them from a second source, which is the best kind of fill there is, and the `price_source` column
+  says so for anyone who reads the file after you. The contract is the part to keep. Each `assert` states
+  something that must be true before the statement is used, and a statement that breaks one stops the load
+  with a sentence saying which, instead of reaching a client letter.

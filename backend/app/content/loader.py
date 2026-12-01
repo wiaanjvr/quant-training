@@ -44,6 +44,27 @@ def _read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
+def _first_text(folder: Path, stem: str) -> str:
+    """Starter, solution and playground files are .py for Python work and .sql for SQL work."""
+    for suffix in (".py", ".sql"):
+        path = folder / f"{stem}{suffix}"
+        if path.exists():
+            return path.read_text(encoding="utf-8")
+    return ""
+
+
+def _support_files(folder: Path) -> dict[str, str]:
+    """Files under ``files/`` are copied into the run workspace beside the player's code."""
+    root = folder / "files"
+    if not root.is_dir():
+        return {}
+    return {
+        str(path.relative_to(root)): str(path)
+        for path in sorted(root.rglob("*"))
+        if path.is_file() and "__pycache__" not in path.parts and path.name != ".DS_Store"
+    }
+
+
 class ContentStore:
     def __init__(self, root: Path = config.CONTENT_DIR):
         self.root = Path(root)
@@ -115,9 +136,11 @@ class ContentStore:
         raw = _read_yaml(folder / "challenge.yaml")
         raw.setdefault("stage", stage)
         raw["lesson_id"] = lesson_id
-        raw["starter"] = _read_text(folder / "starter.py")
-        raw["solution"] = _read_text(folder / "solution.py")
+        raw["starter"] = _first_text(folder, "starter")
+        raw["solution"] = _first_text(folder, "solution")
         raw["checks_source"] = _read_text(folder / "checks.py")
+        raw["files"] = _support_files(folder)
+        raw["setup_sql"] = _read_text(folder / "setup.sql")
         if stage in ("master", "review") or stage.startswith("part"):
             raw.setdefault("independent", True)
         if stage == "review":
@@ -142,9 +165,14 @@ class ContentStore:
                 intro=explore_raw.get("intro", ""),
                 widget=explore_raw.get("widget"),
                 widget_params=explore_raw.get("widget_params", {}),
-                starter=_read_text(folder / "explore.py"),
+                starter=_first_text(folder, "explore"),
                 experiments=explore_raw.get("experiments", []),
                 checks_source=_read_text(folder / "explore_checks.py"),
+                language=explore_raw.get("language", "python"),
+                datasets=explore_raw.get("datasets", []),
+                files=_support_files(folder),
+                sandbox=explore_raw.get("sandbox", {}),
+                setup_sql=_read_text(folder / "explore_setup.sql"),
             )
             for stage_id, stage_kind, label in STANDARD_STAGES:
                 challenge_id = None

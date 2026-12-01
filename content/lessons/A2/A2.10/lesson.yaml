@@ -1,0 +1,155 @@
+id: A2.10
+title: "Profiling and optimisation: measure first"
+npc: tobias
+location: research
+estimated_minutes: 90
+
+ticket:
+  subject: Four hours, three theories, no measurements
+  summary: >-
+    The nightly valuation of 300 client portfolios takes four hours and finishes after the advisers have
+    arrived. Everyone has a theory about why and nobody has timed anything. Find where the time really goes,
+    fix that, and prove the numbers did not change.
+  dialog:
+    - who: tobias
+      text: "The nightly valuation. Three hundred portfolios, four hours. It finished at ten past nine this morning, and the advisers had been on the telephone since eight with yesterday's numbers."
+    - who: tobias
+      text: "Dev is certain the time goes on reading the custodian's file. Naledi blames the currency conversion. Somebody on the advisory floor has proposed buying a faster machine."
+    - who: player
+      text: "Has anyone timed the separate parts of it?"
+    - who: tobias
+      text: "No. Which is why I am standing here and not sitting in that meeting. I have three theories and no measurements, and I will not sign off a rewrite, or a purchase order, on the strength of a theory."
+    - who: tobias
+      text: "Profile it. Show me where the time goes, fix that and leave the rest alone, and show me before and after with the same answers in both. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: py.complexity
+    prompt: "A valuation finds the price of each of 8,000 positions by reading down a list of 5,000 prices until the ticker turns up. On average a search reads half the list. Roughly how many million comparisons does the whole valuation make?"
+    answer: 20
+    tolerance: 0.5
+    explain: >-
+      8,000 searches of about 2,500 comparisons each is 20 million. The cost is the product of two sizes,
+      so doubling both the positions and the price list makes it four times as large. With the prices in a
+      dict, the same job is 8,000 lookups, each costing about the same however many prices there are, plus
+      one pass of 5,000 to build the dict.
+  - id: q2
+    type: mcq
+    concept: py.profiling
+    prompt: "This is the top of a profile of the nightly job. Where should the first fix go?"
+    code: |
+      ncalls   tottime   cumtime   function
+           1     0.020    61.300   run_night
+         300     0.900    61.200   value_portfolio
+       12000    52.400    52.400   find_price
+       12000     6.100     6.100   to_base_currency
+         300     1.800     1.800   format_report
+    options:
+      - "`run_night`: it has the largest cumulative time"
+      - "`value_portfolio`: almost all of the 61 seconds passes through it"
+      - "`find_price`: 52 of the 61 seconds are spent in its own lines"
+      - "`format_report`: its time per call is the highest of the small functions"
+    answer: 2
+    explain: >-
+      `tottime` is the time spent in a function's own code; `cumtime` adds everything it called.
+      `run_night` and `value_portfolio` have huge cumulative times only because they call everything else,
+      and next to nothing happens in their own lines. `find_price` is where 85% of the run is actually
+      spent. Making `format_report` instantaneous would save under two seconds in sixty-one.
+  - id: q3
+    type: predict
+    concept: py.optimisation
+    prompt: "A rate function is cached with `lru_cache` and then called six times. What does this print? Type the output exactly."
+    code: |
+      from functools import lru_cache
+
+      computed = []
+
+
+      @lru_cache(maxsize=None)
+      def fx_rate(currency):
+          computed.append(currency)
+          return {"USD": 0.79, "EUR": 0.86, "GBP": 1.0}[currency]
+
+
+      for currency in ["USD", "GBP", "USD", "EUR", "USD", "GBP"]:
+          fx_rate(currency)
+      print(len(computed), computed)
+    answer: "3 ['USD', 'GBP', 'EUR']"
+    explain: >-
+      The function body ran once for each distinct argument, in the order they were first seen. The other
+      three calls were answered from the cache without running the body at all. That is the whole saving of
+      memoisation: repeated work is replaced by a lookup. It is only correct because the answer depends on
+      nothing but the argument, and the cache keeps every answer alive for as long as the function exists.
+  - id: q4
+    type: numeric
+    concept: py.optimisation
+    prompt: "A profile shows 92% of the run time in price lookups, 5% in report formatting and 3% in reading the file. A colleague rewrites the formatting so that it runs ten times faster. By what percentage does the total run time fall?"
+    answer: 4.5
+    tolerance: 0.05
+    explain: >-
+      Formatting was 5% of the run and becomes 0.5%, so the total falls by 4.5%. However well the rewrite
+      is done, it cannot save more than the 5% that formatting cost in the first place. The same effort
+      spent on the 92% could have removed most of the run. A profile exists to tell you which of those two
+      jobs you are about to do.
+  - id: q5
+    type: mcq
+    concept: py.profiling
+    prompt: "You time the same function five times and get 41 ms, 38 ms, 67 ms, 38 ms and 39 ms. Which figure best describes what the code itself costs?"
+    options:
+      - "The mean, 44.6 ms, because averaging cancels the noise"
+      - "The maximum, 67 ms, because the worst case is the safe figure to quote"
+      - "The minimum, 38 ms, because other activity on the machine can only add time to a run, never remove it"
+      - "The first, 41 ms, because later runs are distorted by caching"
+    answer: 2
+    explain: >-
+      The code does the same work every time. What varies is everything else the machine is doing, and
+      that interference only ever makes a run longer. The fastest run is therefore the one least
+      contaminated, which is why `timeit` documentation recommends the minimum of several repeats. The
+      67 ms run tells you about the machine at that moment, not about the function.
+
+explore:
+  intro: |
+    **A small valuation with the same disease as the nightly job.** The playground builds a price list and
+    a book of positions, values the book, times it with `time.perf_counter` and prints a `cProfile` report
+    sorted by each function's own time.
+
+    Read the profile before you change anything: which function is at the top, and how many times was it
+    called? Nothing here is graded. Three experiments are waiting; each is detected automatically when you
+    run code that completes it. The timings are from this machine, on this run, and will differ every time.
+  experiments:
+    - id: e1
+      prompt: "Run the starter and note the time. Then change `SECURITIES` to `3_000` and run it again. The book and the price list have both doubled: by roughly what factor did the time grow?"
+      insight: >-
+        About four times, not two. Every position reads down a price list, there are twice as many
+        positions, and the list they read is twice as long. Work that grows with the product of two sizes
+        is why a job that was comfortable for 30 portfolios takes four hours for 300, and why a faster
+        machine only postpones the problem.
+    - id: e2
+      prompt: "Build `price_by_ticker = dict(prices)` once, write a function `value_book_fast()` that looks each price up in it, and store its result in `fast_total`. Print `fast_total == slow_total`."
+      insight: >-
+        The same total, to the last digit. The dict is built in one pass, and after that each lookup costs
+        about the same whatever the number of securities. Nothing in the slow version was badly written
+        line by line; it was the choice of a list for something that is looked up by key.
+    - id: e3
+      prompt: "Now measure the improvement properly. Import `timeit`, time three calls of each version with `timeit.timeit(value_book, number=3)` and `timeit.timeit(value_book_fast, number=3)`, and store the slow time divided by the fast time in `speedup`."
+      insight: >-
+        A large multiple, and one that is only true at this size: double `SECURITIES` and the ratio
+        roughly doubles, because one version grows with the square of the input and the other in
+        proportion to it. Report a speed-up together with the input it was measured on. Without that it is
+        a boast, not a measurement.
+
+capability:
+  id: profiling_bench
+  name: Profiling bench
+  description: >-
+    Any slow job at the firm can now be timed, profiled and fixed where the time is actually spent, with
+    before-and-after evidence that the answers did not change.
+
+debrief:
+  - who: tobias
+    text: "Last night's valuation finished in under two minutes. I asked Dev to run it again because I assumed it had failed. It had not."
+  - who: tobias
+    text: "For the record. Dev's theory accounted for about one per cent of the time. Naledi's was a quarter of it, and invisible until the first fix was in. The faster machine would have cost eleven thousand pounds and, on Dev's own estimate, saved an hour."
+  - who: tobias
+    text: "You changed two things, both of which the profile pointed at, and the totals agree to the penny. That is the standard. Ingrid has eight cores and a scenario run that uses one of them. I imagine she will be along."

@@ -1,0 +1,32 @@
+id: R.a5_1_bank_statement
+title: The Kruger bank statement
+type: review
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.null_semantics]
+brief: |
+  > Quick one. I am ticking the Kruger family's rand account (`ACC0035`) off against its bank statement
+  > from 1 July 2026 onwards. Trades of more than 5,000 shares settle through the custodian's block account
+  > and appear on a different statement, so I want every movement **except** those. My filter,
+  > `NOT (quantity > 5000)`, also lost the withdrawals and the fee, and they are definitely on the bank
+  > statement.
+  >
+  > Columns `transaction_id`, `date`, `type` and `amount`, named exactly so and in that order, sorted by
+  > `date` and then by `transaction_id`.
+  >
+  > D.R.
+
+  Column names and row order are part of the specification.
+acceptance:
+  - "Every ACC0035 movement from 1 July 2026 except trades of more than 5,000 shares, cash movements included"
+  - "Four columns as specified, sorted by date then transaction_id"
+hints:
+  - "A withdrawal has no quantity. What is `quantity > 5000` for it, and what does NOT do to that value?"
+  - "NOT of NULL is still NULL, and WHERE keeps only TRUE. Say what you mean for a missing quantity with `IS NULL`, or replace it with `COALESCE`."
+  - "Keep a row when its quantity is missing or is at most 5,000: `(quantity IS NULL OR quantity <= 5000)`, together with the account and the date, then sort."
+debrief: >-
+  `NOT (quantity > 5000)` reads like "everything that is not a large trade", but for a cash movement the
+  comparison is unknown and so is its negation, and WHERE drops unknowns. A condition on a column that can
+  be NULL needs an explicit decision about the rows where it is.

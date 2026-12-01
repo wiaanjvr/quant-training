@@ -1,0 +1,111 @@
+id: A2.4.apply
+title: Before the trade settles
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [py.pydantic_models, py.pydantic_validators]
+revisits: [py.csv_json, py.exceptions, py.type_hints, py.validation]
+brief: |
+  Naledi Dube's trades are confirmed by the firm's broker, Halden Securities, with one JSON document per
+  trade. Before she releases a trade for settlement she reads the confirmation by eye. Yesterday's batch
+  contained a sale that settled two days before it was traded and a purchase with fees of minus twelve
+  pounds, and she caught the first only because she happened to look twice.
+
+  > Three things. A confirmation that cannot exist unless it makes sense. Every reason a bad one was
+  > refused, all at once, in words I can paste into an email to Halden. And a row for Dev's ledger that
+  > I do not have to type.
+  >
+  > N.D.
+
+  A sound confirmation looks like this:
+
+  ```json
+  {"trade_id": "HS-88121", "ticker": "hlx", "side": "buy", "quantity": 500, "price": 41.5,
+   "fees": 62.25, "currency": "USD", "trade_date": "2026-03-12", "settle_date": "2026-03-16"}
+  ```
+
+  **`Confirmation`**: a Pydantic model.
+  - `trade_id`: text. `ticker`: text, stored in upper case without surrounding spaces.
+  - `side`: `"BUY"` or `"SELL"`. Halden types it in any mixture of case.
+  - `quantity`: a whole number of shares, above zero. `price`: per share, above zero.
+  - `fees`: the total charged, zero or more. `0.0` when Halden leaves the field out.
+  - `currency`: `"USD"`, `"GBP"`, `"EUR"` or `"ZAR"`. Price and fees are in this currency.
+  - `trade_date` and `settle_date`: dates. A trade can settle on the day it is traded or later, never
+    before.
+  - `net_amount`, read like a field: the cash that changes hands. A purchase costs
+    quantity × price + fees. A sale brings in quantity × price − fees.
+
+  **`problems(json_text)`** takes one confirmation as JSON text and returns a list of strings, one for
+  each fault, in the form `"field: message"`. The field is the name of the field at fault, or
+  `confirmation` when no single field is to blame: the two dates contradict each other, or the text is
+  not a readable JSON object at all. The message is Pydantic's own. A sound confirmation gives `[]`.
+  This function never raises.
+
+  **`ledger_row(confirmation)`** returns a dict that `json.dumps` accepts: every field of the
+  confirmation, with the dates as `"2026-03-12"` text, plus `"net_amount"`.
+acceptance:
+  - "`Confirmation.model_validate_json(text)` accepts the sound example, stores `\"HLX\"` and `\"BUY\"`, and gives `fees` of `0.0` when the field is absent"
+  - "`net_amount` adds fees to a purchase and subtracts them from a sale"
+  - "A negative fee, a quantity or price that is not above zero, an unknown side or currency, and a settlement before the trade date are all refused; settlement on the trade date is allowed"
+  - "`problems` returns one `\"field: message\"` string per fault, uses `confirmation` when no single field is at fault, returns `[]` for a sound document and never raises"
+  - "`json.dumps(ledger_row(confirmation))` works, and the row holds every field plus `net_amount`"
+hints:
+  - "There are three different jobs here: deciding what a valid confirmation is, turning a refusal into words, and turning an accepted confirmation back into plain data. Which part of the lesson does each one use? And which of the rules cannot be checked by looking at one field alone?"
+  - "`Field(gt=0)`, `Field(default=0.0, ge=0)` and `Literal` cover the single-field rules; a before-validator tidies `ticker` and `side`; a `model_validator(mode=\"after\")` compares the two dates. `Model.model_validate_json(text)` parses and validates in one step, and reports unreadable JSON as a `ValidationError` too. `error.errors()` lists the faults. `model_dump(mode=\"json\")` gives a dict with dates as text."
+  - "`Confirmation`: nine fields, a before-validator that strips and upper-cases text for `ticker` and `side`, an after model validator that raises `ValueError` when `settle_date < trade_date` and otherwise returns `self`, and a `net_amount` property with one branch per side. `problems`: call `model_validate_json` inside `try`; in `except ValidationError`, build one string per item of `error.errors()` from the first element of its `loc` and its `msg`, using `confirmation` when `loc` is empty; return `[]` if nothing was raised. `ledger_row`: `model_dump(mode=\"json\")`, add `net_amount`, return it."
+  - |
+    ```
+    model Confirmation:
+        trade_id, ticker: text
+        side: BUY or SELL
+        quantity: int above 0;  price: float above 0;  fees: float, 0 or more, default 0.0
+        currency: one of USD, GBP, EUR, ZAR
+        trade_date, settle_date: date
+
+        before-validator for ticker and side: tidy text, leave anything else alone
+        after model validator: if settle_date is before trade_date: raise ValueError; give back self
+        property net_amount: quantity * price, plus fees for a BUY, minus fees for a SELL
+
+    problems(json_text):
+        try: Confirmation.model_validate_json(json_text)
+        except ValidationError as error:
+            for each fault in error.errors():
+                field = "confirmation" if the fault's loc is empty, otherwise the first item of loc
+                collect "field: msg"
+            give back what was collected
+        give back an empty list
+    ```
+  - |
+    ```python
+    @model_validator(mode="after")
+    def settles_after_trading(self) -> Self:
+        if self.settle_date < self.trade_date:
+            raise ValueError("settle_date is before trade_date")
+        return self
+    ```
+    An error raised here has an empty `loc`, so `fault["loc"][0]` does not exist for it. That is the case
+    `problems` reports under `confirmation`.
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.pydantic_models
+    prompt: "Naledi ordered 500 HLX. Halden's confirmation arrives with `\"quantity\": 5000` and is otherwise sound. What does `problems` return, and what follows from that?"
+    options:
+      - "A fault for `quantity`, because 5,000 is unusually large"
+      - "`[]`, which proves that 5,000 shares were traded"
+      - "A fault under `confirmation`, because the document contradicts the order"
+      - "`[]`. The confirmation is well formed, and the model has no way of knowing what was ordered. Matching it against her own order is a separate check that validation does not replace"
+    answer: 3
+    explain: >-
+      Validation answers one question: is this document well formed and consistent with itself? A
+      quantity of 5,000 is a positive whole number, so it passes. Whether it is the right number can only
+      be decided by comparing the confirmation with something independent, here the order. An empty list
+      from `problems` means "nothing is wrong with the shape of this", and must never be read as "this is
+      correct".
+debrief: >-
+  Three functions, three directions of travel. The model takes untrusted text in. `problems` turns a
+  refusal into something a person at Halden can act on, and notice that it needed a special case: a rule
+  that spans two fields has no field to name, and unreadable JSON has no fields at all. `ledger_row` sends
+  trusted data back out as plain values. You also made a choice by using `model_validate_json` and not
+  `json.loads` followed by `model_validate`: the first reports broken JSON as one more `ValidationError`,
+  so a single `except` covers every way a document can be bad.

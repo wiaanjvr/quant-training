@@ -1,0 +1,93 @@
+id: A5.6.apply
+title: The security master
+type: architecture
+brief_mode: specified
+npc: tobias
+language: sql
+concepts: [sql.security_master, sql.constraints, sql.point_in_time]
+revisits: [sql.join_cardinality, py.validation]
+limits: {check_s: 4, wall_s: 30}
+brief: |
+  The research database still keys everything by ticker. Your workspace holds its three legacy tables:
+  `legacy_securities` (today's list, by today's ticker), `vendor_ticker_history` (who traded under which
+  ticker, and when) and `legacy_prices` (month-end closes, keyed by the ticker in use on the day). Every report
+  joins the last to the first by ticker, and so Marlowe Instruments' three years as MRL have vanished, while
+  Merrow Resources, which took over MRL in March, appears to have a history that is not its own. Tobias Harrow
+  has written the specification.
+
+  > Three tables. The columns are fixed; the keys and constraints are your design, and I will try to break
+  > them.
+  >
+  > | Table | Columns |
+  > |---|---|
+  > | `securities` | `security_id INTEGER`, `name TEXT`, `sector TEXT`, `currency TEXT` |
+  > | `tickers` | `security_id INTEGER`, `ticker TEXT`, `valid_from TEXT`, `valid_to TEXT` |
+  > | `prices` | `security_id INTEGER`, `date TEXT`, `close REAL` |
+  >
+  > - `security_id` is the firm's own number for a security: required, assigned once, never changed and
+  >   never reused. Every security has a name, a sector and a currency (USD, GBP, EUR or ZAR).
+  > - A `tickers` row says the security traded under `ticker` from `valid_from`, inclusive, until
+  >   `valid_to`, exclusive; `valid_to` is `NULL` while the ticker is still in use. Dates are ISO text. The
+  >   security must exist; ticker and `valid_from` are required; `valid_to`, when present, is later than
+  >   `valid_from`. A security has at most one ticker in use, and a ticker is in use by at most one
+  >   security. A ticker may belong to different securities at different times, but no two rows for the
+  >   same ticker start on the same day.
+  > - One close per security per day, for a security that exists. A close is required, a number, and
+  >   above zero.
+  >
+  > **Load** one security per company in the vendor's history, with sector and currency from
+  > `legacy_securities`. Each vendor row becomes a `tickers` row; the vendor's `last_day` is the last day of
+  > trading under that ticker, inclusive. Each legacy close belongs to the security that held its ticker on
+  > that date; a close that is not a number above zero is not loaded. Leave the legacy tables as they are.
+  >
+  > **Finish** with Marlowe Instruments' whole history: `date`, `ticker` (the one it traded under that
+  > day) and `close`, ordered by `date`.
+  >
+  > T.H.
+
+  Column names, their order and the row order of the final query are checked.
+acceptance:
+  - "Four securities, five ticker periods with half-open dates, and every usable legacy close loaded exactly once"
+  - "Every MRL close goes to the right owner: Marlowe before June 2025, Merrow from March 2026"
+  - "The design refuses every row that breaks a rule, and accepts a ticker reused by another security at another time"
+  - "The final query shows Marlowe's 53 month ends under MRL and then MWI"
+hints:
+  - "What is the one thing about Marlowe that did not change in June 2025? Make that the key, and let everything that can change refer to it. A ticker alone does not name a security; what else do you need to know?"
+  - "`security_id INTEGER PRIMARY KEY`, a `PRIMARY KEY (ticker, valid_from)` and a `CHECK` comparing the two dates in `tickers`, and `CREATE UNIQUE INDEX ... WHERE valid_to IS NULL` for the rules about tickers in use. `date(last_day, '+1 day')` turns an inclusive last day into an exclusive end. Join prices to tickers on the ticker and the date range."
+  - "Create the three tables `STRICT`, with the keys and checks above; the two 'in use' rules are two partial unique indexes, one on `security_id` and one on `ticker`. Load `securities` from the distinct companies in the vendor's history joined to `legacy_securities` by name; then `tickers` from the vendor's history joined to `securities` by name; then `prices` from `legacy_prices` joined to `tickers` on the ticker and `valid_from <= date AND (valid_to IS NULL OR date < valid_to)`, keeping only closes whose `typeof` is a number and that are above zero. The final query joins Marlowe's prices back to `tickers` the same way."
+  - |
+    ```
+    create securities (id: integer primary key; name, sector, currency required; currency one of four)
+    create tickers    (security required, references securities; ticker, valid_from required;
+                       primary key on ticker and valid_from; valid_to null or after valid_from)
+    unique index on tickers(security_id) where valid_to is null
+    unique index on tickers(ticker)      where valid_to is null
+    create prices     (security required, references securities; date required;
+                       close required, above zero; primary key on security and date)   -- all STRICT
+
+    load securities from the distinct companies in the vendor history, with legacy sector and currency
+    load tickers:  first_day as valid_from, the day after last_day as valid_to
+    load prices:   each legacy close joined to the ticker row whose period contains its date,
+                   numeric closes above zero only
+    select Marlowe's dates, tickers and closes, joining prices to tickers the same way
+    ```
+  - |
+    ```sql
+    INSERT INTO prices (security_id, date, close)
+    SELECT t.security_id, p.date, p.close
+    FROM legacy_prices AS p
+    JOIN tickers AS t
+      ON t.ticker = p.ticker
+     AND t.valid_from <= p.date
+     AND (t.valid_to IS NULL OR p.date < t.valid_to)
+    WHERE typeof(p.close) IN ('real', 'integer') AND p.close > 0;
+    ```
+debrief: >-
+  Count the MRL closes: 44 of them, and every one now has exactly one owner, because a ticker became a
+  translation that needs a date. That join, ticker plus period, is the security master's whole idea, and
+  forgetting the period is how a recycled ticker doubles a row count. Next time Marlowe renames itself, the
+  change is one `UPDATE` setting a `valid_to` and one `INSERT`; no price moves and no report notices. Two
+  limits are worth knowing. The partial unique indexes stop two tickers being *in use* at once, but nothing
+  here stops two closed periods from overlapping: that rule spans rows, which a `CHECK` cannot see, so it
+  needs a trigger or a validation query. And the `'n/a'` close that you left behind is a data-quality
+  question for the vendor, not a number to invent.

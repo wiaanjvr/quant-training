@@ -1,0 +1,32 @@
+id: R.a5_2_unbought_securities
+title: What nobody has bought
+type: review
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.anti_joins]
+brief: |
+  > Tobias wants to know which companies the firm has stopped buying: every security in `securities` that no
+  > account has bought (`type` is `BUY`) on or after 1 July 2026. Sales, dividends and the rest do not
+  > count. My attempt is in your editor and returns nothing, which cannot be right: I know nobody has
+  > bought Juniper Foods since June.
+  >
+  > Columns `ticker`, `name` and `currency`, named exactly so and in that order, one row per security,
+  > sorted by `ticker`.
+  >
+  > D.R.
+
+  Column names and row order are part of the specification.
+acceptance:
+  - "Every security with no BUY on or after 1 July 2026, and no other, each once"
+  - "Three columns as specified, sorted by ticker"
+hints:
+  - "You want the securities for which a matching purchase does not exist. In Dev's LEFT JOIN, what do the `transactions` columns hold for a security nobody bought, and what does his WHERE clause then do to it?"
+  - "An anti-join: `NOT EXISTS (SELECT 1 FROM transactions AS t WHERE t.ticker = s.ticker AND ...)`, or a LEFT JOIN with every condition on `transactions` in its ON clause and `WHERE t.transaction_id IS NULL`."
+  - "From `securities`, keep the rows for which no transaction exists with the same ticker, a type of BUY and a date of 2026-07-01 or later. Select the three columns and sort by ticker."
+debrief: >-
+  Dev's version put the type and date conditions in WHERE after a LEFT JOIN. For a security nobody bought,
+  those columns are NULL, the conditions are not TRUE, and the very rows the anti-join was looking for are
+  thrown away. In ON, the conditions decide what counts as a match; NOT EXISTS says the same thing without
+  the trap.

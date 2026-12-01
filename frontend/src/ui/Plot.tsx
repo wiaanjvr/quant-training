@@ -59,3 +59,35 @@ export function Plot({ data, layout, height = 280 }: { data: Data[]; layout?: Pa
 
   return <div ref={host} style={{ height }} className="w-full" />
 }
+
+const AXIS = { gridcolor: '#232D39', zerolinecolor: '#33404F', linecolor: '#33404F', tickfont: { color: '#A5ADB8' }, title: { font: { color: '#A5ADB8' } } }
+
+/** A Plotly figure produced by the player's own code, re-themed to the house style. Anything the
+ *  player set explicitly is kept; only the default template is replaced. */
+export function PlayerPlotly({ figure }: { figure: { data: unknown[]; layout?: Record<string, unknown> } }) {
+  const host = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let cancelled = false
+    const element = host.current
+    void loadPlotly().then((Plotly) => {
+      if (cancelled || !element) return
+      const layout = { ...(figure.layout ?? {}) }
+      layout.template = {
+        layout: {
+          paper_bgcolor: '#11151C', plot_bgcolor: '#11151C', colorway: PLOT_COLOURS,
+          font: { family: 'IBM Plex Sans, sans-serif', color: '#E9E3D5', size: 12 },
+          xaxis: AXIS, yaxis: AXIS, legend: { font: { color: '#A5ADB8' } },
+          hoverlabel: { bgcolor: '#11151C', bordercolor: '#33404F', font: { color: '#E9E3D5' } },
+        },
+      }
+      if (layout.height == null) layout.height = 360
+      layout.autosize = true
+      void Plotly.react(element, figure.data as Data[], layout as Partial<Layout>, { displayModeBar: false, responsive: true })
+    })
+    return () => {
+      cancelled = true
+      if (element) void loadPlotly().then((Plotly) => Plotly.purge(element))
+    }
+  }, [figure])
+  return <div ref={host} className="w-full overflow-hidden rounded-md border border-ink-600" />
+}

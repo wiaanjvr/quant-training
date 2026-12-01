@@ -1,0 +1,106 @@
+id: A2.9.master
+title: "Assessment: fifty scenarios, one book"
+type: programming_puzzle
+brief_mode: specified
+npc: ingrid
+concepts: [py.references, py.memory_model, py.slots]
+revisits: [py.immutability, py.classes, py.lists, py.generators]
+brief: |
+  Ingrid Solberg, Head of Risk, stresses the month-end book before every risk committee: a set of what-if
+  scenarios, each of which reprices a handful of tickers. Her note reached you through Tobias, who added one
+  line of his own: *hidden cases, as usual*.
+
+  > The scenario script has failed twice this year, in opposite directions.
+  >
+  > In March it deep-copied the whole book for every scenario and kept them all. With 300 clients it ran
+  > out of memory at scenario eleven. In June somebody cured that by not copying anything, and the base
+  > book went to committee with a scenario's prices in it.
+  >
+  > I want both failures to be impossible, not merely absent.
+  >
+  > **`Position`**: one holding, created as `Position("Okafor", "HLX", 1200.0, 104.25)`, with attributes
+  > `client`, `ticker`, `quantity` and `price`, and a method `market_value()` that returns quantity times
+  > price. A position cannot be changed once it exists: assigning to any attribute raises
+  > `AttributeError`. Instances carry no `__dict__`. Positions with the same four values are equal.
+  >
+  > **`reprice(book, new_prices)`**: `book` is a list of positions and `new_prices` maps ticker to price.
+  > Return the scenario: a new list, in the same order, in which every position whose ticker appears in
+  > `new_prices` carries that price. The book, and every position in it, must be exactly as they were. A
+  > position the scenario does not touch must not be duplicated: the scenario holds the very same object.
+  >
+  > **`book_value(book)`**: the total market value of a list of positions.
+  >
+  > **`worst_scenario(book, shocks)`**: `shocks` maps a scenario's name to its `new_prices`. Return
+  > `(name, value)` for the scenario with the lowest book value, the first such if several tie, or `None`
+  > if there are no shocks. Scenarios are not to be accumulated: build one, keep the two things that
+  > matter about it, and let it go.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tabs of this lesson and of A2.3, and in what you have already built.
+acceptance:
+  - "`Position` is immutable, has no `__dict__`, compares by value and reports `market_value()`"
+  - "`reprice` returns a new list every time, changes nothing it was given, and shares every untouched position by identity"
+  - "One scenario costs less than a third of the memory of a full copy of the book"
+  - "`worst_scenario` returns `(name, value)`, the first on a tie and `None` for no shocks, and peaks below a tenth of the memory needed to keep every scenario"
+hints:
+  - "Ingrid's two failures are the two halves of one rule about sharing. In a scenario, which objects could anyone ever change, and which could nobody? What follows for which must be copied and which may safely be shared?"
+  - "A frozen, slotted dataclass is an immutable, compact record. A comprehension can put either an existing object or a newly built one into a new list. A running minimum needs two values carried through a loop, not a list of everything seen."
+  - "`Position`: `@dataclass(frozen=True, slots=True)` with the four fields and a `market_value` method. `reprice`: build a new list; for each position, if its ticker is in `new_prices`, create a new `Position` with the new price, otherwise place the existing object itself in the new list. `book_value`: `sum` over a generator expression. `worst_scenario`: loop over `shocks.items()`; inside the loop build one scenario, take its value, and compare it with the lowest so far using `<` so that the first of any tie is kept. Do not store the scenario anywhere."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.references
+    prompt: "Fifty scenarios now share most of their `Position` objects with the base book and with each other. Sharing one list between four clients is what caused Naledi's incident. Why is the sharing safe this time?"
+    options:
+      - "Because the scenarios are created inside a function, and function arguments are copied"
+      - "Because a `Position` cannot be changed after it is created, so no scenario can alter an object another one relies on; the one thing that can change, each scenario's list, is not shared"
+      - "Because `__slots__` prevents two lists from referring to the same object"
+      - "Because Python copies an object automatically the first time it is modified"
+    answer: 1
+    explain: >-
+      Sharing is only dangerous when the shared object can be changed. A frozen `Position` cannot, so it
+      makes no difference how many lists refer to it. The lists are mutable, which is why `reprice` builds a
+      new one every time, even when nothing is repriced. Arguments are never copied on a call, `__slots__`
+      has nothing to do with sharing, and Python has no automatic copy-on-write: what `reprice` does by
+      hand, creating a new object only where something differs, is that discipline written out.
+  - id: u2
+    type: mcq
+    concept: py.slots
+    prompt: "A colleague checks your work with `sys.getsizeof`. It reports about 48,000 bytes for the base book of 6,000 positions and about 48,000 bytes for one scenario. He concludes that a scenario costs as much memory as the book and that fifty will not fit. What is wrong with the conclusion?"
+    options:
+      - "Nothing: fifty scenarios will need fifty times the memory of the book"
+      - "`sys.getsizeof` is unreliable for lists, so neither figure means anything"
+      - "Both figures are only the lists' own references, 8 bytes each. The positions themselves are not in either number, and a scenario shares nearly all of them. Its real extra cost is its list plus the few positions it replaced, which `tracemalloc` would show"
+      - "The scenario is smaller than reported, because shared objects are counted as zero bytes"
+    answer: 2
+    explain: >-
+      `sys.getsizeof` measures one object and nothing it refers to. Two lists of 6,000 references are the
+      same size whatever they point at. The measurement is correct and the inference is not: it counts
+      neither the 6,000 `Position` objects, which are most of the book, nor the fact that a scenario reuses
+      them. The book costs its list plus its positions; a scenario costs its list plus a handful of new
+      positions. To know what code allocates, measure the allocation.
+  - id: u3
+    type: mcq
+    concept: py.slots
+    prompt: "Camille's quarterly letter script holds about forty client summaries as ordinary objects. Dev, impressed by the scenario engine, proposes rewriting them with `__slots__` and arrays to save memory. What is the right response?"
+    options:
+      - "Agree: every class in the firm's code should use `__slots__` from now on"
+      - "Agree, but only after converting the summaries to tuples first"
+      - "Decline for now. Forty objects cost a few kilobytes, so there is nothing to save, and slots would cost the script flexibility it may want. Reshape data where a measurement shows that memory is the constraint"
+      - "Decline, because `__slots__` makes attribute access slower"
+    answer: 2
+    explain: >-
+      The scenario engine needed compact, shared records because it multiplied thousands of positions by
+      dozens of scenarios. Forty summaries are a rounding error on any machine, and a memory optimisation
+      applied where memory is not scarce buys nothing and leaves code that is harder to extend. The habit
+      to copy from this lesson is the measurement, not the technique.
+debrief: >-
+  Both of Ingrid's failures are now impossible by construction. The base book cannot be corrupted, because
+  nothing in it can be assigned to: a scenario that wants a different price has to make a different object.
+  And scenarios are cheap, because everything that did not change is the same object it always was. Compare
+  your `reprice` with the reference. It never asks whether sharing is allowed; it shares whatever it did not
+  have to replace, and that is safe only because of the word `frozen` on the class. Immutability is what
+  turns sharing from a hazard into a saving. In `worst_scenario`, look at what is alive at any moment: one
+  scenario's list and two numbers. Reference counting does the rest.

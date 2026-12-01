@@ -1,0 +1,91 @@
+id: A4.2.implement
+title: A record the committee can cite
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [se.git_basics, se.git_undo]
+quality: {docstrings: true}
+brief: |
+  Ingrid Solberg has asked Tobias which version of the screener produced the shortlist the investment
+  committee approved on 9 March. He cannot say, and he does not intend to be asked twice.
+
+  > I want every version of our code recorded so that it can be cited and cannot be quietly altered. Three
+  > functions. How you compute the ids is your business, provided they behave as I describe.
+  >
+  > A **snapshot** is a dict from file path to the text of that file. The **store** is a dict that I
+  > supply and your functions fill.
+  >
+  > **`snapshot_id(files)`** returns an id for a snapshot: 40 hexadecimal characters from SHA-1. The same
+  > paths and contents always give the same id, in whatever order the dict was built. Any change to a
+  > path, or to one character of content, gives a different id.
+  >
+  > **`commit(store, files, message, author, date, parents=())`** records a commit and returns its id,
+  > which is also 40 hexadecimal characters. Afterwards `store[commit_id]` is a dict with the keys
+  > `"snapshot"` (the snapshot's id), `"files"`, `"message"`, `"author"`, `"date"` and `"parents"` (a
+  > list of commit ids). The id depends on the snapshot, the message, the author, the date and the
+  > parents: change any one of them and the id changes, record the same commit twice and you get the same
+  > id. The stored `"files"` is the commit's own copy, so nothing I do to my dict afterwards reaches into
+  > history. A message that is empty or only spaces, or a parent that is not in the store, is a
+  > `ValueError`, and nothing is stored.
+  >
+  > **`log(store, commit_id)`** returns the history that ends at that commit, newest first, following
+  > each commit's first parent back to the beginning: a list of dicts with the keys `"id"`, `"author"`,
+  > `"date"` and `"message"`.
+  >
+  > T.H.
+
+  Dates arrive as text, such as `"2026-03-09"`. Give each function a docstring: Tobias reads them. Use
+  **Run** to build a small history of your own and print its log, and **Submit** when you want the
+  functions assessed.
+acceptance:
+  - "`snapshot_id` gives 40 hexadecimal characters that depend only on the paths and contents, not on dict order"
+  - "`commit` stores a record with `snapshot`, `files`, `message`, `author`, `date` and `parents`, and returns its id"
+  - "A commit's id changes if its snapshot, message, author, date or parents change, and repeats for an identical commit"
+  - "History keeps its own copy of the files; a blank message or an unknown parent raises `ValueError` and stores nothing"
+  - "`log` lists `id`, `author`, `date` and `message`, newest first, following first parents"
+hints:
+  - "An id that depends only on the content has to be computed from the content and from nothing else. What must be true of the text you hand to the hash, if two equal snapshots are always to produce the same text?"
+  - "`hashlib.sha1(text.encode(\"utf-8\")).hexdigest()` gives the 40 characters. Sort the paths before building the text for a snapshot, so that dict order cannot matter. The text for a commit should contain the snapshot's id and the ids of its parents, as well as the author, date and message."
+  - "`snapshot_id`: for each path in sorted order, write a line that holds the hash of that file's content and its path, then hash all the lines together. Hashing each content first keeps a path from running into the text beside it. `commit`: check the message and the parents before touching the store; build one text from the snapshot id, each parent id, the author, the date and the message; its hash is the commit id; store a record under that id with a copy of the files. `log`: start at the commit you were given, add its entry, move to its first parent, and stop when a commit has no parents."
+  - |
+    ```
+    snapshot_id(files):
+        lines = for each (path, content) in files, sorted by path:
+                    hash of content, a space, path
+        give back hash of the lines joined by newlines
+
+    commit(store, files, message, author, date, parents):
+        if message is blank: raise ValueError
+        if any parent is not in store: raise ValueError
+        text = snapshot id, one line per parent, author, date, message
+        commit_id = hash of text
+        store[commit_id] = record with a copy of files and a list of parents
+        give back commit_id
+
+    log(store, commit_id):
+        entries = empty list
+        while there is a commit_id:
+            add {id, author, date, message} for that commit
+            commit_id = its first parent, or nothing if it has none
+        give back entries
+    ```
+  - |
+    ```python
+    import hashlib
+
+    def sha1(text):
+        return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+    def snapshot_id(files):
+        lines = [f"{sha1(content)} {path}" for path, content in sorted(files.items())]
+        return sha1("\n".join(lines))
+    ```
+    `commit` builds its text the same way, from the snapshot id, the parents, the author, the date and
+    the message, and stores `dict(files)` and `list(parents)` so that history owns its own copies.
+debrief: >-
+  Look at what `commit` feeds to the hash: the snapshot's id and the parents' ids. A commit id therefore
+  vouches for every file in that version and for every commit before it, which is why the committee's
+  minutes need to quote only one. Real Git stores the same three things in the same way, with a small
+  header on each object, so its ids differ from yours while its guarantees are identical. The copy you took
+  of `files` matters as much as the hashing: a history that shares a dict with its caller can be rewritten
+  by accident.

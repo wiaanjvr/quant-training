@@ -92,6 +92,7 @@ def challenge_payload(store: ContentStore, game: Game, challenge: Challenge) -> 
         "title": challenge.title,
         "type": challenge.type,
         "brief_mode": challenge.brief_mode,
+        "language": challenge.language,
         "independent": challenge.independent,
         "npc": challenge.npc,
         "brief": challenge.brief,
@@ -100,7 +101,7 @@ def challenge_payload(store: ContentStore, game: Game, challenge: Challenge) -> 
         "revisits": _concepts(store, game, challenge.revisits),
         "starter": challenge.starter,
         "draft": row.draft if row else None,
-        "datasets": challenge.datasets,
+        "datasets": [*challenge.datasets, *challenge.files],
         "checks": list(check_outline(challenge.checks_source)),
         "hints": {
             "total": len(challenge.hints),
@@ -136,6 +137,8 @@ def lesson_payload(store: ContentStore, game: Game, lesson: Lesson) -> dict:
             "widget": lesson.explore.widget,
             "widget_params": lesson.explore.widget_params,
             "starter": lesson.explore.starter,
+            "language": lesson.explore.language,
+            "datasets": [*lesson.explore.datasets, *lesson.explore.files],
             "code": (row.explore_code if row and row.explore_code else lesson.explore.starter),
             "skipped": bool(row and row.explore_skipped),
             "experiments": [
@@ -183,6 +186,7 @@ def lesson_payload(store: ContentStore, game: Game, lesson: Lesson) -> dict:
         "capability": lesson.capability.model_dump() if lesson.capability else None,
         "debrief": [line.model_dump() for line in lesson.debrief],
         "concepts": _concepts(store, game, store.lesson_concepts(lesson.id)),
+        "fast_track": game.fast_track_status(lesson),
     }
 
 
@@ -205,6 +209,7 @@ def curriculum_payload(store: ContentStore) -> dict:
                     "location": module.location,
                     "requires": module.requires,
                     "independence": module.independence,
+                    "environment": module.environment,
                     "outcome": module.outcome,
                     "lessons": [
                         {

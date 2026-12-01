@@ -1,0 +1,30 @@
+id: R.upload_batches
+title: Fifty at a time
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [py.generators, py.lazy_pipelines]
+brief: |
+  > The custodian's upload portal rejects any file holding more than 50 trade confirmations. The order
+  > system hands me confirmations as a stream, one after another, and on a busy day I do not know how
+  > many are coming until they stop. Sometimes they do not stop until the market closes.
+  >
+  > **`batches(items, size)`**: yields lists of `size` consecutive items, in order, from any iterable.
+  > The last list holds whatever is left over and is never empty. Each batch has to go to the portal as
+  > soon as it is full, so yield it when `size` items have arrived, having taken no more than those from
+  > the stream.
+  >
+  > Dev
+acceptance:
+  - "`list(batches([1, 2, 3, 4, 5], 2))` is `[[1, 2], [3, 4], [5]]`"
+  - "An empty stream yields no batches, and no batch is ever empty"
+  - "It works on a generator and on a stream that never ends, taking exactly `size` items for each full batch"
+hints:
+  - "A stream has no length and cannot be sliced, so `items[0:50]` is not available. What can you ask a stream for, repeatedly, that a list would also give you?"
+  - "Call `iter(items)` once, so that a list and a generator are read the same way and the position is remembered between batches. `itertools.islice(stream, size)` takes the next `size` items from wherever the stream has got to."
+  - "Get one iterator with `iter(items)`. In a `while True:` loop, build `list(islice(stream, size))`. If that list is empty the stream has ended, so `return`; otherwise `yield` it. Calling `islice` on `items` itself instead of on the one iterator would restart a list from the beginning on every pass."
+debrief: >-
+  The single `iter(items)` at the top is the whole trick. It turns whatever arrived, list or generator,
+  into one iterator with one position, and every batch carries on from where the last one stopped. The
+  same shape appears wherever a system accepts work in fixed-size pieces: database inserts, API pages,
+  print runs of client letters.

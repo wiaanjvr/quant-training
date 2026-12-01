@@ -1,0 +1,129 @@
+id: A4.2.master
+title: "Assessment: two lines of work, one history"
+type: architecture
+brief_mode: open
+npc: tobias
+concepts: [se.git_basics, se.git_undo, se.gitignore]
+revisits: [py.venv]
+quality: {docstrings: true}
+brief: |
+  Tobias has sorted the five screener files by date, and they are not five versions of one thing.
+
+  > They are two lines of work that began from the same file. Mine corrected the leverage rule. Dev's
+  > rewrote the report and, it turns out, also touched the leverage rule. Whoever saved last, won, and
+  > neither of us knew that anything had been lost.
+  >
+  > Build me a repository that would have told us. I want both lines recorded as branches of one history.
+  > I want to be told, before anything is overwritten, whether they can be combined, and exactly which
+  > files collide if they cannot. And when a change turns out to be wrong, I want it undone without the
+  > record of it disappearing. The design is yours: how you store commits, how you make ids and how you
+  > find where two histories meet. I will use it only in the ways set out below.
+  >
+  > T.H.
+
+  **What Tobias will do with it.** `repo = Repository()` starts empty, on a branch called `main`.
+
+  | Call | Behaviour |
+  |---|---|
+  | `repo.commit(files, message)` | Records the snapshot `files` (a dict of path to text: the whole project, not only what changed) as a new commit on the current branch. Returns the commit's id, a string that no other commit shares. |
+  | `repo.branch(name)` | Creates a branch at the current commit. It does not switch to it. A name already in use is a `ValueError`. |
+  | `repo.switch(name)` | Makes `name` the current branch. An unknown name is a `ValueError`. |
+  | `repo.files()` | The snapshot at the tip of the current branch; `{}` before the first commit. |
+  | `repo.log()` | The current branch's history, newest first, following first parents: a list of dicts with the keys `"id"`, `"message"` and `"parents"` (a list of ids). |
+  | `repo.merge(name)` | Merges the branch `name` into the current branch and returns a dict `{"outcome": ..., "conflicts": [...]}`. An unknown name is a `ValueError`. |
+  | `repo.revert(commit_id)` | Adds a commit to the current branch that undoes what `commit_id` changed, and returns the new commit's id. |
+
+  **Merging.** `outcome` is one of four strings, and `conflicts` is an empty list except in the last case.
+
+  - `"up to date"`: everything on `name` is already in the current branch's history. Nothing changes.
+  - `"fast-forward"`: the current branch has nothing that `name` lacks. The current branch moves to
+    `name`'s tip, and no commit is created.
+  - `"merged"`: both have moved on. Each side is compared, file by file, with their most recent common
+    ancestor. A file changed on one side only takes that side's version; a file changed identically on
+    both takes that version; adding a file and deleting a file both count as changing it. The result is
+    recorded as a new commit on the current branch, with the message `"Merge <name>"` and two parents:
+    the current tip first, then `name`'s tip.
+  - `"conflict"`: at least one file was changed differently on the two sides. `conflicts` lists those
+    paths in sorted order, and the repository is left exactly as it was.
+
+  **Reverting.** The new commit puts every file that `commit_id` changed back to the content it had in
+  that commit's first parent, removes any file that the commit added, and leaves all other files as they
+  are. Its message is `"Revert: "` followed by the original message. The commit that was reverted stays in
+  the log. You may assume that nothing committed since has touched the same files.
+
+  Authors and dates would be recorded as they were in the store you built for Tobias. They are left out
+  here so that your attention stays on the shape of the history. Tobias reads docstrings: give one to the
+  class and to each method he will call.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "Commits, branches and switching behave as the table says; work on one branch never changes another"
+  - "`merge` reports `up to date`, `fast-forward`, `merged` or `conflict`, and a clean three-way merge is a commit with two parents"
+  - "A conflict names the colliding files in sorted order and leaves the repository exactly as it was"
+  - "`revert` adds a commit that undoes one earlier commit and keeps that commit in the log"
+  - "Hidden cases include files added and deleted on either side, a branch merged a second time, and reverting a commit that is not the latest"
+hints:
+  - "Every operation in the table does one of two things: it adds a commit, or it moves a name. Draw the three merge cases on paper before writing any code, marking where each branch name points and which commits each can reach. What question about those two sets of commits separates the cases?"
+  - "Keep commits in a dict keyed by id, each remembering its files and its parents, and branches in a dict from name to tip id. Collect everything a commit can reach by following all of its parents, not only the first. `up to date` and `fast-forward` each ask whether one tip is in the other's set. The most recent common ancestor is a commit in both sets that no other commit in both sets descends from. For the file comparison, `snapshot.get(path)` gives `None` for an absent file, so that adding and deleting are ordinary changes."
+  - "Write the three-way comparison as its own function of three snapshots, returning the merged snapshot and the list of conflicting paths: for each path in any of the three, take our version if the two sides agree or if only we changed it, take theirs if only they changed it, and otherwise record a conflict; leave a path out of the result when its chosen version is `None`. `merge` then decides between the four outcomes, and touches the repository only after it knows there are no conflicts. `revert` compares the commit with its first parent to find the paths it changed, starts from a copy of the current files, restores or removes each of those paths, and commits the result."
+understanding:
+  - id: u1
+    type: mcq
+    concept: se.git_undo
+    prompt: "The merged leverage rule turns out to be wrong, and it has been on the shared `main` branch for two days. Three colleagues have pulled it. Tobias says: make it as if it never happened. What is the right response?"
+    options:
+      - "Run `git reset --hard` to the commit before the merge and push, so that the mistake leaves the history"
+      - "Run `git revert` on it. The history will show the merge, the reversal, and who made each and when; colleagues' copies stay consistent with yours"
+      - "Delete the repository and start a new one from the last good files"
+      - "Edit the file back by hand and commit with the message `fix`"
+    answer: 1
+    explain: >-
+      Shared history cannot be made to forget: the commits already exist in three other copies. A reset
+      followed by a forced push leaves colleagues with a history that contradicts the published one, and it
+      erases the evidence of what ran in the two days the rule was live, which is exactly what a regulator
+      would ask for. A revert tells the truth: the rule was merged, it was wrong, it was reversed, by whom
+      and when. Editing by hand with an empty message reaches the same files and records none of the
+      reasoning. "As if it never happened" is the one thing a trustworthy history must refuse to offer.
+  - id: u2
+    type: mcq
+    concept: se.git_basics
+    prompt: "Your repository merges Tobias's branch and Dev's and reports `merged`, with no conflicts. What has been established?"
+    options:
+      - "That the combined screener is correct"
+      - "That no file was changed differently on both sides. Whether the two sets of changes work together is a separate question, which nothing in the merge examined"
+      - "That Tobias's and Dev's changes do not affect each other"
+      - "That the merged code produces the list the committee approved"
+    answer: 1
+    explain: >-
+      A merge compares text. It can report that two people changed the same file in different ways, and
+      nothing more. If Tobias tightened the leverage limit in one file while Dev, in another, wrote a report
+      that assumes the old limit, the merge is clean and the result is wrong. Real Git is finer grained,
+      comparing lines instead of whole files, but it is still comparing text. A clean merge means the
+      changes could be combined mechanically. Whether they should have been is settled by reading the
+      result and by running tests, which is the next lesson.
+  - id: u3
+    type: mcq
+    concept: se.gitignore
+    prompt: "The committee's minutes now record that the approved list came from commit `3f9a2c1`. Six months later Ingrid asks you to reproduce that list exactly. What does the commit id give you, and what does it not?"
+    options:
+      - "Everything needed: checking out the commit reproduces the list"
+      - "The exact code and the pinned `requirements.txt`. It does not hold the environment itself or the custodian's data from that day, both of which were rightly kept out of the repository and must be recorded and preserved some other way"
+      - "Nothing useful: code changes too quickly for old commits to matter"
+      - "The code and the data, since Git stores every file that was in the folder"
+    answer: 1
+    explain: >-
+      A commit id vouches for every tracked file, so the code and the list of pinned package versions are
+      certain. The virtual environment was never committed and has to be rebuilt from those pins. The
+      custodian export was never committed either, because client data does not belong in a repository,
+      so the inputs must have been archived separately, ideally with a hash recorded beside the commit id.
+      Reproducibility is code, environment and data together. Git settles the first and points at the
+      second; the third is a decision the firm has to make deliberately.
+debrief: >-
+  Two details separate a repository that works on the examples from one that can be trusted. The first is
+  that reachability follows every parent. After Dev's branch has been merged once, its commits are part of
+  main's history, and the next merge must start from there; a design that remembers only where the branch
+  was created, or walks first parents alone, reports conflicts over changes that were combined weeks ago.
+  The second is that a conflict changes nothing. Deciding first and writing afterwards is what lets Tobias
+  ask the question safely. Compare your three-way comparison with the reference: treating an absent file as
+  `None` makes adding, deleting and editing one rule instead of three.

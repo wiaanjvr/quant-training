@@ -1,0 +1,106 @@
+id: A3.5.master
+title: "Assessment: returns in the client's currency"
+type: data
+brief_mode: specified
+npc: camille
+concepts: [ds.pandas_reshape, ds.pandas_resample, ds.pandas_pct_change]
+revisits: [ds.pandas_index, ds.pandas_groupby, fin.compounding, fin.simple_return]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv]
+limits: {check_s: 6}
+brief: |
+  Camille Laurent, Head of Client Advisory, has read the first monthly pack and sent this.
+
+  > The Okafor Family Trust reports in US dollars, and so do several other families. Your table gives each
+  > share's return in the currency it is listed in. When a euro share rises 3% in a month in which the
+  > euro falls 2% against the dollar, the family did not make 3%. I need the same tables in dollars.
+  >
+  > **`usd_closes(prices, fx, securities)`**: every company's daily close converted to US dollars. One row
+  > per business day (a sorted `DatetimeIndex`), one column per ticker in alphabetical order.
+  >
+  > **`usd_monthly_returns(prices, fx, securities)`**: every company's month-end to month-end return in US
+  > dollars, as a decimal. Rows labelled with calendar month-ends, as in the pack; the first month, which
+  > has no earlier month-end, is left out.
+  >
+  > **`calendar_year_returns(monthly)`**: from a table shaped like the one above, each company's return
+  > over each calendar year, compounded from that year's monthly returns. The index is the year, as an
+  > integer. A year in which any month's return is missing has no annual figure: `NaN`, never a figure
+  > built from the months that happen to be there. The first and last years in our data are part-years
+  > (December 2023 only; January to October 2026); compound whatever months a year has, and I will label
+  > them in the report.
+  >
+  > C.L.
+
+  The data is in your workspace as `prices.csv`, `fx_rates.csv` (`date`, `currency`, `usd_per_unit`) and
+  `securities.csv` (each ticker's listing `currency`). The functions receive the three tables as
+  `pd.read_csv` gives them; their `date` columns may be text or may already be dates, and the rows may
+  come in any order. None of the tables may be changed.
+
+  The conversion rule: a close in US dollars is the close times `usd_per_unit` for the share's listing
+  currency on the same date. `fx_rates.csv` has no rows for USD, because one US dollar is always worth one
+  US dollar.
+
+  This is an independent assessment: hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`usd_closes` returns 783 rows and 60 columns of dollar closes; shares listed in USD keep their price"
+  - "`usd_monthly_returns` returns 35 rows of month-end returns in dollars, labelled with calendar month-ends"
+  - "`calendar_year_returns` compounds each year's months, indexed by the year as an integer, with `NaN` for a year that has a missing month"
+  - "Dates as text or as dates, rows in any order, and the inputs left unchanged"
+hints:
+  - "Two of these functions are the pack you have already built, run on different prices. What has to happen to the prices first, and which two tables have to be lined up to do it?"
+  - "Line up each close with the rate for its currency on its date: either merge the long tables on ticker, then on date and currency, or pivot the rates to one column per currency and pick a column for each ticker. For the years, group the monthly growth factors by `index.year`; remember that pandas skips missing values in `sum` and `prod` unless you stop it."
+  - "Convert the dates, attach each ticker's currency, attach the rate for that currency and date (a USD share's rate is 1), multiply, pivot to wide, then resample to month-ends and take `pct_change(fill_method=None)` as before. For a year: multiply `1 + monthly` within each year and subtract one, then blank out every year and ticker in which a month was missing."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.compounding
+    prompt: >-
+      Dunmore Pharma (DNP) is listed in rand. Your table says its 2025 return was about 0.0% in rand and about
+      +15.0% in US dollars. A family that reports in dollars asks what this tells them about the company.
+      What should Camille say?
+    options:
+      - "Dunmore Pharma had a strong year, and the dollar figure is the true measure of its performance"
+      - "Almost all of the 15% came from the rand rising against the dollar, not from the company; the same currency move can reverse, so it says nothing about next year"
+      - "The rand figure is wrong, because the family is invested in dollars"
+      - "The 15% is the return the family can expect from the share in future years"
+    answer: 1
+    explain: >-
+      In rand the share was flat; in dollars it rose because each rand bought more dollars at the end of the
+      year than at the start. (1 + 0.0001) x (1 + 0.1494) - 1 is about 0.1496: the currency did the work.
+      Both figures are correct, for different investors. Neither is a forecast, and a dollar return driven by
+      the currency belongs to the currency, which can just as easily take it back.
+  - id: u2
+    type: mcq
+    concept: ds.pandas_resample
+    prompt: "Your `calendar_year_returns` has a row for 2026. What is that number, and how may it be used?"
+    options:
+      - "The return for 2026, comparable with the 2024 and 2025 rows"
+      - "A year-to-date return from the end of December 2025 to the end of October 2026: it must be labelled as ten months, and not set beside full years as if it were one"
+      - "An annualised return for 2026"
+      - "A forecast for the whole of 2026, based on ten months"
+    answer: 1
+    explain: >-
+      Compounding the months a year has is correct arithmetic, but the result covers only those months. Ten
+      months set beside twelve flatters or penalises a share for the missing two, and annualising it would
+      extrapolate a part-year into a full one. The 2023 row is the same problem in a stronger form: one month.
+  - id: u3
+    type: numeric
+    runnable: false
+    concept: fin.compounding
+    prompt: "Using your functions: what was Halcyon Data's (HLD, listed in euros) 2025 return in US dollars? Give a decimal to three places."
+    code: |
+      monthly = usd_monthly_returns(prices, fx, securities)
+      print(round(calendar_year_returns(monthly).loc[2025, "HLD"], 3))
+    answer: 1.45
+    tolerance: 0.0006
+    explain: >-
+      About 1.450, or +145% in dollars, against about +122% in euros. The euro rose against the dollar over
+      2025, and the two growth factors multiply: 2.2215 x 1.1027 is about 2.4496. Adding the two returns
+      instead would have given about 1.32, which is not what the family earned.
+debrief: >-
+  You reused every step of the pack and changed only what went into it: the reshaping, the month-ends and
+  the returns are the same code whatever the currency. The new step was alignment, a close with the rate for
+  its own currency on its own date, which is exactly what goes wrong when two tables are combined by row
+  position. The hidden checks shuffled the rows and passed the dates as text; code that lines tables up by
+  their labels did not notice. And the year with a missing month is the habit to keep: pandas adds and
+  multiplies past a gap without a word, so an annual figure that silently skipped a month looks exactly
+  like one that did not.

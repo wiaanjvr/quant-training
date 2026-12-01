@@ -1,0 +1,86 @@
+id: A1.8.implement
+title: The script that travels
+type: programming_puzzle
+brief_mode: guided
+npc: tobias
+concepts: [py.modules, py.packages]
+revisits: [py.functions]
+brief: |
+  Tobias's copy of the month-end script died on its first line because it reached for `vh` and found
+  nothing there. The package is now in your workspace, as a folder:
+
+  ```text
+  vh/
+    __init__.py
+    returns.py       simple_return, total_return, chain_returns, annualise
+    formatting.py    as_percent, as_money
+  ```
+
+  Rewrite the script's two functions so that they **use the package** instead of carrying their own copies
+  of its formulas. Tobias also wants to be able to ask any module what it is and where it came from without
+  opening the file.
+
+  **Imports.** At the top of your file, import `total_return` from `vh.returns` and `as_percent` from
+  `vh.formatting`. Either form is accepted: `from vh.returns import total_return`, or `import vh.returns`
+  and the full name `vh.returns.total_return(...)`. Do not define `total_return` or `as_percent` yourself.
+
+  **`performance_line(client, start_value, end_value, income=0.0)`** returns one line of the month-end note:
+  the client's name, a colon and a space, then the total return as the package formats it.
+  `performance_line("Okafor Family Trust", 100.0, 104.0, 3.0)` returns `"Okafor Family Trust: 7.00%"`.
+  The return comes from `total_return`; the text comes from `as_percent` with its default two places.
+
+  **`describe_module(module)`** takes a module object (what an `import` statement gives you) and returns
+  `"<name> (<file>): <public names>"`, built from three things every module carries:
+
+  - `module.__name__`, the name it was imported under;
+  - the file name only, without folders, taken from `module.__file__` (`Path(...).name` from A1.7);
+  - every name in `dir(module)` that does not start with an underscore, separated by `", "`.
+    `dir()` already returns names in alphabetical order.
+
+  `describe_module(vh.formatting)` returns `"vh.formatting (formatting.py): as_money, as_percent"`.
+
+  The starter ends with an `if __name__ == "__main__":` block. Use it to try your functions: **Run**
+  executes your file directly, so the block runs.
+acceptance:
+  - "`performance_line` returns `'<client>: <percentage>'`, with `income` defaulting to `0.0`"
+  - "The calculation is done by `vh.returns.total_return` and the formatting by `vh.formatting.as_percent`"
+  - "`describe_module` gives the module's name, its file name and its public names for any module"
+  - "Nothing from the package is copied into your file"
+hints:
+  - "The formulas already exist, in files you did not write. What does your file have to say, before its first function, so that the names `total_return` and `as_percent` mean something here?"
+  - "`from package.module import name` brings one name into your file. Every module object carries `__name__` and `__file__`, `dir(module)` lists the names it defines, `Path(text).name` is the last part of a path, and `', '.join(names)` glues a list of text together."
+  - "Import the two functions at the top. In `performance_line`, pass the three numbers to `total_return`, pass its result to `as_percent`, and build the line with an f-string. In `describe_module`, take the file name with `Path(module.__file__).name`, build a list of the names in `dir(module)` that do not start with `'_'`, join it with `', '`, and assemble the three parts with an f-string."
+  - |
+    ```
+    at the top of the file:
+        import total_return from vh.returns
+        import as_percent from vh.formatting
+        import Path from pathlib
+
+    performance_line:
+        gain = total_return of (start_value, end_value, income)
+        give back client, then ": ", then as_percent of gain
+
+    describe_module:
+        file name = last part of the module's __file__
+        public = each name in dir(module) that does not start with "_"
+        give back name, " (", file name, "): ", public joined by ", "
+    ```
+  - |
+    ```python
+    from vh.formatting import as_percent
+    from vh.returns import total_return
+
+
+    def performance_line(client, start_value, end_value, income=0.0):
+        gain = total_return(start_value, end_value, income)
+        return f"{client}: {as_percent(gain)}"
+    ```
+    `describe_module` needs `from pathlib import Path`, a comprehension over `dir(module)` with
+    `if not name.startswith("_")`, and one f-string.
+debrief: >-
+  Your file now contains no formula and no format specification. If the firm changes how a total return is
+  calculated, or decides that percentages carry one decimal place, the change is made once, in the package,
+  and this script follows without being opened. Notice also what `describe_module` reported: a module is
+  an ordinary object with a name, a file and a set of attributes. An import statement is not magic. It finds
+  a file, runs it once, and hands you the result.

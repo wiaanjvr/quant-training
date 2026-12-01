@@ -1,0 +1,68 @@
+id: A5.7.implement
+title: Friday's trade, booked once and whole
+type: data
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.acid]
+revisits: [sql.constraints]
+brief: |
+  Dev restored last night's backup, so the trade that half-booked itself this morning is not in the book
+  at all. Book it again, so that it cannot half-happen.
+
+  | Trade | Account | Security | Side | Quantity | Price | Trade date |
+  |---|---|---|---|---|---|---|
+  | `TRD-0412` | `ACC0021` (Nkosi Family Trust, rand) | `KGN` (Kelso Gas Networks) | BUY | 9,240 | 216.51 | 2026-10-30 |
+
+  The loader's tables are in your copy of `firm.db`:
+
+  | Table | Columns |
+  |---|---|
+  | `cash_balances` | `account_id` (key), `currency`, `balance` (rand for this account; `CHECK (balance >= 0)`) |
+  | `positions` | `account_id`, `ticker` (key together), `quantity` (`CHECK (quantity >= 0)`) |
+  | `trade_log` | `trade_id` (key), `account_id`, `ticker`, `side`, `quantity`, `price`, `amount`, `trade_date` |
+
+  Booking the trade means three changes: the account's cash falls by quantity times price, its KGN
+  position rises by 9,240 shares (the trust already holds KGN), and one row goes into `trade_log`, with
+  `amount` signed from the account's point of view, as in `transactions`: a purchase is negative. All three
+  must be committed together or not at all, and nothing may be left uncommitted when the script ends.
+
+  End the script with a query returning **one row**: `account_id`, `balance` and `quantity`, for ACC0021's
+  cash balance and its KGN position, in that column order and with those names.
+
+  The checks will also replay your script on copies of the database where one of the writes fails part
+  way through, as the loader did at 06:52, and look at what was committed.
+acceptance:
+  - "ACC0021's committed balance falls by 9,240 x 216.51 = 2,000,552.40 and its KGN position rises by 9,240"
+  - "`trade_log` holds exactly one row for TRD-0412, with amount -2,000,552.40"
+  - "If any one of the three writes fails, none of them is committed"
+  - "No transaction is left open, and no other account changes"
+  - "The script ends with the one-row query: `account_id`, `balance`, `quantity`"
+hints:
+  - "Before you write anything, ask: if the second of your three statements failed, which of the others would already be on disk? What makes three statements succeed or fail as one?"
+  - "A transaction: `BEGIN;` before the first write and `COMMIT;` after the last. Inside it, an `UPDATE ... SET balance = balance - ...` for the cash, an `UPDATE` for the position and an `INSERT` for the log."
+  - "Compute the amount once: 9,240 x 216.51 = 2,000,552.40. The cash UPDATE subtracts it for ACC0021 only, the position UPDATE adds 9,240 for ACC0021 and KGN only, and the INSERT names all eight `trade_log` columns with the amount negative. Then COMMIT, and only after that the SELECT joining `cash_balances` to `positions` on `account_id` with `ticker = 'KGN'`."
+  - |
+    ```
+    BEGIN
+      cash_balances: balance minus 2000552.40 where account is ACC0021
+      positions: quantity plus 9240 where account is ACC0021 and ticker is KGN
+      trade_log: insert TRD-0412 with all eight values, amount negative
+    COMMIT
+    SELECT account_id, balance, quantity for ACC0021 and KGN
+    ```
+  - |
+    ```sql
+    BEGIN;
+    UPDATE cash_balances SET balance = balance - 2000552.40 WHERE account_id = 'ACC0021';
+    -- the position and the trade log go here
+    COMMIT;
+    ```
+    The final query joins `cash_balances AS c` to `positions AS p` on `p.account_id = c.account_id AND p.ticker = 'KGN'`.
+debrief: >-
+  Your committed book is the same as the old loader's would have been on a good morning. The difference only
+  shows on a bad one, which is why the checks had to break the database to see it: on the copy where the
+  position could not be written, the cash stayed where it was. Notice also what the transaction did not
+  check. Had the trade said 92,400 shares, it would have booked them, atomically. Atomicity protects the
+  shape of the book, not the truth of what is put into it.

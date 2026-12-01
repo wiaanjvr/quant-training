@@ -1,0 +1,111 @@
+id: A2.6.master
+title: "Assessment: metering the price vendor"
+type: programming_puzzle
+brief_mode: specified
+npc: ingrid
+concepts: [py.decorators, py.functools_wraps, py.caching]
+revisits: [py.closures, py.higher_order, py.pure_functions]
+brief: |
+  The price vendor bills per request. Last month's overnight run asked for the closing price of the same
+  share on the same date eleven thousand times, and the firm paid for every one. Dev wants the bill down.
+  Ingrid Solberg wants proof of what was asked and what was answered from memory, and has one condition
+  she will not bend on: a live quote is never answered from memory. Their joint specification:
+
+  > **`metered(ledger, remember=False)`** returns a decorator for the functions that fetch from the
+  > vendor. `ledger` is a list.
+  >
+  > A decorated function behaves exactly as it did: same result, same name and docstring, same
+  > exceptions. In addition, every call appends one dict to `ledger`:
+  >
+  > | key | value |
+  > |---|---|
+  > | `"function"` | the function's name |
+  > | `"args"`, `"kwargs"` | the arguments of the call, as a tuple and a dict |
+  > | `"source"` | `"vendor"` if the function body ran and returned; `"memory"` if the answer was served without running it; `"failed"` if the call raised |
+  > | `"seconds"` | the elapsed time of the call in seconds, a float |
+  >
+  > With `remember=True`, a repeat of a call that has already succeeded is served from memory: the body
+  > does not run again. A call that failed is never remembered. With `remember=False`, the default, the
+  > body runs on every call. Arguments will always be hashable.
+  >
+  > Each decorated function has a memory of its own. Two functions never answer for each other, however
+  > they came to be decorated and whatever arguments they share.
+  >
+  > **`billable(ledger)`** returns a dict of function name to the number of requests the vendor will
+  > charge for: the entries whose source is `"vendor"`. Every function that appears in the ledger appears
+  > in the result, with `0` if nothing it did is chargeable. The ledger is evidence; do not alter it.
+  >
+  > D.R. and I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Everything
+  you need is in the Understand tab and in what you have already built.
+acceptance:
+  - "A metered function returns what it returned before, keeps its name and docstring, and raises what it raised before"
+  - 'Every call adds one ledger entry with `"function"`, `"args"`, `"kwargs"`, `"source"` and `"seconds"`'
+  - '`remember=True` serves repeats from memory without running the body; `remember=False` never does'
+  - "A failed call is recorded as `\"failed\"`, re-raised, and not remembered"
+  - "Separately decorated functions never share a memory; `billable` counts vendor requests per function without changing the ledger"
+hints:
+  - "Two questions decide the design. Where does a function's memory have to live so that it belongs to that function alone? And how can the wrapper tell, after the fact, whether the body ran?"
+  - "This is a three-layer decorator whose wrapper uses `try` / `finally` to write the ledger entry whatever happens. `functools.lru_cache(maxsize=None)(func)` builds a remembering version of one function by hand, inside the layer that receives `func`, and its `cache_info().hits` goes up by one each time it answers from memory. A dict in that same layer, keyed by the arguments, would also do."
+  - "In the layer that receives `func`, create the thing that remembers: either an `lru_cache` version of `func` (only when `remember` is true) or a dict. In the wrapper, note the clock and assume the source is `\"failed\"`. Inside `try`, get the result: from memory if this call has succeeded before, otherwise by running the function. Set the source to `\"memory\"` or `\"vendor\"` accordingly and return the result. In `finally`, append the entry with the name, `args`, `kwargs`, the source and the elapsed time. For `billable`, walk the ledger once with a dict of counts, making sure every function name gets an entry even when its count stays at zero."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.caching
+    prompt: "`latest_price(ticker)` is called 3,000 times in one overnight run, and the ledger shows every call went to the vendor. A colleague proposes `remember=True` 'just for the duration of the run'. What is the right response?"
+    options:
+      - "Agree: within one run the price cannot change much"
+      - "Agree, provided the memory is cleared every morning"
+      - "Refuse. The function's answer changes while its arguments do not, so memory would serve an old quote as if it were current. If one consistent price per run is what the run needs, fetch a snapshot once and pass it in, so that the time of the quote becomes part of the input"
+      - "Refuse: caching is only ever for slow functions, and `latest_price` is fast"
+    answer: 2
+    explain: >-
+      Caching is correct only when the arguments determine the answer. `latest_price("FNM")` asked twice
+      can legitimately differ, so a cache would be inventing agreement. The colleague's real need is
+      different and reasonable: every valuation in one run should use the same price. That is met by
+      making the moment explicit, for example `closing_price(ticker, date)` or a snapshot dict passed to
+      the valuations. Then the function is pure and may be remembered. Clearing a cache each morning
+      only bounds how stale the wrong answer can be.
+  - id: u2
+    type: mcq
+    concept: py.caching
+    prompt: "After the change, the ledger for one run shows `closing_price`: 11,000 calls, 212 from the vendor, 10,788 from memory. Dev writes in his report that 'the run is 98% faster'. What does the ledger actually support?"
+    options:
+      - "Exactly that: 98% of calls were served from memory, so the run took 2% of the time"
+      - "That 98% of the requests were not sent to the vendor, so the request bill for this function fell by about 98%. How much faster the run is depends on how long everything else takes, which the count does not say; the `seconds` in the ledger would have to be added up, and compared over more than one run"
+      - "Nothing: a cache hit rate has no meaning"
+      - "That the prices are 98% accurate"
+    answer: 1
+    explain: >-
+      10,788 / 11,000 is 98.1% of calls answered from memory. That is a statement about requests, and
+      requests are what the vendor bills, so the saving on the bill is real and measured. Time is a
+      different quantity. If fetching prices was a tenth of the run, removing nearly all of it makes the
+      run about 10% faster, not 98%. The ledger's `seconds` can answer the question, but one night's
+      timings are noisy. And a hit rate says nothing about correctness: a cache serves a wrong answer
+      just as quickly as a right one.
+  - id: u3
+    type: mcq
+    concept: py.decorators
+    prompt: "Suppose that instead of `remember=True` someone stacks `@functools.lru_cache(maxsize=None)` on the line above `@metered(ledger)` on `closing_price`. What would Ingrid's ledger show for the 11,000 calls?"
+    options:
+      - "11,000 entries, as before"
+      - "212 entries, all with source `vendor`: the cache sits outside the meter and answers the repeats before the meter ever sees them. The bill would be right and the audit trail would be missing 10,788 calls"
+      - "No entries: a cache disables the decorators beneath it"
+      - "10,788 entries with source `memory` and nothing else"
+    answer: 1
+    explain: >-
+      The top decorator is outermost. A cache hit returns immediately and never calls the layer beneath,
+      so the meter records only the misses. Dev's question (what are we charged for?) would still be
+      answered correctly. Ingrid's question (what did the analytics ask for, and what were they told?)
+      would not, and nothing would look wrong. The order of a stack decides what each layer can see,
+      which is why the specification puts remembering inside the meter instead of leaving it to whoever
+      decorates the function.
+debrief: >-
+  The whole design turns on where the memory is created. Made in the layer that receives the function,
+  it belongs to that function alone. Made one layer further out, it would be shared by every function
+  the same decorator was applied to, and a price for one share would be served as the price of another.
+  The reference builds an `lru_cache` version of each function there and reads `cache_info().hits`
+  before and after the call to learn whether the body ran. Notice also what the default protects:
+  `remember=False` means a live quote is safe unless someone writes the word `True` next to it, where a
+  reviewer will see it.

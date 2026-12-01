@@ -1,0 +1,115 @@
+id: A1.7.master
+title: "Assessment: one book from two custodians"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [py.files, py.csv_json, py.pathlib]
+revisits: [py.exceptions, py.validation, py.string_methods, py.loops, py.dicts]
+quality: {docstrings: true}
+brief: |
+  Month end. Some of the firm's families keep assets with a second custodian, and client reporting needs
+  a single book of holdings. Tobias Harrow has written the specification. The month-end delivery is in
+  your workspace, in the folder `month_end`.
+
+  > We have two custodians who agree on nothing, least of all file formats. I want one function.
+  >
+  > **`consolidate(folder, output)`**
+  > `folder` holds the delivery. Read every file in it whose name ends in `.csv` or `.json`, in name
+  > order. Ignore everything else: the custodians also send cover notes.
+  >
+  > *Lockhart & Byrne* send CSV. The first line is a header. The columns include `account`, `ticker`,
+  > `quantity`, `price` and `currency`, in whatever order they chose that month, among others we do not
+  > need. Their files are saved from a spreadsheet and begin with a byte-order mark.
+  >
+  > *Tidewater Trust* send JSON: an object whose `"positions"` key holds a list of objects with the same
+  > five keys. Their quantities and prices are numbers already; Lockhart's are text.
+  >
+  > A position is usable when its quantity is a whole number of at least 1, its price is a number above
+  > zero, and its currency, stripped and in upper case, is one of USD, GBP, EUR, ZAR. Tickers are to be
+  > stripped and upper-cased as well, and accounts stripped.
+  >
+  > Write the usable positions to `output` as JSON: a single list, in the order read, each item a dict
+  > with exactly the keys `source` (the name of the file it came from), `account`, `ticker`, `quantity`
+  > (an integer), `price` (a float) and `currency`.
+  >
+  > Return a dict with three keys. `"files"`: the names of the files read, in order. `"accepted"`: the
+  > number of positions written. `"rejected"`: a list of `(file name, row, reason)` tuples for the others,
+  > where `row` counts that file's positions from 1 and the reason names the field at fault.
+  >
+  > Three things stop the run instead of producing a reject. A CSV file that lacks one of the five
+  > columns, or a JSON file with no `"positions"` key, raises a `ValueError` naming the file and what is
+  > missing. A folder with no `.csv` or `.json` file in it at all raises a `FileNotFoundError`. In each
+  > case `output` must not be written: a book with one custodian missing looks exactly like a complete
+  > one.
+  >
+  > The custodians' files are evidence. Do not alter them. And a docstring on every function you write,
+  > saying what it returns and what it raises.
+  >
+  > T.H.
+
+  The folders `renamed_column` and `empty_delivery` hold two deliveries that should be refused; use them
+  to try your function. This is an independent assessment. Hints stop at level 3 and there is no solution
+  to reveal. Everything you need is in the Understand tabs of this lesson and the last, and in what you
+  have already built.
+acceptance:
+  - "`consolidate(\"month_end\", path)` reads the CSV and the JSON file in name order, ignores the cover note, and copes with the byte-order mark"
+  - "`output` is a JSON list of positions with `source`, `account`, `ticker`, `quantity` (int), `price` (float), `currency`"
+  - "The result has `files`, `accepted` and `rejected` as `(file name, row, reason)`; accepted plus rejected equals the positions delivered"
+  - "A missing column or `\"positions\"` key raises `ValueError` naming the file, an empty delivery raises `FileNotFoundError`, and neither leaves an output file"
+  - "Running it again gives the same book, and the custodians' files are untouched"
+hints:
+  - "Two formats arrive, but once a row has been read, what is the difference between a Lockhart position and a Tidewater one? Decide what the common shape is, and at which point the output file can safely be opened."
+  - "`sorted(Path(folder).glob(\"*\"))` with `path.suffix` to choose the files and the reader for each; `csv.DictReader` with `encoding=\"utf-8-sig\"` for one format and `json.load` for the other; one cleaning function that raises `ValueError` for a bad position, called inside `try` and `except ValueError as error`; `json.dump` for the book."
+  - "Collect first, write last. Build the list of export paths and raise `FileNotFoundError` if it is empty. For each path, get its raw rows: for a CSV, check `reader.fieldnames` and raise `ValueError` naming the file if a column is missing, otherwise take the rows as dicts of text; for a JSON file, load it and raise `ValueError` if it has no `\"positions\"` key, otherwise take that list. `float()` accepts both text and numbers, so one cleaning function serves both custodians: it returns the clean dict, with the file name as `source`, or raises `ValueError` naming the field. A quantity is whole when it is equal to its own `int()`. Number each file's rows from 1 and append to an accepted list or a rejected list. Only when every file has been read without stopping do you open `output` and dump the accepted list."
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.files
+    prompt: "`consolidate` finishes without an error and reports two files read, 148 positions accepted and none rejected. Eleanor asks whether the book is complete. What can you tell her?"
+    options:
+      - "Yes: no rows were rejected and no error was raised, so every holding is in the book"
+      - "That every position in the two files received passed the rules. Whether a custodian's file was missing from the folder, or a file was cut short, is not something the rows can show: that needs the counts on the custodians' cover notes"
+      - "No: a load with no rejects is suspicious and should be run again"
+      - "Yes, provided the output file is valid JSON"
+    answer: 1
+    explain: >-
+      The function can vouch for what it was given and nothing more. Had Tidewater's file never arrived,
+      the run would have read one file, rejected nothing and written a tidy book with a third of the
+      clients' assets absent. A truncated file parses perfectly up to the point where it stops. Completeness
+      is established by comparing the row counts and control totals on the cover note with what was loaded,
+      which is a check against something outside the file.
+  - id: u2
+    type: mcq
+    concept: py.exceptions
+    prompt: "In February Lockhart rename `quantity` to `qty`. Your function raises and writes nothing, although Tidewater's file was perfectly good. Why is that better than loading Tidewater's positions and listing Lockhart's as rejected?"
+    options:
+      - "Because a ValueError is quicker to produce than a long reject list"
+      - "Because the fault is in the file, not in its rows. Rejecting every Lockhart row would bury one cause under hundreds of identical reasons, and the output would be a well-formed book holding only Tidewater's clients, which nothing downstream could tell from a complete one"
+      - "Because JSON files cannot be written when a CSV file has failed"
+      - "Because Tidewater's positions depend on Lockhart's prices"
+    answer: 1
+    explain: >-
+      Skip-and-record suits faults that belong to one record: the rest of the batch is still worth having.
+      A missing column is a fault in the whole delivery, and the dangerous outcome is not the error but a
+      plausible partial result. Stopping before anything is written means the only thing a colleague can
+      find is the message naming the file and the column, which is also exactly what the custodian needs
+      to be sent.
+  - id: u3
+    type: numeric
+    concept: py.csv_json
+    prompt: "The cover note in `month_end` says that Lockhart delivered 7 position rows and Tidewater 6 positions. Your function reports 9 accepted. How many entries must `rejected` contain for every delivered position to be accounted for?"
+    answer: 4
+    explain: >-
+      Thirteen positions were delivered, nine are in the book, so four must be in the reject list: two
+      from each custodian. If the three numbers did not reconcile, a position would have been lost between
+      the file and the book, and neither list would show it. Accepted plus rejected equals received is the
+      cheapest control there is, and comparing "received" with the custodian's own count is the one that
+      catches a file cut short.
+debrief: >-
+  The two custodians stopped being different a few lines into your function. Once a Lockhart row and a
+  Tidewater position were both dicts, one set of rules served both, because `float()` accepts a number as
+  readily as text. The trap sits right beside that convenience: `int("12.5")` raises, but `int(12.5)` is
+  12, without a word, which is why "numbers already" never means "valid already". Compare your function
+  with the reference and look at where the output is opened: after the last file has been read, so that a
+  refusal half way through cannot leave half a book behind, and with `"w"`, so that a second run replaces
+  the first instead of adding to it.

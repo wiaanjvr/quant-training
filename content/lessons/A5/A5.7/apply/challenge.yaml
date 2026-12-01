@@ -1,0 +1,83 @@
+id: A5.7.apply
+title: A trade loader that cannot half-book
+type: data
+brief_mode: specified
+npc: naledi
+datasets: [v1/firm.db]
+concepts: [sql.acid, sql.upserts]
+revisits: [py.exceptions, se.assertions, sql.constraints]
+brief: |
+  Naledi Dube has had the Nkosi trust's office on the phone, and she does not want a second call. She has
+  asked for the trade loader to be rewritten, and Dev has written down what it must do.
+
+  > **`load_trades(path, trades)`** books a morning's trades into the SQLite ledger at `path`.
+  >
+  > Each trade is a dict with the keys `trade_id`, `account_id`, `ticker`, `side` (`"BUY"` or `"SELL"`),
+  > `quantity` (a whole number of shares), `price` and `trade_date`. Its amount is quantity times price,
+  > rounded to the cent: negative for a purchase, positive for a sale, from the account's point of view.
+  >
+  > Booking a trade means three writes. The account's row in `cash_balances` moves by the amount. Its
+  > row in `positions` for that security moves by the quantity, up for a purchase and down for a sale;
+  > a purchase of a security the account does not hold creates the row. One row goes into `trade_log`
+  > with the trade's values and the signed amount.
+  >
+  > **Every trade is all or nothing.** If any part of it cannot be booked, the ledger must be exactly as
+  > it was before that trade, and the loader carries on with the next one. That includes the cases the
+  > database refuses (`balance >= 0`, `quantity >= 0`, a ticker that is not in `securities`) and the case
+  > it does not: an account with no row in `cash_balances`, such as the account opened this morning.
+  >
+  > **Running the same trades twice must be harmless.** A trade whose `trade_id` is already in
+  > `trade_log` is skipped and changes nothing.
+  >
+  > Return a dict: `"booked"` and `"skipped"` are lists of trade ids, in the order the trades were given;
+  > `"rejected"` is a list of `(trade_id, reason)` pairs, with the reason as text. Close the connection
+  > before returning, and leave no transaction open.
+
+  The tables are those of the last task: `cash_balances (account_id, currency, balance)`,
+  `positions (account_id, ticker, quantity)` and `trade_log (trade_id, account_id, ticker, side,
+  quantity, price, amount, trade_date)`. `fresh_ledger()` from the module `ledger_tools` makes a fresh
+  copy at `ledger.db` whenever you want one; the checks give your function fresh ledgers of their own.
+acceptance:
+  - "Booked trades move cash, position and trade log together, with the amount signed and rounded to the cent"
+  - "A purchase of a security the account does not hold creates the position"
+  - "A trade that cannot be booked, for any reason, leaves no trace, and the next trade is still booked"
+  - "Trades already in `trade_log` are skipped: a second run changes nothing"
+  - "Returns `booked`, `skipped` and `rejected`; the connection is closed and the database left unlocked"
+hints:
+  - "Picture the loader catching an error on the second write of a trade and moving on to the next trade. What is still pending on the connection at that moment, and who will commit it?"
+  - "One connection opened with `isolation_level=None`, `PRAGMA foreign_keys = ON` before anything else, then `BEGIN` ... `COMMIT` around each trade inside `try`, with `ROLLBACK` in the `except`. Upserts do two jobs: `ON CONFLICT (trade_id) DO NOTHING` on the log tells you whether the trade is new, and `ON CONFLICT (account_id, ticker) DO UPDATE` adds a purchase to the position or creates it."
+  - "For each trade: BEGIN. Insert the log row with DO NOTHING; if `cursor.rowcount` is 0 the trade was booked before, so record it as skipped. Otherwise update the cash and check that `rowcount` is exactly 1, raising if not, because an UPDATE that matches no row is not an error. Then the position: a purchase upserts it. A sale cannot, because SQLite checks `quantity >= 0` on the negative row it would insert before it notices the conflict; reduce it with an UPDATE instead, and check that `rowcount` is 1, since a sale of a security the account does not hold matches nothing. A sale below zero breaks the CHECK and raises. COMMIT. In the except: ROLLBACK if `connection.in_transaction`, record the trade id with `str(error)`, and continue. Close the connection in a `finally`."
+  - |
+    ```
+    open connection (isolation_level None), switch foreign keys on
+    for each trade:
+        try:
+            BEGIN
+            insert log row ... ON CONFLICT (trade_id) DO NOTHING
+            if nothing was inserted: COMMIT, note skipped, next trade
+            update cash by the signed amount; if rowcount is not 1: raise
+            purchase: upsert the position; sale: update it, and if rowcount is not 1: raise
+            COMMIT, note booked
+        except any error:
+            ROLLBACK if a transaction is open; note rejected with the reason
+    close connection; return the three lists
+    ```
+  - |
+    ```python
+    position = """
+        INSERT INTO positions (account_id, ticker, quantity) VALUES (?, ?, ?)
+        ON CONFLICT (account_id, ticker) DO UPDATE SET quantity = quantity + excluded.quantity
+    """
+    cursor = connection.execute(
+        "UPDATE cash_balances SET balance = balance + ? WHERE account_id = ?", (amount, trade["account_id"])
+    )
+    if cursor.rowcount != 1:
+        raise ValueError(f"no cash balance for account {trade['account_id']}")
+    ```
+debrief: >-
+  Compare the two upserts in your loader. The one on `trade_log` does nothing on a conflict, and that is
+  what makes the whole loader idempotent: the trade's own key decides whether any of it runs. The one on
+  `positions` adds a quantity, which on its own would double every position on a rerun. A change can be
+  replayed safely only once something has written down that it already happened. Notice too which failure
+  the database could not catch for you: the account with no cash row. Atomicity undid the trade only
+  because your code checked `rowcount` and raised.

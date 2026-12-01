@@ -1,0 +1,117 @@
+id: A3.7.master
+title: "Assessment: error or event"
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [ds.outlier_rules, ds.robust_summaries, ds.winsorisation]
+revisits: [se.assertions, ds.missing_data, ds.numpy_aggregation]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+limits: {check_s: 8}
+brief: |
+  Ingrid's price check produces questions. Tobias Harrow wants answers, and a repaired feed for the Brandt
+  report, and he has written the specification himself.
+
+  > Flagging is the easy half. I want a verdict on every flag, and I want the feed repaired only where we can
+  > prove it was wrong. Two functions.
+  >
+  > **`review_feed(prices, actions)`**. `prices` is the vendor's long feed, as it arrives: columns `date`
+  > (parsed as dates), `ticker`, `close` (missing where the vendor sent nothing) and `volume`, in no promised
+  > order. `actions` is the corporate actions calendar: `ticker`, `effective_date` (parsed as dates) and
+  > `ratio`, the number of new shares per old share (2.0 for a 2-for-1 split). It may be empty.
+  >
+  > Work share by share, in date order, using only the closes that are present: a missing close is skipped,
+  > so a share's *move* is its close divided by its previous available close, minus one. A move needs a
+  > verdict when it is more than 25% in either direction, or when it lies more than 10 robust standard
+  > deviations from the median of that share's moves in the file, the robust standard deviation being 1.4826
+  > times the median absolute deviation of those moves.
+  >
+  > - `"split"`: the move falls on the effective date of an action for that share, and close divided by
+  >   previous close, multiplied by the ratio, is within 3% of 1. A split the vendor has already applied shows
+  >   no move, and needs nothing.
+  > - `"error"`: otherwise, if the next available close takes the move back: it is within 10% of the close
+  >   before the move, and nearer to that close than to the flagged one. That is a single bad price. Report it
+  >   once, on its own date; the move out of it belongs to the same error and is not reported again.
+  > - `"event"`: anything else. A move we cannot show to be wrong is the market's, including one with no next
+  >   close yet to confirm it.
+  >
+  > Separately, four or more identical available closes in a row for one share are `"stale"`: report each run
+  > once, on the first date whose close repeats the one before.
+  >
+  > Return a DataFrame with the columns `date`, `ticker`, `verdict`, `move` and `reason`, one row per finding,
+  > sorted by date and then ticker, indexed from 0. `move` is the move into the reported close (0.0 for a
+  > stale run). `reason` is a sentence a person can check, with the numbers that decided the verdict.
+  >
+  > **`repair_feed(prices, actions)`** returns a repaired copy of `prices`: the same rows in the same order
+  > with the same index, the same columns, `close` still float and `volume` still integer. An error's close
+  > becomes missing: we do not guess what it should have been. The repeats of a stale run become missing; the
+  > first close of the run was real. For each split, every earlier close of that share is divided by the ratio
+  > and every earlier volume multiplied by it, rounded to whole shares. An event is not touched.
+  >
+  > Neither function may change the DataFrames it is given.
+  >
+  > T.H.
+
+  The feed is in your workspace as `prices_feed_with_gaps.csv`, the calendar as `corporate_actions.csv`, and
+  November's delivery as `vendor_feed_2026-11.csv`. This is an independent assessment. Hints stop at level 3
+  and there is no solution to reveal.
+acceptance:
+  - "`review_feed` on the feed finds three keying errors, Northgate's split and Highveld's stale run, each once, with a reason"
+  - "`review_feed` on November finds Quillon's bad price as an error and Crestfall's fall as an event"
+  - "Without the corporate actions calendar, Northgate's halving is an event, never an error"
+  - "`repair_feed` blanks errors and stale repeats, restates Northgate's history in post-split shares, leaves every event exactly as it was, and keeps rows, order, columns and dtypes"
+  - "Hidden cases include a quiet share's real fall, a volatile share's real jump, a bad price on the last row, a split the vendor has already applied, other split ratios, and a feed delivered out of order"
+hints:
+  - "Separate the two questions. Which moves need a verdict is a matter of size, measured robustly per share; which verdict a move gets is a matter of evidence from its neighbours and the calendar. Settle the order of the tests before writing any: what must be ruled in or out first?"
+  - "`dropna(subset=[\"close\"])`, `sort_values(\"date\")` and `groupby(\"ticker\")` give each share's available closes in order; a share's moves are `closes[1:] / closes[:-1] - 1` on its array of closes, and `np.median` gives the centre and the MAD. A loop over a share's positions can then look at the previous and the next close. For the repair, start from `prices.copy()` and assign through `.loc` with boolean masks."
+  - "For each share: compute its moves, the median and 1.4826 x MAD. Walk its positions from the second; skip the position straight after an error. A move with neither size nor score beyond the limits gets no row. Otherwise test the calendar first (a split that matches the ratio), then the reversal (the next close within 10% of the previous one and nearer to it than to the flagged close), and call everything else an event. Find stale runs by counting identical closes in a row. Collect tuples, build the DataFrame once, sort and reset the index. `repair_feed` can call `review_feed` and act on each verdict, with the stale runs found again so that every repeat, not just the first, is blanked."
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.outlier_rules
+    prompt: "Next month `review_feed` returns no errors and no stale runs. Tobias asks whether the feed is clean. What can you tell him?"
+    options:
+      - "Yes: every price has been checked by robust rules"
+      - "That no move was large enough, for its share, to need a verdict, and no share froze for four days. A price keyed 2% too high, a stale run of three days, or a bad price on the last day would all pass. A clean review is evidence about the rules, not proof about the prices"
+      - "Nothing at all: outlier rules are unreliable"
+      - "Yes, provided the threshold is 10 robust standard deviations"
+    answer: 1
+    explain: >-
+      The review answers one narrow question: did anything break these rules? Errors that look ordinary pass
+      it by construction. That is why a professional also reconciles the feed against a second source and
+      compares control totals. An empty list of findings is the most dangerous output a check can produce,
+      because it is the one nobody reads twice.
+  - id: u2
+    type: mcq
+    concept: ds.winsorisation
+    prompt: "Ingrid suggests skipping the verdicts and winsorising every share's returns at the 1st and 99th percentiles instead. What would that do to November?"
+    options:
+      - "Fix both problems: the bad price and the profit warning are both clipped to sensible values"
+      - "Clip Quillon's +9,900% to a smaller but still false gain, and clip Crestfall's real -38% towards an ordinary day, so that the Brandts' report understates a loss they actually suffered. The bad price is not removed, and the real one is no longer true"
+      - "Nothing, because winsorising only affects the middle of the distribution"
+      - "Remove the split from Northgate's history"
+    answer: 1
+    explain: >-
+      Winsorising treats every extreme value the same way, which is exactly the distinction this assessment
+      is about. It cannot tell a keying slip from a profit warning, so it damages the truth in both directions:
+      the error survives in a milder form and the event is softened. It has a place in estimating typical
+      behaviour across many shares; it has none in a record of what happened.
+  - id: u3
+    type: numeric
+    concept: ds.outlier_rules
+    prompt: "The Brandt Family Trust held 130,000 Crestfall Aerospace shares. Using the repaired November feed, by how much did the value of that holding change on 2026-11-19, in GBP? Give a negative number for a loss."
+    answer: -514800
+    tolerance: 1
+    explain: >-
+      130,000 x (6.45 - 10.41) = -514,800 GBP. The repaired feed leaves Crestfall's close exactly as the
+      vendor sent it, because nothing showed it to be wrong. Dev's first fix reported this day as zero. A
+      report that hides a real loss is a worse failure than one that shows an impossible gain: the gain gets
+      queried, and the missing loss reaches the client.
+debrief: >-
+  Compare the two halves of your work. The flagging rules are statistics, and robust ones: they found every
+  bad price without a single genuine move from the stormy December getting in the way. The verdicts are not
+  statistics at all. They are evidence: the next close, the calendar, a run of identical prices. And the repair
+  is deliberately modest. It blanks what it can prove wrong instead of guessing the right value, it restates
+  history only for a split it can see in the calendar, and it leaves Crestfall's fall exactly as it happened.
+  The hidden cases asked the same question in other forms: a real fall in a quiet share, a bad price with
+  nothing after it yet, a split the vendor had already applied. Code that repairs only what it can prove is
+  code that can be run on a client's money.

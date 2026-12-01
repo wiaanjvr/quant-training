@@ -1,0 +1,122 @@
+id: A2.7.apply
+title: A decade in daily bars
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [py.lazy_pipelines, py.generators, py.iterators]
+revisits: [py.files, py.comprehensions, py.loops]
+brief: |
+  Tobias Harrow has seen Naledi's average price and wants the same file to feed Research. Research does not
+  read ticks. It reads **daily bars**: for each trading day the first price (open), the highest (high), the
+  lowest (low), the last (close) and the number of shares traded (volume). From consecutive closes it
+  computes day-to-day returns.
+
+  The vendor delivers the decade as one file per month, 120 files, each in time order with the companies
+  interleaved. Three of them are in your workspace: `ticks_2015_10.csv`, `ticks_2015_11.csv` and
+  `ticks_2015_12.csv`. The reader and the filter you wrote for Dev now live in the firm's package:
+  `from vh.ticks import read_ticks, only_ticker`.
+
+  > Three stages that I can connect in a row and leave attached to a feed.
+  >
+  > **`all_ticks(paths)`**: the ticks of several files as one stream, in the order the paths are given.
+  > A file is not to be opened before the stream reaches it. There are 120 of them.
+  >
+  > **`daily_bars(ticks)`**: `ticks` are the trades of one company, in time order. One bar for each day
+  > that has trades, as a dict with the keys `date` (the first ten characters of the timestamp), `open`,
+  > `high`, `low`, `close` and `volume`. A bar is handed over as soon as its day is complete, and no more
+  > than one day of ticks is held at any moment.
+  >
+  > **`daily_returns(bars)`**: for every bar after the first, the pair `(date, return)`: the simple return
+  > of that day's close on the previous bar's close, as a decimal.
+  >
+  > All three are lazy: nothing is read until a result is asked for, and nothing waits for the end of the
+  > data. I will be testing them on a feed that has no end.
+  >
+  > T.H.
+
+  When the stages work, connect them in the scratch area: how many daily bars does HLX have across the
+  three files, and on which day was its largest one-day fall? The questions after you pass will ask.
+acceptance:
+  - "`all_ticks` joins the files in order and opens each one only when the stream reaches it"
+  - "`daily_bars` yields `date`, `open`, `high`, `low`, `close` and `volume` for every day, the last day included, holding one day at a time"
+  - "`daily_returns` yields `(date, return)` from consecutive closes, as decimals: one fewer than the number of bars"
+  - "Every stage accepts any iterable, returns an iterator, and reads no further than it must"
+  - "The connected pipeline runs over a long file in memory that does not grow with the file"
+hints:
+  - "Each stage is one tool from the `itertools` table in the Understand tab, applied to the right question. Which tool joins streams end to end, which collects neighbours that share a key, and which hands you each item together with the one before it?"
+  - "`chain.from_iterable` joins the streams, and because `read_ticks` is a generator function, creating a stream for a later file opens nothing. `groupby` with the date as the key collects one day at a time: ticks in time order are already in date order. `pairwise` gives each bar with its predecessor."
+  - "`all_ticks`: hand `chain.from_iterable` a generator expression that calls `read_ticks(path)` for each path. `daily_bars`: loop over `groupby(ticks, key=...)` with a key function that returns the first ten characters of the timestamp; inside, walk the day's ticks once, collecting the prices and adding up the sizes, then `yield` the bar built from them. `daily_returns`: loop over `pairwise(bars)` and yield the later bar's date with `close / previous close - 1`."
+  - |
+    ```
+    all_ticks(paths):
+        give back chain.from_iterable( read_ticks(path) for each path )
+
+    daily_bars(ticks):
+        for each (date, day's ticks) in groupby(ticks, key = date part of the timestamp):
+            prices = the day's prices, in order;  volume = the day's sizes added up
+            yield { date, open: first price, high: largest, low: smallest, close: last price, volume }
+
+    daily_returns(bars):
+        for each (previous, current) in pairwise(bars):
+            yield ( current date, current close / previous close - 1 )
+    ```
+  - |
+    ```python
+    def trade_date(tick):
+        return tick["timestamp"][:10]
+
+    def daily_bars(ticks):
+        for date, day in groupby(ticks, key=trade_date):
+            ...   # `day` is an iterator over this date's ticks: read it once, then yield the bar
+    ```
+    `daily_returns` is two lines: a `for` loop over `pairwise(bars)` with a `yield` inside it.
+understanding:
+  - id: u1
+    type: numeric
+    concept: py.lazy_pipelines
+    prompt: "Using your pipeline on the three files in the workspace: how many daily bars does HLX have?"
+    answer: 65
+    tolerance: 0
+    explain: >-
+      65: 22 trading days in October 2015, 21 in November and 22 in December. `daily_returns` yields 64
+      pairs, because the first bar has no previous close to be compared with. The month boundaries leave
+      no trace in the result: `all_ticks` joined the files before `daily_bars` ever saw a tick, so a bar
+      belongs to a date and not to a file.
+  - id: u2
+    type: mcq
+    concept: py.lazy_pipelines
+    prompt: "The largest one-day fall your pipeline finds for HLX is -3.71%, on 7 October 2015. An analyst writes in a client note that \"HLX's worst day is a fall of 3.7%\". What is wrong with that sentence?"
+    options:
+      - "Nothing: it is what the pipeline computed"
+      - "It should say 3.71%: client notes need two decimal places"
+      - "It is the worst close-to-close move in a sample of 65 days. Prices fell further than the close on some days, and three quiet months say very little about what a bad day for this share looks like"
+      - "The figure should be the average daily return, which is more representative"
+    answer: 2
+    explain: >-
+      The number is correct and the sentence is not. A close-to-close return ignores everything between
+      the two closes: the day's low sits below its close, and the bar keeps it for exactly that reason. And
+      a minimum over 65 days describes those 65 days. The same share over ten years will show days several
+      times worse. State the window and the measure whenever you quote an extreme, and never present the
+      worst of a short sample as a limit.
+  - id: u3
+    type: mcq
+    concept: py.iterators
+    prompt: "A colleague connects `daily_bars(all_ticks(paths))` and forgets the `only_ticker` stage, so the ticks of three companies flow into `daily_bars` interleaved. What comes out?"
+    options:
+      - "An error, because `groupby` detects that the tickers are mixed"
+      - "65 bars and no error. Each bar mixes three companies: its high is the dearest share's high and its low is the cheapest share's low"
+      - "195 bars, one for each company on each day"
+      - "Nothing: the stream is empty"
+    answer: 1
+    explain: >-
+      `groupby` knows about the key it was given, the date, and nothing else. All three companies share
+      the same dates, so the stream still falls into 65 neat groups and 65 plausible-looking bars come
+      out, each one nonsense: a high near 98 from HLX and a low near 27 from VHG. A lazy pipeline has no
+      schema and makes no checks you did not write. Garbage flows through it as smoothly as data.
+debrief: >-
+  Look at how little each stage knows. `all_ticks` knows nothing about bars, `daily_bars` nothing about
+  files, `daily_returns` nothing about ticks. That is why the same three stages will work unchanged on 120
+  files or on a live feed. Compare your `daily_bars` with the reference: `groupby` could be trusted only
+  because the ticks arrive in time order, which makes them grouped by date for free. And notice where the
+  reference stops being lazy: the 64 returns are collected into a list, because 64 numbers are worth
+  holding and the 7,800 ticks behind them were not.

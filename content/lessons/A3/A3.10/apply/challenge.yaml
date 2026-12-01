@@ -1,0 +1,93 @@
+id: A3.10.apply
+title: Ten sectors, one bet?
+type: data
+brief_mode: scaffolded
+npc: ingrid
+concepts: [ds.heatmaps]
+revisits: [ds.pandas_reshape, ds.chart_design, ds.matplotlib_basics]
+quality: {docstrings: true}
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+limits: {check_s: 5}
+brief: |
+  Ingrid Solberg, Head of Risk, is writing the risk page of the committee pack. Tobias has shown that the
+  sectors are valued very differently; her question is whether they behave differently.
+
+  > The models hold companies from all ten sectors, and we tell clients that is diversification. If every
+  > sector moves with every other, it is one bet with ten labels. Show me how closely the ten sectors' daily
+  > returns move together, as a heatmap I can put in front of the committee. And no colour tricks: a
+  > correlation of 0.4 must not look like a crisis.
+  >
+  > I.S.
+
+  **`sector_returns(prices, securities)`**
+  `prices` is the long price table as read from `prices.csv` (`date`, `ticker`, `close`, `volume`) and
+  `securities` the table from `securities.csv`. Return a new DataFrame of daily simple returns by sector, as
+  decimals: on each day a sector's return is the plain average of its companies' returns that day, each in
+  its own listing currency. Dates are the index, starting from the second date (the first has no previous
+  close); there is one column per sector, in alphabetical order. Do not change either input.
+
+  **`correlation_heatmap(returns)`**
+  `returns` is a table like the one `sector_returns` gives. Return a Figure with a heatmap of the correlation
+  matrix of its columns, so that:
+
+  - the sectors label both axes, and every cell holds the correlation between its row and its column;
+  - the colour scale is fixed from -1 to +1 with a diverging palette whose neutral colour sits at zero;
+  - every cell is annotated with its correlation to two decimal places;
+  - the chart has a title and a colour bar.
+
+  In the scratch area, draw Ingrid's heatmap from the files in your workspace.
+acceptance:
+  - "`sector_returns` gives one column per sector, alphabetical, and one row per day after the first"
+  - "Each sector's return is the equal-weighted average of its companies' returns, whatever the order of the rows in `prices`"
+  - "The heatmap shows the correlation matrix on a fixed -1 to +1 diverging scale, centred on zero"
+  - "Every cell is annotated to two decimal places; the chart has a title and a colour bar"
+hints:
+  - "Two steps: turn one long table of prices into a return for every company on every day, then combine companies into sectors. Which shape of table makes 'each company's previous close' easy to find?"
+  - "`prices.pivot(index=\"date\", columns=\"ticker\", values=\"close\")` gives one column per ticker; `pct_change()` then works column by column. To average columns by sector, group the transposed table by each ticker's sector, or `melt` the returns back to long form and merge in the sectors. `sns.heatmap` takes `vmin`, `vmax`, `center`, `cmap`, `annot` and `fmt`."
+  - "Pivot, sort by date, take `pct_change()` and drop the first row. Map each ticker column to its sector with a Series from `securities` indexed by ticker, then average the columns that share a sector: `returns.T.groupby(sector_of_each_column).mean().T` is one way. Put the columns in alphabetical order. For the chart, compute `returns.corr()` and pass it to `sns.heatmap` with the scale fixed at -1 and +1 and centred at 0, a diverging `cmap` such as `\"vlag\"`, `annot=True` and `fmt=\".2f\"`."
+  - |
+    ```
+    sector_returns(prices, securities):
+        closes  = prices pivoted: dates down, tickers across, sorted by date
+        returns = closes' daily returns, without the first row
+        sector  = for each ticker column, its sector from securities
+        by_sector = the mean of the columns in each sector, for every date
+        give back by_sector with its columns in alphabetical order
+
+    correlation_heatmap(returns):
+        corr = the correlation matrix of returns
+        draw corr as a heatmap: scale -1 to +1, centre 0, diverging palette, annotated to 2 dp
+        title it and give back fig
+    ```
+  - |
+    ```python
+    sectors = securities.set_index("ticker")["sector"]
+    by_sector = returns.T.groupby(sectors.reindex(returns.columns)).mean().T
+    ```
+    `returns.T` puts the tickers in the rows, so `groupby` can group them by sector; `.T` turns the result back.
+understanding:
+  - id: u1
+    type: mcq
+    concept: ds.heatmaps
+    prompt: >-
+      Across the three years the sectors' correlations average about 0.48. Measured only on the 57 days the data
+      labels as high volatility, they average about 0.73. What should Ingrid tell the committee?
+    options:
+      - "Holding ten sectors removes most of the risk of the market, because 0.48 is well below 1"
+      - "Spreading across sectors reduces risk in ordinary times, but the sectors move together most when markets are stressed, so diversification is weakest exactly when it is needed; one heatmap of averages hides that"
+      - "The high-volatility figure is an outlier and should be left out"
+      - "The correlations prove that the sectors will move together in the next crisis"
+    answer: 1
+    explain: >-
+      A correlation matrix is an average over the period you chose. Averages taken over calm and rising markets
+      make diversification look generous; in the stressed weeks the sectors moved much more closely together.
+      That is a well-documented pattern, and it is worth a sentence on the page. It is still history, though: it
+      describes three years of one market, not a promise about the next crisis.
+debrief: >-
+  The colour scale did as much work as the arithmetic. On seaborn's default, stretched from the smallest
+  correlation present to 1, the Utilities row (0.36 to 0.46) would have been painted in the darkest colours on
+  the scale, as if it barely moved with anything; fixed at -1 to +1 and centred on zero, every cell is a
+  moderate pink, which is the truth: modest positive correlation everywhere.
+  Notice too that the returns were averaged, not the prices, and that each ticker's return came from its own
+  previous close. On a long table those are the two easiest mistakes to make and the hardest to see in the
+  result.

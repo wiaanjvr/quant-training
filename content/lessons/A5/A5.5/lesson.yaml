@@ -1,0 +1,201 @@
+id: A5.5
+title: Window functions
+npc: dev
+location: data_eng
+estimated_minutes: 95
+
+ticket:
+  subject: A league table at every month end
+  summary: >-
+    Tobias wants each company's rank within its sector on every month end, and its return since the month
+    end before, straight from the database. GROUP BY folds the companies away; a window keeps every row and
+    lets it see its neighbours.
+  dialog:
+    - who: dev
+      text: "Tobias came looking for you. He has a request and a deadline, in that order."
+    - who: dev
+      text: "Every month end: each company's return since the month end before, and where it sits in its sector. From the database, not from a notebook somebody has to remember to re-run."
+    - who: player
+      text: "Group by sector and month?"
+    - who: dev
+      text: "That's what I tried. One row per sector. He wants every company kept, with its place beside it."
+    - who: player
+      text: "Then it's a window function. The rows stay, and each one can look at the others in its sector."
+    - who: dev
+      text: "He also said month ends are the last day the market traded, not the last day on the calendar. He said it twice. Ticket's on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    runnable: false
+    concept: sql.window_frames
+    prompt: "`prices` holds 46,980 rows: 60 companies on 783 days. How many rows does this query return?"
+    code: |
+      SELECT ticker, close,
+             AVG(close) OVER (PARTITION BY ticker) AS average_close
+      FROM prices;
+    answer: 46980
+    tolerance: 0
+    explain: >-
+      All 46,980. A window adds a column; it never removes a row. Each row carries its own company's
+      average, the same number on all 783 of that company's rows, because with no `ORDER BY` the frame is
+      the whole partition. `GROUP BY ticker` with `AVG(close)` returns 60 rows, and could not show `close`
+      at all, since it differs from row to row inside a group.
+  - id: q2
+    type: mcq
+    concept: sql.window_ranking
+    prompt: >-
+      Four Utilities companies returned 0.031, 0.024, 0.024 and 0.017 last month. Each ranking function
+      is computed `OVER (ORDER BY monthly_return DESC)`. What do `ROW_NUMBER()`, `RANK()` and
+      `DENSE_RANK()` give the company that returned 0.017?
+    options:
+      - "4, 4, 3"
+      - "4, 3, 3"
+      - "3, 3, 3"
+      - "4, 4, 4"
+    answer: 0
+    explain: >-
+      `ROW_NUMBER` numbers the rows 1 to 4 whatever their values, so the last is 4; which of the two 0.024
+      companies gets 2 and which gets 3 is arbitrary unless the `ORDER BY` has a tiebreaker. `RANK` gives
+      the tied pair 2 and then skips 3, as a sports table does: the 0.017 company is fourth because three
+      companies did better. `DENSE_RANK` does not skip, so it gives 3. Choose the function whose meaning you
+      intend to report.
+  - id: q3
+    type: mcq
+    concept: sql.lag_lead
+    prompt: >-
+      In alphabetical order the first two tickers are ABE and ALD. What is `daily_return` on ALD's first
+      row, 1 November 2023?
+    code: |
+      SELECT date, ticker, close,
+             close / LAG(close) OVER (ORDER BY ticker, date) - 1 AS daily_return
+      FROM prices;
+    options:
+      - "NULL, because it is ALD's first day in the data"
+      - "ALD's first close divided by ABE's last close, of 30 October 2026, minus one: a 'return' between two companies three years apart"
+      - "An error, because LAG requires PARTITION BY"
+      - "ALD's return since its own previous close"
+    answer: 1
+    explain: >-
+      Without `PARTITION BY` the whole table is one partition, ordered by ticker and then date, and the row
+      before ALD's first is ABE's last. `LAG` does exactly what it is told. pandas does the same when
+      `pct_change()` runs down a long table of several companies without `groupby("ticker")` first (A3.5).
+      `PARTITION BY ticker` restarts the window for each company, and each company's first row then gets
+      `NULL`.
+  - id: q4
+    type: mcq
+    concept: sql.lag_lead
+    prompt: "Dev wants October's daily returns. What does `daily_return` hold on 1 October 2026?"
+    code: |
+      SELECT date, ticker,
+             close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1 AS daily_return
+      FROM prices
+      WHERE date >= '2026-10-01';
+    options:
+      - "The return from each company's close on 30 September"
+      - "NULL for every company: WHERE removed September before the window was computed"
+      - "The return from each company's close on 1 October 2025"
+      - "Nothing: a window function cannot be combined with WHERE, so the query fails"
+    answer: 1
+    explain: >-
+      `WHERE` runs before windows. By the time `LAG` looks for the previous row, only October is left, and
+      1 October is every company's first row. Compute the window over the full history in a CTE and filter
+      in the outer query: the window then sees September, and the filter only decides which rows you are
+      shown.
+  - id: q5
+    type: numeric
+    runnable: false
+    concept: sql.window_frames
+    prompt: "What does `balance` show on the row of the -300 movement?"
+    code: |
+      -- cash holds four movements for one account:
+      --   date         amount
+      --   2026-01-14     1000
+      --   2026-01-15     -300
+      --   2026-01-15     -200
+      --   2026-01-16       50
+      SELECT date, amount,
+             SUM(amount) OVER (ORDER BY date) AS balance
+      FROM cash;
+    answer: 500
+    tolerance: 0
+    explain: >-
+      500, not 700. With an `ORDER BY` and no frame, the frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND
+      CURRENT ROW`, and a RANGE frame includes the current row's peers: every row with the same date. Both
+      15 January rows therefore show 1000 - 300 - 200 = 500, the end-of-day balance, and the balance after
+      the first movement is never shown. `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, with a
+      tiebreaker in the `ORDER BY`, gives 700 and then 500.
+  - id: q6
+    type: mcq
+    concept: sql.window_frames
+    prompt: "On a company's fifth day in the data, what do these two calculations give?"
+    code: |
+      -- SQL
+      AVG(close) OVER (PARTITION BY ticker ORDER BY date
+                       ROWS BETWEEN 19 PRECEDING AND CURRENT ROW)
+      -- pandas
+      closes.rolling(20).mean()
+    options:
+      - "Both give NULL (NaN in pandas): there are not twenty closes yet"
+      - "SQL averages the five closes it has; pandas gives NaN until twenty values exist"
+      - "Both average the five closes they have"
+      - "SQL gives NULL; pandas averages the five closes"
+    answer: 1
+    explain: >-
+      A ROWS frame takes whichever rows exist inside it: on the fifth day that is five, and `AVG` averages
+      five. A pandas rolling window's `min_periods` defaults to the window length, so its first nineteen
+      values are `NaN` (A3.5). Neither is wrong, but they are different statistics under the same name. To
+      get pandas' behaviour in SQL, return the average only when `COUNT(*)` over the same frame is 20.
+
+explore:
+  language: sql
+  datasets: [v1/firm.db]
+  intro: |
+    **Your playground is `firm.db`, the firm's own database.** The query below uses `GROUP BY`: two
+    companies over the first week of October 2026, one row each, and the daily detail is gone.
+
+    Each experiment asks you to change the query and run it; it is detected automatically. Nothing here is
+    graded. `prices`, `securities`, `transactions` and `clients` are all yours to query.
+  experiments:
+    - id: e1
+      prompt: "Keep every row. Replace the query with one that selects `date`, `ticker`, `close` and `AVG(close) OVER (PARTITION BY ticker) AS average_close`, with the same `WHERE` clause and no `GROUP BY`. Run it and compare the row count with the original."
+      insight: >-
+        Fourteen rows instead of two: each day's close stays, and beside it sits its company's average for
+        the week. `GROUP BY` replaces the rows of a group with one summary row; a window adds a column and
+        keeps them all. That is what lets every company in a sector carry its own rank.
+    - id: e2
+      prompt: "Add a column `LAG(close) OVER (ORDER BY ticker, date) AS previous_close`, deliberately without `PARTITION BY`, and order the result by `ticker, date`. Look at BWS's first row."
+      insight: >-
+        BWS's first `previous_close` is ALD's close from 9 October: the row before it in the one big
+        partition. A return computed from it would compare two different companies, and nothing in the
+        output warns you. Add `PARTITION BY ticker` and BWS's first row gets `NULL`, which is the truth.
+    - id: e3
+      prompt: "Now a running cash balance. Replace the query with one that selects `transaction_id`, `date`, `type`, `amount` and `SUM(amount) OVER (ORDER BY date) AS balance` from `transactions` where `account_id = 'ACC0033'`. Find a day with two transactions and compare their balances. Then change the window to `OVER (ORDER BY date, transaction_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)` and run it again."
+      insight: >-
+        With the default frame, both of 15 January 2026's transactions show the same balance, 0.26: a RANGE
+        frame takes in every row with the same date, so you only ever see the end-of-day figure. With ROWS
+        and a tiebreaker, each row shows the balance after that transaction: 220,402.79 after the sale, then
+        0.26 after the purchase. Say which frame you mean, every time.
+    - id: e4
+      prompt: "Rank the advisers. Replace the query with `SELECT adviser, COUNT(*) AS clients` from `clients` grouped by `adviser`, and add three columns computed `OVER (ORDER BY COUNT(*) DESC)`: `ROW_NUMBER()` as `by_row_number`, `RANK()` as `by_rank` and `DENSE_RANK()` as `by_dense_rank`."
+      insight: >-
+        Sophie Bramwell and Thomas Ellery have nine clients each. `RANK` and `DENSE_RANK` both place them
+        joint first, then disagree about Lerato Mabuza: third after a skip, or second without one.
+        `ROW_NUMBER` puts one of the pair first and the other second for no reason at all; add `adviser`
+        to its `ORDER BY` and the order is at least repeatable. Notice too that the window ranked a
+        `COUNT(*)`: windows run after `GROUP BY`.
+
+capability:
+  id: sector_league_tables
+  name: Sector league tables
+  description: >-
+    Month-end returns, sector ranks, moving averages and drawdowns computed in SQL, straight from the
+    firm's database, with no notebook in between.
+
+debrief:
+  - who: dev
+    text: "Tobias printed the March table, read it with a pen, and found nothing to circle. I have never seen that happen."
+  - who: dev
+    text: "And my morning price check is one query now. I deleted the spreadsheet. Well, I archived it. I'm not a monster."
+  - who: tobias
+    text: "Good work on the month ends. Now tell me why our research tables keep losing companies whenever one of them changes its ticker."

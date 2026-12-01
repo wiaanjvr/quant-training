@@ -1,0 +1,88 @@
+id: A5.B1.part1
+title: "Part 1: Schema, load and indexes"
+type: boss
+brief_mode: specified
+npc: tobias
+xp: 50
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.normal_forms, sql.constraints, sql.security_master, sql.point_in_time, sql.indexes, sql.query_plans]
+revisits: [sql.recursive_ctes, sql.sargability, sql.reconciliation, se.assertions]
+limits: {run_s: 8, check_s: 6, cpu_s: 40, wall_s: 60}
+brief: |
+  Your workspace holds `firm.db` with the sources the briefing describes: the legacy `securities` list (one
+  row per ticker the vendor ever sent, so Arden Motors appears as AHL, ARD and ARDM), `ticker_changes`,
+  `prices` and `transactions` under the ticker in use on each day, the `filings` archive, the overwritten
+  legacy `fundamentals`, and `parameters`, whose one row holds the day a question is asked about. Tobias's
+  specification for the first part:
+
+  > **The tables.** Exactly these four, with exactly these columns, in this order:
+  >
+  > | Table | Columns | One row is |
+  > |---|---|---|
+  > | `security_master` | `security_id`, `name`, `sector`, `currency`, `listed` | a company, under the firm's own integer number |
+  > | `ticker_history` | `security_id`, `ticker`, `valid_from`, `valid_to` | a period in which a company traded under a ticker |
+  > | `price_history` | `security_id`, `date`, `close`, `volume` | a company's close on a business day |
+  > | `fundamentals_pit` | `security_id`, `fiscal_year`, `basis`, `known_from`, `known_to`, then the nine figures of `filings` in its order (`revenue_m` to `dividend_per_share`) | one version of a company's figures for a fiscal year |
+  >
+  > Periods are half-open: a ticker is in use from `valid_from` up to, not including, `valid_to`; a version is
+  > the firm's figure from `known_from` up to, not including, `known_to`. An empty end means "still so".
+  >
+  > **The rules.** The database itself must refuse: anything that refers to a company not in the master; a
+  > missing value anywhere except `valid_to` and `known_to`; text where a number belongs; a currency other
+  > than USD, GBP, EUR and ZAR; an end that is not after its start; two periods of one ticker starting on
+  > the same day; a second current ticker for a company; a ticker current for two companies at once; a second
+  > close for one company and day; a close that is not positive, or a negative volume; a `basis` other than
+  > `'as_reported'` and `'restated'`; two versions of one company and year known from the same day; a second
+  > current version, or a second as-reported version, of one company and year. A change of ticker and a
+  > restatement are both made by closing the current row and adding a new one, and both must be accepted.
+  >
+  > **The load.** One master row per company: a ticker that a change replaced is not a company, and a
+  > company's name, sector, currency and listing date are those of the ticker it uses today. Its first ticker
+  > starts on its listing date; each change ends the old ticker's period on its `effective` day, which starts
+  > the new one. A company may have changed ticker more than once. Every close in `prices` and every document
+  > in `filings` belongs to the company that used its ticker on its date (for a document, the day it arrived).
+  > One version per document: the first for a company and year is `'as_reported'`, later ones `'restated'`,
+  > and each is known until the next one for that company and year arrives. The source tables stay exactly
+  > as they are.
+  >
+  > **The indexes.** Part 2 rests on four lookups: a company's last close on or before a day, a currency's
+  > last rate in `fx_rates` on or before a day, the company a ticker named on a day, and a company's figures
+  > as known on a day. Each must be a search that narrows by the company (or the currency, or the ticker) and
+  > then the date, not a scan. Add only the indexes the keys do not already give you: every index you add must
+  > appear in the plan of one of these lookups or of the lookup below, and none may repeat the leading columns
+  > of another index on the same table.
+  >
+  > **The lookup.** End the script with one query: for the day in `parameters`, one row per company that had
+  > a ticker that day, with `ticker` (the one in use that day), `name`, `sector`, `price_date` and `close`
+  > (its last close on or before the day), and `fiscal_year`, `basis` and `net_income_m` (the newest fiscal
+  > year for which the firm had figures that day, as they stood that day). Empty where nothing was known.
+  > Sorted by `ticker`. Every step of its plan that reads `price_history` searches by the company and the
+  > date, and every step that reads `fundamentals_pit` by the company. The day in `parameters` is 24 April 2025, when the committee approved Kimber Paper; I shall
+  > ask about other days.
+  >
+  > T.H.
+
+  Table and column names, the lookup's column order and its row order are all checked. SQLite has no date
+  type: dates are ISO text, which compares correctly as text. This is an independent assessment: hints stop
+  at level 3 and there is no solution to reveal. Hidden checks run your whole script again on sources you
+  have not seen.
+acceptance:
+  - "Four tables with the specified columns; 60 companies; Arden's three tickers in one history of 62 periods"
+  - "46,980 closes and 303 versions, each against the right company, reconciled with the sources, which are unchanged"
+  - "Every rule refused by the database itself; a ticker change and a restatement accepted"
+  - "The four lookups and the final lookup search by company or currency and date; no redundant index"
+  - "The as-at lookup for the day in `parameters`: ticker, close and figures as they stood that day"
+hints:
+  - "Write the questions the tables must answer before the tables: which ticker did this company use on this day, and what did the firm know about it on this day? Each needs a period with a start and an end. Then ask, for every rule in the list, whether it is about one row (a CHECK), one column (NOT NULL, a type), a reference (a foreign key) or many rows at once (a key or a unique index)."
+  - "`STRICT` tables, composite `PRIMARY KEY`s, `REFERENCES`, `CHECK (valid_to IS NULL OR valid_to > valid_from)`, and partial unique indexes such as `CREATE UNIQUE INDEX ... ON ticker_history (security_id) WHERE valid_to IS NULL`. For the load: a recursive CTE that follows `ticker_changes` backwards from today's tickers; `LEAD` and `ROW_NUMBER` over each company's documents for a year; joins to `ticker_history` on the ticker and the period. `EXPLAIN QUERY PLAN` shows which columns each search narrows by."
+  - "Number today's companies with `ROW_NUMBER() OVER (ORDER BY ticker)` over the securities whose ticker is not an `old_ticker`, and use the same numbering for their current tickers. The recursion starts from (company, today's ticker, no end) and joins each row to the change whose `new_ticker` is its ticker, giving (company, `old_ticker`, `effective` as the end); a ticker's start is the end of the one before it, or the listing date. Load prices and filings through a join to `ticker_history` with `valid_from <= date` and (`valid_to` empty or `date < valid_to`). Key `price_history` on (security_id, date) so the close lookup is a search of the key; `fx_rates` needs an index on (currency, date). For the lookup's close, a correlated `MAX(date)` per company searches; a window over all prices does not."
+debrief: >-
+  Four tables, and every rule in them is about time. The security master gave each company a number that
+  outlives its tickers, and the recursive walk back through `ticker_changes` stitched Arden's three tickers
+  into one history, so its closes and its 2024 restatement, filed under different tickers, landed on one
+  company. The half-open periods mean every day has exactly one ticker and one version of every figure, and
+  the partial unique indexes stop a careless loader from creating two. The keys did most of the indexing:
+  ordering `price_history`'s key by company then date made the last-close lookup a search of the key itself,
+  and the one index you added fills the one gap. The lookup for 24 April 2025 now says what the committee knew
+  that day, which is a question the old tables could not answer at all.

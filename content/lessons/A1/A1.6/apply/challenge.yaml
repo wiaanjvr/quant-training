@@ -1,0 +1,122 @@
+id: A1.6.apply
+title: Nothing leaves the feed unaccounted for
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [py.exceptions, py.validation]
+revisits: [py.dicts, py.strings, py.conditionals]
+quality: {docstrings: true}
+brief: |
+  Dev loads the vendor's fundamentals feed every morning before Research arrives.
+
+  > Each record turns up as a dict of text. Some mornings a price is `n/a`, some mornings a field is just
+  > not there, and last week one company was priced in a currency we do not hold. I have been deleting the
+  > rows that look wrong by hand. Which means I decide what "wrong" is at seven in the morning, and by
+  > nine nobody can tell what I removed or why. Can the loader decide, the same way every day, and keep a
+  > list?
+  >
+  > One thing, because Tobias will ask. A company with negative earnings is not a bad row. It is a company
+  > that lost money. Dev
+
+  A raw record looks like `{"ticker": " bws ", "currency": "gbp", "price": "10.59", "eps": "0.32"}`.
+
+  **`clean_record(raw)`** returns a new dict,
+  `{"ticker": "BWS", "currency": "GBP", "price": 10.59, "eps": 0.32, "pe": 33.09375}`:
+  ticker and currency stripped and in upper case, price and EPS as floats, and `"pe"` equal to price
+  divided by EPS when EPS is positive, or `None` when it is not (A1.4: the ratio is not meaningful).
+
+  It raises a `ValueError` when the record cannot be trusted, with a message that names the field at
+  fault:
+  - one of the four fields is missing;
+  - `price` or `eps` is not a number, in which case the message also quotes the text that arrived;
+  - `price` is zero or negative;
+  - `currency` is not one of `USD`, `GBP`, `EUR`, `ZAR`.
+
+  It must not change `raw`.
+
+  **`load_feed(raw_records)`** returns a tuple `(accepted, rejected)`:
+  - `accepted`: the clean records, in feed order;
+  - `rejected`: a list of `(row_number, reason)` tuples, with rows counted from 1 and `reason` the message
+    `clean_record` raised.
+
+  `load_feed` calls `clean_record` for every record. Only a `ValueError` is a rejection. Anything else
+  that goes wrong is a fault in the code, not in the feed, and must stop the load.
+
+  Give each function a docstring. From this lesson on it has a second job: besides what the function
+  returns, say what it raises, because an exception is part of the contract.
+
+  The scratch area holds Monday's feed. When your functions work, run it: the questions after you pass
+  are about what you find.
+acceptance:
+  - "`clean_record` returns a new, typed record; a loss-making company is accepted with `pe` of `None`"
+  - "A missing field, a non-numeric price or EPS, a non-positive price and an unknown currency each raise `ValueError` naming the field"
+  - "`load_feed` returns `(accepted, rejected)` with row numbers from 1, and accepted plus rejected equals the number of records"
+  - "Only `ValueError` is treated as a rejection, and the raw records are never modified"
+hints:
+  - "Two different things can be 'wrong' with a record: the company can be unusual, or the data can be impossible. Which of Dev's cases is which, and which of them deserves an exception?"
+  - "Guard clauses that `raise ValueError(...)` for each rule, a `try` around `float()` to replace its message, and `in` to test whether a dict has a key. In `load_feed`, `enumerate(raw_records, start=1)` supplies row numbers and `except ValueError as error` inside the loop collects the reasons."
+  - "`clean_record`: first make sure all four keys are present, raising a `ValueError` that names the first one missing. Clean the two text fields and test the currency against the four allowed. Convert price and EPS, replacing a failed conversion with a `ValueError` that names the field and quotes the text. Refuse a price at or below zero. Only then decide the P/E with an `if`: a division when EPS is positive, `None` otherwise. Build and return a new dict. `load_feed`: loop with row numbers; try to clean each record and append it to `accepted`; on `ValueError`, append the row number and `str(error)` to `rejected`."
+  - |
+    ```
+    clean_record:
+        for each of "ticker", "currency", "price", "eps":
+            if it is not a key of raw: raise ValueError naming it
+        currency = raw's currency, stripped, upper case
+        if currency is not one of the four: raise ValueError naming the field and the value
+        price = raw's price as a number   (ValueError naming "price" and quoting the text if it will not convert)
+        eps   = raw's eps as a number     (the same, naming "eps")
+        if price is zero or below: raise ValueError
+        pe = price / eps if eps is positive, otherwise None
+        give back a new dict with the five keys
+
+    load_feed:
+        for each row number and raw record, counting from 1:
+            try:    add clean_record(raw) to accepted
+            except ValueError as error:   add (row number, message of error) to rejected
+    ```
+  - |
+    ```python
+    def to_number(raw, field):
+        """Return raw[field] as a float, or raise a ValueError that names the field."""
+        text = raw[field]
+        try:
+            return float(text)
+        except ValueError as error:
+            raise ValueError(f"{field} is not a number: '{text}'") from error
+    ```
+    A helper like this serves both `price` and `eps`. `clean_record` still needs the missing-field test
+    before it, and the currency and positive-price guards around it.
+understanding:
+  - id: u1
+    type: numeric
+    concept: py.validation
+    prompt: "Run `load_feed(monday_feed)` in the scratch area. How many of the accepted records have a `pe` of `None`?"
+    answer: 2
+    explain: >-
+      Two: HLD and ELB, both loss-making. They are in `accepted`, because a company that lost money is a
+      real company with real figures; only its P/E is not meaningful, and `None` says exactly that. Four
+      other records are in `rejected` (rows 5, 6, 8 and 10), each with its reason. Eight accepted plus four
+      rejected is twelve: every record is accounted for, and the two kinds of "odd" have been kept apart.
+  - id: u2
+    type: mcq
+    concept: py.validation
+    prompt: "OKG arrived with a price of `0.00` and EPS of `3.37`. Suppose `clean_record` had no rule about the price. What would have happened to OKG?"
+    options:
+      - "The division would have raised ZeroDivisionError and stopped the load"
+      - "Its P/E would have been None, like a loss-maker's"
+      - "Its P/E would have been 0.0, with no error of any kind, and a cheapest-first ranking would have put it at the top"
+      - "It would have been left out of `accepted` automatically"
+    answer: 2
+    explain: >-
+      P/E is price divided by EPS, so a zero price is never a divisor: 0.00 / 3.37 is simply 0.0. Nothing
+      fails. A suspended share would have entered the screen as the cheapest company in the universe, which
+      is the mistake that reached Eleanor's desk before Screener v0. Validation matters most in exactly the
+      cases where Python has no objection.
+debrief: >-
+  Your loader now does at seven in the morning what Dev did by eye, with two differences: it applies the
+  same rules every day, and it leaves a list. Look at how the two contracts sit side by side in
+  `clean_record`. Negative earnings produce a `None` that travels with the record; a zero price produces an
+  exception that stops it at the door. One trap remains that no rule here catches: `float("nan")` converts
+  without error, and every comparison with the result is false, so `price <= 0` waves it through. The
+  standard library's `math.isfinite()` is the test for it, once `import` has been introduced in the next
+  lesson.

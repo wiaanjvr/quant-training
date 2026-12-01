@@ -1,0 +1,61 @@
+id: A5.1.implement
+title: One answer for the Okafor account
+type: data
+brief_mode: scaffolded
+npc: dev
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.relational_model, sql.select]
+revisits: [ds.pandas_filtering, ds.pandas_sorting]
+brief: |
+  Three of Dev's spreadsheets give three different values for the **Okafor Family Trust's US dollar
+  account**, and none of them shows what each position cost. Write the query that replaces all three.
+
+  The Okafor Family Trust is client `C012`. It has more than one account, so look the right one up in
+  `accounts` by its key before you touch `holdings`. Then return **one row per position in that account**
+  with these columns, named exactly so and in this order:
+
+  | Column | Meaning |
+  |---|---|
+  | `ticker`, `quantity`, `average_cost`, `market_value` | as stored in `holdings` |
+  | `cost_basis` | what the position cost: quantity times average cost, in US dollars |
+  | `unrealised_gain` | market value minus cost basis (negative for a position below cost) |
+  | `unrealised_return` | the gain as a **decimal** share of the cost basis: 0.10 means 10% |
+
+  Sort the rows by `market_value`, largest first; no two positions in this account have the same value.
+  Do not round anything: rounding belongs in the report, not in the query. Row order and column names
+  are both part of the specification. Your script may contain several statements; the rows of the last
+  query are what is assessed.
+acceptance:
+  - "Only the positions of the Okafor trust's USD account, found through `accounts` by key"
+  - "Seven columns, named and ordered as specified"
+  - "`cost_basis`, `unrealised_gain` and `unrealised_return` computed in the query, unrounded, returns as decimals"
+  - "Sorted by market value, largest first"
+hints:
+  - "Which table says which accounts belong to client C012, and which of its columns tells you the currency? Run a query on that table first and read the answer."
+  - "Two queries: one on `accounts` with `WHERE client_id = 'C012'`, then one on `holdings` filtered by the account key you found. Expressions in SELECT can be named with `AS`; `ORDER BY ... DESC` sorts largest first."
+  - "The cost basis is `quantity * average_cost`. The gain subtracts that from `market_value`. The return divides the gain by the cost basis, which is the same as market value divided by cost basis, minus one. Because WHERE runs before SELECT, filter on `account_id`, not on any alias."
+  - |
+    ```
+    SELECT the four stored columns,
+           quantity times average_cost              AS cost_basis,
+           market_value minus that cost             AS unrealised_gain,
+           gain divided by cost                     AS unrealised_return
+    FROM holdings
+    WHERE account_id is the USD account of C012
+    ORDER BY market_value, largest first
+    ```
+  - |
+    ```sql
+    SELECT ticker, quantity, average_cost, market_value,
+           quantity * average_cost AS cost_basis,
+           ...
+    FROM holdings
+    WHERE account_id = '...'
+    ```
+    The two remaining columns are expressions of the same kind. Finish with the ORDER BY.
+debrief: >-
+  Notice that the query never mentions the Okafor family by name. You found the account through its key in
+  `accounts`, and the key carried the question into `holdings`. That chain of keys is the relational model
+  at work: each fact lives in one table, and a question travels between tables by the keys they share.
+  Next lesson it travels by a join instead of by hand.

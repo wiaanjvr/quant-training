@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -15,7 +16,9 @@ DATABASE_URL = os.environ.get("QUANTUM_DATABASE_URL", f"sqlite:///{DATA_DIR / 'q
 SANDBOX_DIR = BACKEND_DIR / "sandbox"
 SANDBOX_PYTHON = Path(os.environ.get("QUANTUM_SANDBOX_PYTHON", SANDBOX_DIR / ".venv" / "bin" / "python"))
 SANDBOX_RUNNER = SANDBOX_DIR / "runner.py"
-WORKSPACE_ROOT = DATA_DIR / "workspaces"
+# Run workspaces live outside the repository, so that tools the player runs (pytest) never pick up the
+# backend's own configuration files from a parent directory.
+WORKSPACE_ROOT = Path(os.environ.get("QUANTUM_WORKSPACE_ROOT", Path(tempfile.gettempdir()) / "quantum-workspaces"))
 MPL_CACHE_DIR = DATA_DIR / "mplcache"
 
 FRONTEND_DIST = REPO_DIR / "frontend" / "dist"
@@ -25,4 +28,4 @@ DEBUG = os.environ.get("QUANTUM_DEBUG", "0") == "1"
 
 # The libraries player code may import, by the module that unlocks them. The sandbox
 # environment only has what is listed in sandbox/requirements.txt installed.
-SANDBOX_LIBRARIES = ["numpy", "pandas", "scipy", "matplotlib"]
+SANDBOX_LIBRARIES = ["numpy", "pandas", "scipy", "matplotlib", "seaborn", "plotly", "polars", "pyarrow", "pydantic", "pytest"]

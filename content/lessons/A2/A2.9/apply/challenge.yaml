@@ -1,0 +1,116 @@
+id: A2.9.apply
+title: What a year of bars costs
+type: data
+brief_mode: specified
+npc: dev
+concepts: [py.slots, py.memory_model]
+revisits: [py.classes, py.generators]
+brief: |
+  Research wants a year of one-minute bars for the two hundred companies it screens: about twenty million
+  lines such as
+
+  `HLX,2026-01-05T09:31,104.25,18200`
+
+  (ticker, minute, closing price, volume). Dev's loader, at the top of your file, turns every line into a
+  dict and keeps them all, and his machine is swapping by August. His note, with Tobias copied in:
+
+  > I do not need a lecture. I need a loader that fits, and numbers I can put in front of Tobias.
+  >
+  > **`Bar`**: one bar, created as `Bar("HLX", "2026-01-05T09:31", 104.25, 18200)`, with attributes
+  > `ticker`, `minute`, `close` and `volume`. Instances must not carry a `__dict__`, and two bars with the
+  > same four values must compare equal.
+  >
+  > **`read_bars(lines)`**: a generator. Given any iterable of lines it yields one `Bar` per line, with
+  > `close` as a float and `volume` as an int, and reads no further ahead than it has been asked to.
+  > Blank lines are skipped.
+  >
+  > **`close_column(bars)`**: the closing prices of any iterable of bars, in order, as an `array` of
+  > doubles (`array("d")`).
+  >
+  > **`average_close(lines)`**: the mean closing price of a stream of lines, or `None` if it contains no
+  > bars. It must not hold on to the bars: a year is to be averaged in the memory that one bar needs.
+  >
+  > **`peak_bytes(build)`**: calls `build()`, a function of no arguments, and returns the peak number of
+  > bytes Python allocated while it ran, measured with `tracemalloc`. Tracing must be switched off again
+  > afterwards.
+  >
+  > D.R.
+
+  Use `peak_bytes` in the scratch area to compare the shapes on a few thousand lines before you submit:
+  the questions after you pass are about what you measured.
+acceptance:
+  - "`Bar` has the four attributes, no per-instance `__dict__`, and compares by value"
+  - "`read_bars` is lazy: it yields bars one at a time and never reads ahead; `close_column` returns an `array(\"d\")`"
+  - "`average_close` returns a float, or `None` for a stream with no bars"
+  - "20,000 `Bar` objects need at most half the memory of the same records held as dicts"
+  - "`average_close` over 20,000 lines peaks below 1% of the memory Dev's loader needs for the same lines"
+hints:
+  - "There are three different ways to spend less here: make each record smaller, keep a column of numbers without an object for every number, or never hold the records at all. Which of Dev's five requests is which?"
+  - "`__slots__`, or `@dataclass(slots=True)`, removes the per-instance `__dict__`. A function containing `yield` is a generator. `array(\"d\", iterable)` builds a column of doubles from anything iterable. `tracemalloc.get_traced_memory()` returns a pair: the bytes held now, and the peak."
+  - "`Bar`: a dataclass with `slots=True` gives you the four attributes, value equality and no `__dict__` in three lines. `read_bars`: loop over the lines, strip each one, skip it if nothing is left, split on commas, convert the last two fields and `yield` a `Bar`. `close_column`: hand `array(\"d\", ...)` a generator expression over the bars. `average_close`: loop over `read_bars(lines)` keeping a running total and a count, and nothing else. `peak_bytes`: start tracing, call `build()`, read the peak, stop tracing."
+  - |
+    ```
+    read_bars:
+        for each line:
+            text = the line without surrounding whitespace
+            if text is empty: move on to the next line
+            split text on commas into ticker, minute, close, volume
+            yield a Bar, with close as a float and volume as an int
+
+    average_close:
+        total = 0.0, count = 0
+        for each bar from read_bars(lines):
+            add its close to total, add one to count
+        if count is 0: give back None
+        give back total divided by count
+    ```
+  - |
+    ```python
+    import tracemalloc
+
+
+    def peak_bytes(build):
+        tracemalloc.start()
+        try:
+            build()
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        return peak
+    ```
+    The `finally` switches tracing off even if `build()` raises. The second value from
+    `get_traced_memory()` is the high-water mark, which is the number that decides whether a job fits.
+understanding:
+  - id: u1
+    type: mcq
+    concept: py.slots
+    prompt: "Your measurements show about 346 bytes a bar for Dev's dicts, about 226 for `Bar` objects, and 8 for a closing price in `array(\"d\")`. Dev asks whether switching his loader to `Bar` objects solves the problem for all twenty million bars on a 16 GB machine. What do you tell him?"
+    options:
+      - "Yes: `__slots__` removes the dict, so the bars will take a small fraction of the memory"
+      - "It helps less than he hopes. Twenty million bars at 226 bytes is still about 4.5 GB, because most of each bar is its values (the minute text, the float, the int), not the container. For the whole year he should stream, or keep typed columns"
+      - "No: `__slots__` makes no difference to memory, only to speed"
+      - "Yes, provided he also calls `gc.collect()` after loading"
+    answer: 1
+    explain: >-
+      `__slots__` shrinks the instance, not what the instance refers to. Each bar still owns two strings,
+      a float and an int, about 150 bytes between them, so the all-in saving is about a third: 7 GB becomes
+      4.5 GB.
+      That may be the difference between swapping and not, but it is not a change of scale. Columns (8 bytes
+      a value) and streaming (one bar at a time) are. The garbage collector frees objects nobody refers to;
+      it cannot shrink the ones you are still holding.
+  - id: u2
+    type: numeric
+    concept: py.slots
+    prompt: "Twenty million closing prices are stored in one `array(\"d\")`. Roughly how many megabytes is that? (Use 1 MB = 1,000,000 bytes.)"
+    answer: 160
+    tolerance: 2
+    explain: >-
+      Each double is 8 bytes and the array stores nothing else per value: 20,000,000 x 8 = 160 MB. The same
+      prices in a list would cost 8 bytes for each reference plus 24 for each float object, about 640 MB.
+      This is the idea NumPy is built on, and the reason module A3 can treat a year of prices as one object.
+debrief: >-
+  Put the three measurements side by side and the lesson is in the proportions. Slots took about a third off
+  each bar. The array took three quarters off each price. The stream took everything off, because the cheapest
+  record is the one you are no longer holding. Notice also what `peak_bytes` reports: the high-water mark, not
+  what is left at the end. A job is killed for its peak, and a function that builds a large temporary list
+  and returns one number has a small footprint by every measure except the one that matters.

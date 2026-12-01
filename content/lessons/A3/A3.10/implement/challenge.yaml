@@ -1,0 +1,78 @@
+id: A3.10.implement
+title: Every company, sector by sector
+type: data
+brief_mode: guided
+npc: tobias
+concepts: [ds.seaborn_distributions]
+revisits: [ds.matplotlib_basics, ds.chart_design, ds.outlier_rules]
+quality: {docstrings: true}
+datasets: [v1/market/fundamentals.csv, v1/market/securities.csv, v1/market/prices.csv]
+limits: {check_s: 5}
+brief: |
+  Tobias wants today's valuations as distributions: one table of trailing multiples, and a chart of each
+  multiple that shows its overall shape and every company, sector by sector. The starter loads the three
+  files as DataFrames.
+
+  **`valuation_table(fundamentals, securities, prices)`**
+  Build and return a new DataFrame indexed by ticker with exactly the columns `name`, `sector`,
+  `market_cap_m`, `pe` and `ev_ebitda`:
+
+  1. `year = fundamentals["fiscal_year"].max()` and `fy` = that year's rows, indexed by ticker.
+  2. `close` = each ticker's close on the last date in `prices` (`prices["date"].max()`), indexed by ticker.
+  3. Start from `securities.set_index("ticker")[["name", "sector"]].copy()`.
+  4. `market_cap_m` = `close * fy["shares_m"]`.
+  5. `pe` = `market_cap_m / fy["net_income_m"]`, kept only where net income is above zero:
+     `.where(fy["net_income_m"] > 0)`. Losses and zero earnings become NaN.
+  6. `ev_ebitda` = `(market_cap_m + fy["total_debt_m"]) / fy["ebitda_m"]`, kept only where EBITDA is above
+     zero **and** the sector is not `"Financials"`. The file has no cash, so this enterprise value is gross of
+     cash.
+
+  Do not change the three tables you are given.
+
+  **`distribution_chart(table, column, label)`**
+  `column` is `"pe"` or `"ev_ebitda"`; `label` is the axis label, such as `"P/E (x)"`. Return the Figure:
+
+  1. `values = table[column].dropna()` and `missing` = the number of NaNs in `table[column]`.
+  2. `fig, (left, right) = plt.subplots(1, 2, figsize=(12, 4.5))`
+  3. Left: `sns.histplot(values, bins=12, kde=True, ax=left)`, x label `label`, and the title
+     `f"{label}: {len(values)} companies, {missing} not meaningful"`.
+  4. Right: `order = table.groupby("sector")[column].median().sort_values(ascending=False).index`. Draw
+     `sns.boxplot(data=table, x=column, y="sector", order=order, showfliers=False, color="#C9A45C", ax=right)`
+     and on top `sns.stripplot(data=table, x=column, y="sector", order=order, color="#E9E3D5", size=4, ax=right)`.
+     Give it the x label `label`, an empty y label, and the title `"By sector, highest median first"`.
+
+  The scratch area draws both multiples. Look at them in the Plots tab: which sector's box is wide because of
+  one company?
+acceptance:
+  - "`valuation_table` returns one row per ticker with `name`, `sector`, `market_cap_m`, `pe` and `ev_ebitda`, from the latest close and the latest fiscal year"
+  - "Losses and zero earnings give NaN P/E; zero or negative EBITDA and every Financial give NaN EV/EBITDA"
+  - "The input tables are unchanged"
+  - "`distribution_chart` returns a histogram with a KDE, titled with the counts, beside a box plot by sector, highest median first, with every company drawn as a point"
+hints:
+  - "Two kinds of work: getting each company's numbers onto one row, then drawing two views of one column. Which rows of `fundamentals` and `prices` describe 'today'?"
+  - "Boolean filtering with `.max()` picks the year and the date; `set_index(\"ticker\")` lines everything up by ticker; `.where(condition)` keeps values where the condition holds and puts NaN elsewhere. `sns.histplot`, `sns.boxplot` and `sns.stripplot` all take `ax=`."
+  - "In `valuation_table`, filter `fundamentals` to the latest year and `prices` to the latest date, index both by ticker, and assign the three new columns to the copy of the securities table; pandas aligns them by ticker. For `ev_ebitda`, build the condition from two comparisons joined with `&`. In `distribution_chart`, follow the four steps in order and return `fig`."
+  - |
+    ```
+    valuation_table:
+        fy    = fundamentals rows for the latest fiscal year, indexed by ticker
+        close = prices rows for the latest date, indexed by ticker, column close
+        table = securities indexed by ticker, columns name and sector, copied
+        table market_cap_m = close times fy shares_m
+        table pe = market_cap_m divided by fy net_income_m, where net_income_m > 0
+        table ev_ebitda = (market_cap_m + fy total_debt_m) / fy ebitda_m,
+                          where ebitda_m > 0 and sector is not Financials
+        give back table
+    ```
+  - |
+    ```python
+    table["pe"] = (table["market_cap_m"] / fy["net_income_m"]).where(fy["net_income_m"] > 0)
+    meaningful = (fy["ebitda_m"] > 0) & (table["sector"] != "Financials")
+    ```
+    `ev_ebitda` uses `meaningful` in the same way.
+debrief: >-
+  Two numbers did most of the work in this chart, and neither is a multiple: 6 companies whose P/E is not
+  meaningful and 8 without a meaningful EV/EBITDA. Leaving them out silently would have changed every median;
+  counting them in the title makes the omission part of the evidence. Notice also what the strip of points
+  showed that the boxes could not: with five or six companies per sector, one company can set the width of
+  a box on its own.

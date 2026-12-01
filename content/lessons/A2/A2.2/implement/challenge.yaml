@@ -1,0 +1,118 @@
+id: A2.2.implement
+title: One call values anything
+type: programming_puzzle
+brief_mode: scaffolded
+npc: naledi
+concepts: [py.inheritance, py.polymorphism, py.encapsulation]
+revisits: [py.classes, py.methods, py.exceptions, fin.simple_return]
+quality: {docstrings: true}
+brief: |
+  Naledi wants the if-chains gone. Build the family of instruments that replaces them. The starter file
+  gives the names and parameters; everything inside, and whatever `Instrument` needs in order to be
+  abstract, is yours.
+
+  **`Instrument(name, currency)`** is what every holding has in common.
+
+  - It is **abstract**. `Instrument(...)` raises `TypeError`, and so does creating any subclass that does
+    not define `market_value()`.
+  - It keeps `name`. It keeps `currency` too, checked against `Instrument.CURRENCIES` (`ValueError` for
+    anything else) and readable but not assignable: an instrument does not change currency.
+  - **`return_since(previous_value)`** is the simple return, as a decimal, of today's market value over
+    `previous_value`: what the same holding was worth at an earlier date, in the same currency, with
+    nothing bought or sold in between. A `previous_value` that is not above zero is a `ValueError`. This
+    method is written once, here, and works for every kind of instrument.
+
+  The four kinds, each valued in its own currency:
+
+  | Class | `market_value()` |
+  |---|---|
+  | `Equity(name, currency, quantity, price)` | quantity x price |
+  | `Bond(name, currency, face_value, clean_price, coupon_rate, days_accrued)` | face value x clean price / 100, plus `accrued_interest()` |
+  | `Fund(name, currency, units, nav)` | units x NAV per unit |
+  | `Cash(currency, amount)` | the amount. Its `name` is the currency followed by `cash`, such as `"GBP cash"` |
+
+  `Bond.accrued_interest()` is face value x coupon rate x days accrued / 365. The clean price is quoted per
+  100 of face value, the coupon rate is annual and a decimal, and `days_accrued` counts days since the last
+  coupon.
+
+  Every subclass hands `name` and `currency` to `Instrument` and lets it do the checking.
+
+  **`total_value(holdings)`** returns the total market value of a list of holdings in one currency. It must
+  accept kinds of holding that do not exist yet.
+
+  Give every public method a docstring that states the units.
+acceptance:
+  - "Each of the four classes is an `Instrument` and values itself through `market_value()`; a bond's value includes accrued interest"
+  - "`Instrument` and any subclass without `market_value()` cannot be instantiated (`TypeError`)"
+  - "`currency` is checked by `Instrument` for every subclass and cannot be reassigned; `name` and `currency` read back on every instrument"
+  - "`return_since` is defined once, in `Instrument`, and gives the simple return for any instrument"
+  - "`total_value` adds any mixture of holdings, including a kind of instrument written after it"
+hints:
+  - "Which facts and which behaviour are true of every instrument, and which belong to one kind only? The first group is written once, in the parent. What is the one thing the parent cannot possibly know how to do?"
+  - "`from abc import ABC, abstractmethod`: inherit from `ABC` and decorate `market_value` with `@abstractmethod`. In each subclass `__init__`, call `super().__init__(name, currency)` before storing the subclass's own attributes. A read-only `currency` is a `@property` with no setter over `self._currency`."
+  - "`Instrument.__init__` tests the currency, stores the name, and stores the currency under an internal name that a getter-only property exposes. `return_since` calls `self.market_value()`, which runs whichever version belongs to the object, and applies the simple-return formula from A1.1. Each subclass stores its own attributes and returns its own arithmetic from `market_value`. `Cash` builds its name from the currency and passes that to `super().__init__`. `total_value` asks each holding for its market value and adds the answers; it never asks what kind of holding it has."
+  - |
+    ```
+    Instrument (inherits from ABC):
+        __init__:      if currency is not in CURRENCIES: raise ValueError
+                       store name; store currency under an internal name
+        currency:      a property with no setter, giving back the internal currency
+        market_value:  marked abstract; no body beyond a docstring
+        return_since:  if previous_value is not above zero: raise ValueError
+                       give back (self.market_value() - previous_value) / previous_value
+
+    Equity (an Instrument):
+        __init__:      super().__init__(name, currency); store quantity and price
+        market_value:  quantity times price
+
+    Bond:   accrued_interest = face value * coupon rate * days accrued / 365
+            market_value = face value * clean price / 100 + accrued_interest()
+    Fund:   market_value = units * nav
+    Cash:   __init__ passes "<currency> cash" and currency to super().__init__; market_value = amount
+
+    total_value:
+        give back the sum of holding.market_value() for each holding
+    ```
+  - |
+    ```python
+    from abc import ABC, abstractmethod
+
+
+    class Instrument(ABC):
+        CURRENCIES = ("USD", "GBP", "EUR", "ZAR")
+
+        def __init__(self, name, currency):
+            if currency not in self.CURRENCIES:
+                raise ValueError(f"unknown currency: {currency!r}")
+            self.name = name
+            self._currency = currency
+
+        @property
+        def currency(self):
+            """The currency the instrument is valued in."""
+            return self._currency
+
+        @abstractmethod
+        def market_value(self):
+            """Return the value today, in the instrument's own currency."""
+
+
+    class Equity(Instrument):
+        def __init__(self, name, currency, quantity, price):
+            super().__init__(name, currency)
+            self.quantity = quantity
+            self.price = price
+
+        def market_value(self):
+            """Return quantity times price, in the share's currency."""
+            return self.quantity * self.price
+    ```
+    `return_since` belongs in `Instrument` and calls `self.market_value()`. The other three subclasses
+    follow `Equity`.
+debrief: >-
+  Count the places that know how a bond is valued: one. Count the places that know what the four kinds
+  are: none. `total_value` and `return_since` were both written without reference to any particular
+  instrument, and `return_since` on a bond includes accrued interest although the method has never heard
+  of a coupon. One caution about that return: it compares two values and nothing else. If the client added
+  money or sold part of the holding in between, the number is no longer a return, and separating flows
+  from performance is the business of a later module.

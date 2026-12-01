@@ -1,0 +1,81 @@
+id: A5.9.implement
+title: A load that can run twice
+type: data
+brief_mode: scaffolded
+npc: dev
+concepts: [sql.idempotent_batches]
+revisits: [sql.acid, sql.upserts, py.csv_json, py.pathlib]
+limits: {run_s: 10, check_s: 6, cpu_s: 40, wall_s: 60}
+brief: |
+  Every morning the custodian sends a file of the firm's positions as at the previous close, and Dev's
+  loader appends its rows to `positions`, the table Naledi's exposure report reads. On Wednesday the job
+  fell over after the load, Dev ran it again, and every position in the book was there twice. His loader
+  is at the top of your file as `load_positions_appending`; the scratch area runs it twice so you can see
+  the result.
+
+  **`load_positions(db_path, csv_path)`** loads one day's export into the SQLite database at `db_path`
+  and returns the number of rows it loaded.
+
+  - Every row of a file carries the same `as_of` date, and that date is the **batch**. Loading a batch
+    replaces whatever `positions` already holds for that date and touches no other date. Loading the same
+    file twice leaves exactly one copy.
+  - `quantity` must convert with `int()` and `market_value` with `float()`. A row that does not means
+    the file is damaged: raise `ValueError` naming the line, and change nothing.
+  - Record the load in `load_log`: one row per batch, with `batch_id` the `as_of` date, `source_file` the
+    file's name without its folder, `rows_loaded`, and `loaded_at` the time of the load as ISO text in
+    UTC. Loading a batch again updates its row.
+  - The batch's rows and its log row are committed **together or not at all**. If anything fails at any
+    point, the error reaches the caller and both tables are exactly as they were before the call.
+  - Create the tables with `SCHEMA` if they do not exist, and leave their definitions alone: the reports
+    read them as they are. Close the connection before you return, whatever happened.
+
+  The exports are in `exports/`. The file for the 29th is damaged at line 304; the custodian's corrected
+  copy is in `resent/`. The checks also load files of their own, and they make the database fail part of
+  the way through a load to see what your function leaves behind. They compare the rows held for each
+  date with the file, in any order.
+acceptance:
+  - "`load_positions(db, \"exports/positions_2026-10-27.csv\")` returns 607 and leaves 607 rows dated 2026-10-27, however many times it runs"
+  - "Reloading one day never touches another day's rows, and a position missing from a corrected file disappears from the table"
+  - "`load_log` holds one row per batch: date, file name, rows loaded, time of the load"
+  - "The damaged file raises `ValueError` and changes nothing; a failure part of the way through writing leaves the day's earlier load and its log row intact"
+hints:
+  - "Running twice only hurts because the second run adds to what the first one left. What could a run do first, so that it always starts from the same place? And if it fails between that first step and the last, what should be left?"
+  - "Delete-and-reload: `DELETE FROM positions WHERE as_of = ?`, then the inserts, then the log row, all inside one `with conn:` block, which commits when the block ends and rolls everything back if anything inside it raises. `executemany` inserts a list of tuples in one call. For the log, `INSERT ... ON CONFLICT (batch_id) DO UPDATE SET ...` is an upsert."
+  - "Read and convert every row before you open the database: a `csv.DictReader`, `int()` and `float()` inside a `try` that re-raises `ValueError` with the line number, and a list of tuples. Then connect, run `executescript(SCHEMA)` (it commits on its own, so keep it outside the transaction), and in one `with conn:` block delete the batch, insert the rows and upsert the log row. Close the connection in a `finally`. Avoid pandas' `to_sql` here: it commits by itself, which ends your transaction half-way through."
+  - |
+    ```
+    load_positions(db_path, csv_path):
+        rows = []
+        for each line number and row of the file (header is line 1):
+            try: convert quantity and market value
+            except ValueError: raise ValueError naming the file and the line
+            add the converted row to rows
+        as_of = the one date the rows carry
+        connect; create the tables if missing
+        try:
+            in one transaction:
+                delete positions where as_of matches
+                insert every row
+                insert the log row, or update it if the batch already has one
+        finally:
+            close the connection
+        give back the number of rows
+    ```
+  - |
+    ```python
+    with conn:  # commits at the end of the block, rolls back if it raises
+        conn.execute("DELETE FROM positions WHERE as_of = ?", (as_of,))
+        conn.executemany(
+            "INSERT INTO positions (as_of, account_id, ticker, quantity, market_value, currency) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+        # ...and the load_log upsert, still inside the block
+    ```
+debrief: >-
+  Your load now has a property Dev's never had: running it is safe whatever happened last time. Notice
+  where that came from. The key is the batch, which makes "the rows this file is responsible for" a
+  question the database can answer, and the transaction, which makes "replace them" a single step that
+  either happens or does not. Notice also what SQLite would have done with the damaged file had you not
+  converted the values: stored `#VALUE!` in an INTEGER column without a murmur, because ordinary SQLite
+  tables check types only loosely. A `STRICT` table would refuse it, and so did your `int()`.

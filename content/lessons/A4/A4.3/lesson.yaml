@@ -1,0 +1,172 @@
+id: A4.3
+title: Unit testing with pytest
+npc: eleanor
+location: boardroom
+estimated_minutes: 110
+
+ticket:
+  subject: A client found our error before we did
+  summary: >-
+    A one-line change to the dividend adjustment altered every total return in the firm, and the first
+    person to notice was a client's accountant. From now on a change to a calculation must prove itself
+    before it is merged.
+  dialog:
+    - who: eleanor
+      text: "Sit down. The Lindqvist family's accountant telephoned this morning. Their statement shows a total return for the year that is identical to the price return, on shares that paid a dividend every quarter. He was very polite about it."
+    - who: player
+      text: "Then the dividends were never counted. When income has been paid, the total return has to be the higher of the two."
+    - who: eleanor
+      text: "Quite. On Tuesday somebody tidied one line of the dividend adjustment. Every total return in the firm moved, nothing raised an error, and the first person to notice was a client."
+    - who: eleanor
+      text: "I am not interested in who. I am interested in why nothing stopped it. Tobias tells me the answer is that the code has no tests, and that a test is how a calculation is made to prove itself every time it is changed."
+    - who: player
+      text: "A test only proves what it checks. I would want ours to check the things that actually go wrong."
+    - who: eleanor
+      text: "Then that is the standard. No change to a calculation reaches a client until it has been proven safe, and I shall ask how you know the proof is any good. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: se.pytest
+    prompt: "A folder contains only the file below, saved as `returns_checks.py`. You run `pytest` in that folder. What happens?"
+    code: |
+      from vh.returns import total_return
+
+      def test_gain():
+          assert total_return(100.0, 110.0, 0.0) > 0
+
+      def test_loss():
+          assert total_return(100.0, 90.0, 0.0) < 0
+    options:
+      - "Both tests run and pass"
+      - "No tests run. The file name matches neither `test_*.py` nor `*_test.py`, so pytest never looks inside it"
+      - "The file is imported, but only functions named `check_*` are run"
+      - "pytest stops with an ImportError"
+    answer: 1
+    explain: >-
+      Discovery goes by name. pytest collects files called `test_*.py` or `*_test.py`, and inside them the
+      functions whose names start with `test`. This file is never opened: pytest reports that it collected
+      nothing and exits with code 5. A suite that silently runs no tests looks, at a glance, much like one
+      that passes, which is why the count on the last line of the report is worth reading every time.
+  - id: q2
+    type: predict
+    concept: py.float_precision
+    prompt: "The same result is compared with 0.07 in two ways. What does this print? Type the output exactly."
+    code: |
+      import pytest
+
+      result = (104.0 + 3.0) / 100.0 - 1
+      print(result == 0.07, result == pytest.approx(0.07))
+    answer: "False True"
+    explain: >-
+      1.07 cannot be stored exactly in binary, so `1.07 - 1` comes out as 0.07000000000000006 and `==`
+      reports a difference that means nothing. `pytest.approx(0.07)` compares within a tolerance: by default
+      one part in a million of the expected value. A test written with a bare `==` would fail on code
+      that is perfectly correct, and a test that cries wolf is soon ignored.
+  - id: q3
+    type: numeric
+    concept: se.fixtures_parametrize
+    prompt: "How many tests does pytest report for this file?"
+    code: |
+      import pytest
+      from vh.fees import fee_rate
+
+      @pytest.mark.parametrize("assets, expected", [
+          (500_000.0, 0.0100),
+          (1_000_000.0, 0.0075),
+          (2_500_000.0, 0.0075),
+          (5_000_000.0, 0.0050),
+      ])
+      def test_fee_rate(assets, expected):
+          assert fee_rate(assets) == pytest.approx(expected)
+
+      def test_negative_assets_are_rejected():
+          with pytest.raises(ValueError):
+              fee_rate(-1.0)
+    answer: 5
+    tolerance: 0.01
+    runnable: false
+    explain: >-
+      Five. `parametrize` is a decorator that attaches the table to `test_fee_rate`. pytest then runs the
+      function once for each of the four rows and reports every row as a test of its own, with the row's
+      values in its name: `test_fee_rate[1000000.0-0.0075]`. The second function makes five. If the
+      boundary row fails, the other three still run and still report, which a loop inside one test would
+      not give you.
+  - id: q4
+    type: mcq
+    concept: se.test_design
+    prompt: "Tuesday's change turned `(end_price + dividends) / start_price - 1` into `end_price / start_price - 1`. Which one of these tests would have failed, and so stopped it?"
+    options:
+      - "`assert total_return(100.0, 110.0, 0.0) == pytest.approx(0.10)`"
+      - "`assert total_return(100.0, 104.0, 3.0) > 0`"
+      - "`assert total_return(100.0, 104.0, 3.0) == pytest.approx(0.07)`"
+      - "`assert isinstance(total_return(100.0, 104.0, 3.0), float)`"
+    answer: 2
+    explain: >-
+      Only the third asserts a specific value for a case in which dividends matter. With the dividend
+      dropped the function returns 0.04: still a float, still positive, and the first test never had a
+      dividend to lose. Three of these four tests pass on the broken code. A test earns its place by the
+      faults it would catch, so ask of every assertion what would have to go wrong for it to fail.
+  - id: q5
+    type: mcq
+    concept: py.exceptions
+    prompt: "`total_return` is supposed to raise `ValueError` for a starting price of zero. A faulty version returns `0.0` instead. What does pytest report for this test when it runs against the faulty version?"
+    code: |
+      def test_zero_start_price_is_rejected():
+          with pytest.raises(ValueError):
+              total_return(0.0, 104.0, 3.0)
+    options:
+      - "It passes, because no assertion was false"
+      - "It fails, because the block finished without raising `ValueError`"
+      - "It is skipped"
+      - "It passes with a warning"
+    answer: 1
+    explain: >-
+      `pytest.raises` turns "this must raise" into something that can fail. If the block completes without
+      the named exception, pytest fails the test with the message `DID NOT RAISE`. If the block raises a
+      different exception, such as `ZeroDivisionError`, that one is not caught and the test fails with it.
+      Only a `ValueError`, or a subclass of it, raised inside the block lets the test pass.
+
+explore:
+  intro: |
+    **A test run is an experiment you can repeat in a second.** The playground writes two small files into
+    your workspace, the code and its tests, and runs pytest on them exactly as a terminal would. Read the
+    report it prints: one character per test, the details of any failure, a count, and an exit code.
+
+    Nothing here is graded. Break something, run, and see whether the tests notice. Three experiments are
+    waiting; each is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Run the starter: three tests pass and the exit code is 0. Now make Tuesday's change. In `returns.py`, delete `+ dividends` so that the last line reads `return end_price / start_price - 1`, and run again. Which tests notice?"
+      insight: >-
+        One test failed, and pytest showed both numbers: 0.04 where 0.07 was expected. The exit code became
+        1, which is the signal that stops a change from being merged. Look at the test that kept passing:
+        it has no dividend in it, so it cannot see this fault. A suite made only of tests like that would
+        have stayed green all week.
+    - id: e2
+      prompt: "Put `+ dividends` back. Now break a test instead of the code: in `test_dividends_are_counted`, replace `pytest.approx(0.07)` with plain `0.07`. Run, and read what pytest says the two sides were."
+      insight: >-
+        `assert 0.07000000000000006 == 0.07`. The code is right and the test is wrong, because 1.07 - 1
+        cannot be stored exactly. A test that fails on correct code is worse than no test: people learn to
+        ignore a red result. `pytest.approx` asks the question you meant.
+    - id: e3
+      prompt: "Restore `pytest.approx`. Add a parametrised test to `test_returns.py` with at least three rows of `start_price, end_price, dividends, expected`, each worked out by hand. Run: how many tests does the report count now?"
+      insight: >-
+        Each row is reported as a test of its own, so three rows took the count from 3 to 6 with only one
+        more function to maintain. Had a row failed, its values would have appeared in the test's name and
+        the other rows would still have run.
+
+capability:
+  id: tested_calculations
+  name: Tested calculations
+  description: >-
+    The firm's return and fee calculations carry test suites that are judged by the faults they catch, so a
+    change that alters a client's figure fails a test before it is merged.
+
+debrief:
+  - who: eleanor
+    text: "Tobias showed me the suite failing. He put Tuesday's line back in, pressed a key, and one line went red with the Lindqvist numbers in it. I found that more persuasive than any assurance I have been given this year."
+  - who: eleanor
+    text: "He also told me what you said about it. That a passing suite proves only the cases somebody thought to write. I shall repeat that to the next vendor who tells me their system is fully tested."
+  - who: eleanor
+    text: "The corrected statement has gone to the Lindqvists with a letter from me. In future I would like such letters to be unnecessary."

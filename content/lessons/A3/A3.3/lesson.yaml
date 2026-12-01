@@ -1,0 +1,175 @@
+id: A3.3
+title: "pandas: Series, DataFrames and the index"
+npc: dev
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: The holiday that moved every row
+  summary: >-
+    Dev values a family's Amberley Mining holding from a London price file and a Johannesburg price file,
+    added row by row. Since Freedom Day the rows have not been the same days. Rebuild the valuation so that
+    prices meet by date.
+  dialog:
+    - who: dev
+      text: "Lerato has a family who hold Amberley Mining on two registers: a block in London, most of it in Johannesburg. I value the holding every evening for her statements."
+    - who: dev
+      text: "One price file from each exchange. I paste them side by side and add across. It reconciled for months."
+    - who: player
+      text: "And then?"
+    - who: dev
+      text: "Then Lerato asked why the May values did not match the closing prices in the paper. Twenty-seventh of April, Freedom Day. Johannesburg was shut, London was not, and from that row down every London price sits next to a different day's Johannesburg price."
+    - who: dev
+      text: "Tobias says pandas would never have let that happen. I would like to know whether that is true, or just Tobias."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.pandas_index
+    prompt: "London was open on 27 April and Johannesburg on 29 April; each was shut on the other's day. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      london = pd.Series([10.54, 10.51, 11.07], index=pd.to_datetime(["2026-04-24", "2026-04-27", "2026-04-28"]))
+      joburg = pd.Series([231.4, 233.0, 232.1], index=pd.to_datetime(["2026-04-24", "2026-04-28", "2026-04-29"]))
+      total = london + joburg
+      print(len(total), total.count())
+    answer: "4 2"
+    explain: >-
+      `+` matches labels. The result carries every date from either side: 24, 27, 28 and 29 April, so four
+      labels. Only 24 and 28 April have a value on both sides; the other two are `NaN`, and `count()` counts
+      the values that are present, so 2. A spreadsheet adding the same two columns row by row would have
+      given three totals, and two of them would have mixed different days.
+  - id: q2
+    type: predict
+    concept: ds.pandas_dataframe
+    prompt: "The labels of this Series are integers in reverse order. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      s = pd.Series([10, 20, 30, 40], index=[3, 2, 1, 0])
+      print(s.loc[2], s.iloc[2])
+    answer: "20 30"
+    explain: >-
+      `loc[2]` asks for the value whose label is 2, which is the second value, 20. `iloc[2]` asks for the
+      value in position 2, counting from 0, which is the third value, 30. With a `DatetimeIndex` the two are
+      hard to confuse; with integer labels they are easy to confuse, which is why both exist and why you
+      should always know which one you mean.
+  - id: q3
+    type: predict
+    concept: ds.pandas_io
+    prompt: "A broker's file identifies the London line by its SEDOL code. What does this print? Type the output exactly."
+    code: |
+      import io
+      import pandas as pd
+
+      export = "sedol,shares\n0841273,1500\n"
+      lines = pd.read_csv(io.StringIO(export))
+      print(lines["sedol"].iloc[0], lines["sedol"].dtype)
+    answer: "841273 int64"
+    explain: >-
+      `read_csv` saw only digits and decided the column was a number, so the leading zero is gone and the
+      code no longer matches the one in the security master. Nothing raised. `dtype={"sedol": str}` tells
+      `read_csv` that this column is text, which is what an identifier is: you never add two SEDOLs.
+  - id: q4
+    type: predict
+    concept: ds.pandas_index
+    prompt: "The two exchanges disagree about 27 April. What total does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      london = pd.Series([10.0, 10.2, 10.4], index=pd.to_datetime(["2026-04-24", "2026-04-27", "2026-04-28"]))
+      joburg = pd.Series([230.0, 234.0], index=pd.to_datetime(["2026-04-24", "2026-04-28"]))
+      value = london * 1000 + joburg * 100
+      print(value.sum())
+    answer: "66800.0"
+    explain: >-
+      The aligned sum is 33,000 on 24 April, `NaN` on 27 April and 33,800 on 28 April. `sum()` skips `NaN`
+      without a word, so the total is 66,800, and the 10,200 of London value on the 27th has disappeared
+      from it. Alignment made the gap visible; an aggregation can hide it again. Decide what a date with
+      one market closed is worth before you add anything up.
+  - id: q5
+    type: mcq
+    concept: ds.pandas_index
+    prompt: >-
+      Dev reads both price files with `pd.read_csv(path)` and nothing else, then computes
+      `london["close"] * 24_000 * rate + johannesburg["close"] * 60_000`. The two files happen to have the
+      same number of rows. What does pandas align on, and what does Dev see?
+    options:
+      - "The dates: pandas always finds the date column, so every value is right"
+      - "The row numbers 0, 1, 2, ..., because without `index_col` that is the index: no NaN, no error, and every value after the first holiday the exchanges do not share mixes two different days"
+      - "Nothing: pandas raises an error because the dates differ"
+      - "The row numbers, but pandas warns that the date columns disagree"
+    answer: 1
+    explain: >-
+      pandas aligns on the index, whatever the index is. Without `index_col="date"` the index is the row
+      number, so alignment by label becomes alignment by position: exactly the spreadsheet's mistake, made
+      faithfully. With equal row counts there is not even a `NaN` to give it away. The date column is just
+      another column until you make it the index.
+  - id: q6
+    type: mcq
+    concept: ds.pandas_index
+    prompt: "`close.reindex(statement_dates, method=\"ffill\")`: what does a statement date on which the exchange was shut receive?"
+    options:
+      - "NaN, always"
+      - "The exchange's last close before that date, which is the price in force while the market is shut, and NaN only if there is no earlier close at all"
+      - "The next close after the holiday"
+      - "The average of the closes either side"
+    answer: 1
+    explain: >-
+      `reindex` puts the Series onto the dates you give it; `method="ffill"` fills each new date with the
+      last value at or before it. That is how a holding is valued on a day its market is closed: at the last
+      close. A date before the first close in the file has nothing earlier to carry, so it stays `NaN`,
+      which is right: a price that was never quoted must not be invented.
+
+explore:
+  intro: |
+    **The two exchanges' price files for March to May are in your workspace**, with the rand-per-pound rates.
+    The code below reads them the way the spreadsheet did: no index, so pandas numbers the rows. It puts
+    the London and Johannesburg columns side by side and prints the rows around Freedom Day, with each
+    file's own date beside its close.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Run the code and compare the two date columns in the printout. Then read both price files with `parse_dates=[\"date\"]` and `index_col=\"date\"`, build `side_by_side` from the two `close` columns only, and run again."
+      insight: >-
+        With dates as the index, `side_by_side` has 63 rows, not 61: every date either exchange traded.
+        Each row now holds two prices of the same day, and the four days one exchange was shut show `NaN`
+        on that side. The row-numbered version paired 27 April in London with 28 April in Johannesburg and
+        stayed out of step for nineteen rows, without a single `NaN` to give it away.
+    - id: e2
+      prompt: "List the trouble. Create `only_london`, the dates on which London traded and Johannesburg did not, with `london.index.difference(johannesburg.index)`, and print it."
+      insight: >-
+        27 April and 1 May: Freedom Day and Workers' Day. The reverse difference gives 4 May and 25 May,
+        two English bank holidays. Good Friday and Easter Monday appear in neither list because both
+        exchanges closed. An index is a set of labels, and set operations on it answer calendar questions
+        directly.
+    - id: e3
+      prompt: "Choose the shared days on purpose: `london_both, johannesburg_both = london.align(johannesburg, join=\"inner\")`, then set `side_by_side` to a DataFrame of those two."
+      insight: >-
+        59 rows and no `NaN`: only the days both exchanges traded. That is one defensible rule. Another is
+        to keep every day one market traded and value the closed market at its last close with
+        `reindex(..., method="ffill")`. Which is right depends on what the number is for, and that is a
+        decision to write down, not a default.
+    - id: e4
+      prompt: "Save `side_by_side` with `side_by_side.to_parquet(\"check.parquet\")`, read it back into `back` with `pd.read_parquet`, and print `back.index.dtype`. Then try the same round trip through CSV into `back_csv`, with `to_csv` and `pd.read_csv(\"check.csv\", index_col=0)`, and compare."
+      insight: >-
+        Parquet gives back `datetime64[ns]`; the CSV route gives back `object`, because a CSV file is text
+        and the dates come back as text unless you parse them again. A file format that remembers types
+        removes a whole class of quiet errors from the next person's code.
+
+capability:
+  id: date_aligned_valuation
+  name: Date-aligned valuation
+  description: >-
+    Price files from different exchanges are combined by date, never by row. Every day one market was shut
+    is listed, and each is valued by a stated rule.
+
+debrief:
+  - who: dev
+    text: "Freedom Day, Workers' Day, two bank holidays. Four rows. That was the whole difference between my spreadsheet and the truth."
+  - who: dev
+    text: "Lerato has her list of the statements that were wrong, with the right figures beside them. She is writing to the family this afternoon, and she has asked me never to paste two price files side by side again."
+  - who: dev
+    text: "I have agreed. I have also asked her to keep telling people it was Tobias who suspected pandas. It sounds better coming from him."

@@ -1,0 +1,87 @@
+id: A3.4.implement
+title: Sector weights, one account at a time
+type: data
+brief_mode: guided
+npc: dev
+concepts: [ds.pandas_merge, ds.pandas_groupby, ds.pandas_sorting, ds.pandas_filtering]
+revisits: [ds.pandas_dataframe, ds.pandas_series, fin.portfolio_weights]
+datasets: [v1/market/holdings.csv, v1/market/securities.csv]
+limits: {check_s: 4}
+brief: |
+  Dev's advice for Eleanor's request: start with accounts. Every account holds one currency and only
+  securities listed in it, so an account's sector weights need no exchange rates at all. `holdings.csv`
+  and `securities.csv` are in your workspace; read them with plain `pd.read_csv`.
+
+  **`attach_securities(holdings, securities)`**
+  Return the holdings with two more columns from the security master, `sector` and `currency`: one row
+  for every holding, in the same order. Use
+
+  ```python
+  holdings.merge(securities[["ticker", "sector", "currency"]], on="ticker", how="left", validate="many_to_one")
+  ```
+
+  `how="left"` keeps a holding even if its ticker is missing from the master, and `validate` makes the
+  merge raise if a ticker appears in the master twice, instead of counting the holding twice.
+
+  **`unmatched_tickers(holdings, securities)`**
+  Return a sorted list of the tickers held that are missing from the security master, each once. Merge
+  with `how="left"` and `indicator=True`, keep the rows whose `_merge` is `"left_only"` with a boolean
+  mask, and turn their tickers into a sorted list. With today's files the answer is an empty list.
+
+  **`sector_weights(book)`**
+  `book` is what `attach_securities` returns. Return a DataFrame with one row per account and sector and
+  exactly these columns:
+
+  | Column | Holds |
+  |---|---|
+  | `account_id` | the account |
+  | `sector` | the sector |
+  | `market_value` | the account's total market value in that sector, in the account's currency |
+  | `weight` | that value as a share of the account's total, a decimal |
+
+  Use `book.groupby(["account_id", "sector"], as_index=False)["market_value"].sum()`, then divide by
+  `groupby("account_id")["market_value"].transform("sum")` on the result. Sort by `account_id`, then by
+  `weight` from largest to smallest, and number the rows afresh with `ignore_index=True`.
+
+  **`concentrated(weights, limit)`**
+  Return the rows of `weights` (what `sector_weights` returns) whose weight is above `limit`, largest
+  weight first, rows numbered afresh. Use `weights.query("weight > @limit")`.
+
+  None of the four functions may change the DataFrames it is given.
+acceptance:
+  - "`attach_securities` returns 607 rows in the holdings' order, raises on a duplicated ticker in the master, and keeps a holding whose ticker the master lacks"
+  - "`unmatched_tickers` lists the tickers held but missing from the master, sorted, each once"
+  - "`sector_weights` gives one row per account and sector, with weights that sum to one within each account, sorted by account and then by weight"
+  - "`concentrated` returns the rows above the limit, largest first"
+hints:
+  - "Each function is one of the four operations: join, find what did not join, group, filter. For the weights, ask: a share of what total? Every number you divide by must be the total of the same account."
+  - "`merge` with `how`, `validate` and `indicator`; a boolean mask such as `merged[\"_merge\"] == \"left_only\"`; `groupby(..., as_index=False)` with `.sum()`; `groupby(...).transform(\"sum\")`; `sort_values([...], ascending=[True, False], ignore_index=True)`; `query` with `@limit`."
+  - "`unmatched_tickers`: merge as described, select the left-only rows' `ticker` column, and return `sorted(set(...))` of it. `sector_weights`: build the grouped table first; then compute each row's account total with a second groupby on that table and `transform(\"sum\")`, which gives a Series the same length as the table; divide to get `weight`; sort. `concentrated`: `query`, then `sort_values(\"weight\", ascending=False, ignore_index=True)`."
+  - |
+    ```
+    sector_weights:
+        table = book grouped by account and sector, market values summed, keys kept as columns
+        account_total = table grouped by account, market value transformed with "sum"
+        table's weight = table's market value divided by account_total
+        give back table sorted by account (ascending) then weight (descending), numbered afresh
+
+    concentrated:
+        heavy = the rows of weights whose weight is above limit
+        give back heavy sorted by weight, largest first, numbered afresh
+    ```
+  - |
+    ```python
+    def sector_weights(book):
+        table = book.groupby(["account_id", "sector"], as_index=False)["market_value"].sum()
+        account_total = table.groupby("account_id")["market_value"].transform("sum")
+        ...
+    ```
+    Add the `weight` column from those two, then sort as the brief says.
+debrief: >-
+  Look at the row counts as they went past: 607 holdings in, 607 rows after the join, 392 rows after
+  grouping, because several holdings in one account often share a sector. The first number staying put is
+  the proof that the join was many-to-one; the second shrinking is the proof that `groupby` combined what
+  it should. Seventeen account-sectors are above 40 per cent of their account, and the largest, ACC0059 in
+  Financials at 71 per cent, is the kind of number Eleanor will ask about first. Notice what you have not
+  yet done: compared two accounts in different currencies. That needs exchange rates, and it is the next
+  ticket.

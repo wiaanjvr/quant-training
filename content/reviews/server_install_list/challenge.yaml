@@ -1,0 +1,37 @@
+id: R.server_install_list
+title: What the custodian's server needs
+type: review
+brief_mode: scaffolded
+npc: dev
+concepts: [py.pip, py.modules]
+brief: |
+  > The custodian's IT desk has agreed to run our nightly reconciliation script on their own server. They
+  > install nothing they have not been told about, and they want it as pins.
+  >
+  > I can read the module names off the `import` lines at the top of the script. I need
+  > **`install_list(modules)`**: the lines for their requirements file.
+  >
+  > - `modules` is a list of module names as they appear after `import`. Some are dotted, such as
+  >   `scipy.stats` or `os.path`: only the part before the first dot names the package. Some repeat.
+  > - A standard-library module needs no line, because it arrives with Python. `sys.stdlib_module_names`
+  >   is the set of their names.
+  > - Every other package gets one line, `name==version`, using the version installed on this machine.
+  >   Return the lines as a list sorted by name, each package once.
+  > - If a package is neither standard library nor installed here, there is no version I can honestly
+  >   give them. Raise `ValueError` with the package's name in the message.
+  >
+  > Dev
+acceptance:
+  - "`install_list(['csv', 'numpy'])` returns one line, `numpy==` followed by the version installed here"
+  - "Dotted names and repeats collapse to one line per package, sorted by name"
+  - "Standard-library modules produce no line; a package that is not installed raises `ValueError` naming it"
+hints:
+  - "Each module on the list falls into one of three groups: it came with Python, it was installed separately, or it is not on this machine at all. What should happen to each, and how do you tell which group a name is in?"
+  - "`name.split('.')[0]` is the package behind a dotted module name, and a set removes repeats. `sys.stdlib_module_names` answers the first question with `in`. `importlib.metadata.version(name)` gives the installed version as text, and raises `PackageNotFoundError` when there is none."
+  - "Build a set of the first parts of the names. Loop over it in sorted order; skip a name that is in `sys.stdlib_module_names`; otherwise ask `metadata.version(name)` inside a `try`, append `f'{name}=={version}'`, and in `except metadata.PackageNotFoundError` raise a `ValueError` that includes the name."
+debrief: >-
+  You have written the useful core of `pip freeze`, restricted to what one script actually imports. Two
+  cautions before the list goes out. It pins the packages the script imports, not the packages those
+  packages need, so the server can still differ from this machine one level down. And it assumes that the
+  name you import is the name you install, which is true for numpy and pandas and false for others: the
+  firm's own package is imported as `vh` and installed as `vh-analytics`.

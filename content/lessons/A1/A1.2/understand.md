@@ -88,7 +88,8 @@ line up cannot be scanned for the one that is wrong.
 ## Text is not a number
 
 `"1250000.5"` and `1250000.5` are different kinds of value. `float()` and `int()` convert **clean** numeric
-text: digits, an optional sign and decimal point, and whitespace around the outside. Nothing else.
+text: digits, an optional sign, a decimal point (for `float()` only: `int("12.5")` is an error), and
+whitespace around the outside. Nothing else.
 
 ```python
 float(" 1250000.50 ")   # 1250000.5

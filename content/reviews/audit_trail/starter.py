@@ -1,0 +1,3 @@
+def audited(trail, action):
+    """Context manager: record the start of a block on `trail`, and then how it ended."""
+    ...

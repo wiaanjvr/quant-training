@@ -1,0 +1,33 @@
+id: R.a5_9_fx_fixings
+title: The fixings that came twice
+type: review
+brief_mode: scaffolded
+npc: naledi
+concepts: [sql.idempotent_batches, sql.acid]
+brief: |
+  > My currency sheet reads the vendor's daily FX fixings from a little SQLite table. The vendor resends
+  > a day whenever it corrects a rate, and the script appends, so on Friday the sheet averaged two euro
+  > rates and the Hartwell book was off by a few thousand pounds. Last month the script also died half
+  > way through a resend and left me a day with one currency in it.
+  >
+  > **`store_fixings(db_path, day, rates)`**: `rates` maps a currency to US dollars per unit. Make the
+  > table hold exactly `rates` for `day`, whatever it held before, and nothing else for that day. Other
+  > days stay as they are. A rate that is not a positive number raises `ValueError` and changes nothing.
+  > If the write fails part of the way, the day's earlier fixings must still be there. Return the number
+  > stored.
+  >
+  > Naledi
+
+  The starter is the current script. The table's definition stays as it is.
+acceptance:
+  - "Storing the same day twice leaves one set; a corrected set replaces the day, other days untouched"
+  - "A bad rate raises `ValueError` and changes nothing"
+  - "A failure part of the way through writing leaves the earlier fixings intact"
+hints:
+  - "What does the second run need to do first so that it ends where the first run ended? And what must be true of that step and the inserts if the database fails between them?"
+  - "Delete-and-reload a batch: `DELETE FROM fixings WHERE day = ?` and the inserts, inside one `with conn:` block, which commits at the end and rolls back on an error. Validate the rates before touching the database."
+  - "Convert each rate with `float()` and refuse anything that fails or is not above zero, building a list of rows. Then connect, create the table, and in one `with conn:` delete the day and `executemany` the rows. Close the connection in `finally` and return the number of rows."
+debrief: >-
+  The same two moves as the morning position load, in a table a fifth of the size: name the batch, and
+  replace it in one transaction. Notice that the table has no key at all. Nothing in the database could
+  stop a duplicate; the code had to make duplicates impossible.

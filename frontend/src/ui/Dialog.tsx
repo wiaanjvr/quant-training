@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { castName, useGame } from '../store'
 import { Kbd } from './kit'
+import { Inline } from './Inline'
 
 /** Conversation box. Text types itself out; any confirm key completes the line, then advances. */
 export function Dialog() {
@@ -78,8 +79,9 @@ export function Dialog() {
           <span className="ml-auto font-mono text-[11px] text-paper-faint">{index + 1} / {dialog.lines.length}</span>
         </div>
         <p className="min-h-[52px] text-[16px] leading-relaxed text-paper">
-          {full.slice(0, shown)}
-          <span className="invisible">{full.slice(shown)}</span>
+          {/* Render code spans once the line is complete; while typing, hide the backticks themselves. */}
+          {shown >= full.length ? <Inline>{full}</Inline> : full.slice(0, shown).replace(/`/g, '')}
+          {shown < full.length && <span className="invisible">{full.slice(shown).replace(/`/g, '')}</span>}
         </p>
         <div className="mt-2 flex items-center justify-end gap-2 text-[11.5px] text-paper-faint">
           <Kbd>E</Kbd> {index < dialog.lines.length - 1 ? 'continue' : 'close'}

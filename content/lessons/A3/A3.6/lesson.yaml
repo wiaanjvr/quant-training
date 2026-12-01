@@ -1,0 +1,171 @@
+id: A3.6
+title: "Missing data and cleaning: what an empty cell means"
+npc: dev
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Two volatilities, one portfolio, fifteen empty cells
+  summary: >-
+    A suspended share left three weeks of gaps in the price feed. One analyst filled them, another dropped
+    them, and their volatility figures for the same portfolio differ by a third. Ingrid wants it settled, and
+    Dev wants every empty cell in the firm's files found before it does any more damage.
+  dialog:
+    - who: dev
+      text: "Ingrid came round this morning with two printouts. Same portfolio, same months, same prices. One says the volatility is 25%, the other says 34%."
+    - who: player
+      text: "Somebody made a mistake."
+    - who: dev
+      text: "That's what I said. Neither did. Sable Therapeutics was suspended for three weeks and the feed just stopped sending it. One of them carried the last price forward, the other deleted the days with gaps."
+    - who: dev
+      text: "And it is not only the feed. The custodian's month-end statement has four positions priced 'n/a', three listed twice, and a date format that will bite us the first time the day is twelve or less."
+    - who: player
+      text: "So: find every gap, decide what each one means, and write down everything we fill."
+    - who: dev
+      text: "Write it down especially. When Ingrid asks where a number came from, 'pandas filled it' is not an answer I want to give her."
+
+questions:
+  - id: q1
+    type: predict
+    concept: ds.missing_data
+    prompt: "What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+      import pandas as pd
+
+      print(np.nan == np.nan, pd.isna(np.nan))
+    answer: "False True"
+    explain: >-
+      NaN is defined to be unequal to everything, itself included, so `==` can never find a gap: a filter such
+      as `prices == np.nan` matches nothing at all. `isna()` (and `pd.isna` for a single value) is the only
+      reliable test, and it also recognises `None` and `pd.NA`.
+  - id: q2
+    type: predict
+    concept: ds.missing_data
+    prompt: "A column of three integers has one gap. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      s = pd.Series([1, None, 3])
+      print(s.dtype, s.sum(), s.mean())
+    answer: "float64 4.0 2.0"
+    explain: >-
+      NaN is a float, so the integers become floats to make room for it. Then `sum` and `mean` skip the gap
+      without a word: the sum is 4.0 from two values and the mean is 2.0 over two values, not three. A total
+      computed this way looks complete and is not; `s.sum(skipna=False)` would have returned NaN and told you.
+  - id: q3
+    type: predict
+    concept: ds.data_cleaning
+    prompt: "Two rows are read from text. How many missing values does pandas find in each column? Type the output exactly."
+    code: |
+      import io
+      import pandas as pd
+
+      text = "ticker,close\nNA,12.5\nALD,n/a\n"
+      frame = pd.read_csv(io.StringIO(text))
+      print(int(frame["ticker"].isna().sum()), int(frame["close"].isna().sum()))
+    answer: "1 1"
+    explain: >-
+      `n/a` is in pandas' list of missing markers, so the close is missing, as intended. So is `NA`, which is
+      why the ticker is missing too: pandas decided that a company with the ticker NA does not exist. Reading
+      decides what counts as missing before your code sees a single value; `keep_default_na=False` with your
+      own `na_values` puts that decision back in your hands.
+  - id: q4
+    type: predict
+    concept: ds.imputation
+    prompt: "Two daily returns are missing. Compare the standard deviation without them and with them filled as zero. What does this print?"
+    code: |
+      import numpy as np
+      import pandas as pd
+
+      returns = pd.Series([0.02, -0.02, np.nan, np.nan, 0.02, -0.02])
+      print(round(returns.std(), 4), round(returns.fillna(0).std(), 4))
+    answer: "0.0231 0.0179"
+    explain: >-
+      Skipping the gaps uses four returns. Filling them with zero adds two observations of perfect calm, which
+      lowers the standard deviation by about a quarter. That is what forward-filling a price does to returns:
+      a carried price gives a zero return. A filled value is not neutral; it pulls every statistic towards
+      whatever you filled with.
+  - id: q5
+    type: mcq
+    concept: ds.imputation
+    prompt: "A share has no close on Tuesday. Which treatment uses information that nobody had on Tuesday?"
+    options:
+      - "Carrying Monday's close forward (`ffill`)"
+      - "Drawing a straight line from Monday's close to Wednesday's (`interpolate`)"
+      - "Leaving Tuesday missing and flagging it"
+      - "Taking Tuesday's close from a second vendor"
+    answer: 1
+    explain: >-
+      Interpolation needs Wednesday's close to fill Tuesday, so it knows where the price went next. In a
+      report that is merely flattering; in a backtest or a risk model it is look-ahead bias, a result that
+      could not have been achieved. `bfill` has the same flaw. Carrying the last price forward uses only what
+      was known at the time, and a second source uses a real observation.
+  - id: q6
+    type: mcq
+    concept: se.assertions
+    prompt: "Why do the firm's functions check a caller's arguments with `raise ValueError(...)` rather than with `assert`?"
+    options:
+      - "`assert` is slower than `if`"
+      - "Python run with the `-O` option removes every `assert`, so a check that must always run cannot rely on one"
+      - "`assert` cannot carry a message"
+      - "`assert` only works inside test functions"
+    answer: 1
+    explain: >-
+      Optimised mode strips assertions out entirely, so an argument check written as an `assert` would vanish
+      exactly where it was relied on. Assertions are for stating facts the data must satisfy as it moves
+      through your own pipeline (the quantities add up, no position appears twice): a failure there means
+      something upstream is broken, and the message says what.
+
+explore:
+  intro: |
+    **The cheaper vendor's feed is in your workspace as `prices_feed_with_gaps.csv`.** The playground counts
+    its gaps two ways and then treats one share's gaps three ways, printing the annualised volatility each
+    treatment produces. Before you change anything, compare the three figures: one is not like the others,
+    because filling a gap in a price with the average price puts a jump on each side of it.
+
+    The feed has other faults: a share split, which the Apply ticket puts right, and three mistyped prices,
+    which belong to the next lesson. The code below stays clear of both. Four experiments are waiting, and one asks you to make an assertion fail.
+  datasets: [v1/market/exports/prices_feed_with_gaps.csv]
+  experiments:
+    - id: e1
+      prompt: "Add a fourth treatment to the dictionary, `\"interpolate\": prices.interpolate()`, and run. Compare it with `ffill`."
+      insight: >-
+        Interpolation gives a slightly different, smoother answer, and it is the only one of the four that
+        could not have been computed on the day: to draw the line it needs the next close. A treatment that
+        borrows from the future is fine for a picture and wrong for any number a decision was based on.
+    - id: e2
+      prompt: "Find the gap that does not look like one. Create `repeats = table.eq(table.shift())`, print `repeats.sum()`, then print `table.loc[\"2026-06-24\":\"2026-07-03\", \"HVU\"]`."
+      insight: >-
+        Highveld Utilities closes at 337.07 six days running. Several shares repeat a close once or twice, as
+        real shares do; five repeats in a row is the vendor filling its own gap and not saying so. No `isna()`
+        will ever find it, which is why the shape of the data matters as much as its holes.
+    - id: e3
+      prompt: "State a data contract and watch it fail: add `assert table.notna().all().all(), \"the price table has gaps\"` at the end and run."
+      insight: >-
+        `AssertionError: the price table has gaps`, and nothing after it runs. That is the point of a contract:
+        a broken input stops the pipeline at the cause, with a sentence saying what broke, instead of
+        surfacing three steps later as a strange number. Notice `.all().all()`: an assertion needs one True
+        or False, not a table of them.
+    - id: e4
+      prompt: "See coercion create missing values. Create `coerced = pd.to_numeric(pd.Series([\"1,500\", \"n/a\", \"12.5\"]), errors=\"coerce\")` and print it."
+      insight: >-
+        Two NaN, not one. "n/a" was meant to be missing; "1,500" was a perfectly good quantity that the parser
+        could not read because of its thousands separator. `errors="coerce"` turns every failure into a gap
+        without saying which were which: remove the separators first, and count the NaN before and after.
+
+capability:
+  id: missing_data_audit
+  name: Gap audit
+  description: >-
+    Gaps in the firm's price files and custodian statements are found and measured, filled only by a rule
+    that can be defended, and listed cell by cell; data contracts stop a broken statement before anyone uses
+    it.
+
+debrief:
+  - who: dev
+    text: "Ingrid is reporting the filled figure, with your audit stapled to it and a line saying the suspension makes it an underestimate. She called it the first volatility number she has been able to defend in a meeting."
+  - who: dev
+    text: "And the custodian statement now stops itself when it is wrong. It caught a missing price this morning and told me which account."
+  - who: dev
+    text: "Tobias says the feed still has a price that is ten times what it should be. He says that is a different conversation, about whether a number is wrong or just surprising."

@@ -1,0 +1,214 @@
+id: A2.2
+title: "Inheritance and polymorphism: one interface, many instruments"
+npc: dev
+location: quant_lab
+estimated_minutes: 100
+
+ticket:
+  subject: Four hundred thousand pounds, valued at nothing
+  summary: >-
+    The valuation, the exposure report, the fee run and the client statement each ask every holding what
+    kind of thing it is. A fifth kind of holding was missed in one of them and valued at zero. Give every
+    instrument one interface, so that a new kind of holding is a new class and not an edit to four functions.
+  dialog:
+    - who: dev
+      text: "Naledi is on her way down, and it is not to admire the second monitor. Month-end left a fixed deposit out of the Marchetti book. Four hundred thousand pounds, valued at nothing."
+    - who: naledi
+      text: "Naledi Dube, portfolio management. My books hold shares, bonds, funds and cash. Dev's valuation has an if for each of them. So have the exposure report, the fee run and the client statement. I bought a fifth kind of thing, and three of those four were updated."
+    - who: player
+      text: "And the fourth had no branch for a deposit, so it fell through to the end and counted for zero."
+    - who: dev
+      text: "It did not even fail. It carried on and printed a total. Since we are confessing, the bond branch also forgets accrued interest in two of the four places."
+    - who: naledi
+      text: "I do not want a list of functions to edit every time I buy something new. I want to hand over anything that can be valued, and have it valued. Dev has put the ticket on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: py.polymorphism
+    prompt: "One loop, three kinds of holding. `Warrant` was added in a hurry. What does this print? Type the output exactly."
+    code: |
+      class Instrument:
+          def market_value(self):
+              return 0.0
+
+      class Equity(Instrument):
+          def __init__(self, quantity, price):
+              self.quantity = quantity
+              self.price = price
+
+          def market_value(self):
+              return self.quantity * self.price
+
+      class Cash(Instrument):
+          def __init__(self, amount):
+              self.amount = amount
+
+          def market_value(self):
+              return self.amount
+
+      class Warrant(Instrument):
+          pass
+
+      holdings = [Equity(100, 20.0), Cash(500.0), Warrant()]
+      print(sum(holding.market_value() for holding in holdings))
+    answer: "2500.0"
+    explain: >-
+      Each object answers `market_value()` with its own class's version: 2000.0 for the equity and 500.0
+      for the cash. `Warrant` defines nothing, so it inherits the parent's version and reports 0.0. The
+      total is 2500.0 and nothing has failed, which is exactly the fixed-deposit bug. A base class that
+      supplies a harmless default turns a forgotten method into a silent zero. An abstract method turns it
+      into an error.
+  - id: q2
+    type: numeric
+    concept: py.inheritance
+    prompt: "A subclass extends its parent's valuation instead of replacing it. What number does this print?"
+    code: |
+      class Bond:
+          def __init__(self, face_value, clean_price):
+              self.face_value = face_value
+              self.clean_price = clean_price      # per 100 of face value
+
+          def market_value(self):
+              return self.face_value * self.clean_price / 100
+
+      class CouponBond(Bond):
+          def __init__(self, face_value, clean_price, coupon_rate, days_accrued):
+              super().__init__(face_value, clean_price)
+              self.coupon_rate = coupon_rate      # annual, as a decimal
+              self.days_accrued = days_accrued    # days since the last coupon
+
+          def market_value(self):
+              accrued = self.face_value * self.coupon_rate * self.days_accrued / 365
+              return super().market_value() + accrued
+
+      print(CouponBond(200_000, 98.50, 0.04, 73).market_value())
+    answer: 198600
+    tolerance: 0.5
+    explain: >-
+      `super().__init__` lets the parent store the face value and the clean price. `super().market_value()`
+      gives the parent's answer, the clean value: 200,000 x 98.50 / 100 = 197,000. The subclass adds accrued
+      interest of 200,000 x 0.04 x 73 / 365 = 1,600, for 198,600. A clean price is quoted per 100 of face
+      value and leaves out the interest earned since the last coupon; the holder is owed both.
+  - id: q3
+    type: mcq
+    concept: py.inheritance
+    prompt: "`Warrant` misspells the method it was supposed to provide. What happens when this code runs?"
+    code: |
+      from abc import ABC, abstractmethod
+
+      class Instrument(ABC):
+          @abstractmethod
+          def market_value(self):
+              """Return the value today."""
+
+      class Warrant(Instrument):
+          def value(self):
+              return 0.0
+
+      warrant = Warrant()
+      print(warrant.value())
+    options:
+      - "It prints 0.0. The mistake is found later, when something calls `warrant.market_value()`"
+      - "An error on the line `class Warrant(Instrument):`, before any object is created"
+      - "A TypeError on the line `warrant = Warrant()`: the class still has an abstract method, so no object of it can be created"
+      - "It prints 0.0, and `warrant.market_value()` would return None"
+    answer: 2
+    explain: >-
+      `Warrant` inherits `market_value` still marked abstract, because it never overrode it. Python allows
+      such a class to be defined, since it might be an intermediate base, but refuses to create an instance
+      of it. The error arrives the first time anyone tries to hold a warrant, with a message naming the
+      missing method. Compare that with question 1, where the same mistake produced a total.
+  - id: q4
+    type: predict
+    concept: py.encapsulation
+    prompt: "The parent validates the currency. The child was written by someone in a hurry. What does this print? Type the output exactly."
+    code: |
+      class Instrument:
+          def __init__(self, currency):
+              self.currency = currency
+
+          @property
+          def currency(self):
+              return self._currency
+
+          @currency.setter
+          def currency(self, value):
+              if value not in ("USD", "GBP", "EUR", "ZAR"):
+                  raise ValueError(f"unknown currency: {value}")
+              self._currency = value
+
+      class Cash(Instrument):
+          def __init__(self, currency, amount):
+              self._currency = currency
+              self.amount = amount
+
+      print(Cash("JPY", 1_000_000).currency)
+    answer: "JPY"
+    explain: >-
+      `Cash.__init__` replaces the parent's `__init__` and never calls `super().__init__(currency)`, and it
+      writes the internal attribute `_currency` directly. The parent's rule never runs, so a currency the
+      firm does not deal in is accepted. The underscore is a convention, not a lock. A parent can only
+      protect its state if its children go through its constructor and its properties.
+  - id: q5
+    type: mcq
+    concept: py.composition
+    prompt: "Which of these relationships should be modelled with composition (has-a) and not with inheritance (is-a)?"
+    options:
+      - "A bond and the family of instruments: `class Bond(Instrument)`"
+      - "An error for a missing exchange rate and Python's `ValueError`: `class MissingRate(ValueError)`"
+      - "A zero-coupon bond and a bond: `class ZeroCouponBond(Bond)`"
+      - "A portfolio and the list of holdings inside it: `class Portfolio(list)`"
+    answer: 3
+    explain: >-
+      A bond is an instrument, a zero-coupon bond is a bond, and a missing-rate error is a kind of value
+      error: each child can stand in wherever its parent is expected. A portfolio is not a list. It has a
+      list, and it has rules about what goes into it. Inheriting from `list` would hand every caller
+      `append`, `insert`, `sort`, `clear` and item assignment, each of them a way round those rules.
+
+explore:
+  intro: |
+    **A loop that never asks what it is holding.** The playground has an abstract `Instrument`, three kinds
+    of holding and a valuation that is four lines long. Read the loop at the bottom: it contains no `if`,
+    and it never will.
+
+    Nothing here is graded. The three experiments ask you to hand that loop things it has never seen, and
+    each is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Naledi has bought gold. Write `class Gold(Instrument)` that takes a name, a currency, a number of ounces and a price per ounce, add one to `holdings`, and run. Do not touch the loop or the total."
+      insight: >-
+        The loop and the total were written before gold existed, and they did not change. That is what a
+        common interface buys: a new instrument is one new class, and every function that speaks only to
+        the interface accepts it. Compare that with adding a branch to four if-chains and hoping you found
+        them all.
+    - id: e2
+      prompt: "Ask for the impossible: create `Instrument(\"Mystery\", \"GBP\")` inside `try` / `except TypeError as error`, store `str(error)` in a variable called `refusal`, and print it."
+      insight: >-
+        Python refused because `market_value` is abstract. `Instrument` is a promise about what every
+        holding can do, not a thing a client can hold. The same error protects you from a subclass that
+        forgets to say how it is valued, and it arrives when the object is created, long before a report
+        could print a total with a silent zero in it.
+    - id: e3
+      prompt: "Duck typing. Write a class `SurveyedProperty` that does NOT inherit from `Instrument` but has a `name`, a `currency` and a `market_value()` method. Add one to `holdings` and run."
+      insight: >-
+        The total now includes a house that shares no ancestor with `Instrument`. Python asked only
+        whether the object could do what the loop needed. That freedom is what lets you value objects from
+        systems you do not control, and it has a price: nothing checked the class in advance, so a
+        duck-typed object with no `market_value` is discovered only when the loop reaches it.
+
+capability:
+  id: instrument_family
+  name: Instrument family
+  description: >-
+    Shares, bonds, funds, cash and whatever is bought next are valued through one interface. A new kind of
+    holding is a new class, accepted by every report without an edit, and a book of any mixture can be
+    valued in the client's own currency.
+
+debrief:
+  - who: dev
+    text: "I deleted the if-chain. All four copies of it. The valuation run is a loop with one line in the middle, and the fixed deposit is worth four hundred and three thousand six hundred pounds, which is what the bank says too."
+  - who: naledi
+    text: "I added gold on Thursday without telling you, to see what would happen. It was in the exposure report on Friday. Nobody edited anything. That is the first time a new instrument has cost me nothing."
+  - who: dev
+    text: "Tobias has been reading your classes. He says they tell him what they hold but not what type any of it is, and that a weight of five per cent and the text 5% look identical to a constructor. He is drafting a ticket."

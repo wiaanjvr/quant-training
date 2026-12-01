@@ -1,0 +1,42 @@
+id: R.a5_7_family_cash_transfer
+title: Moving cash between two family accounts
+type: review
+brief_mode: scaffolded
+npc: camille
+language: sql
+datasets: [v1/firm.db]
+concepts: [sql.acid]
+brief: |
+  Camille has a quick one. The Chen-Whitfield family want **USD 250,000.00** moved from their
+  discretionary account `ACC0020` to their advisory account `ACC0060` today, 2 November 2026, as transfer
+  `TRF-0091`. Both accounts are in US dollars.
+
+  `cash_balances (account_id, currency, balance)` holds each account's cash, with `CHECK (balance >= 0)`.
+  `cash_transfers (transfer_id, from_account, to_account, amount, transfer_date)` records every internal
+  transfer; `amount` is positive.
+
+  The money must never be in both accounts, or in neither, even for a moment and even if something fails
+  part way: the checks replay your script on copies of the database where one of the writes fails. Leave
+  nothing uncommitted. End with a query returning `account_id` and `balance` for the two accounts, ordered
+  by `account_id`.
+acceptance:
+  - "ACC0020's committed balance falls by 250,000.00 and ACC0060's rises by the same"
+  - "One committed row in `cash_transfers` for TRF-0091"
+  - "If any write fails, none of them is committed; no transaction is left open"
+  - "The script ends with the two balances, ordered by account"
+hints:
+  - "Three writes that only make sense together. What turns three statements into one unit?"
+  - "`BEGIN;` ... `COMMIT;` around an UPDATE that debits ACC0020, an UPDATE that credits ACC0060 and an INSERT into `cash_transfers`."
+  - |
+    ```sql
+    BEGIN;
+    UPDATE cash_balances SET balance = balance - 250000.00 WHERE account_id = 'ACC0020';
+    -- the credit and the transfer record
+    COMMIT;
+    ```
+    Then the SELECT, after COMMIT.
+debrief: >-
+  A transfer between a family's own accounts looks harmless, because the family's total does not change.
+  That is exactly why a half-done one is dangerous: the debit without the credit shows a quarter of a
+  million missing, and the credit without the debit shows a quarter of a million that does not exist, and
+  either could reach a statement.
