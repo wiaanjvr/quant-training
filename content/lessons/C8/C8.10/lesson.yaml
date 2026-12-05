@@ -1,0 +1,136 @@
+id: C8.10
+title: "Market regime identification"
+npc: tobias
+location: quant_lab
+estimated_minutes: 105
+
+ticket:
+  subject: Could we have known at the time?
+  summary: >-
+    By the hindsight labels the firm's index made its money in bull and calm markets and gave much back in two bear
+    spells and two bouts of high volatility. Ingrid asks whether the firm could have known which kind of market it was in
+    at the time: build a flag from what was known each day, and judge it honestly against the labels.
+  dialog:
+    - who: ingrid
+      text: "Every chart of last year has the bear market shaded in red. Nobody shaded it at the time."
+    - who: tobias
+      text: "The regime labels come from the simulation that made the prices. They are the answer key, not a signal."
+    - who: player
+      text: "Then build a flag from what was known at each close, trailing volatility and trend, and measure how late it was and how often it cried wolf."
+    - who: ingrid
+      text: "And whether it would have helped. On our market and on the other histories, with the rule fixed before we look."
+    - who: tobias
+      text: "The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: qr.regime_caveats
+    prompt: "Why can the labels in `regimes.csv` not be used as a signal in a backtest?"
+    options:
+      - "Because they are strings, not numbers"
+      - "Because they were drawn by the process that generated the whole path: a day's label reflects what the market went on to do, and nobody at the firm could have read it on the day. Using it would be look-ahead bias"
+      - "Because there are only four regimes"
+      - "Because labels change every day"
+    answer: 1
+    explain: >-
+      A label is an answer key. Real markets have none at all: a bear market is named after a fall of a certain size,
+      that is, after much of the fall has happened. The labels are useful only for judging indicators and for describing
+      a strategy afterwards.
+  - id: q2
+    type: numeric
+    concept: prob.conditional
+    prompt: >-
+      Over 721 days a flag is up on 336, of which 139 are labelled stress; 161 days are labelled stress in all. What is
+      P(stress label | flag)? Give three decimal places.
+    answer: 0.414
+    tolerance: 0.0005
+    explain: >-
+      Among flagged days, 139 of 336 are stress days: 0.414. The other direction, P(flag | stress label), is 139 / 161 =
+      0.863. Confusing the two is the classic error of conditional probability: a flag can catch most storms and still be
+      wrong most of the times it is raised.
+  - id: q3
+    type: mcq
+    concept: qr.regime_indicators
+    prompt: "Which indicator could the firm have computed at the close on 15 May 2025?"
+    options:
+      - "The standard deviation of daily returns over the 21 days centred on 15 May"
+      - "The standard deviation of the 21 daily returns ending on 15 May, and the index's level against the mean of the 63 levels ending that day"
+      - "The regime label for 15 May"
+      - "The index's return over the following month"
+    answer: 1
+    explain: >-
+      Trailing windows labelled by their last day (C8.5) use only what had happened. A centred window and a label both
+      contain the future; a forward return is the future.
+  - id: q4
+    type: mcq
+    concept: port.correlation_instability
+    prompt: >-
+      The sixty shares' average pairwise correlation is about 0.15 on bull and calm days and 0.38 on bear and
+      high-volatility days. What does that mean for a client's diversified portfolio?
+    options:
+      - "Nothing: correlation is a long-run property"
+      - "Diversification is weakest when it is most wanted: in stress the shares move together, so a portfolio's volatility rises more than its holdings' volatilities alone would suggest, and a risk estimate from calm days understates it"
+      - "That the client should hold fewer shares"
+      - "That correlations fall in crises"
+    answer: 1
+    explain: >-
+      C4.3 measured the same thing on the Okafor family's shares. Regime-conditional correlations are one of the most
+      useful descriptions a regime analysis gives, and one of the least reassuring.
+  - id: q5
+    type: mcq
+    concept: qr.regime_conditional
+    prompt: >-
+      The index returned about 3.0% a year after flagged closes and 2.7% after unflagged ones, yet switching to cash on the
+      flag halved the worst fall. How can both be true?
+    options:
+      - "One of the figures must be wrong"
+      - "The flag did not pick out worse days on average; it picked out more volatile ones. Holding cash on half the days lowered the exposure, and so the drawdown, without any ability to predict the next day's return"
+      - "Because cash earns more than shares"
+      - "Because the flag predicted the bear market exactly"
+    answer: 1
+    explain: >-
+      Risk reduction and return prediction are different claims. A rule can lower volatility and drawdown simply by being
+      out of the market part of the time; crediting it with foresight would mistake exposure for skill.
+
+explore:
+  datasets: [v1/market/index.csv, v1/market/regimes.csv, v1/market/prices.csv]
+  intro: |
+    **A flag against an answer key.** The playground computes the firm's indicators on the index (`vol`, `trend`), the
+    stress flag (volatility above 20% or a negative trend) and the hindsight `stress` labels, and
+    `precision_recall(flag, stress)` returns $P(\text{stress} \mid \text{flag})$ and $P(\text{flag} \mid \text{stress})$.
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `precision_vol_only` and `recall_vol_only` for a flag on volatility alone: `indicators[\"vol\"] > 0.20`."
+      insight: >-
+        About 0.615 and 0.497, against 0.414 and 0.863 for the firm's flag. Dropping the trend makes the flag right more
+        often when raised and blind to half the stress days. No threshold removes both kinds of error; choosing between
+        them is a decision about which mistake costs more.
+    - id: e2
+      prompt: "Create `corr_calm` and `corr_stress`: the average pairwise correlation of the sixty shares' daily returns (`prices.csv`, `pct_change`) on days labelled bull or calm, and on days labelled bear or high_volatility (the mean of the off-diagonal entries of each correlation matrix)."
+      insight: >-
+        About 0.15 and 0.38. In stress the shares move together, so diversification fades exactly when it is needed. This
+        is a hindsight description, valuable for stress tests, and it is not a signal.
+    - id: e3
+      prompt: "Create `lag_2025`: the number of days from 24 April 2025, when the second bear spell began, to the first day the firm's flag was up within it (to 22 May 2025)."
+      insight: >-
+        10 days, out of a spell of 21. Half the bear spell had passed before the flag rose. The two spells after it were
+        flagged within a day, because the flag was already up or the volatility came at once: detection lags depend on
+        how a regime arrives.
+
+capability:
+  id: regime_monitor
+  name: Regime monitor
+  description: >-
+    The firm raises a stress flag from trailing volatility and trend at each close, measures it against hindsight labels
+    by precision, recall and detection lag, and tests what cutting exposure on it would have done on its own market and
+    on alternative histories.
+
+debrief:
+  - who: ingrid
+    text: "So the flag finds the storms, a day or a week late, and cries wolf on a third of the days it is up. And it never knew the regime."
+  - who: tobias
+    text: "Which is what 'obvious only in hindsight' means once you put numbers on it."
+  - who: ingrid
+    text: "I will use it to cut exposure, not to forecast. And I will stop shading charts as if we had known."

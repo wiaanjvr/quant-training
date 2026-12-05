@@ -1,0 +1,64 @@
+id: C4.4.implement
+title: Counting what a portfolio holds
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [port.diversification, port.effective_bets]
+revisits: [prob.sum_variance, la.pca, la.explained_variance, port.portfolio_variance]
+brief: |
+  Before anyone talks to the Venters, Naledi wants the firm's diversification measures written once, as four functions
+  the client team can trust. Covariance matrices here are annualised DataFrames labelled by asset on both axes.
+
+  > **`average_variance_covariance(cov)`**: return a tuple `(average_variance, average_covariance)`: the mean of the
+  > diagonal, and the mean of the off-diagonal entries (every pair of different assets).
+  >
+  > **`diversification_curve(cov, sizes)`**: for each n in `sizes` (a list of whole numbers), the volatility of an
+  > equally weighted portfolio of n assets with the average variance and average covariance of `cov`:
+  > sqrt(average_variance / n + (1 - 1/n) x average_covariance). Return a Series indexed by n.
+  >
+  > **`effective_holdings(weights)`**: weights as a Series or array, or amounts of money, which you first scale to sum
+  > to one. Return one over the sum of the squared weights.
+  >
+  > **`effective_bets(weights, cov)`**: `weights` a Series by asset (scaled to sum to one), matched to `cov` by name.
+  > Split the portfolio's variance across the eigenvectors of `cov` (share of component k: eigenvalue times the
+  > squared projection of the weights on its eigenvector, over the portfolio variance) and return one over the sum of
+  > the squared shares.
+  >
+  > None of them may change what it is given. N.D.
+
+  Then print the Venter family's effective holdings and effective bets, from `venter_holdings.csv` (values in rand)
+  and the covariance of the monthly returns in `zar_monthly_closes.csv`, annualised by 12.
+acceptance:
+  - "An equal-weighted curve starts at the square root of the average variance for n = 1 and falls towards the square root of the average covariance"
+  - "Equal weights over n assets give n effective holdings; amounts of money give the same answer as weights"
+  - "Uncorrelated assets give effective bets equal to one over the sum of squared variance shares; one common factor gives about one bet"
+  - "The Venters: about 23.6 effective holdings and about 1.14 effective bets"
+hints:
+  - "Each measure is a short formula from the Understand tab. Which entries of the matrix are variances and which are covariances, and how many of each are there?"
+  - "`np.diag(cov)` gives the variances; the sum of all entries minus the trace, divided by n(n - 1), is the average covariance. `np.linalg.eigh` returns the eigenvalues and eigenvectors (as columns) of a symmetric matrix."
+  - "Scale weights with `w / w.sum()`. Align a weight Series to the matrix with `weights.reindex(cov.index)`. The projections of w on every eigenvector at once are `vectors.T @ w`; square them, multiply by the eigenvalues and divide by w @ cov @ w to get shares that sum to one."
+  - |
+    ```
+    average_variance_covariance(cov):
+        n = number of assets
+        average_variance = sum of diagonal / n
+        average_covariance = (sum of all entries - sum of diagonal) / (n * (n - 1))
+
+    effective_bets(weights, cov):
+        w = weights scaled to sum to one, in cov's order
+        values, vectors = eigen-decomposition of cov
+        shares = values * (vectors' w)^2 / (w' cov w)
+        return 1 / sum of shares squared
+    ```
+  - |
+    ```python
+    def effective_holdings(weights):
+        w = np.asarray(weights, dtype=float)
+        w = w / w.sum()
+        return float(1 / np.sum(w**2))
+    ```
+debrief: >-
+  Four lines of arithmetic, and between them they replace "45 shares" with three better numbers: about 24 effective
+  holdings, about one bet, and a curve whose floor is set by how much the chosen shares move together. Notice that
+  effective bets does not care about the sign of an eigenvector, because the projection is squared, and that the
+  shares sum to one only because principal components are uncorrelated: that is the property B1.9 built PCA on.

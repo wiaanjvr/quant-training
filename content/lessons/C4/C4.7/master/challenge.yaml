@@ -1,0 +1,106 @@
+id: C4.7.master
+title: "Assessment: Corvid's four per cent"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [port.capm, port.beta_estimation, port.alpha]
+revisits: [stat.coefficient_inference, stat.heteroscedasticity, stat.p_values, stat.assumption_checks]
+datasets: [v1/market/index.csv, v1/finance/yield_curves.csv]
+limits: {check_s: 4}
+brief: |
+  Corvid Dynamic Equity Fund's fact sheet: "4.0% a year ahead of the Vale & Harrow universe index since launch".
+  `corvid_nav.csv` holds its daily NAV (`date`, `nav`) from its launch on 22 May 2024; NAV returns are net of its
+  charges. Naledi's note:
+
+  > I need to answer the salesman, and I want a tool for the next fact sheet, not just this one. How you build it is
+  > up to you; this is what it must do.
+  >
+  > **`attribute_outperformance(fund_returns, market_returns, risk_free)`**: three Series of daily simple returns
+  > indexed by date, which may cover different dates and contain NaN; `risk_free` is the daily risk-free return in the
+  > fund's currency. On the dates all three share, return a dict with at least:
+  >
+  > - `"outperformance"`: the fund's average daily return minus the market's, times 252;
+  > - `"alpha"` and `"beta"`: Jensen's alpha (the intercept times 252) and beta, from the regression of the fund's
+  >   excess returns on the market's;
+  > - `"alpha_se"`: White's (HC0) standard error of the intercept, times 252;
+  > - `"market_part"`: the outperformance that market exposure alone explains, $(\beta - 1)$ times the market's
+  >   average excess return times 252.
+  >
+  > I will try it on funds whose true alpha and beta I know. Do not change what you are given.
+  >
+  > Then `FINDINGS` for Corvid, against `index.csv`, with the USD risk-free rate (the 3M yield dated $t$ over 252):
+  >
+  > - `"outperformance"`, `"alpha"`, `"alpha_se"`, `"beta"`, `"market_part"`: as above;
+  > - `"alpha_t"`: alpha over its White standard error;
+  > - `"beta_se"`: White's standard error of beta;
+  > - `"verdict"`: what the 4% is: `"skill"`, `"market exposure"` or `"cannot tell"`;
+  > - `"explanation"`: a sentence or two for the client.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there.
+acceptance:
+  - "On simulated funds with known alpha and beta, and on misaligned dates, the tool recovers both, with White standard errors"
+  - "`outperformance` equals `alpha + market_part` exactly, for any fund"
+  - "Corvid: outperformance about 0.040, beta about 1.63, alpha about -0.001 with a standard error of about 0.032"
+  - "The verdict follows from the split, not from the headline"
+hints:
+  - "The fact sheet compares Corvid with the index. The CAPM compares it with a portfolio of the index and cash that has Corvid's beta. What does the difference between those two comparisons consist of?"
+  - "Least-squares residuals average exactly zero, so the mean excess return of the fund equals a + beta times the mean excess return of the market. Subtract the market's mean excess return from both sides and the outperformance splits into alpha and (beta - 1) times the market's mean excess. Your `capm` from the Implement challenge gives alpha, beta and White's standard errors."
+  - "Align the three series first (`pd.concat(..., axis=1).dropna()`), compute everything on those same dates, and read the verdict off the split: how much of the 4.0% does market_part account for, and is alpha distinguishable from zero given its standard error?"
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.alpha
+    prompt: "What should Naledi tell the client about Corvid's 4.0% a year?"
+    options:
+      - "That Corvid's manager has added 4.0% a year of skill, and deserves a larger allocation"
+      - "That the 4.0% is almost exactly what Corvid's extra market exposure earned: a beta of about 1.63 in a market that beat cash by 6.6% a year explains 4.1%. What is left, an alpha of -0.1% a year with a standard error of 3.2%, shows no evidence of skill. The same exposure is available far more cheaply, and in a falling market it would make Corvid trail the index"
+      - "That Corvid has destroyed value, because its alpha is negative"
+      - "That the fact sheet is wrong about the 4.0%"
+    answer: 1
+    explain: >-
+      The fact sheet's arithmetic is right and its attribution is not. Outperformance = alpha + (beta - 1) x the
+      market's excess return, exactly. Here the second term is the whole story. The alpha is indistinguishable from
+      zero in either direction, which is not the same as proven to be zero.
+  - id: u2
+    type: mcq
+    concept: port.capm
+    prompt: >-
+      Corvid launched on 22 May 2024, the day after the 2024 bear market ended. A colleague proposes telling clients
+      that Corvid "can be expected to keep beating the index by about 4% a year". What is wrong with that?
+    options:
+      - "Nothing: two and a half years is a long enough record to rely on"
+      - "Corvid's 4% is beta times a market that happened to rise strongly since its launch. Its future outperformance depends on the market's future excess return, which no one knows: over the firm's full three years the index beat cash by only about 1.1% a year, at which Corvid's beta would have added about 0.7%, and in a year when the market trails cash by 10% the same beta would make it trail the index by about 6%. A record is not a forecast, and one that starts at a market low flatters every high-beta fund"
+      - "That the figure should be 4.1%, the market part"
+      - "That Corvid's alpha will turn positive as the record lengthens"
+    answer: 1
+    explain: >-
+      The CAPM split turns a headline into a conditional statement: Corvid beats the index when the market beats cash,
+      by about 0.63 times the margin, and trails it when the market does not. The launch date chose which kind of market
+      the record contains.
+  - id: u3
+    type: mcq
+    concept: port.beta_estimation
+    prompt: >-
+      Corvid's beta has a White standard error of about 0.02, and its alpha a standard error of about 3.2% a year. Why
+      is one known so precisely and the other so poorly from the same data?
+    options:
+      - "Because White's standard errors are only reliable for beta"
+      - "Beta is learned from how the fund moves with the market every day, and each of 637 days carries information about it. Alpha is the average of the residuals, and an average of noise with a 5% annual volatility shrinks only with the square root of the years: after 2.5 years its standard error is still about 5% / 1.6. Halving it would take four times as long"
+      - "Because the alpha is close to zero"
+      - "Because the market's returns are measured more accurately than the fund's"
+    answer: 1
+    explain: >-
+      This asymmetry is why sensitivities can be estimated from a few years of daily data and skill almost never can.
+      The standard error of alpha is roughly the residual volatility over the square root of the years, whatever the
+      sampling frequency: daily data does not help.
+debrief: >-
+  Corvid's 4.0% is taken apart. Its beta, 1.63 and measured to within a few hundredths, met a market that beat cash by
+  6.6% a year from the day the fund launched; that exposure explains 4.1% of outperformance, and the alpha left over,
+  -0.1% a year, has a standard error of 3.2%. The verdict is market exposure: a client could hold the index with a
+  little leverage for a fraction of the fee. Your tool passed on funds it had never seen, with misaligned dates, betas
+  far from one and residuals that widen on big days, which is what the next fact sheet will need. One caution travels
+  with it: an alpha of zero against the CAPM is the end of the market question, not of every question. Tobias's
+  small-company manager is next.

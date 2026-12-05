@@ -1,0 +1,159 @@
+id: C6.1
+title: Volatility
+npc: ingrid
+location: risk
+estimated_minutes: 85
+
+ticket:
+  subject: The figure that did not move
+  summary: >-
+    Two weeks into the most violent market of the year, the risk pack still put the equity sleeve's volatility at 15%,
+    because it averaged every day since 2023. Ingrid wants an estimate that says what volatility is now, and evidence
+    that "now" is worth knowing.
+  dialog:
+    - who: ingrid
+      text: "Look at this. The pack said fifteen per cent on the tenth of October. It said fifteen per cent two weeks later, with the market moving four per cent a day."
+    - who: player
+      text: "It is the standard deviation of every day since November 2023?"
+    - who: ingrid
+      text: "Every day, all weighted the same. A calm summer, a bear market, and a storm, averaged into one polite number."
+    - who: ingrid
+      text: "I want an estimate that reacts. And before I trust it, show me that what happened yesterday actually tells us something about tomorrow."
+    - who: ingrid
+      text: "The firm's definitions are in the C6 sheet. Build them properly; the ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: risk.ewma
+    prompt: >-
+      Yesterday's EWMA volatility (lambda = 0.94) was 12.0% a year. Today the index returns -3.0%. What is today's
+      annualised EWMA volatility, as a decimal to three places?
+    answer: 0.165
+    tolerance: 0.0005
+    explain: >-
+      Work in daily variance. Yesterday's is 0.12^2 / 252 = 0.0000571. Today's is 0.94 x 0.0000571 + 0.06 x 0.03^2 =
+      0.0001077, and the square root of 252 times that is 0.165. One bad day lifted the estimate by four and a half
+      points. Mixing annual and daily units, for example 0.94 x 0.0144 + 0.06 x 0.0009 with the annual variance, gives
+      0.117: a bad day that seems to lower the estimate.
+  - id: q2
+    type: predict
+    concept: risk.ewma
+    prompt: "How much of the EWMA's weight sits on the eleven most recent days? What does this print? Type the output exactly."
+    code: |
+      lam = 0.94
+      weights = [(1 - lam) * lam**k for k in range(1000)]
+      print(round(sum(weights[:11]), 2))
+    answer: "0.49"
+    explain: >-
+      The weights are a geometric series, so the first eleven sum to 1 - 0.94^11 = 0.494: about half the estimate comes
+      from the last eleven days, which is what a half-life of 11.2 days means. A 252-day window gives those eleven
+      days 4% of the weight.
+  - id: q3
+    type: mcq
+    concept: risk.volatility_clustering
+    prompt: >-
+      Over 782 days the index's returns have a lag-1 autocorrelation of 0.024 and its squared returns one of 0.404, with
+      a 95% band for no autocorrelation of about plus or minus 0.07. What follows?
+    options:
+      - "Returns are independent from day to day, because their own autocorrelation is inside the band"
+      - "Yesterday's direction says almost nothing about today's, but yesterday's size says a lot about today's size: returns are close to uncorrelated without being independent"
+      - "Squared returns are positive, so their autocorrelation is always large and means nothing"
+      - "Today's return can be predicted from yesterday's, because 0.404 is large"
+    answer: 1
+    explain: >-
+      Uncorrelated is weaker than independent. A large move makes another large move more likely, of either sign, so
+      |r| and r squared are autocorrelated while r is not. A series of independent draws, even positive ones, would
+      give squared-return autocorrelations inside the band. This is volatility clustering, and it is why a recent
+      volatility estimate forecasts better than a long average.
+  - id: q4
+    type: numeric
+    concept: risk.volatility_estimation
+    prompt: >-
+      On 10 October 2025 the 63-day volatility of the index was 10.59% a year. Using the standard error from lesson
+      C4.3, roughly how uncertain is it? Give the standard error as a decimal to four places.
+    answer: 0.0095
+    tolerance: 0.0001
+    explain: >-
+      SE = sigma / sqrt(2(n - 1)) = 0.1059 / sqrt(124) = 0.0095, about one percentage point. A 252-day window would
+      halve it. Precision is bought with relevance: the longer the window, the more of it describes a market that has
+      gone.
+  - id: q5
+    type: mcq
+    concept: risk.volatility_estimation
+    prompt: >-
+      On 11 December 2025 the 21-day volatility was 48.5%; on 30 January 2026 it was 8.5%, below the EWMA's 17.3%. The
+      market had been calm since mid-December. Why did the 21-day figure fall so far?
+    options:
+      - "The market had become calmer than at any time in the data"
+      - "Every day in a rolling window has equal weight until it drops out all at once: 21 business days after the spell ended, its last violent day left the window, and the figure fell as if the storm had never happened"
+      - "Because the 21-day window uses ddof=1"
+      - "Because EWMA overstates volatility after a storm"
+    answer: 1
+    explain: >-
+      A rolling window's shape is set by the calendar: big days enter and, exactly w days later, leave. EWMA lets them
+      fade, so nothing changes abruptly on the anniversary of a shock. Neither is wrong; they answer "the last month"
+      and "recent, weighted towards yesterday".
+  - id: q6
+    type: mcq
+    concept: prob.standard_deviation
+    prompt: >-
+      Annualising a daily volatility with sqrt(252) assumes daily variances add up. Volatility clusters, so squared
+      returns are strongly autocorrelated. Does that break the sqrt(252) rule?
+    options:
+      - "Yes: the rule needs independent days, and clustered days are not independent"
+      - "No: variances of a sum add when the parts are uncorrelated, and the returns themselves are close to uncorrelated (0.024); what clustering changes is how volatile the next year will be given today's conditions, and how fat the tails of multi-day returns are"
+      - "No: the rule is exact for any series"
+      - "Yes: the annual volatility is 0.404 times larger"
+    answer: 1
+    explain: >-
+      The variance of a sum is the sum of the variances plus twice the covariances, and the covariances of returns are
+      near zero. Independence is not required. Autocorrelated returns themselves (stale or smoothed prices, C4.3)
+      would break it; clustered volatility does not, on average.
+
+explore:
+  intro: |
+    **The index around 13 October 2025.** The playground computes the full-history, rolling and EWMA volatilities of
+    `index.csv` on four dates, and the autocorrelations of returns and squared returns at lags 1 to 3.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `lam = 0.97` and run again."
+      insight: >-
+        On the Monday the slower EWMA reaches 17.2% instead of 20.8%, and two weeks in 21.3% instead of 25.5%. Its
+        half-life is 22.8 days instead of 11.2: steadier, and slower to believe a change. On 30 January it still says
+        23.2%, because the storm fades from it more slowly too. Lambda is a choice between reacting and jumping.
+    - id: e2
+      prompt: "Set `window = 21` and run again."
+      insight: >-
+        The 21-day window reacts as fast as EWMA (17.3% on the Monday, 26.5% two weeks in), but on 30 January it says
+        8.5%: 21 business days after the spell ended, its days had left the window, each one all at once. A rolling
+        window's memory ends on a fixed anniversary; EWMA's fades.
+    - id: e3
+      prompt: "Create `centred`: the 21-day rolling volatility computed with `center=True` (annualised), and look at its value on 2025-10-10."
+      insight: >-
+        26.5% on the Friday before the storm, against 10.1% for the trailing window. A centred window reaches ten days
+        into the future, so on the Friday it already contains the spell. It looks prescient and is useless: on the
+        Friday nobody knew those returns. Every risk estimate dated t may use only returns up to t.
+    - id: e4
+      prompt: "Create `abs_autocorr`: a list of the lag-1 to lag-5 autocorrelations of absolute returns, `returns.abs().autocorr(k)`."
+      insight: >-
+        0.31, 0.31, 0.25, 0.18, 0.25: every one far outside the band of plus or minus 0.07. The size of a move persists
+        for days whichever way you measure it, which is the evidence that a reacting estimate is worth having.
+
+capability:
+  id: reactive_volatility
+  name: Reactive volatility
+  description: >-
+    Rolling and exponentially weighted volatility to the firm's definitions, dated by what was known when, with the
+    autocorrelation evidence for volatility clustering behind the choice.
+
+debrief:
+  - who: ingrid
+    text: "Twenty-five per cent two weeks in, where the old figure said fifteen. That is the number I needed in the room."
+  - who: ingrid
+    text: "And on the Friday it said twelve, like everything else. Good. A model that claims it saw the storm coming is lying about its inputs."
+  - who: ingrid
+    text: "From Monday the pack shows both: what volatility is now, and what it has averaged. With the date each one was known."

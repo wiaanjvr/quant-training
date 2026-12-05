@@ -1,0 +1,72 @@
+id: B5.2.apply
+title: One in a hundred, from a tenth of the paths
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.correlated_sampling, stat.importance_sampling, stat.monte_carlo_design]
+revisits: [la.cholesky, ds.numpy_vectorisation, prob.monte_carlo_error, se.reproducibility]
+datasets: [v1/finance/fund_prices.csv]
+limits: {check_s: 8}
+brief: |
+  The overnight run simulates a million one-day scenarios for the balanced sleeve, four US dollar funds with weights
+  MWEI 0.40, HAEF 0.15, SGBE 0.35 and KGLD 0.10, and reports the probability of a loss of 1.25% or more. Ingrid wants
+  the same precision from a hundred thousand paths. How you get there is yours; this is what it must do.
+
+  > The model: the funds' daily simple returns (from their NAVs in `fund_prices.csv`, net of their charges) are
+  > multivariate normal with the sample mean and sample covariance (ddof=1) of the 782 daily returns, in the column
+  > order MWEI, HAEF, SGBE, KGLD.
+  >
+  > **`scenarios(mean, cov, n, rng)`**: n one-day scenarios from that kind of model, for any number of assets, as an
+  > array of shape (n, number of assets).
+  >
+  > **`tail_probability(weights, mean, cov, loss, n, rng)`**: the probability that the portfolio's one-day return,
+  > `weights` applied to the assets' returns, is at or below `-loss`, estimated from n paths. Return a dict with
+  > `"estimate"`, `"se"` (its standard error: I will check it against the scatter of repeated runs), `"plain_se"`
+  > (what plain sampling would give at the same n, $\sqrt{\hat p(1 - \hat p)/n}$ with your estimate) and
+  > `"variance_ratio"` (`plain_se` squared over `se` squared). For losses with a probability of about 1% or rarer,
+  > the variance ratio must be at least 10. I will try other portfolios and rarer losses.
+  >
+  > Both functions take `rng` last and draw only from it. Do not change what you are given.
+  >
+  > Then `FINDINGS` for the balanced sleeve with a loss of 0.0125 and 100,000 paths from
+  > `np.random.default_rng(20261215)`: `"exact"` (the model's probability in closed form: under it the portfolio's
+  > return is itself normal), `"estimate"`, `"se"`, `"variance_ratio"`, `"plain_paths_needed"` (the plain paths that
+  > would give your standard error, using the exact probability) and `"explanation"`: a sentence or two for the
+  > partners, including what the precision does not cover.
+  >
+  > I.S.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "The model's exact probability is about 0.00943, one day in 106"
+  - "The estimate lands within a few of its own standard errors of the exact value, and the standard error matches the scatter of repeated runs"
+  - "A variance ratio of at least 10 on the balanced sleeve and on portfolios and losses you have not seen; about 39 is possible"
+  - "Scenarios reproduce the means and covariances, for any number of assets"
+hints:
+  - "Almost every plain path lands where nothing happens. Can you draw the paths somewhere more useful and still get an unbiased answer? Where, for a portfolio that is a straight line in the standard normals, is the loss most likely to happen?"
+  - "With L the Cholesky factor of the covariance, a scenario is mean + z @ L.T and the portfolio return is weights @ mean + z @ a with a = L.T @ weights. The loss region is the half-space z @ a <= -loss - weights @ mean. Draw z from a normal shifted by delta and weight each draw by exp(-delta @ z + delta @ delta / 2); the standard error is the weighted indicators' sample standard deviation over sqrt(n)."
+  - "`edge = (-loss - weights @ mean) / np.linalg.norm(a)`; `delta = edge * a / np.linalg.norm(a)`, the closest point of the loss region to the origin; `z = rng.standard_normal((n, k)) + delta`; `values = hit * np.exp(-z @ delta + delta @ delta / 2)`. The exact probability is `stats.norm.cdf((-loss - w @ mean) / np.sqrt(w @ cov @ w))`."
+  - |
+    ```
+    tail_probability(weights, mean, cov, loss, n, rng):
+        L = cholesky(cov);  a = L' weights
+        edge = (-loss - weights . mean) / |a|
+        delta = edge * a / |a|
+        z = n rows of standard normals from rng, plus delta
+        hit = (mean + z L') . weights <= -loss
+        values = hit * exp(-z . delta + |delta|^2 / 2)
+        estimate = mean of values;  se = sd(values, ddof=1) / sqrt(n)
+    ```
+  - |
+    ```python
+    def scenarios(mean, cov, n, rng):
+        L = np.linalg.cholesky(np.asarray(cov, dtype=float))
+        return np.asarray(mean, dtype=float) + rng.standard_normal((n, len(mean))) @ L.T
+    ```
+debrief: >-
+  The normal model puts a 1.25% loss for the balanced sleeve at one day in 106. A hundred thousand importance-sampled
+  paths pin that probability down with a standard error of about 0.00005, better than a million plain paths, because
+  shifting the draws to the most likely point of the loss region cuts the variance of each path by a factor of about 39.
+  The standard error was checked against forty independent runs, which is how a variance-reduction claim should be
+  checked. What the precision does not cover is the model: the sleeve's actual history shows that loss on one day in
+  60, because returns have fat tails, and that is the next question.

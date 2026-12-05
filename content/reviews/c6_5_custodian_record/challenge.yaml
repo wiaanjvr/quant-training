@@ -1,0 +1,27 @@
+id: R.c6_5_custodian_record
+title: The custodian's VaR record
+type: review
+brief_mode: specified
+npc: dev
+concepts: [risk.var_backtesting, risk.expected_shortfall]
+brief: |
+  An external bond fund's custodian sends the fund's daily 99% VaR forecasts with its returns, and claims the model is
+  "fully validated". Dev wants the firm's own check before the fund goes on the buy list.
+
+  > **`review(returns, forecasts, confidence)`**: two lists of the same length; `forecasts[i]` is the VaR (positive)
+  > that applied to the day of `returns[i]`. Return a dict: `"exceedances"` (days with a return below minus that day's
+  > forecast), `"binomial_p"` (the exact one-sided p-value for that many or more, with exceedance probability
+  > `1 - confidence` on each day), `"kupiec_p"` (Kupiec's test, $\chi^2_1$, with $0 \ln 0 = 0$), and
+  > `"mean_exceedance_loss"` (the average loss, positive, on exceedance days; 0.0 if none).
+acceptance:
+  - "Exceedances counted strictly: a return exactly at minus the VaR is not one"
+  - "Both p-values agree with scipy's binomial and chi-square distributions; no exceedances gives a defined Kupiec p-value"
+hints:
+  - "An exceedance compares each return with its own day's forecast. What distribution does the count follow under a correct model, and which tail of it is the evidence of too many?"
+  - "x = number of days with r < -VaR. Binomial: `stats.binom.sf(x - 1, n, 1 - c)`. Kupiec: -2 [(n - x) log(1 - p) + x log p - (n - x) log(1 - x/n) - x log(x/n)], each term 0 when its count is 0, then `stats.chi2.sf(lr, 1)`."
+  - "`hits = [r for r, v in zip(returns, forecasts) if r < -v]`; `x = len(hits)`; mean loss `-sum(hits) / x if x else 0.0`."
+debrief: >-
+  On this record the model was exceeded more often than 1% of days, and a binomial p-value well below 0.05 says the
+  custodian's "fully validated" was a description of the paperwork, not of the record. The mean loss on exceedance days
+  is the figure that matters for a client: it says how bad the days beyond the VaR were, which no count of exceedances
+  shows.

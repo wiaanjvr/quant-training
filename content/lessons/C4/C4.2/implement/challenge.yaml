@@ -1,0 +1,62 @@
+id: C4.2.implement
+title: Drift, rebalance, contribute
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [port.portfolio_return, port.weight_drift, port.contribution]
+revisits: [fin.portfolio_weights, la.vectors, la.matrix_multiplication]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Before any currency enters the picture, Naledi wants the firm's portfolio arithmetic in two functions that every
+  model portfolio and every client report will share.
+
+  > **`portfolio_returns(returns, targets, rebalance_dates)`**: `returns` is a DataFrame of daily simple returns in the
+  > portfolio's currency, one column per holding, dates ascending. `targets` is a Series of target weights indexed by
+  > holding; they sum to one, and their order need not match the columns. `rebalance_dates` is a collection of dates
+  > (a list, set or DatetimeIndex). The portfolio holds the targets at the close before the first date. Each day it
+  > earns the weighted sum of the holdings' returns at that morning's weights; the weights then drift with the
+  > returns, and at the close of every date in `rebalance_dates` they are reset to the targets. Return a Series of
+  > the daily portfolio returns with the same index, named `"portfolio"`.
+  >
+  > **`contributions(returns, targets, rebalance_dates)`**: the same portfolio. Return a Series indexed by holding, in
+  > the order of the columns, of each holding's contribution to the period's compound return: the money it gained
+  > over the period as a share of the starting value, so that the contributions add up exactly to the compound
+  > portfolio return.
+  >
+  > Neither may change what it is given. N.D.
+
+  Then build the balanced model (MWEI 0.55, SGBE 0.35, KGLD 0.10) in dollars over the last year, returns dated
+  2025-10-31 to 2026-10-30, rebalanced at the last date of each month in the data, from the funds' `nav` in
+  `fund_prices.csv`, and print its return for the year and the contributions.
+acceptance:
+  - "Rebalanced every day, the returns equal `returns @ targets`; never rebalanced, the year's return is the targets times each holding's own growth"
+  - "The contributions add up to the compound portfolio return, and on a single day equal weight times return"
+  - "Targets are matched to columns by name"
+  - "The balanced model lost about 0.0083 in dollars last year"
+hints:
+  - "Each day needs one thing from the past: this morning's weights. What do last night's weights and today's returns tell you about tonight's? And how much was the portfolio worth this morning, relative to the start?"
+  - "Loop over the rows: today's portfolio return is the dot product of the weights and the returns; the new weights are w * (1 + r) / (1 + r_p); reset them on a rebalance date. A holding's gain today, as a share of the starting value, is w * r times the portfolio's growth up to this morning."
+  - "Align first: `w = targets.reindex(returns.columns).to_numpy(dtype=float)`. Keep `growth = 1.0` and an array of contributions. For each date: r_p = w @ r; contributions += growth * w * r; growth *= 1 + r_p; drift the weights; if the date is a rebalance date, reset them to the aligned targets."
+  - |
+    ```
+    w = targets aligned to the columns ; growth = 1 ; contrib = zeros
+    for each date, row r:
+        r_p = w . r                       record it
+        contrib = contrib + growth * w * r
+        growth = growth * (1 + r_p)
+        w = w * (1 + r) / (1 + r_p)
+        if date in rebalance dates: w = aligned targets
+    ```
+  - |
+    ```python
+    resets = set(pd.to_datetime(list(rebalance_dates)))
+    for date, r in zip(returns.index, returns.to_numpy()):
+        r_p = float(w @ r)
+        ...
+    ```
+debrief: >-
+  The loop carries exactly two numbers from one day to the next, the weights and the growth so far, and everything
+  the firm reports follows from them. Rebalanced every day it collapses to B1.1's `returns @ targets`; never
+  rebalanced, to each holding's growth weighted by its starting weight. Anything in between needs the drift. And the
+  contributions add up because they are money, not percentages: SGBE's 2.39 points is the dollars SGBE made, over the
+  dollars the client started with, while MWEI's -3.27 points dragged the model to -0.83% for a dollar client.

@@ -1,0 +1,145 @@
+id: C5.2
+title: Minimum variance and maximum Sharpe portfolios
+npc: naledi
+location: portfolio
+estimated_minutes: 90
+
+ticket:
+  subject: Which optimal portfolio?
+  summary: >-
+    Naledi wants the two textbook answers to "what is the best portfolio" on the committee's assumptions: the
+    minimum-variance and the maximum-Sharpe portfolios under the mandate, and a measure of how far an assumption can
+    move before the maximum-Sharpe answer changes.
+  dialog:
+    - who: naledi
+      text: "Every review someone asks for the optimal portfolio, as if there were one. I want the two usual candidates done properly."
+    - who: naledi
+      text: "Minimum variance, which ignores returns altogether, and maximum Sharpe, which leans on them. Long only, of course."
+    - who: player
+      text: "And Tobias's question about Halberd?"
+    - who: naledi
+      text: "That is the point. He thinks Halberd earns its fee. I want to know how much he would have to be right by before the answer changes, and whether we could ever tell."
+    - who: naledi
+      text: "The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: opt.max_sharpe
+    prompt: >-
+      On the committee's assumptions a portfolio expects 6.0% a year with 7.5% volatility, and cash yields 3.0%. What is
+      its ex-ante Sharpe ratio? Give a decimal to two places.
+    answer: 0.4
+    tolerance: 0.005
+    explain: >-
+      (0.060 - 0.030) / 0.075 = 0.40. It is a forecast built from assumptions, annual numbers throughout, not C4.6's
+      Sharpe ratio measured on a record of daily excess returns; the two answer different questions and should never
+      be put side by side without saying which is which.
+  - id: q2
+    type: predict
+    concept: opt.max_sharpe
+    prompt: "The tangency portfolio of two uncorrelated assets. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      excess = np.array([0.04, 0.02])
+      cov = np.array([[0.04, 0.0], [0.0, 0.01]])
+      x = np.linalg.solve(cov, excess)
+      print(np.round(x / x.sum(), 3))
+    answer: "[0.333 0.667]"
+    explain: >-
+      Sigma^-1 (mu - r_f) is [0.04 / 0.04, 0.02 / 0.01] = [1, 2]; scaled to sum to one, a third and two thirds. With no
+      correlation each asset's weight is proportional to its excess return over its variance, so the calmer asset wins
+      despite the lower excess return.
+  - id: q3
+    type: mcq
+    concept: opt.min_variance
+    prompt: "What does the minimum-variance portfolio need, and what does that buy and cost?"
+    options:
+      - "Expected returns and covariances, like any optimiser"
+      - "Only the covariance matrix: errors in expected returns, the hardest inputs to estimate, cannot reach it, but it pays no attention to reward and concentrates in whatever was calm or moved against the rest"
+      - "Nothing at all: it is equal weighting"
+      - "Only expected returns"
+    answer: 1
+    explain: >-
+      Minimum variance is the one point on the frontier that does not depend on mu. That is its robustness and its
+      blindness: on these funds it holds 80% in SGBE because SGBE was calm and fell when equities rose, whatever the
+      committee expects any fund to earn.
+  - id: q4
+    type: mcq
+    concept: opt.input_sensitivity
+    prompt: >-
+      The unconstrained tangency's sensitivity matrix has -64 for MWEI's weight against HAEF's expected return. What
+      does that mean?
+    options:
+      - "A one-point rise in HAEF's expected return lowers MWEI's weight by 0.64 points"
+      - "A one-point (0.01) rise in HAEF's expected return lowers MWEI's weight by 0.64, sixty-four points of portfolio: half a point moves it by 32. Two funds that track almost the same market make Sigma nearly singular, and its inverse amplifies small differences in assumptions into huge offsetting positions"
+      - "That MWEI is 64 times riskier than HAEF"
+      - "That the optimiser has failed"
+    answer: 1
+    explain: >-
+      The derivative is dw / dmu, both decimals, so 0.01 of return times -64 is -0.64 of weight. B1.3's conditioning
+      warning in portfolio form: the optimiser treats a tiny assumed edge between near-twins as a reason to go long one
+      and short the other.
+  - id: q5
+    type: mcq
+    concept: opt.input_sensitivity
+    prompt: >-
+      Long-only, MWEI's 26.7% falls to zero if HAEF is assumed to earn 1.64 points more, and the maximum Sharpe ratio
+      changes only from 0.411 to 0.424. What should Naledi conclude?
+    options:
+      - "That HAEF is better and should replace MWEI"
+      - "That the objective is flat near its maximum: two very different portfolios score almost the same, so which one the optimiser picks is decided by an assumption it cannot know to within 2.3 points (C4.7's standard error of HAEF's alpha). The choice between them is not information"
+      - "That constraints make the optimiser stable"
+      - "That the Sharpe ratio is wrong"
+    answer: 1
+    explain: >-
+      Constraints stop the positions exploding, but where the top of the objective is flat the maximum's location still
+      moves wholesale on small input changes. The honest report shows the break-even beside the uncertainty: here the
+      break-even is 0.7 of a standard error.
+
+explore:
+  intro: |
+    **Two optimal portfolios.** The playground computes the long-only minimum-variance portfolio and the long-only
+    maximum-Sharpe portfolio (by the y-transform) with cvxpy, or the unconstrained tangency with `long_only = False`.
+    `shift` moves a fund's expected return.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `shift = {\"HAEF\": 0.0165}` and run."
+      insight: >-
+        MWEI goes from 26.7% to nothing and HAEF takes 25.5%, while the maximum Sharpe ratio moves from 0.411 to 0.425.
+        The minimum-variance portfolio does not move at all: it never looked at the expected returns.
+    - id: e2
+      prompt: "Add `\"MWEF\"` to `funds` and set `shift = {\"MWEF\": 0.004}`."
+      insight: >-
+        MWEF, the same index at a higher charge, replaces MWEI in the maximum-Sharpe portfolio on four tenths of a
+        point. And even minimum variance swaps MWEI for MWEF, on differences in their covariances too small to mean
+        anything: near-duplicates are a problem for every optimiser, not only for the one that uses returns.
+    - id: e3
+      prompt: "Set `long_only = False` (four funds, no shift)."
+      insight: >-
+        103% MWEI and -73% HAEF, Sharpe 0.50: the unconstrained tangency buys one equity fund with the other. The extra
+        0.09 of Sharpe ratio exists only on paper, in the assumed one-point difference between two funds that move together.
+    - id: e4
+      prompt: "Create `minvar_sharpe`: the ex-ante Sharpe ratio of the long-only minimum-variance portfolio on the unshifted assumptions."
+      insight: >-
+        About 0.32, against 0.41 for the maximum-Sharpe portfolio: minimum variance gives up a quarter of the ratio on
+        these assumptions, and in exchange is untouched by any error in them.
+
+capability:
+  id: optimal_portfolio_pair
+  name: Minimum-variance and maximum-Sharpe portfolios
+  description: >-
+    Long-only minimum-variance and maximum-Sharpe portfolios solved as quadratic programmes, with their sensitivity to
+    each assumption measured as break-even shifts beside the uncertainty of the assumption itself.
+
+debrief:
+  - who: naledi
+    text: "So the best portfolio swaps its equity fund if Halberd is a point and a half better than we think, and nobody can measure Halberd to within two."
+  - who: naledi
+    text: "I will show the committee the break-evens beside the standard errors. That table says more than any set of optimal weights."
+  - who: naledi
+    text: "Ingrid has been waiting for you. She wants to talk about risk, not return, and she has a 60/40 portfolio she does not like."

@@ -1,0 +1,71 @@
+id: C6.9.apply
+title: Another 2008, and a third
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [risk.historical_scenarios, risk.hypothetical_scenarios, risk.sensitivity_analysis, risk.reverse_stress]
+revisits: [risk.rate_sensitivity, risk.credit_exposure, port.correlation_instability, risk.factor_risk_model]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/index.csv, v1/market/regimes.csv,
+           v1/finance/yield_curves.csv, v1/finance/bonds.csv, v1/finance/commodities.csv, v1/finance/fund_prices.csv,
+           v1/environments/bear_prices.parquet, v1/environments/regime_change_prices.parquet,
+           v1/environments/rate_shock_prices.parquet, v1/environments/rate_shock_market.csv]
+limits: {check_s: 8}
+brief: |
+  The Iyer Family Trust (client `C025`, base currency US dollars) asked what another 2008 would do, and what it would
+  take to lose a third. `iyer_positions.csv` lists its holdings: `holding`, `kind` (`"share"`, `"bond"` or `"fund"`),
+  `currency` and `quantity` (shares, face value, or units of the gold ETC). Shares are valued at today's close, bonds at
+  their dirty value (C6.8), KGLD at its NAV, all on 30 October 2026.
+
+  > **`library_replay(values, currencies, prices, fx_rates, start, end, base)`**: `values` today's holdings in the base
+  > currency, `currencies` their currencies, `prices` a long table (`date`, `ticker`, `close`) of a history, `start` and
+  > `end` its window. Return the P&L in the base currency of replaying the window on today's holdings: every holding in
+  > `prices` moves by its close on `end` over its close on `start`, compounded with its currency's move against the
+  > base over the same dates (from `fx_rates`); holdings not in `prices` are held. Leave the inputs unchanged.
+  >
+  > Then give me `FINDINGS` (P&L as fractions of today's value, negative for a loss):
+  > - `"value"`; `"bear_pnl"` and `"turn_pnl"`: the long bear (`bear`, 2023-11-08 to 2026-02-10) and the turn
+  >   (`regime_change`, 2025-05-15 to 2026-07-16), bonds and gold held;
+  > - `"rate_shock_pnl"`: `rate_shock` from 2024-08-21 to 2025-01-08 with the bonds repriced by that window's dollar
+  >   yield changes (C7's rule: the 2-year change up to 2 years' maturity, the 10-year change from 10 years, linear in
+  >   between), gold held; and `"rate_shock_bonds"`, the bonds' part, in dollars;
+  > - `"equity_per_pct"`: the P&L in dollars for a 1% rise in the index ($\sum_i V_i\beta_i \times 0.01$, each share's
+  >   beta its OLS slope on `index.csv`'s daily return, every date); `"dv01"`: the three bonds' DV01 together;
+  > - the committee's crash, repriced in full: equities down 35% (each share by beta times the fall, in its own
+  >   currency), dollar yields down 100 bps, spreads up 250 bps for BBB and 600 for B, sterling down 15% against the
+  >   dollar, gold up 15%: `"crash_pnl"`; and `"crash_linear"`, the same scenario from the sensitivities alone;
+  > - the reverse stress for a loss of a third of the value, with four factors, the index's daily return, the daily
+  >   change in the USD 10-year government yield, sterling's daily return against the dollar and gold's daily return,
+  >   and their sample covariance on every date all four have, times the horizon: `"reverse_equity"` (the equity move
+  >   over a quarter, 63 days), `"k_quarter"`, `"k_year"` (252 days) and `"k_quarter_stress"` (the covariance from the
+  >   bear and high-volatility days of `regimes.csv` only).
+  >
+  > I.S.
+acceptance:
+  - "USD 8.10 million; the long bear costs about 41.6%, the turn 35.1% and the rate shock 29.3%, of which USD 357,181 in the bonds"
+  - "About USD 39,875 per 1% of the index; DV01 about USD 1,777"
+  - "The crash costs about 20.7% repriced and 22.6% by sensitivities"
+  - "A third in a quarter needs equities down about 58%, k about 7.4; over a year k about 3.7; on the stressed days' covariance about 4.9"
+hints:
+  - "Each figure is one of the Implement challenge's tools applied to the right inputs. Which holdings move in each scenario, which are held, and what is each factor's sensitivity in dollars per unit move?"
+  - "Replays: the move of every ticker in the window, the currency's move from usd_per_unit over the same two dates, `values * ((1 + m) * (1 + x) - 1)` for the holdings that have a move. Bonds: reprice at ytm + dy (+ the spread change) with C6.8's tools. Sensitivities: [sum(V beta), -sum(duration x value), the sterling shares' value, KGLD's value]."
+  - "For the reverse stress, build a DataFrame of the four factor series on common dates, `cov = factors.cov() * horizon`, and `reverse_stress(s, cov, value / 3)`. The stressed version keeps only the dates whose regime is bear or high_volatility."
+  - |
+    ```
+    values = shares x close x usd_per_unit, bonds x dirty / 100, KGLD x NAV
+    for each library window: library_replay(values, currencies, env prices, fx, start, end, "USD") / total
+    rate shock: + each bond's repriced change at the interpolated yield change
+    crash: shares V((1 + beta x -0.35)(1 + x) - 1); bonds repriced at ytm - 0.01 + spread; gold V x 0.15
+    ```
+  - |
+    ```python
+    usd = fx_rates.pivot(index="date", columns="currency", values="usd_per_unit").assign(USD=1.0)
+    fx_move = usd.loc[end] / usd.loc[start] / (usd.loc[end, base] / usd.loc[start, base]) - 1
+    ```
+debrief: >-
+  The trustees' two answers. Another 2008, the turn in the firm's library, would cost them about 35%; the long bear
+  about 42%, but over 27 months. The rate shock shows the diversifier failing: shares down and USD 357,000 lost on the
+  bonds as yields rose 2 to 3.5 points. The committee's crash costs about 21%, less than the sensitivities say because
+  bonds gain more than duration predicts and a share's fall compounds with sterling's. A third lost in one quarter would
+  take equities down about 58% with sterling and yields falling too: 7.4 standard deviations under the normal model,
+  4.9 on the stressed days' covariance, 3.7 over a year. The numbers name the danger: a deep, long equity bear. They do
+  not say how likely it is.

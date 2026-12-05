@@ -1,0 +1,46 @@
+id: C4.B1.part2
+title: "Part 2: The decomposition"
+type: boss
+brief_mode: open
+npc: naledi
+xp: 50
+datasets: [v1/market/index.csv, v1/finance/yield_curves.csv, v1/market/regimes.csv, v1/finance/fund_prices.csv, v1/environments/rate_shock_market.csv]
+limits: {check_s: 8}
+concepts: [port.beta_estimation, port.alpha, port.effective_bets]
+revisits: [port.treynor, port.correlation_instability, la.pca, port.fama_french]
+brief: |
+  Where the record came from. The starter holds the reference code of part 1. Naledi's specification:
+
+  > **`market_split(returns, market, risk_free)`**: daily returns of the portfolio and the market and the daily
+  > risk-free return, on the dates all three share. Regress the portfolio's excess return on the market's, with an
+  > intercept; return a dict: `"alpha"` and `"alpha_se"` (White's, both times 252), `"beta"`, `"outperformance"` (the
+  > mean daily return of portfolio minus market, times 252), `"market_part"` ($(\beta - 1)$ times the market's mean excess
+  > return times 252) and `"treynor"` (the portfolio's mean excess return times 252, over beta).
+  >
+  > **`factor_split(excess_returns, factors)`**: a portfolio's daily excess returns and a DataFrame of daily factor
+  > excess returns (any columns). On the common dates, regress on all factors at once with an intercept; return a dict:
+  > `"alpha"` and `"alpha_se"` (White's, times 252), `"loadings"` and `"contributions"` (dicts by factor name: each
+  > loading, and each loading times its factor's mean times 252) and `"r2"`.
+  >
+  > **`regime_correlation(a, b, regimes)`**: two daily return Series and a Series of regime labels, all indexed by date.
+  > Return a Series indexed by regime label: the correlation of `a` and `b` on the dates of that regime they all share.
+  >
+  > **`effective_bets(weights, cov)`**: the effective number of bets of the definitions sheet (section 5): eigen-decompose
+  > the covariance matrix, take each component's share of the portfolio's variance
+  > $p_k = \lambda_k (\mathbf{v}_k^\top\mathbf{w})^2 / \mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}$, and return $1/\sum_k p_k^2$.
+  > Weights are matched to the matrix by label.
+  >
+  > Nothing you are given may change. N.D.
+
+  Then print, for the flagship: its market split against the index, its split on `EQUITY`, `BOND` and `GOLD`, the
+  correlation of `EQUITY` with `BOND` in each regime of `regimes.csv`, and its effective number of bets from the four
+  funds' daily NAV returns (sample covariance, annualised).
+acceptance:
+  - "Market: beta about 0.50, alpha about -0.0025 (s.e. 0.0119); -0.0078 = alpha + market part of about -0.0053"
+  - "Asset classes: loadings 0.553, 0.249, 0.100; alpha about 0.0001 (s.e. 0.0037); R-squared 0.994"
+  - "EQUITY and BOND correlate between about -0.37 and -0.53 in every regime here"
+  - "Effective number of bets about 1.2, against 3.2 effective holdings"
+hints:
+  - "Three of the four functions are regressions or correlations on aligned data; the fourth is an eigen-decomposition. Which of them must give a result that adds up exactly, and what does it add up to?"
+  - "White's sandwich is B4.8's: `inv @ (g.T @ g) @ inv` with `g = X * residuals[:, None]`. For the regimes, join the three Series and `groupby` the label. `np.linalg.eigh(cov)` returns eigenvalues and eigenvectors (columns); `vecs.T @ w` gives each component's exposure."
+  - "Treynor divides the annualised mean excess return by beta. The contributions plus alpha must equal the mean excess return times 252, to rounding. In `effective_bets`, reorder the weights to the matrix's labels first: `weights.reindex(cov.index)`."

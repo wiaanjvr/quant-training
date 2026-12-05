@@ -1,0 +1,53 @@
+id: C6.4.implement
+title: Correlated scenarios, a cliff, and a cross-check
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [risk.monte_carlo_var, risk.simulation_design]
+revisits: [la.cholesky, ds.numpy_random, risk.parametric_var, se.reproducibility]
+brief: |
+  Before the Kaltenbachs' note goes anywhere near a simulation, Ingrid wants its three pieces built and proven on
+  cases where the answer is known.
+
+  > **`correlated_returns(cov, horizon, n, rng)`**: `cov` is a daily covariance matrix (a NumPy array or a DataFrame) of
+  > $k$ assets' returns. Draw `n` scenarios of `horizon`-day returns from the firm's normal model, mean zero and
+  > covariance `horizon * cov`, using its Cholesky factor (B1.6) and drawing only from `rng`, a `numpy.random.Generator`.
+  > Return a NumPy array of shape `(n, k)`. A matrix with no Cholesky factor (not positive definite) must make numpy's
+  > `np.linalg.LinAlgError` reach the caller.
+  >
+  > **`note_payoff(spot_ratio, coupon, barrier)`**: the barrier reverse convertible's payoff at maturity per unit of
+  > notional: the coupon, plus 1 if `spot_ratio` (the underlying's close over its initial fixing) is at or above
+  > `barrier`, otherwise plus `spot_ratio` itself. `spot_ratio` may be a number or a NumPy array; return the same kind.
+  >
+  > **`linear_mc_var(values, cov, horizon, confidence, n, rng)`**: the Monte Carlo VaR, a positive amount of money,
+  > of holdings worth `values` (an array, one per asset, in the order of `cov`) over `horizon` days: simulate the P&L
+  > `R @ values` and apply the C6 sheet's quantile rule.
+  >
+  > A simulated figure will be judged against the truth, allowing for simulation error. I.S.
+acceptance:
+  - "`correlated_returns` reproduces horizon x cov within sampling error, with means near zero, and the same seed gives the same draws"
+  - "`note_payoff(0.75, 0.09, 0.75)` is 1.09 and `note_payoff(0.70, 0.09, 0.75)` is 0.79; arrays work"
+  - "`linear_mc_var` converges to the parametric VaR z x sqrt(values' cov values) x sqrt(horizon)"
+hints:
+  - "A Cholesky factor turns independent standard normal draws into correlated ones. Which side of Z does the factor go on so that each row is one scenario? And how does a horizon of h days change the covariance, and so the draws?"
+  - "`L = np.linalg.cholesky(np.asarray(cov, dtype=float))`, then `np.sqrt(horizon) * rng.standard_normal((n, k)) @ L.T`. The payoff is `coupon + np.where(spot_ratio >= barrier, 1.0, spot_ratio)`. The VaR is `-np.quantile(returns @ values, 1 - confidence)`."
+  - "`np.where` returns an array even for a number: convert back with `float(...)` when the input was not an array (`np.ndim(spot_ratio) == 0`). For the VaR, call your own `correlated_returns` so that one rng feeds every draw."
+  - |
+    ```
+    correlated_returns(cov, horizon, n, rng):
+        L = cholesky(cov)                      (raises if cov is not positive definite)
+        Z = rng's standard normals, n rows by k columns
+        return sqrt(horizon) * Z @ L transposed
+    ```
+  - |
+    ```python
+    def note_payoff(spot_ratio, coupon, barrier):
+        payoff = coupon + np.where(np.asarray(spot_ratio) >= barrier, 1.0, spot_ratio)
+        return float(payoff) if np.ndim(spot_ratio) == 0 else payoff
+    ```
+debrief: >-
+  Each piece now has its proof. The draws carry the covariance they were given, scaled by the horizon, and a seed
+  reproduces them exactly; the payoff puts the barrier itself on the safe side of the cliff; and on a linear portfolio
+  the simulated VaR lands within sampling error of the parametric formula, which is the cross-check that tells you the
+  simulation is wired correctly before it is trusted with a note no formula can price. A matrix without a Cholesky
+  factor stops the simulation outright, as B1.6 warned: no set of returns can have it as their covariance.

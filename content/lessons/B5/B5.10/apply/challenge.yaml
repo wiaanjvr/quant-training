@@ -1,0 +1,73 @@
+id: B5.10.apply
+title: What shortens a listing
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.censoring, stat.survival_function]
+revisits: [stat.population_sample, stat.confidence_intervals, stat.mle]
+datasets: [v1/screening/screening.db]
+limits: {check_s: 10, cpu_s: 60, wall_s: 90}
+brief: |
+  Eleanor's second question: which characteristics shorten a company's listed life? Her note:
+
+  > I want groups compared fairly: by what we knew at the time, followed forward. How you build it is up to you;
+  > this is what it must do.
+  >
+  > **`loss_flags(filings, when)`**: `filings` as read from the `filings` table (`period_end` and `published_on`
+  > parsed as dates). For every company with at least one filing published on or before `when`, take the latest
+  > fiscal period known then and, for that period, the latest version published by then; return a boolean Series
+  > indexed by `company_id`, True where its `net_income_m` is negative (a missing figure is not a loss). Nothing
+  > published after `when` may affect the result.
+  >
+  > **`log_rank(durations, events, groups)`**: the log-rank test of equal hazards across any number of groups
+  > (labels of any kind). Return a dict: `"statistic"` (chi-square), `"df"` (groups minus one), `"p_value"`, and
+  > `"observed"` and `"expected"` (dicts from each group label to its observed and expected events). Events at a
+  > time come before censorings at that time, and an event time with a single subject at risk adds nothing to the
+  > variance.
+  >
+  > Do not change what you are given. Then `FINDINGS` for the companies listed on the landmark 30 June 2023
+  > (`listed_on` on or before it, and not delisted on or before it), followed in years (days / 365.25) to
+  > delisting or to 30 October 2026:
+  >
+  > - `"cohort"`, `"loss_makers"`: how many companies, and how many with a loss flag on the landmark;
+  > - `"delisted_loss"`, `"expected_loss"`: the loss-makers' observed and expected delistings;
+  > - `"chi2_loss"`, `"p_loss"`: the log-rank test, loss-makers against the rest;
+  > - `"survival_3y_loss"`, `"survival_3y_other"`: each group's Kaplan-Meier survival three years after the landmark;
+  > - `"chi2_sector"`, `"p_sector"`: the log-rank test across the ten sectors;
+  > - `"note"`: a sentence or two for Eleanor.
+  >
+  > E.V.
+
+  Your `"note"` is checked only for being there.
+acceptance:
+  - "`loss_flags` uses only what was published by the date, the latest period and its latest version"
+  - "`log_rank` agrees with `scipy.stats.logrank` for two groups (its z squared) and with an independent calculation for more"
+  - "Landmark: 1,877 companies, 155 loss-makers with 30 delistings against 8.0 expected (chi-square about 65.5); three-year survival about 0.819 against 0.958; sector chi-square about 6.3, p about 0.71"
+hints:
+  - "Two pieces of discipline: the groups must be defined only from what was known on the landmark, and the test compares each group's events with what the group's share of the risk set would predict at every event time. Where do restated filings come in?"
+  - "For the flags: keep filings with `published_on <= when`, sort by company, period and publication date, and take each company's last row. For the test, loop over the distinct event times, count each group's at-risk and events, and accumulate observed minus expected, and the covariance matrix with the hypergeometric factor (n - d) / (n - 1)."
+  - "With k groups, the statistic is the quadratic form of the first k - 1 entries of O - E with the inverse of the matching block of the covariance matrix: `diff @ np.linalg.solve(V[:-1, :-1], diff)`. Each event time adds `d (n - d) / (n - 1) * (diag(n_j / n) - outer(n_j, n_j) / n^2)` to V. Survival at three years is the Kaplan-Meier value at the last event time at or before 3."
+  - |
+    ```
+    log_rank(durations, events, groups):
+        levels = the distinct groups;  O, E = zeros;  V = k x k zeros
+        for each distinct event time t:
+            n = at risk;  d = events;  n_j, d_j = the same per group
+            O += d_j;  E += d n_j / n
+            V += d (n - d) / (n - 1) (diag(n_j / n) - n_j n_j' / n^2)
+        statistic = (O - E)[:-1] solved against V[:-1, :-1];  p = chi-square tail with k - 1 df
+    ```
+  - |
+    ```python
+    def loss_flags(filings, when):
+        known = filings[filings["published_on"] <= when]
+        latest = known.sort_values(["company_id", "period_end", "published_on"]).groupby("company_id").tail(1)
+        ...
+    ```
+debrief: >-
+  Measured fairly, from what the firm knew on 30 June 2023: of 1,877 listed companies, 155 had just reported a loss,
+  and 30 of them were delisted within three and a third years where 8.0 were expected if loss-makers shared everyone
+  else's hazard. The log-rank chi-square is 65.5. Their three-year survival is 0.819 against 0.958. Sector, by
+  contrast, shows nothing (chi-square 6.3 on 9 degrees of freedom). Your flags use only filings published by the
+  landmark: a restatement published later, or the next quarter's results, would have been look-ahead, and in a
+  screen that is exactly how a backtest learns to predict the past.

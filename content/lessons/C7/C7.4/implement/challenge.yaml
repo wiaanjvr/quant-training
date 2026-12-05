@@ -1,0 +1,62 @@
+id: C7.4.implement
+title: From a spread to a probability
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [fi.credit_spread, fi.spread_duration, fi.default_probability]
+revisits: [fi.spot_forward_rates, prob.conditional, prob.expectation, ds.scipy_optimize]
+datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+brief: |
+  Eleanor wants the arithmetic of credit written once, on the firm's own curves, before anyone answers the
+  adviser.
+
+  > Bring C7.3's `bootstrap_curve` and `discount_factor` and C7.1's `cash_flows` and `accrued_interest`. A `curve`
+  > below is what `bootstrap_curve` returns; `times` and `flows` are NumPy arrays from `cash_flows`.
+  >
+  > **`z_spread(dirty, times, flows, curve)`**: the continuously compounded spread s at which
+  > `sum(flows * P(times) * exp(-s * times))` equals `dirty`, P being the curve's discount factors, to within
+  > 1e-9. It may be negative.
+  >
+  > **`spread_duration(times, flows, curve, spread)`**: `-(1/P) dP/ds` at that spread, in years.
+  >
+  > **`hazard_from_spread(spread, recovery=0.4)`**: the credit triangle, `spread / (1 - recovery)`.
+  >
+  > **`default_probability(hazard, years)`**: the probability of default within `years` at a constant hazard rate.
+  >
+  > **`risky_price(times, flows, curve, hazard, recovery=0.4)`**: the price per 100 when default arrives at the
+  > constant `hazard`: survival to t is `exp(-hazard * t)`; each payment is received only if the issuer survives
+  > to its date; a default between one payment date and the next (or before the first) pays `recovery * 100` at
+  > that next date. Every amount is discounted on the curve.
+  >
+  > E.V.
+
+  For Fenland Electric's 2033 bond (VHB043), print its Z-spread, spread duration, triangle hazard and five-year
+  default probability on 30 October 2026, and its risky price at that hazard.
+acceptance:
+  - "Fenland's Z-spread over the dollar curve is about 301.7 bp; its spread duration about 5.43 years"
+  - "A 300 bp spread with 40% recovery implies a 5% hazard and a 22.1% chance of default within five years"
+  - "With zero hazard, risky_price is the government curve price; it falls as the hazard rises or recovery falls"
+  - "A bond priced above the curve has a negative Z-spread"
+hints:
+  - "Each function answers one question about the same discounted payments. Which quantity is the unknown in each, and which are given?"
+  - "`discount_factor(curve, times)` gives every payment's factor at once. The Z-spread is a root: `scipy.optimize.brentq` on a bracket such as -0.5 to 2. For the risky price, `np.exp(-hazard * times)` is the survival to each date, and the survival to the date before is the same array shifted by one, starting from 1."
+  - "z_spread: brentq on the discounted total minus the dirty price. spread_duration: the present values at that spread, weighted by time, over their sum. risky_price: payments times survival plus recovery times 100 times (survival before minus survival now), every term times the discount factor, summed."
+  - |
+    ```
+    risky_price(times, flows, curve, hazard, recovery):
+        P = discount_factor(curve, times)
+        S = exp(-hazard * times)
+        S_before = [1, S[0], S[1], ..., S[n-2]]
+        return sum(flows * P * S) + sum(recovery * 100 * P * (S_before - S))
+    ```
+  - |
+    ```python
+    def z_spread(dirty, times, flows, curve):
+        discounted = flows * discount_factor(curve, times)
+        return brentq(lambda s: (discounted * np.exp(-s * times)).sum() - dirty, -0.5, 2.0, xtol=1e-15)
+    ```
+debrief: >-
+  Fenland's 301.7 basis points becomes a 5.0% hazard and a 22% five-year default probability, under a 40% recovery
+  you can now see and change. Two ideas from B3 did the work: survival is conditional, so probabilities compound
+  rather than add, and a price is a discounted expectation over what can happen. Spread duration, 5.43 years, is
+  the sensitivity a risk report needs when the issuer's fortunes, not the government curve, move the price.

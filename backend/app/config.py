@@ -28,4 +28,4 @@ DEBUG = os.environ.get("QUANTUM_DEBUG", "0") == "1"
 
 # The libraries player code may import, by the module that unlocks them. The sandbox
 # environment only has what is listed in sandbox/requirements.txt installed.
-SANDBOX_LIBRARIES = ["numpy", "pandas", "scipy", "matplotlib", "seaborn", "plotly", "polars", "pyarrow", "pydantic", "pytest"]
+SANDBOX_LIBRARIES = ["numpy", "pandas", "scipy", "matplotlib", "seaborn", "plotly", "polars", "pyarrow", "pydantic", "pytest", "cvxpy"]

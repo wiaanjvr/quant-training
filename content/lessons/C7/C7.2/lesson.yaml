@@ -1,0 +1,162 @@
+id: C7.2
+title: "Duration, convexity and interest rate sensitivity"
+npc: naledi
+location: markets
+estimated_minutes: 90
+
+ticket:
+  subject: What a one-point rise would cost each family
+  summary: >-
+    The Whitcombes, a retired couple, live on a ladder of sterling bonds that would lose almost ten per cent in
+    the firm's rate-shock scenario. Camille wants every bond-holding family told, before it happens, what a rise
+    in rates would cost them, and Naledi wants the estimate tested against the scenario's real move of about four points.
+  dialog:
+    - who: naledi
+      text: "Camille has had a frightened letter from the Whitcombes. Retired, living on a ladder of gilts and sterling bonds."
+    - who: naledi
+      text: "In our rate-shock scenario their ladder loses almost ten per cent. They had been told it was the safe part."
+    - who: player
+      text: "Safe from default, perhaps. Not from rates."
+    - who: naledi
+      text: "Exactly. Camille wants every family with bonds told, before it happens, what a one-point rise would cost them. In money, not in jargon."
+    - who: naledi
+      text: "And I want to know how far to trust the shortcut when the move is three or four points, not one. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fi.macaulay_duration
+    prompt: >-
+      A bond pays 5 in one year and 105 in two years, and yields 5% compounded once a year, so it is priced at
+      100. What is its Macaulay duration in years? Give two decimal places.
+    answer: 1.95
+    tolerance: 0.005
+    explain: >-
+      The present values are 5 / 1.05 = 4.762 and 105 / 1.05^2 = 95.238. Weighting each payment's time by its
+      share of the price: (1 x 4.762 + 2 x 95.238) / 100 = 1.95 years. The coupon pulls the average a little
+      ahead of the maturity; a zero-coupon bond's duration would be exactly 2.
+  - id: q2
+    type: predict
+    concept: fi.macaulay_duration
+    prompt: "A 30-year zero-coupon bond at a 4% yield, compounded twice a year. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      t = np.array([30.0])               # one payment, in 30 years
+      cf = np.array([100.0])
+      pv = cf * (1 + 0.04 / 2) ** (-2 * t)
+      print(round(float((t * pv).sum() / pv.sum()), 4))
+    answer: "30.0"
+    explain: >-
+      With one payment, the present-value-weighted average time is that payment's time, whatever the yield:
+      30.0. A zero-coupon bond's Macaulay duration is its maturity. Every coupon paid before maturity shortens
+      it, which is why the 30-year 3.75% gilt (VHB022) has a duration of 18.4 years.
+  - id: q3
+    type: mcq
+    concept: fi.modified_duration
+    prompt: "The Whitcombes' ladder has a DV01 of GBP 467. What does that mean?"
+    options:
+      - "The ladder earns GBP 467 of interest a day"
+      - "If every yield on the ladder rises by one basis point, its value falls by about GBP 467; for small moves the change scales with the move"
+      - "The ladder loses GBP 467 every year that rates stay where they are"
+      - "The ladder's value rises by GBP 467 when yields rise by one basis point"
+    answer: 1
+    explain: >-
+      DV01, the dollar value of a basis point (in any currency), is modified duration times value times 0.0001.
+      It is a slope: about GBP 467 per basis point near today's yields, so roughly GBP 46,700 for a one-point
+      rise. The repriced loss is GBP 45,923; the difference is convexity, the curve bending away from its
+      tangent.
+  - id: q4
+    type: numeric
+    concept: fi.duration_approximation
+    prompt: >-
+      A bond has a modified duration of 7.5 and a convexity of 70. Estimate the proportional change in its price
+      if its yield rises by one percentage point, to second order. Give a decimal to four places.
+    answer: -0.0715
+    tolerance: 0.00005
+    explain: >-
+      -7.5 x 0.01 + 0.5 x 70 x 0.01^2 = -0.075 + 0.0035 = -0.0715. The first term is the tangent; the second
+      adds back the curvature, which is always positive for an ordinary bond, so a rise costs a little less and a
+      fall gains a little more than duration alone says.
+  - id: q5
+    type: mcq
+    concept: fi.modified_duration
+    prompt: >-
+      The Sinclair Trust's account has a value-weighted modified duration of 12.3. Which assumption does the
+      statement "a one-point rise costs about 12.3%" quietly make?
+    options:
+      - "That the gilts are held to maturity"
+      - "That every bond's yield rises by the same amount; if short and long yields move differently, value-weighted duration no longer describes the account"
+      - "That coupons are reinvested"
+      - "That the account is in sterling"
+    answer: 1
+    explain: >-
+      Value-weighted modified duration is the account's sensitivity to one common shift in all its yields. Real
+      moves are rarely parallel: in the firm's rate-shock scenario, two-year yields rose more than ten-year ones in
+      every currency. Lesson C7.3 measures sensitivity to each part of the curve separately.
+  - id: q6
+    type: mcq
+    concept: fi.convexity
+    prompt: "In the rate-shock scenario, duration alone puts the Sinclair Trust's loss at 48% and full repricing at 35%. Why is the estimate so far out?"
+    options:
+      - "The repricing is wrong: the duration estimate is exact"
+      - "Duration is the slope at today's yield. For a four-point rise on bonds with long durations the price curve bends a long way from its tangent, so the straight-line estimate overstates the loss; convexity recovers most of the gap"
+      - "Because gilts pay coupons twice a year"
+      - "Because the trust's bonds default in the scenario"
+    answer: 1
+    explain: >-
+      The error of a first-order estimate grows with the square of the move and with convexity, and long bonds
+      have both long durations and large convexities. Adding the convexity term brings the estimate to 31%, four
+      points from the repriced 35%: the third-order error, which grows with the cube of the move. For a move this
+      large, reprice.
+
+explore:
+  intro: |
+    **A ladder, a long bond and a shortcut.** The playground prices the Whitcombes' ladder and the 1.5% gilt of
+    2046 at their yields on 30 October 2026, computes each bond's Macaulay and modified duration and convexity
+    as weighted sums of its cash flows, and compares the duration estimates of a yield rise with full
+    repricing.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/bonds.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `shift = 0.04`, the rise in sterling two-year yields in the firm's rate-shock scenario, and run again. Compare the three columns for the gilt."
+      insight: >-
+        Repriced, the gilt loses 45.7%; duration alone says 64.7%, and duration with convexity 40.4%. For a
+        one-point move both estimates were within a point and a half; for four points the tangent is useless and
+        even the parabola is five points out. The shortcut is local, and a stress test is not.
+    - id: e2
+      prompt: "Create `zero_duration`: the Macaulay duration of a 30-year zero-coupon bond at a 4% yield, using `measures` with one payment of 100 at 30 years."
+      insight: >-
+        Exactly 30.0, whatever the yield. With one payment, the weighted average time is that payment's time.
+        Coupons arrive earlier and pull the average forward, which is why the 30-year gilt of 2057 has a duration
+        of only 18.4 years.
+    - id: e3
+      prompt: "Create `ladder_dv01`: the Whitcombes' ladder's loss in pounds for a one basis point rise in every yield, from the modified durations and values the playground computes."
+      insight: >-
+        About GBP 467 a basis point: the sum of each holding's modified duration times its value times 0.0001.
+        DV01s add across holdings, which is why risk desks quote them: GBP 467 per basis point means roughly GBP
+        46,700 for a one-point rise.
+    - id: e4
+      prompt: "Move `settle` a year on, to `\"2027-10-29\"`, keep the gilt's yield unchanged, and run. What happened to its Macaulay duration?"
+      insight: >-
+        It fell from 16.47 to 15.81 years: less than a whole year, because the coupons paid in between were a
+        small part of the value. Duration shortens as a bond ages, so an account's rate risk drifts without anyone
+        trading, and last year's figure is not this year's.
+
+capability:
+  id: rate_sensitivity_letters
+  name: Rate sensitivity for every family
+  description: >-
+    Macaulay and modified duration, DV01 and convexity for every bond and every family's account, the cost of a
+    one-point rise in money, and the duration estimate tested against full repricing in the scenario's real
+    rate shock of about four points.
+
+debrief:
+  - who: naledi
+    text: "Every family has its number now. The Whitcombes lose about GBP 46,000 for a one-point rise, and they can see why: a short ladder, about two and a half years of duration."
+  - who: naledi
+    text: "The Sinclair gilts are the opposite. Twelve years of duration, and in a four-point shock the shortcut is out by thirteen points unless you add convexity."
+  - who: naledi
+    text: "Camille's letters give the one-point figure and say plainly that a large move needs repricing. Ingrid has asked for your stress report every quarter."

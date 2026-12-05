@@ -1,0 +1,62 @@
+id: C7.8.implement
+title: Five Greeks, two ways
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.delta_gamma, deriv.vega_theta_rho, deriv.greeks_numerical]
+revisits: [deriv.black_scholes, calc.partial_derivatives, calc.numerical_diff]
+brief: |
+  Eleanor wants every Greek the firm reports computed by formula and checked by finite differences, on one set of units.
+
+  > Arguments as in C7.7's `black_scholes(kind, spot, strike, years, rate, vol, income=0.0)`, which you bring. Every
+  > Greek is a plain derivative: **delta** dV/dS, **gamma** d2V/dS2, **vega** dV/dvol per 1.00 of volatility, **theta**
+  > the change in value per year of calendar time passing (dV/dt = -dV/dyears), **rho** dV/drate per 1.00 of rate.
+  >
+  > **`greeks(kind, spot, strike, years, rate, vol, income=0.0)`**: a dict with the keys `"delta"`, `"gamma"`,
+  > `"vega"`, `"theta"` and `"rho"`, by the Black-Scholes-Merton formulas.
+  >
+  > **`finite_difference_greeks(kind, spot, strike, years, rate, vol, h=1e-4, income=0.0)`**: the same dict by central
+  > differences of `black_scholes`: spot bumped up and down by `h * spot` (gamma from the second difference with the
+  > unbumped price), vol and rate each by `h`, and `years` by `h` (theta is minus the derivative with respect to
+  > `years`).
+  >
+  > **`position_greeks(legs, spot, years, rate, vol)`**: `legs` as in C7.6, dicts with `"kind"` (`"call"`, `"put"` or
+  > `"share"`), `"strike"` and `"quantity"`. The dict of the five Greeks of the whole position, no income; a share has a
+  > delta of 1 and no other Greek.
+  >
+  > Do not change the legs. E.V.
+
+  Print the Greeks of Isobel's position per share on 30 October 2026: one share, a long 32 put and a short 50 call, spot
+  46.14, `years = 650 / 365`, rate 0.025388, vol 0.4549.
+acceptance:
+  - "A call's delta less the put's with the same strike is e^{-qT}; their gammas and vegas are equal"
+  - "With h = 1e-4 every finite-difference Greek agrees with its formula to about one part in a million"
+  - "Isobel's position has a delta of about 0.2396 per share on 30 October"
+  - "The legs are left as they were given"
+hints:
+  - "Each Greek is a partial derivative of the Black-Scholes price: hold every other input still and ask how fast the price moves. Which inputs enter through d1 and d2, and which also appear outside them?"
+  - "With phi the normal density: call delta e^{-qT} N(d1), put delta -e^{-qT} N(-d1); gamma e^{-qT} phi(d1) / (S vol sqrt T); vega S e^{-qT} phi(d1) sqrt T; call rho K T e^{-rT} N(d2), put rho -K T e^{-rT} N(-d2); call theta -S e^{-qT} phi(d1) vol / (2 sqrt T) - r K e^{-rT} N(d2) + q S e^{-qT} N(d1)."
+  - "greeks: d1 and d2 once, then the five formulas by kind. finite_difference_greeks: price at spot (1 +- h), vol +- h, rate +- h and years +- h, and take (up - down) / (2 step); gamma is (up - 2 mid + down) / (h spot)^2. position_greeks: add quantity times each leg's Greeks, with a share contributing a delta of one."
+  - |
+    ```
+    dS = h * S
+    delta = (V(S + dS) - V(S - dS)) / (2 dS);  gamma = (V(S + dS) - 2 V(S) + V(S - dS)) / dS^2
+    vega = (V(vol + h) - V(vol - h)) / (2h);  rho = (V(r + h) - V(r - h)) / (2h)
+    theta = -(V(T + h) - V(T - h)) / (2h)
+    ```
+  - |
+    ```python
+    def greeks(kind, spot, strike, years, rate, vol, income=0.0):
+        root = math.sqrt(years)
+        d1 = (math.log(spot / strike) + (rate - income + vol**2 / 2) * years) / (vol * root)
+        d2 = d1 - vol * root
+        carry, disc, density = math.exp(-income * years), math.exp(-rate * years), norm.pdf(d1)
+        gamma = carry * density / (spot * vol * root)
+        vega = spot * carry * density * root
+        ...
+    ```
+debrief: >-
+  The formulas and the bumps agree to about a millionth, which is the evidence that both are right. The units are the
+  firm's from now on: per unit of spot, volatility and rate, and per year of time, with points and days only for display.
+  Isobel's position on 30 October: a delta of 0.2396, short gamma and vega, long theta. Each number says how the position
+  moves when one thing changes; none says which thing will.

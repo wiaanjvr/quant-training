@@ -1,0 +1,158 @@
+id: C5.8
+title: Rebalancing
+npc: naledi
+location: portfolio
+estimated_minutes: 95
+
+ticket:
+  subject: Whenever they remember
+  summary: >-
+    Advisers rebalance client portfolios whenever they remember to. Naledi wants one firm-wide policy, calendar or
+    tolerance band, and evidence for how often and how far portfolios should be allowed to drift: costed by the firm's
+    reference rules, on the firm's history and on histories it could equally have had.
+  dialog:
+    - who: naledi
+      text: "I pulled the trade logs. One adviser rebalances every month, another every March, and two of them only when a client complains."
+    - who: naledi
+      text: "The model portfolios say monthly. Nobody can tell me why monthly, or what it costs."
+    - who: player
+      text: "Two things to measure, then: what each rule costs a year, and how far it lets a portfolio drift from the mix the client chose."
+    - who: naledi
+      text: "And measured the way the firm's reference measures it, so that nobody can argue about the arithmetic. Then on more than one history."
+    - who: naledi
+      text: "The four models with three years of history are on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: port.weight_drift
+    prompt: >-
+      A 60/40 portfolio starts the month at its targets. Equities rise 10% and bonds are flat. What is the equity weight
+      at the end of the month? Give a decimal to four places.
+    answer: 0.6226
+    tolerance: 0.00005
+    explain: >-
+      Equities grow to 0.66 and bonds stay at 0.40, so the portfolio is worth 1.06 and equities are 0.66 / 1.06 = 0.6226:
+      2.3 points above target. With a 2% tolerance band that breaches; with a 5% band it does not. Weights drift with
+      relative returns (C4.2), and a policy decides when the drift has gone far enough to pay for a trade.
+  - id: q2
+    type: predict
+    concept: opt.no_trade_region
+    prompt: "Trading to the edge of a 2% band against trading back to the target. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      t = np.array([0.60, 0.40])
+      w = np.array([0.66, 0.34])
+      band = 0.02
+      edge = t + (w - t) * band / np.abs(w - t).max()
+      print(round(float(np.abs(edge - w).sum()), 2), round(float(np.abs(t - w).sum()), 2))
+    answer: "0.08 0.12"
+    explain: >-
+      The edge is 0.62 / 0.38: the deviation scaled back until it equals the band. Getting there trades 0.08 of the
+      portfolio; going all the way to the target trades 0.12. With proportional costs every unit traded costs the same, so
+      stopping at the edge of the no-trade region buys the same protection, staying within the band, for two-thirds of
+      the turnover here and much less over time.
+  - id: q3
+    type: mcq
+    concept: opt.rebalancing_simulation
+    prompt: "In the firm's reference, the turnover of a rebalance is measured against which weights, and why?"
+    options:
+      - "Against the targets, because that is where the portfolio is supposed to be"
+      - "Against the weights as they have drifted by the close of the decision day, because that is what the portfolio actually holds: the trade is the difference between what it holds and what it will hold. Measuring against the targets would make every calendar rebalance look free"
+      - "Against the previous day's weights"
+      - "Against equal weights"
+    answer: 1
+    explain: >-
+      A rebalance buys and sells the gap between the drifted holdings and the new weights. If the portfolio is already at
+      its targets that gap is zero and the trade costs nothing; after a month of drift it is a few points. Daily
+      rebalancing pays to trade back each day's drift, which is why it is not free either.
+  - id: q4
+    type: mcq
+    concept: stat.block_bootstrap
+    prompt: "To judge a policy on histories other than the one that happened, why resample blocks of 21 days rather than single days?"
+    options:
+      - "It is faster"
+      - "Drift is a sum of returns over weeks and months: a run of equity gains is what pushes a portfolio out of its band. Resampling single days destroys those runs and the volatility clustering around them, so it would understate drift; blocks keep the short-run dependence while still producing new histories"
+      - "Because 21 is the number of funds"
+      - "Because single days would include weekends"
+    answer: 1
+    explain: >-
+      A band policy reacts to accumulated drift, so the dependence between neighbouring days matters (B4.9). Blocks of
+      about a month keep it; a circular bootstrap lets a block wrap from the end of the data to the start, so that every
+      day is equally likely to be drawn.
+  - id: q5
+    type: mcq
+    concept: opt.calendar_threshold
+    prompt: >-
+      Over three years the growth model's 5% band never triggered, while its monthly calendar traded 35 times. What
+      should Naledi conclude?
+    options:
+      - "That the band policy is broken"
+      - "That, for a portfolio that is 85% one fund, drift rarely moves any weight five points, so a band spends nothing while monthly rebalancing pays to trade back small drifts every month; the band's tracking error of 0.24% is the price. On a different history, with a sharper equity move, the band would trade"
+      - "That growth portfolios never need rebalancing"
+      - "That monthly rebalancing is safer"
+    answer: 1
+    explain: >-
+      A calendar policy trades whether or not anything has drifted far; a band trades only when something has. Which is
+      better is a question of cost against drift, and three years of one history is a small sample of the drifts a
+      portfolio can meet.
+  - id: q6
+    type: numeric
+    concept: port.twr
+    prompt: >-
+      A simulated portfolio's net returns on three days are 1.0%, -2.0% and 1.5%, with no money paid in or out. What is
+      its return over the three days? Give a decimal to five places.
+    answer: 0.00465
+    tolerance: 0.000005
+    explain: >-
+      Daily returns compound: 1.010 x 0.980 x 1.015 - 1 = 0.004647, about 0.465%. Adding them gives 0.5%, which is
+      wrong: the second day's loss falls on a larger amount than the first day's gain was earned on. With no external
+      flows the compounded series is the time-weighted return (C4.1), which is why a simulation's net returns can be
+      chained into a growth path at all.
+
+explore:
+  intro: |
+    **One rule, measured.** The playground simulates a model portfolio under your `policy` by the firm's reference rules
+    (bought at the targets before the first day, costs paid from cash, decisions effective the next day) and prints the
+    annual cost, the tracking error against the targets rebalanced daily, the number of trades, the turnover a year and
+    the loss, cost plus $\tfrac{\delta}{2}\,\text{TE}^2$ with $\delta = 4$.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `policy = {\"kind\": \"band\", \"band\": 0.05, \"to\": \"target\"}` and run."
+      insight: >-
+        Four trades in three years instead of 35, and the cost falls from 2.79 to 1.33 bp a year, while the tracking
+        error rises from 0.23% to 0.43%. A band trades only when drift has gone far, and then trades a lot.
+    - id: e2
+      prompt: "Now set `\"to\": \"edge\"`."
+      insight: >-
+        Six trades, but a turnover of 0.008 a year instead of 0.133 and a cost of 0.08 bp: each trade only pushes the
+        portfolio back inside the band. The tracking error barely moves (0.47%). That is the no-trade region at work.
+    - id: e3
+      prompt: "Back to monthly; set `cost_bps = 50`."
+      insight: >-
+        Monthly rebalancing now costs about 14 bp a year for the same 0.23% tracking error. Costs scale the whole
+        trade-off, and with dearer instruments the case for a wide band traded to its edge gets stronger.
+    - id: e4
+      prompt: "Set `cost_bps = 10`, `model = \"growth\"` and a 5% band."
+      insight: >-
+        No trades at all in three years: a portfolio that is 85% one fund rarely drifts five points. Its tracking error
+        against the daily-rebalanced targets is 0.24% with no trading; a 2% band to target trades four times.
+
+capability:
+  id: rebalancing_policy_lab
+  name: Rebalancing policy lab
+  description: >-
+    Calendar and tolerance-band policies, traded to target or to the edge of the band, simulated by the firm's reference
+    rules and compared on cost, drift and a single loss, on the firm's history and over block-bootstrap histories.
+
+debrief:
+  - who: naledi
+    text: "A five per cent band, traded only to its edge. A fraction of a basis point a year, and the drift stays inside half a point."
+  - who: naledi
+    text: "I will put it to the committee as a policy with its evidence, and with the paragraph about what three years cannot show."
+  - who: naledi
+    text: "Now the hard part: seventy-two accounts, every day, each with its own mandate and its own lots. That needs an engine."

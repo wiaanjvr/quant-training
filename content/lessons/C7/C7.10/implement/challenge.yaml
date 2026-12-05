@@ -1,0 +1,65 @@
+id: C7.10.implement
+title: The hedger's toolkit
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.delta_hedging, deriv.duration_hedging, deriv.hedge_cost]
+revisits: [deriv.delta_gamma, fi.modified_duration, se.reproducibility]
+brief: |
+  Eleanor wants one set of hedging tools, used the same way for every family.
+
+  > **`simulate_paths(spot, years, drift, vol, steps, n, rng)`**: `n` price paths of geometric Brownian motion with the
+  > real-world `drift` and `vol` (both annual, continuously compounded), at `steps` equal steps of `years / steps`, as an
+  > array of shape `(n, steps + 1)` whose first column is `spot`. Draw only from `rng`.
+  >
+  > **`delta_hedge_error(times, spots, kind, strike, rate, vol, every=1)`**: the hedging error of a **sold** European
+  > option. `times` are years from the first row (`times[0] = 0`, expiry `times[-1]`); `spots` is one path (1-D) or many
+  > (2-D, one path per row). The rule, for each path:
+  > - at row 0, sell the option at its Black-Scholes price (no income) at `vol`, buy its delta in the underlying, and keep
+  >   the rest, which may be negative, in cash;
+  > - from each row to the next, cash grows by `exp(rate x (t_i - t_{i-1}))`;
+  > - at every row `i` with `i % every == 0` before the last, trade the underlying to the delta at that row's spot and
+  >   remaining time `times[-1] - times[i]`;
+  > - at the last row, sell the holding at that row's spot and pay the option's payoff.
+  >
+  > The error is the cash left: a float for one path, an array for many.
+  >
+  > **`hedge_face(position_dv01, hedge_dv01_per_100)`**: the face value of a hedge bond to **sell** so that the DV01s
+  > cancel.
+  >
+  > **`breakeven_fall(spot, strike, premium)`**: the fall over the life of a protective put, as a decimal, beyond which the
+  > put has paid back its premium: `1 - (strike - premium) / spot`.
+  >
+  > **`annual_cost(premium, spot, years)`**: the premium as a fraction of the spot, per year.
+  >
+  > E.V.
+acceptance:
+  - "Paths start at the spot and grow at the drift on average"
+  - "Interest accrues over every gap between rows, even or uneven, and each delta uses the time remaining"
+  - "The error of many paths is the error of each path, computed at once"
+  - "USD 5,129 a basis point against a bond with 0.1707 per 100 needs about USD 3,004,687 face"
+hints:
+  - "A seller who is perfectly hedged ends with nothing: the premium and the hedge's gains pay the payoff exactly. Follow the cash: what comes in at the start, what each rebalancing costs, what interest does, and what goes out at the end."
+  - "Vectorise over paths: with `spots` as a 2-D array, `spots[:, i]` is every path's price at row i, and `norm.cdf` works on arrays. `np.atleast_2d` turns one path into one row. Delta is N(d1) for a call and N(d1) - 1 for a put."
+  - "Start with cash = premium - delta x spot. Loop over the rows: grow the cash, then, if the row is a rebalancing row before the last, pay (new delta - old delta) x spot. At the end add the holding's value at the last spot and subtract the payoff. Return a float when one path was given."
+  - |
+    ```
+    premium, held = bs(kind, S0, K, T, r, vol), delta(kind, S0, K, T, r, vol)
+    cash = premium - held * S0
+    for i in 1 .. last:
+        cash *= exp(r (t_i - t_{i-1}))
+        if i < last and i % every == 0: new = delta(at S_i, T - t_i); cash -= (new - held) S_i; held = new
+    error = cash + held S_last - payoff(S_last)
+    ```
+  - |
+    ```python
+    def simulate_paths(spot, years, drift, vol, steps, n, rng):
+        dt = years / steps
+        steps_up = (drift - vol**2 / 2) * dt + vol * np.sqrt(dt) * rng.standard_normal((n, steps))
+        return spot * np.exp(np.hstack([np.zeros((n, 1)), np.cumsum(steps_up, axis=1)]))
+    ```
+debrief: >-
+  The toolkit is small and covers every hedge in the lesson: simulated paths, the cash of a delta hedge followed step by
+  step, the face of a DV01 hedge, and two honest descriptions of what a put costs. The hedging error is the number a
+  dealer watches: on average zero when the price was right, and spread by every interval between rebalancings and every
+  point of volatility the price did not assume.

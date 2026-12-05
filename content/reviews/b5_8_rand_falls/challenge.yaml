@@ -1,0 +1,30 @@
+id: R.b5_8_rand_falls
+title: A once-a-decade fall in the rand
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.peaks_over_threshold, stat.tail_index]
+datasets: [v1/market/fx_rates.csv]
+brief: |
+  A South African client holds dollar assets and asks Dev how far the rand can fall against the dollar in a single
+  day, once a decade. Dev has three years of daily rates.
+
+  > **`once_in(losses, years, q_threshold=0.95)`**: take the threshold at the `q_threshold` quantile of `losses`
+  > (`np.quantile`), fit a generalised Pareto distribution to the exceedances strictly above it with
+  > `stats.genpareto.fit(y, floc=0)` (its `c` is the shape xi), and return the value at risk at
+  > $q = 1 - 1/(252 \times \text{years})$:
+  > $u + \frac{\sigma}{\xi}\left[\left(\frac{n}{N_u}(1 - q)\right)^{-\xi} - 1\right]$. A float.
+  >
+  > Then print it for ten years, for the rand's daily losses against the dollar: minus the daily simple returns of
+  > ZAR's `usd_per_unit` in `fx_rates.csv`. D.R.
+acceptance:
+  - "A once-a-decade daily fall of about 0.0356, against a worst day in the data of 0.0298"
+hints:
+  - "The value at risk comes from two pieces: how often the threshold is exceeded (from the data) and how far beyond it the tail reaches (from the fitted GPD). Which counts go into the first?"
+  - "`u = np.quantile(x, q_threshold)`; `y = x[x > u] - u`; `xi, _, sigma = stats.genpareto.fit(y, floc=0)`; n is the number of losses and N_u the number of exceedances."
+  - "`q = 1 - 1 / (252 * years)`; return `u + sigma / xi * ((len(x) / len(y) * (1 - q)) ** (-xi) - 1)`."
+debrief: >-
+  About 3.6% in a day, once a decade, against a worst day of 3.0% in three years. The fitted shape is slightly
+  negative (about -0.09), a tail with an end point, but with 40 exceedances its standard error is near 0.3, so a
+  fat tail is just as consistent with the data. Dev should give the client the figure with that caveat, and a
+  stress test at 5% or more.

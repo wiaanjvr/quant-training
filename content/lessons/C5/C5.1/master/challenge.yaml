@@ -1,0 +1,99 @@
+id: C5.1.master
+title: "Assessment: five models as five risk budgets"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.risk_aversion, opt.mvo_formulation, opt.quadratic_programming]
+revisits: [calc.lagrange_multipliers, calc.constrained_solvers, port.mean_variance, la.covariance_matrix]
+datasets: [v1/finance/fund_prices.csv]
+limits: {check_s: 12, run_s: 20}
+brief: |
+  Naledi wants to restate the five model portfolios (C4's definitions sheet) as risk budgets: for each model's
+  volatility, the most expected return the committee's assumptions allow under the mandate, **with cash available**.
+  Cash earns the latest USD 3M yield, 0.03303 a year (`rf`), has no volatility and moves with nothing, and the firm never
+  borrows for a client, so cash is at least zero; the funds stay long-only and capped. Base currency USD; expected
+  returns from `capital_market_assumptions.csv`; covariance 252 times the sample covariance of the daily NAV returns
+  in `fund_prices.csv`.
+
+  > **`efficient_table(mu, cov, rf, vols, cap=1.0)`**: `mu` and `cov` for the risky assets (any order), `rf` cash's
+  > return, `vols` a list of positive volatility ceilings. One row per ceiling, indexed by the ceilings in the order
+  > given, with one column per asset in `mu`'s order, then `"CASH"`, then `"expected_return"` and `"risk_aversion"`.
+  > Each row is the fully invested portfolio (cash included) with the highest expected return and volatility at most
+  > that ceiling, every asset between 0 and `cap`, cash between 0 and 1. `"risk_aversion"` is twice the ceiling's
+  > multiplier: the $\delta$ at which the row is the utility optimum, zero when the ceiling is slack. Every constraint
+  > to within 1e-6; no row may give up more than 0.001% of the best expected return; risk aversions to 0.1%. Change
+  > nothing you are given.
+  >
+  > Then, for the four funds with `cap=0.6`, `FINDINGS`:
+  > - `"cautious_cash"`: the cash weight at the cautious model's volatility;
+  > - `"balanced_gap"` and `"growth_gap"`: the efficient row's expected return minus the model's own, at that model's
+  >   volatility (the model's expected return is its weights times `mu`);
+  > - `"growth_allowed"`: whether the growth model itself meets this mandate;
+  > - `"flagship_risk_aversion"`: the risk aversion at the flagship's volatility;
+  > - `"advice"`: two or three sentences for the committee, including what these weights depend on.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Every row is feasible and optimal on problems with cash, binding caps and slack ceilings; risk aversions are twice the ceiling's multiplier, zero when slack"
+  - "Cautious: about 9.6% in cash beside 60% SGBE; balanced about 0.16 points short of the efficient row; growth above it by about 0.22 points"
+  - "The flagship's volatility corresponds to a risk aversion of about 2.91"
+hints:
+  - "Cash is an asset with a zero row and column in the covariance matrix. Which of C5.1's tools still work when the matrix is singular, and what does the ceiling's multiplier mean when part of the portfolio sits in cash?"
+  - "Append cash to mu (return rf) and to cov (zeros), give it bounds 0 and 1, and solve the target-volatility problem for each ceiling as in the Apply challenge; the closed forms need Sigma^-1 and fail here, a QP or SOCP solver does not. Twice the dual value of `cp.quad_form(w, S) <= vol ** 2` is the risk aversion; with cash free, (mu_i - rf) / (Sigma w)_i on any free fund gives the same number."
+  - "A ceiling is slack when the best long-only, capped portfolio (a linear programme in the weights) is already calmer than it; then the risk aversion is zero. The growth model holds 85% in MWEI, so check it against the cap before comparing it with anything."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.risk_aversion
+    prompt: >-
+      The risk aversions run from about 7.7 at the cautious model's volatility to about 1.2 at the growth model's. A
+      trustee asks what those numbers say about the clients in each model.
+    options:
+      - "That cautious clients are measured to be six times as risk averse as growth clients"
+      - "Nothing measured about the clients: each is the trade-off the efficient portfolio at that volatility makes, expected return given up per unit of variance, on the committee's assumptions. Change the assumptions and the same ceilings imply different numbers; the ceiling is what the client chose"
+      - "That the growth model is the best portfolio"
+      - "That the committee's assumptions are correct, because the numbers are sensible"
+    answer: 1
+    explain: >-
+      A risk aversion read off an optimiser is the shadow price of the ceiling in that optimisation. It describes the
+      portfolio and the inputs, not a measured preference. It is useful to compare ceilings in one language, and it
+      moves whenever the expected returns or the covariance move.
+  - id: u2
+    type: mcq
+    concept: opt.mvo_formulation
+    prompt: >-
+      The flagship model expects about 0.35 points less than the efficient row at its own volatility. Does that show the
+      flagship should be replaced by the efficient row?
+    options:
+      - "Yes: the optimiser proves the flagship is inefficient by 0.35 points a year"
+      - "No: the gap exists only on the committee's assumptions, which are views, not facts, and three years of covariance; it is far smaller than the uncertainty in any expected return (C4.5's standard errors were 2.5 to 10 points), and the efficient row holds no HAEF or gold because of assumptions that could easily be a point different"
+      - "No, because the flagship holds HAEF"
+      - "Yes, because the volatility is the same"
+    answer: 1
+    explain: >-
+      An efficient portfolio is efficient for its inputs. A gap of a third of a point is a statement about the
+      assumptions, not evidence about returns to come; it is a reason to ask which assumption drives it, not a trade.
+  - id: u3
+    type: mcq
+    concept: opt.quadratic_programming
+    prompt: "Why does the table hold cash only at the lower volatilities, and why does the closed form of the Implement challenge fail once cash is added?"
+    options:
+      - "Cash is always unattractive"
+      - "At low ceilings the cheapest way to reduce risk is to mix the best risky portfolio with cash rather than tilt the risky mix further; and with a zero row and column the covariance matrix is singular, so the bordered system with delta Sigma cannot be solved for an all-free portfolio, while a QP solver handles a positive semidefinite matrix"
+      - "Because cash has a negative expected return"
+      - "Because cvxpy cannot handle cash"
+    answer: 1
+    explain: >-
+      With a riskless asset, the low-risk end of the frontier is C4.5's capital market line: cash plus a fixed risky
+      mix, here until SGBE's 60% cap binds. Algebraically, Sigma^-1 does not exist with a zero row, which is exactly the
+      situation the closed forms cannot handle and a quadratic programme can.
+debrief: >-
+  Your table held up on problems with cash, binding caps and slack ceilings, checked by feasibility and by an
+  independent optimum. On the committee's assumptions each model sits a little below its efficient row, by 0.06 to 0.35
+  points, and the growth model sits above its row only because it breaks the 60% cap; the cautious model's row holds
+  almost a tenth in cash. The risk aversions put five ceilings in one language, from 7.7 down to 1.2. None of it says the
+  models are wrong: the gaps are a fraction of the uncertainty in any expected return, and they would change sign with
+  modest changes to the assumptions that produced them.

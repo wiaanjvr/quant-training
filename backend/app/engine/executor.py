@@ -79,6 +79,7 @@ class ExecutionResult:
     variables: list[dict] = field(default_factory=list)
     figures: list[str] = field(default_factory=list)
     plotly: list[dict] = field(default_factory=list)
+    documents: list[dict] = field(default_factory=list)  # Markdown the player's code wrote (a research report)
     checks: list[dict] | None = None
     checks_error: str | None = None
     duration_ms: float = 0.0
@@ -203,7 +204,7 @@ class SubprocessExecutor:
                         str(self.python),
                         "-I",
                         "-c",
-                        "import numpy, pandas, scipy.optimize, scipy.stats, matplotlib.pyplot",
+                        "import numpy, pandas, scipy.optimize, scipy.stats, matplotlib.pyplot, cvxpy",
                     ],
                     env=self._env(self.mpl_cache),
                     capture_output=True,
@@ -321,6 +322,7 @@ class SubprocessExecutor:
                     variables=data.get("variables", []),
                     figures=data.get("figures", []),
                     plotly=data.get("plotly", []),
+                    documents=data.get("documents", []),
                     checks=data.get("checks"),
                     checks_error=data.get("checks_error"),
                     duration_ms=data.get("duration_ms", elapsed_ms),
@@ -338,6 +340,15 @@ class SubprocessExecutor:
             error = {
                 "type": "TimeLimitExceeded",
                 "message": f"Your code was stopped after {job.limits.wall_s:g} seconds.",
+            }
+        elif process.returncode == -signal.SIGXCPU:
+            status = "timeout"
+            error = {
+                "type": "TimeLimitExceeded",
+                "message": (
+                    f"Your code was stopped after using {job.limits.cpu_s} seconds of processor time, counting the "
+                    "checks that run it. Look for loops that repeat work a vectorised operation could do once."
+                ),
             }
         else:
             status = "crashed"

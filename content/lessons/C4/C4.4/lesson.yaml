@@ -1,0 +1,137 @@
+id: C4.4
+title: Diversification
+npc: eleanor
+location: portfolio
+estimated_minutes: 85
+
+ticket:
+  subject: Forty-five shares, one bet
+  summary: >-
+    A prospective client, the Venter family, holds 45 Johannesburg-listed shares and believes the portfolio is
+    diversified. Thirty of them are banks, insurers and miners, 86% of the money. Measure how diversified it really is,
+    and what the family could do about it.
+  dialog:
+    - who: eleanor
+      text: "The Venters are thinking of moving to us. Lovely family. Very proud of their portfolio."
+    - who: eleanor
+      text: "Forty-five shares, they told me twice. Thirty of them are banks and mining houses on the Johannesburg exchange."
+    - who: player
+      text: "So forty-five names and perhaps two ideas."
+    - who: eleanor
+      text: "That is my suspicion, and I would rather show them than tell them. Naledi says you can count what a portfolio actually holds."
+    - who: eleanor
+      text: "Find the numbers that will make sense to a family, and keep the arithmetic honest. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: port.diversification
+    prompt: >-
+      Twenty shares, each with 30% volatility and a correlation of 0.25 with every other, are held in equal amounts.
+      What is the portfolio's volatility, as a decimal to four places?
+    answer: 0.1609
+    tolerance: 0.00005
+    explain: >-
+      The average variance is 0.09 and the average covariance 0.25 x 0.09 = 0.0225. The portfolio variance is
+      0.09 / 20 + (1 - 1/20) x 0.0225 = 0.0045 + 0.021375 = 0.025875, a volatility of 0.1609. With infinitely many such
+      shares it would fall only to sqrt(0.0225) = 0.15: the shared part never diversifies.
+  - id: q2
+    type: predict
+    concept: port.effective_bets
+    prompt: "A portfolio's weights are 50%, 30% and 20%. What does this print? Type the output exactly."
+    code: |
+      weights = [0.5, 0.3, 0.2]
+      print(round(1 / sum(w * w for w in weights), 2))
+    answer: "2.63"
+    explain: >-
+      The effective number of holdings is one over the sum of squared weights: 1 / (0.25 + 0.09 + 0.04) = 1 / 0.38 =
+      2.63. Three holdings, but the uneven weights make them do the work of about two and a half equal ones.
+  - id: q3
+    type: mcq
+    concept: port.systematic_idiosyncratic
+    prompt: "Which part of a share's risk does holding more shares from the same market remove?"
+    options:
+      - "All of it, given enough shares"
+      - "The idiosyncratic part, the residual of the single-index regression; the systematic part, beta times the market's moves, is shared by every share and stays"
+      - "The systematic part, because the market's moves average out"
+      - "Neither: diversification only changes the expected return"
+    answer: 1
+    explain: >-
+      Each share's own news is uncorrelated with the others' and averages away, at a rate of one over the number of
+      holdings. The market's moves are common to all of them, so they add up rather than cancel.
+  - id: q4
+    type: mcq
+    concept: port.diversification
+    prompt: >-
+      Two portfolios each hold 45 shares in equal amounts. One spreads them across ten sectors; the other puts 30 in two
+      sectors. Why does the second end up riskier?
+    options:
+      - "It does not: with 45 shares, both are fully diversified"
+      - "The limit of diversification is the average covariance of the shares chosen, and shares in the same sector covary more (about 0.29 within these two sectors against about 0.13 across sectors), so the second portfolio's floor is higher"
+      - "Because sectors with banks are always riskier"
+      - "Because the second has fewer effective holdings"
+    answer: 1
+    explain: >-
+      Equal weights give both portfolios 45 effective holdings. What differs is how much their shares move together,
+      and that is set by which shares were chosen, not how many.
+  - id: q5
+    type: mcq
+    concept: port.effective_bets
+    prompt: >-
+      94% of the Venter portfolio's variance lies along the first principal component of its 45 shares' covariance
+      matrix, and its effective number of bets is 1.14. What does that mean for the family?
+    options:
+      - "The portfolio holds 1.14 shares"
+      - "Almost all of its ups and downs come from one common movement of its holdings, so it behaves like a single bet on that movement, whatever the number of names"
+      - "The first component is the family's best investment"
+      - "The portfolio is perfectly diversified, because the components are uncorrelated"
+    answer: 1
+    explain: >-
+      Principal components split the variance into uncorrelated pieces. When one piece holds nearly all of it, the
+      holdings are mostly the same bet. That is common for a broad long-only share portfolio in one market, which is why the
+      idiosyncratic volatility is the more useful comparison between two such portfolios.
+
+explore:
+  intro: |
+    **The Venters' 45 shares.** The playground weights the holdings by their rand values, measures the portfolio's
+    monthly volatility, regresses its returns on the firm's rand index to split systematic from idiosyncratic risk,
+    and counts its effective holdings and effective bets.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `equal_weights = True` and run again."
+      insight: >-
+        Effective holdings rise from 23.6 to 45 and the idiosyncratic volatility falls from 9.3% to 6.7%, but the
+        portfolio is still two thirds banks and miners and is still about one bet. Evening out the weights fixes one
+        problem; the sector concentration is the other.
+    - id: e2
+      prompt: "Create `limit_banks_miners`: the square root of the average annualised covariance between different shares among the 30 Financials and Materials holdings."
+      insight: >-
+        0.145: however many banks and miners the family bought, an equal-weighted portfolio of them could not fall below
+        about 14.5%. The whole rand market's limit is about 12.6%. The floor is set by the shares chosen, not by how many.
+    - id: e3
+      prompt: "Create `systematic_vol`: the absolute beta times the market's annualised volatility."
+      insight: >-
+        0.117, against a total of 0.150. The market part is what the family would keep even with perfect
+        diversification; the rest, about 9.3% of idiosyncratic volatility once the variances are separated, is a choice.
+    - id: e4
+      prompt: "Create `first_component_share`: the largest of the variance shares `shares`."
+      insight: >-
+        0.938: nearly all of the portfolio's variance lies on one component. Forty-five names, about 24 effective
+        holdings, about one bet. Counting names says almost nothing about risk.
+
+capability:
+  id: diversification_measures
+  name: Diversification measures
+  description: >-
+    Measures of how diversified a portfolio really is: the diversification curve and its limit, systematic and
+    idiosyncratic risk from a single-index model, and effective numbers of holdings and of bets.
+
+debrief:
+  - who: eleanor
+    text: "Forty-five names, twenty-four effective holdings, one bet. The Venters went very quiet, and then they asked good questions."
+  - who: eleanor
+    text: "I liked that you did not tell them the banks were bad. Only that the banks and the mines had been doing the same thing all along."
+  - who: eleanor
+    text: "Naledi wants the next step: the best mix the firm can offer, and how far that answer can be trusted."

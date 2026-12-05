@@ -1,0 +1,100 @@
+id: C5.6.apply
+title: Weights that survive the worst case
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.uncertainty_sets, opt.shrinkage_inputs]
+revisits: [port.estimation_error, opt.input_sensitivity, opt.max_sharpe, opt.hierarchical_risk_parity]
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+limits: {check_s: 20, run_s: 30, cpu_s: 60, wall_s: 90}
+brief: |
+  The committee asked the obvious question: if the means are that uncertain, why not choose the portfolio that does
+  best when they turn out as badly as is plausible? Naledi wants the worst-case version of the firm's optimiser built,
+  and an honest measure of what it buys. Base currency USD: the 24 USD-listed shares, daily simple returns of the
+  `prices.csv` closes; historical means (×252) and the sample covariance (×252) are the firm's naive inputs, used here
+  on purpose. How you solve it is yours. Her note:
+
+  > **`robust_weights(mu, cov, se, delta, kappa, cap=1.0)`**: `mu` and `se` are Series labelled by ticker (annual
+  > means and their standard errors), `cov` an annualised covariance DataFrame in any order. Return the long-only, fully
+  > invested weights, none above `cap`, with the best **worst-case** utility over the ellipsoid of means
+  > $\sum_i (\mu_i - \hat\mu_i)^2/s_i^2 \le \kappa^2$, that is, the weights that maximise
+  > $\hat{\boldsymbol\mu}^\top\mathbf{w} - \kappa\lVert \mathbf{s} \circ \mathbf{w}\rVert_2 - \tfrac{\delta}{2}\mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}$,
+  > as a Series indexed like `mu`. Every constraint met to within 0.0002, and an objective no more than 0.0001 (a
+  > basis point) below the best allowed portfolio's. `kappa=0` is the ordinary problem. If no portfolio is allowed, raise `ValueError` with a
+  > message that begins `"infeasible"`. Change nothing you are given.
+  >
+  > Then `FINDINGS` for the sleeve, at each of the eight quarter ends from 2024-12-31 to 2026-09-30 (the last business
+  > day of each quarter with at least 252 returns up to it), on the 252 returns ending that day: $\delta = 4$,
+  > `cap=0.10`, `se` the annual volatility over $\sqrt{\text{years}}$ (on 252 returns, the volatility itself):
+  > - `"holdings_naive"` and `"holdings_robust"`: how many shares weigh more than 1e-4 on 2026-09-30 at $\kappa = 0$ and
+  >   at $\kappa = 2$;
+  > - `"worst_case_robust"`: the $\kappa = 2$ portfolio's worst-case utility on 2026-09-30 (the objective above);
+  > - `"worst_case_naive"`: the $\kappa = 0$ portfolio's worst-case utility at $\kappa = 2$ on the same date;
+  > - `"turnover_naive"` and `"turnover_robust"`: the mean, over the seven quarter-to-quarter moves, of the turnover
+  >   $\sum_i |\Delta w_i|$ between consecutive recommendations, at $\kappa = 0$ and at $\kappa = 2$;
+  > - `"advice"`: two or three sentences for the committee on what the worst case buys and what it does not.
+  >
+  > N.D.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "The weights are feasible and optimal on problems with binding caps, large and zero kappa and shuffled labels, and an impossible cap raises ValueError"
+  - "On 2026-09-30, about 11 holdings without the worst case and 16 with kappa = 2; the robust portfolio's worst-case utility about a point better than the naive one's"
+  - "Mean quarterly turnover falls only from about 0.54 to about 0.51"
+hints:
+  - "The worst case over an ellipsoid has a closed form: which direction of error hurts a long-only portfolio most, and how long is the longest such error the ellipsoid allows? Once you have it, the problem is concave with linear constraints; what kind of programme is it?"
+  - "The penalty is kappa times the Euclidean norm of se * w, a second-order cone term: cvxpy writes it as `kappa * cp.norm(cp.multiply(se, w))` beside `cp.quad_form(w, S)`, with `cp.sum(w) == 1`, `w >= 0`, `w <= cap`. SLSQP works too on the same objective, with its `ftol` tightened. An impossible cap is visible before any solve: n x cap < 1."
+  - "Align `se` and `cov` to `mu`'s index first. For the findings, loop over the quarter ends: the window is `returns.loc[:q].iloc[-252:]`; solve at kappa 0 and 2; collect the weights in a DataFrame (quarters x tickers) and take `.diff().abs().sum(axis=1)` from the second row. The naive portfolio's worst case is its own mu'w - 2 ||se * w|| - 2 w'Sw."
+  - |
+    ```
+    robust_weights(mu, cov, se, delta, kappa, cap):
+        if cap x number of shares < 1: raise ValueError("infeasible: ...")
+        S = cov aligned to mu ; s = se aligned to mu
+        maximise  mu.w - kappa ||s * w|| - delta / 2 w'Sw
+        subject to sum(w) = 1, 0 <= w <= cap
+        return the weights, clipped into [0, cap], labelled by mu's index
+    ```
+  - |
+    ```python
+    w = cp.Variable(len(mu))
+    objective = m @ w - kappa * cp.norm(cp.multiply(s, w)) - delta / 2 * cp.quad_form(w, cp.psd_wrap(S))
+    cp.Problem(cp.Maximize(objective), [cp.sum(w) == 1, w >= 0, w <= cap]).solve()
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.max_sharpe
+    prompt: >-
+      Re-run each quarter as C5.2's long-only maximum-Sharpe portfolio on the same historical means (10% cap, the
+      quarter-end 3M yield), the sleeve still turns over about 0.52 a quarter. Why does changing the objective not help?
+    options:
+      - "Because maximum Sharpe is a worse objective than utility"
+      - "Because the instability comes from the inputs, not the objective: both problems rank shares by one year's means, whose standard errors are larger than their differences, so any optimiser that trusts those means moves when they move. A remedy has to change what the means are, or how much they are trusted"
+      - "Because the 3M yield changes every quarter"
+      - "Because maximum Sharpe ignores the covariance"
+    answer: 1
+    explain: >-
+      Utility with delta = 4 and maximum Sharpe are different points on the same frontier built from the same noisy
+      means (C5.2), so both inherit the noise. Shrinking the means towards a prior cuts the turnover to a third; changing
+      the objective leaves it at a quarter of the sleeve.
+  - id: u2
+    type: mcq
+    concept: opt.hierarchical_risk_parity
+    prompt: >-
+      Hierarchical risk parity (C5.3) on the same windows turns over only about 0.22 a quarter. Should it replace the
+      firm's optimiser for the sleeve?
+    options:
+      - "Yes: it is the most stable method that uses data"
+      - "Not on stability alone: HRP is stable because it uses no expected returns at all, only the covariance, and it ignores the mandate (it put 13% in one share against the 10% cap). It is a strong benchmark for a method that does use the committee's views; the choice depends on whether those views carry information"
+      - "No, because HRP inverts the covariance matrix"
+      - "Yes, because clustering removes estimation error"
+    answer: 1
+    explain: >-
+      Like equal weight, HRP buys stability by leaving the means out. That is a defensible choice, but a different one
+      from the committee's, and a mandate cap would have to be imposed on top of it.
+debrief: >-
+  The worst case does what it promises: on 2026-09-30, if every mean turned out two standard errors wrong in the most
+  damaging direction, the robust portfolio's utility would be about a point higher than the naive portfolio's (8.6%
+  against 7.5%), and it spreads over 16 shares instead of 11. What it does not do is hold still. Mean turnover falls only from 0.54 to 0.51, because the
+  ellipsoid penalises uncertain shares without saying which of two equally uncertain shares is better; the ranking
+  among them is still the noise of one year's returns. A guard against the worst case is not a better estimate.

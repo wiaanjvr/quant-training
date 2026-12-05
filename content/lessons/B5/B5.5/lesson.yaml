@@ -1,0 +1,153 @@
+id: B5.5
+title: "Markov Chain Monte Carlo"
+npc: ingrid
+location: quant_lab
+estimated_minutes: 95
+
+ticket:
+  subject: A posterior nobody can check by hand
+  summary: >-
+    Eleanor's manager-skill model has no closed-form posterior, so a sampler is needed, and Ingrid will not accept its
+    output without proof that it has converged. Build Metropolis-Hastings and its diagnostics, repair a contractor's
+    sampler, and sample Eleanor's model with evidence a sceptic would accept.
+  dialog:
+    - who: ingrid
+      text: "Eleanor has a new model of managers. Skilled or not, and a share of each. There is no formula for its answer."
+    - who: ingrid
+      text: "The contractor sent a sampler for the hierarchy we already solved on a grid. It disagrees with the grid. That is the most useful thing it has done."
+    - who: player
+      text: "Then the grid is the test. A sampler that cannot reproduce a known answer cannot be trusted with an unknown one."
+    - who: ingrid
+      text: "Exactly. And when there is no grid, I want several chains, started far apart, that agree, and an effective sample size, not a raw count."
+    - who: ingrid
+      text: "Start by proving the tools on Kittiwake. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: stat.metropolis_hastings
+    prompt: "In a Metropolis-Hastings sampler, what should happen at a step where the proposal is rejected?"
+    options:
+      - "Nothing: only accepted proposals are draws from the posterior"
+      - "The chain stays where it is, and the current state is recorded again as that step's draw"
+      - "A new proposal is drawn until one is accepted"
+      - "The step is recorded as missing"
+    answer: 1
+    explain: >-
+      The repeated state is what makes the chain linger where the posterior is high. The stationary distribution of the
+      chain, rejections included, is the target; the distribution of accepted proposals alone is not. Dropping
+      rejections on Kittiwake's posterior inflates its standard deviation by about 6%.
+  - id: q2
+    type: numeric
+    concept: stat.metropolis_hastings
+    prompt: >-
+      A random-walk sampler targets a normal distribution with standard deviation sigma, using normal steps with
+      standard deviation 2 sigma. What acceptance rate should it show in the long run? Give a decimal.
+    answer: 0.5
+    tolerance: 0.005
+    explain: >-
+      For a normal target and normal steps of size e the acceptance rate is (2 / pi) arctan(2 sigma / e). With
+      e = 2 sigma that is (2 / pi) arctan(1) = (2 / pi)(pi / 4) = 0.5. Smaller steps push the rate towards one and the
+      chain crawls; larger ones push it towards zero and the chain stalls.
+  - id: q3
+    type: numeric
+    concept: stat.mcmc_diagnostics
+    prompt: >-
+      A chain of 50,000 draws has an effective sample size of 400 for a parameter whose posterior standard deviation is
+      0.02. What is the Monte Carlo standard error of its posterior mean?
+    answer: 0.001
+    tolerance: 0.00001
+    explain: >-
+      The Monte Carlo error is the posterior standard deviation over the square root of the effective sample size:
+      0.02 / sqrt(400) = 0.001. Dividing by the square root of 50,000 instead would claim an error eleven times
+      smaller than the chain can support.
+  - id: q4
+    type: mcq
+    concept: stat.metropolis_hastings
+    prompt: "A sampler moves on u = log tau instead of tau. What must its log target be?"
+    options:
+      - "The log posterior of tau, evaluated at tau = exp(u)"
+      - "The log posterior of tau at exp(u), plus u: the density of u is the density of tau times d tau / d u = tau"
+      - "The log posterior of tau at exp(u), minus u"
+      - "The log posterior of tau evaluated at u"
+    answer: 1
+    explain: >-
+      A change of variable changes a density by the Jacobian. For u = log tau, p(u) = p(tau) x tau, so the log target
+      gains + log tau = + u. Without it the sampler draws from the wrong distribution, one that puts too little weight on
+      large tau; with a Gamma(3, 1) target on the log scale, leaving it out gives a mean of 2 instead of 3.
+  - id: q5
+    type: predict
+    concept: stat.mcmc_diagnostics
+    prompt: "The two ingredients of R-hat for two tiny chains. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      chains = np.array([[1.0, 2.0, 3.0], [2.0, 3.0, 4.0]])
+      n = chains.shape[1]
+      W = chains.var(axis=1, ddof=1).mean()
+      B = n * chains.mean(axis=1).var(ddof=1)
+      print(W, B)
+    answer: "1.0 1.5"
+    explain: >-
+      Each chain has variance 1 (ddof=1), so W, their average, is 1.0. The chain means are 2 and 3, whose variance
+      (ddof=1) is 0.5, so B = 3 x 0.5 = 1.5. Then R-hat = sqrt(((n - 1) / n W + B / n) / W) = sqrt(2/3 + 1/2) = 1.08:
+      the chains disagree by more than their own spread explains.
+  - id: q6
+    type: mcq
+    concept: stat.mcmc_diagnostics
+    prompt: "Four chains, all started at the posterior mode found by an optimiser, give R-hat = 1.000. What does that show?"
+    options:
+      - "That the sampler has converged"
+      - "Very little: chains that start together agree whether or not they explore the whole posterior. R-hat can only expose a chain that has not forgotten its start if the starts were far apart"
+      - "That the posterior has one mode"
+      - "That the effective sample size is large"
+    answer: 1
+    explain: >-
+      R-hat compares the spread between chains with the spread within them. Its power comes from starting the chains in
+      different places, so that a chain stuck near its start stands out. Identical starts remove the very difference the
+      diagnostic is built to detect.
+
+explore:
+  intro: |
+    **Proving the tools.** The playground has a random-walk Metropolis sampler, Kittiwake's posterior N(0.0142, 0.0192^2)
+    as a target, and the brief's effective sample size and R-hat. One long chain is run and summarised.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Run the sampler with `step = 0.002`, a tenth of the posterior's width, for 20,000 steps from the mean, and create `ess_small`: the chain's effective sample size."
+      insight: >-
+        A few dozen effective draws out of 20,000. Almost every tiny step is accepted, so the acceptance rate looks
+        excellent, yet the chain barely moves. A high acceptance rate is not a sign of a good sampler; the effective
+        sample size is the number that matters.
+    - id: e2
+      prompt: "Change the sampler so that it records a state only when a proposal is accepted, run it for 200,000 steps with `step = 0.046`, and create `sd_dropped`: the standard deviation of what it records."
+      insight: >-
+        About 0.0204, against the true 0.0192: about 6% too wide. The recorded states are no longer draws from the
+        posterior, because the information that the chain should linger has been thrown away.
+    - id: e3
+      prompt: "Run four chains of 2,000 steps with `step = 0.002` from 0.2, -0.2, 0.0 and 0.1, and create `rhat_sticky`: their R-hat."
+      insight: >-
+        Far above 1.01: the slow chains have not forgotten where they started. R-hat sees it only because the starts
+        were far apart. With long chains and a sensible step the same four starts give an R-hat of 1.000.
+    - id: e4
+      prompt: "Sample the Gamma(3, 1) target, whose log density is 2 log x - x, on the log scale, u = log x, but without the Jacobian term, and create `mean_no_jacobian`: the mean of exp(u) over 50,000 steps."
+      insight: >-
+        About 2, not 3. Moving in u while evaluating the density of x samples x in proportion to x e^(-x), a Gamma(2, 1).
+        Adding u to the log target, the Jacobian of x = e^u, restores the mean of 3.
+
+capability:
+  id: convergence_checked_sampling
+  name: Convergence-checked sampling
+  description: >-
+    Posteriors with no closed form sampled by Metropolis-Hastings, every result reported with R-hat, an effective
+    sample size and a Monte Carlo error, samplers proved against known answers before use, and prior sensitivity shown
+    by reweighting draws.
+
+debrief:
+  - who: ingrid
+    text: "The contractor's three defects, found and fixed, and the grid reproduced. I have sent him the list, politely."
+  - who: ingrid
+    text: "Greenshank skilled with near certainty, Shearwater a coin toss, about three skilled managers on the list, about four and a half under a flat prior. Every number with its R-hat beside it."
+  - who: eleanor
+    text: "A probability of skill that tells me which managers my own scepticism is deciding for me. That is the right kind of number to take to a client."

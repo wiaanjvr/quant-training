@@ -1,0 +1,78 @@
+id: C5.1.implement
+title: Utility, its optimum and its solver
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [opt.mvo_formulation, opt.risk_aversion, opt.quadratic_programming]
+revisits: [la.quadratic_forms, la.covariance_matrix, calc.gradient, calc.lagrange_multipliers, calc.constrained_solvers, ds.numpy_vectorisation, se.unit_tests]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Naledi wants the risk-aversion form of the problem as tested functions before anyone puts a client's money behind
+  it. Base currency USD. `mu` is a Series of annual expected returns by asset, `cov` an annualised covariance DataFrame
+  labelled by asset (its order need not match `mu`'s), `delta` the risk aversion. Utility is the firm's definition,
+  $U = \boldsymbol\mu^\top\mathbf{w} - \tfrac{\delta}{2}\mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}$, with the half.
+
+  > **`utility(weights, mu, cov, delta)`**: `weights` is either a Series (one portfolio, labelled by asset) or a
+  > DataFrame with one row per portfolio and one column per asset. Return a float for a Series and, for a DataFrame, a
+  > Series of utilities indexed like its rows. Assets are matched by label. It must handle 200,000 portfolios in well
+  > under a second, so no Python loop over the rows.
+  >
+  > **`utility_weights(mu, cov, delta)`**: the fully invested weights that maximise $U$ with no other constraint
+  > (short positions allowed), a Series indexed like `mu`. Solve B2.9's bordered system with `np.linalg.solve`.
+  >
+  > **`implied_risk_aversion(mu, cov, target_return)`**: the $\delta$ whose `utility_weights` have expected return
+  > `target_return`. Raise `ValueError` if the target is not above the minimum-variance portfolio's return $B/A$: no
+  > positive risk aversion gets there.
+  >
+  > **`long_only_utility(mu, cov, delta, cap=1.0)`**: the weights that maximise $U$ with $\sum_i w_i = 1$ and
+  > $0 \le w_i \le$ `cap`, a Series indexed like `mu`. Use any solver (cvxpy, or `scipy.optimize.minimize` with SLSQP and
+  > a tight `ftol`). They must satisfy every constraint to within 1e-6 and have a utility no more than 1e-7 below the
+  > best allowed portfolio's.
+  >
+  > **Tests**: at least two `test_` functions of your own that check `utility_weights` against facts you can work out
+  > without it, so that they would fail for an implementation that drops the half in $U$ or one that forgets the budget
+  > constraint.
+  >
+  > Change nothing you are given. N.D.
+
+  Then print `long_only_utility` for the four funds MWEI, HAEF, SGBE and KGLD with `cap=0.6` and $\delta$ = 2, 4 and 8:
+  `mu` from the committee's `capital_market_assumptions.csv` (column `expected_return`, indexed by `fund`), `cov` 252
+  times the sample covariance of the funds' daily NAV returns in `fund_prices.csv` (C4's definitions sheet).
+acceptance:
+  - "`utility` agrees for one portfolio and for 200,000 at once, matched by label"
+  - "`utility_weights` satisfies the bordered system; `implied_risk_aversion` inverts it and refuses targets at or below B / A"
+  - "`long_only_utility` is feasible to 1e-6 and optimal to 1e-7: for the funds at delta = 4 and a 60% cap, about 44.6% MWEI and 55.4% SGBE"
+  - "Your tests pass on a correct implementation and fail on one without the half and on one without the budget"
+hints:
+  - "Every function here is the same objective seen from a different side. What does the gradient of U look like at the optimum when the only constraint is the budget, and how many unknowns does that give you?"
+  - "Vectorise the quadratic form: for a matrix W with one portfolio per row, `((W @ S) * W).sum(axis=1)` is every w'Sw at once. The budget-only optimum solves [[delta S, 1], [1', 0]] [w, eta] = [mu, 1]. Its return is B/A + D / (A delta), so delta = D / (A (m - B/A)). For the bounded problem, cvxpy: `cp.Maximize(mu @ w - delta / 2 * cp.quad_form(w, S))` with `cp.sum(w) == 1, w >= 0, w <= cap`."
+  - "Align first: `S = cov.loc[mu.index, mu.index].to_numpy()`, and for a DataFrame `W = weights[mu.index].to_numpy()`. A, B, C, D come from two solves, a = solve(S, 1) and b = solve(S, mu). For tests: a two-asset case worked by hand (like the Understand tab's q2), the weights summing to one, and the return formula m(delta) = B/A + D / (A delta) are all independent facts."
+  - |
+    ```
+    utility_weights(mu, cov, delta):
+        S = cov aligned to mu ; n = number of assets
+        K = block matrix [[delta S, column of ones], [row of ones, 0]]
+        solution = solve(K, [mu, 1]) ; weights = first n entries, labelled by mu's index
+
+    implied_risk_aversion(mu, cov, m):
+        a = solve(S, ones) ; b = solve(S, mu)
+        A = sum(a) ; B = sum(b) ; C = mu . b ; D = A C - B^2
+        if m <= B / A: raise ValueError
+        return D / (A (m - B / A))
+    ```
+  - |
+    ```python
+    def utility(weights, mu, cov, delta):
+        S = cov.loc[mu.index, mu.index].to_numpy()
+        if isinstance(weights, pd.DataFrame):
+            W = weights[mu.index].to_numpy()
+            values = W @ mu.to_numpy() - delta / 2 * ((W @ S) * W).sum(axis=1)
+            return pd.Series(values, index=weights.index)
+        ...
+    ```
+debrief: >-
+  Four functions and the tests that pin them down. The budget-only optimum is a straight line through weight space:
+  the minimum-variance portfolio plus a self-financing bet scaled by one over delta, which is why every delta lands on
+  the efficient half and why a target return gives its delta back in closed form. On these inputs that line runs off
+  into 231% MWEI and -178% HAEF at delta = 4, and the bounded problem, a quadratic programme with a certificate you can
+  check, is what turns the same preference into 45% MWEI and 55% SGBE.

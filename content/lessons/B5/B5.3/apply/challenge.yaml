@@ -1,0 +1,77 @@
+id: B5.3.apply
+title: The bond sleeve in five years
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.absorbing_states, stat.markov_chains]
+revisits: [la.matrix_multiplication, prob.total_probability]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  The bond sleeve holds senior bonds of twenty companies rated from A down to B on the firm's own scale. The partners
+  want to know what share of them should be expected to default, or to fall below investment grade, within five
+  years. The credit committee keeps a long-run annual migration matrix, `rating_matrix.csv`: rows are this year's
+  rating, columns next year's, in the order AAA, AA, A, BBB, BB, B, CCC, D, with default (D) absorbing. Read it with
+  `pd.read_csv("rating_matrix.csv", index_col=0)`. How you compute is yours; Ingrid's note:
+
+  > Every function takes a matrix as a DataFrame with the states as both index and columns, whatever their names.
+  >
+  > **`horizon_matrix(P, years)`**: the `years`-year matrix, as a DataFrame with the same labels.
+  >
+  > **`default_probability(P, years, default="D")`**: a Series indexed by state: the probability of being in the
+  > absorbing state `default` after `years`.
+  >
+  > **`ever_entered(P, targets, years)`**: a Series indexed by state: the probability of entering any state in the
+  > list `targets` at some point within `years` (one for a state already in `targets`).
+  >
+  > **`years_to_default(P, default="D")`**: a Series indexed by every other state: the expected number of years until
+  > the chain is absorbed in `default`.
+  >
+  > Do not change what you are given.
+  >
+  > Then `FINDINGS` for the sleeve, counting issuers rather than bonds: each corporate company in `bonds.csv` once,
+  > at its rating. Below investment grade means BB, B, CCC or D. `"issuers"`, `"expected_defaults"` (the expected
+  > number in default after five years), `"default_share"`, `"ig_issuers"` (how many are rated A or BBB),
+  > `"ig_below_at_5"` (the average, over those, of the probability of being below investment grade in year five),
+  > `"ig_ever_below"` (the same for falling below at some point within five years), `"bbb_years_to_default"` and
+  > `"explanation"`: a sentence or two for the partners, including what the matrix cannot know.
+  >
+  > I.S.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "Twenty issuers: three A, seven BBB, six BB and four B"
+  - "About 1.84 expected defaults within five years, 9.2% of the issuers"
+  - "Of the ten investment-grade issuers, 19.4% are expected below investment grade in year five, but 21.3% fall below at some point within the five years"
+  - "A BBB issuer's expected time to default is about 63 years; the functions work for any labels and any matrix with an absorbing default"
+hints:
+  - "Where an issuer is in five years is one matrix power. Where it has been is a different question: what would you have to change about the chain so that touching a state is remembered?"
+  - "`np.linalg.matrix_power(P.to_numpy(), 5)` gives the five-year matrix, never `P ** 5`. For 'at any point', copy the matrix and replace each target state's row with a row of the identity, so that nothing leaves it, then project the copy. For expected times, drop the default row and column to get Q; N = (I - Q)^-1, and its row sums are the expected years until default."
+  - "Issuers: `bonds[bonds[\"kind\"].str.startswith(\"corporate\")].drop_duplicates(\"ticker\")`. Expected defaults are the sum over issuers of the D column of the five-year matrix at each issuer's rating. For the investment-grade shares, average the five-year matrix's BB to D columns, summed, over the A and BBB issuers, and `ever_entered(P, [\"BB\", \"B\", \"CCC\", \"D\"], 5)` over the same issuers."
+  - |
+    ```
+    ever_entered(P, targets, years):
+        stopped = a copy of P
+        for each target: its row becomes 0 everywhere and 1 on itself
+        H = stopped to the power years
+        give back, for each starting state, the sum of H's target columns
+
+    years_to_default(P, default):
+        Q = P without the default row and column
+        N = inverse of (I - Q);  give back the row sums of N, labelled
+    ```
+  - |
+    ```python
+    def ever_entered(P, targets, years):
+        stopped = P.copy()
+        for state in targets:
+            stopped.loc[state] = 0.0
+            stopped.loc[state, state] = 1.0
+        ...
+    ```
+debrief: >-
+  Under the committee's long-run matrix about 1.8 of the twenty issuers should be expected to default within five years,
+  almost all of the risk sitting in the BB and B names (a B issuer defaults within five years with probability about a
+  quarter). Of the ten investment-grade issuers, 19.4% should be expected below investment grade in year five, but 21.3%
+  touch it at some point: the difference is the issuers that fall and recover, which a five-year matrix alone never
+  shows. The matrix is a long-run average across economic cycles and assumes a rating's history does not matter, so in
+  a recession, when downgrades follow downgrades, both numbers would be higher.

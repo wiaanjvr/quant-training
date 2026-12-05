@@ -1,0 +1,105 @@
+id: B5.8.master
+title: "Assessment: sixty tails, or one?"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.tail_index, stat.peaks_over_threshold]
+revisits: [stat.mle, stat.fisher_information, prob.fat_tails, stat.quantiles]
+datasets: [v1/market/prices.csv]
+limits: {run_s: 30, check_s: 20, cpu_s: 60, wall_s: 90}
+brief: |
+  Ingrid's analyst has fitted a generalised Pareto tail to every one of the 60 shares and produced a "tail league
+  table": Wren Health (WRH) at the top with a shape of 0.51, Crestfall Aerospace (CFA) at the bottom with -0.37,
+  a bounded tail. He proposes cutting WRH and adding CFA. Ingrid's note:
+
+  > Before anyone trades on this, I want to know whether these shares' tails differ at all, or whether we are
+  > looking at sixty noisy estimates of one shape. How you test it is up to you; this is what it must do.
+  >
+  > **`pooled_shape(exceedances)`**: `exceedances` is a dict from ticker to that share's exceedances (positive
+  > numbers). Fit by maximum likelihood a generalised Pareto model in which every share has its own scale but all
+  > share **one** shape. Return a dict: `"xi"` (the common shape), `"sigmas"` (a dict from ticker to its scale) and
+  > `"loglik"` (the maximised log-likelihood, summed over the shares). Estimates accurate to a relative $10^{-4}$.
+  > Do not change what you are given.
+  >
+  > Then `FINDINGS`, using for every share its daily losses ($X = -r$ from `prices.csv`), its own 95% quantile as
+  > the threshold and the exceedances strictly above it:
+  >
+  > - `"xi_min"` and `"xi_max"`: the smallest and largest shape when each share is fitted on its own;
+  > - `"xi_pooled"`: the common shape;
+  > - `"lr_statistic"` and `"p_value"`: the likelihood-ratio test of one common shape against sixty separate ones
+  >   (with as many degrees of freedom as restrictions);
+  > - `"tails_differ"`: whether that test rejects a common shape at 5%;
+  > - `"n_outlying"`: how many shares' own shapes lie more than 1.96 of their own standard errors (observed
+  >   information) from the common shape;
+  > - `"expected_by_chance"`: how many such shares you would expect if every share had the common shape;
+  > - `"advice"`: a sentence or two on the league table.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "`pooled_shape` maximises the joint likelihood: one shape, a scale per share, on data it has not seen"
+  - "The sixty separate shapes run from about -0.37 to 0.51; the common shape is about 0.074"
+  - "The likelihood-ratio test on 59 degrees of freedom does not reject a common shape (p about 0.69), and the number of outlying shares is what chance predicts"
+hints:
+  - "A common shape with separate scales is a nested model: sixty separate fits are its unrestricted version. What is the likelihood of the restricted model, and how many parameters does the restriction remove? For the fit: if you knew the common shape, how hard would each share's scale be to find?"
+  - "Profile likelihood: for a candidate shape, maximise each share's log-likelihood over its own scale alone (a one-dimensional problem, `optimize.minimize_scalar` on the log of the scale), add them up, and maximise that sum over the shape. Sixty separate shapes and scales against one shape and sixty scales is 59 restrictions; `stats.chi2.sf` gives the p-value."
+  - |
+    ```
+    profile(xi) = sum over shares of max over sigma_j of log L(xi, sigma_j; y_j)
+    xi_pooled = argmax of profile(xi) over a range such as -0.5 to 1
+    LR = 2 (sum of the separate maximised log-likelihoods - profile(xi_pooled))
+    p = chi-square survival function of LR with 59 degrees of freedom
+    outlying = shares with |xi_j - xi_pooled| / se_j > 1.96;  expected = 0.05 x 60
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.tail_index
+    prompt: "What should Ingrid say about the proposal to cut Wren Health and add Crestfall Aerospace on the strength of the league table?"
+    options:
+      - "Approve it: Wren Health's tail is the fattest in the universe"
+      - "Reject it as a tail argument: forty exceedances per share give each shape a standard error near 0.2, the likelihood-ratio test finds no evidence that the sixty tails differ, and about three outlying shares is exactly what chance produces among sixty. The league table ranks noise"
+      - "Approve it, but only if WRH's shape is significant on its own"
+      - "Reject it, because a negative shape cannot occur in share returns"
+    answer: 1
+    explain: >-
+      Sixty estimates with standard errors of 0.2 will spread from about -0.4 to 0.5 even if every true shape is the
+      same. Ranking them is ranking sampling error. The joint test and the count of outliers against the count
+      expected by chance (B4.5) are the evidence; a single share's 'significant' difference is not.
+  - id: u2
+    type: mcq
+    concept: stat.peaks_over_threshold
+    prompt: "The pooled shape, about 0.07, has a standard error several times smaller than any one share's. What does pooling assume, and what does it buy?"
+    options:
+      - "Nothing: pooling is always valid"
+      - "It assumes the shares share one tail shape (each keeps its own scale), which the data could not reject; in return it uses 2,400 exceedances instead of 40, so the shape is pinned down far better. If the tails truly differed, the pooled shape would be precise and biased for some of them"
+      - "It assumes the shares are independent of each other, which makes the standard error exact"
+      - "It assumes the shape is zero"
+    answer: 1
+    explain: >-
+      Pooling trades a possible bias for a large gain in precision, the same bargain as the shrinkage of B4.11. Not
+      rejecting a common shape is not proof that it is common; the shares' exceedances also fall on many of the
+      same bad days, so they are not independent, and the standard error is somewhat optimistic for that reason.
+  - id: u3
+    type: mcq
+    concept: stat.tail_index
+    prompt: "Ingrid's analyst objects: 'a likelihood ratio of 53 is a large number, so the tails must differ.' What is the right reading?"
+    options:
+      - "He is right: any LR above 10 is decisive"
+      - "An LR is judged against its degrees of freedom: with 59 restrictions, a statistic around 59 is exactly what a true common shape produces, so 53 is unremarkable (p about 0.69)"
+      - "The LR should be divided by 60 before it is compared with anything"
+      - "The LR test does not apply, because the shapes can be negative"
+    answer: 1
+    explain: >-
+      A chi-square with k degrees of freedom has mean k. Rules of thumb like 'differences above 10 are decisive' are
+      for comparing models that differ by one or two parameters; a test of 59 restrictions needs the 59-degree
+      distribution.
+debrief: >-
+  Sixty tails turned out to be one tail and a great deal of noise. Fitted separately, the shapes run from -0.37 to
+  0.51; fitted jointly with a scale for each share, the common shape is about 0.07, and a likelihood ratio of 53 on
+  59 degrees of freedom gives no evidence against it. Three shares sit outside their own 95% band, which is the
+  number chance alone predicts. The league table should not move a single position in a portfolio. The pooled shape
+  is the figure to use, with two cautions: the shares' worst days are shared days, so the exceedances are not
+  independent, and three years of one market are still three years of one market.

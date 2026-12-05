@@ -1,0 +1,30 @@
+id: R.c8_9_gold_fund_premium
+title: The gold fund's premium
+type: review
+brief_mode: specified
+npc: dev
+concepts: [qr.spread_trading]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  The gold fund KGLD trades on an exchange close to its NAV: dealers create and redeem units whenever the gap is worth
+  it, which keeps its premium near zero. Dev wants to see how often a simple band rule on that premium would even
+  trade.
+
+  > **`band_positions(premium, window, entry, exit)`**: `premium` is a Series indexed by date. From the `window`-th date
+  > on, take the trailing z-score (the premium minus the mean of the last `window` values, over their sample standard
+  > deviation) and walk the dates from flat: when flat, go +1 if $z \le -\text{entry}$ or -1 if $z \ge \text{entry}$;
+  > when in a position, return to 0 once $|z| \le \text{exit}$. Return the positions, indexed by date. Each may use the
+  > premium up to its date only. D.R.
+
+  Print the number of trades (days a position opens from flat) and days in the market, with a 63-day window and bands
+  at 2 and 0.5.
+acceptance:
+  - "One position per date from the 63rd; the same rule with any window and bands"
+hints:
+  - "A position is a state that carries from one day to the next. What moves it from flat to long or short, and what moves it back?"
+  - "Compute the trailing z-scores with `rolling(window).mean()` and `.std()`, keep them from the window-th row, and loop over them carrying the position."
+  - "Inside the loop: if flat, test the two entries; otherwise set the position to 0 when `abs(z) <= exit`; store the position under the date."
+debrief: >-
+  The rule finds plenty of signals in a premium that never strays more than a fraction of a per cent from zero: z-scores
+  measure how unusual a move is, not whether it is worth anything. A premium of a few hundredths of a per cent is
+  smaller than the spread paid to trade it, which is why dealers, not the firm, keep KGLD close to its NAV.

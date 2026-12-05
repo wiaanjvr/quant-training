@@ -1,0 +1,63 @@
+id: C7.6.apply
+title: Three structures on the bank's term sheet
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.option_strategies, deriv.option_payoffs]
+revisits: [fin.derivative_payoffs, ds.numpy_vectorisation, ds.matplotlib_basics]
+brief: |
+  The bank's term sheet offers Isobel three ways to protect her 1,500,000 Halcyon shares to August 2028.
+  `term_sheet.csv` lists their legs, `structure,kind,strike,quantity,premium`: `quantity` is options per share held
+  (negative when Isobel sells), `premium` the bank's price per option in EUR. Monday's close was 38.07.
+
+  > I want every structure on any term sheet like this read the same way, at every price the share could reach.
+  >
+  > A structure's **net premium** is the sum over its legs of quantity times premium, times the shares: positive when
+  > the family pays, negative when it receives. Its **value at expiry** at a share price is the shares plus that
+  > structure's options, valued at that price, less the net premium (ignore interest on premiums).
+  >
+  > **`structure_values(term_sheet, shares, prices)`**: a DataFrame indexed by `prices` (a list or array, index
+  > named `"price"`), with the column `"unhedged"` (the shares alone) and then one column per structure in the order
+  > the structures first appear in the file: the value at expiry in EUR.
+  >
+  > **`structure_summary(term_sheet, shares)`**: a DataFrame indexed by structure in file order with the columns
+  > `net_premium`, `floor` (the lowest value at expiry at any price from zero upwards) and `cap` (the highest). A
+  > structure whose value has no upper limit has a `cap` of `float("inf")`; one with no lower limit, a `floor` of
+  > `float("-inf")`.
+  >
+  > Do not change the term sheet. E.V.
+
+  Then draw one matplotlib figure: the profit at expiry (value at expiry less the shares' value today) of the unhedged
+  shares and of each structure, against the share price from 0 to 80, with a title. Print one line per structure:
+  its net premium, floor and cap.
+acceptance:
+  - "The protective put costs EUR 10,020,000 and floors the position at EUR 37,980,000 with no cap"
+  - "At the bank's own prices, the 'zero-cost' collar has a net premium of EUR -1,035,000: the bank should be paying"
+  - "Every value is in EUR for 1,500,000 shares; the cap is infinite where the upside is unlimited"
+  - "The figure shows the unhedged shares and the three structures"
+hints:
+  - "Each structure's value at expiry is a straight line between strikes. Where, then, can its lowest and highest values be, and how do you tell whether it rises for ever above the highest strike?"
+  - "Group the legs with `term_sheet.groupby('structure', sort=False)`. Value a structure at an array of prices with `np.maximum` per leg. A piecewise-linear value has its extremes at zero or at a strike, unless its slope above the highest strike, 1 plus the quantities of the calls, is not zero."
+  - "For each structure: the net premium is `(quantity * premium).sum() * shares`; the value at a price is `shares * (price + sum of quantity * payoff) - net premium`. For the summary, evaluate at 0 and at every strike; the slope above the last strike decides whether the cap is infinite (positive slope) or the floor is minus infinity (negative slope)."
+  - |
+    ```
+    for name, legs in groups (file order):
+        net = shares * sum(quantity * premium)
+        value(p) = shares * (p + sum(quantity * payoff(kind, p, strike))) - net
+        candidates = [0] + strikes;  slope = shares * (1 + sum of call quantities)
+        floor = -inf if slope < 0 else min(value(candidates));  cap = inf if slope > 0 else max(value(candidates))
+    ```
+  - |
+    ```python
+    def value_at(legs, shares, prices):
+        prices = np.asarray(prices, dtype=float)
+        options = sum(q * (np.maximum(prices - k, 0) if kind == "call" else np.maximum(k - prices, 0))
+                      for kind, k, q in zip(legs["kind"], legs["strike"], legs["quantity"]))
+        return shares * (prices + options) - shares * (legs["quantity"] * legs["premium"]).sum()
+    ```
+debrief: >-
+  The term sheet read three ways. The protective put costs EUR 10.02 million, 17.5% of the shares, and keeps every euro
+  of upside. The seagull pays Isobel EUR 6.5 million but protects only between 24 and 32: below 24 she is back on her
+  own. And the collar, sold as zero cost, has legs that at the bank's own prices are worth EUR 1,035,000 more to the bank
+  than to Isobel. The diagram shows what she owns in August 2028; the Master asks whether the bank's sheet is even
+  consistent with itself.

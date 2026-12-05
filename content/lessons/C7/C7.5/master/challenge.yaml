@@ -1,0 +1,99 @@
+id: C7.5.master
+title: "Assessment: the dealer's sheet"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [deriv.forward_pricing, deriv.fx_forwards]
+revisits: [fin.commodities, fin.derivative_payoffs, calc.exp_log, fin.fx_quotes]
+brief: |
+  A dealer has sent Ingrid a sheet of forward and futures quotes for 30 October 2026, `dealer_quotes.csv`:
+  `instrument,asset,spot,quote,years,rate,income,storage,cost`. `asset` is `fx`, `investment` (gold, an equity
+  index) or `consumption` (Brent crude). `rate` is the continuously compounded financing rate of the currency the
+  price is in; `income` the asset's continuously compounded yield (the base currency's interest rate for a
+  currency, the dividend yield for the index); `storage` the continuously compounded cost of storing it; `cost` the
+  round-trip trading cost, as a fraction of spot.
+
+  > I want every quote on any sheet like this checked against what carrying the asset costs, with what we would do
+  > about it. Design it how you like; I will run it on quotes you have not seen.
+  >
+  > **`check_quote(spot, quote, years, rate, income=0.0, storage=0.0, consumption=False, cost=0.0)`**: a dict with
+  > `"fair"` (the cost-of-carry forward price), `"gap"` (quote minus fair), `"action"` and `"convenience_yield"`
+  > (the yield that would make the quote fair: `rate + storage - income - ln(quote / spot) / years`). The action is
+  > `"cash and carry"` when the quote is above fair by more than `cost * spot`, `"reverse cash and carry"` when it is
+  > below fair by more than that and the asset is not a consumption good, and `"none"` otherwise.
+  >
+  > **`sheet_review(quotes)`**: the sheet as read, checked row by row (`asset == "consumption"` is a consumption
+  > good), as a DataFrame indexed by `instrument` in file order with the columns `fair`, `gap`, `action` and
+  > `convenience_yield`.
+  >
+  > Then `FINDINGS`: `"trades"` (how many quotes call for a trade), `"eur_usd_edge"` (fair minus quote on the EUR/USD
+  > 1Y forward, dollars per euro, before costs), `"brent_dec_convenience"` (Brent Dec 2027's implied convenience
+  > yield), `"forward_is_forecast"` (bool) and `"explanation"` (a sentence or two on why Brent is treated differently).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there.
+acceptance:
+  - "Four quotes call for a trade: the gold Dec 2027 and Brent Jun 2027 futures (cash and carry), the EUR/USD 1Y forward and the index future (reverse)"
+  - "Brent Dec 2027 sits below full carry: an implied convenience yield of about 3.3%, and no trade"
+  - "Quotes within the cost band are left alone"
+  - "Your rules hold on quotes you have not seen"
+hints:
+  - "For each quote, imagine replicating it: what would you buy or sell today, what would holding it cost or pay until delivery, and which of those trades can a holder of Brent not do?"
+  - "Fair value is `spot * exp((rate + storage - income) * years)` (your Implement's `forward_price`). A quote too high is sold against a bought, carried asset; a quote too low is bought against the asset sold or lent out today, which a consumption good's holders will not do because they need it."
+  - "Compute fair and gap; compare the gap with `cost * spot` on each side; decide the action with the consumption rule; compute the convenience yield from the formula. Loop over the sheet's rows for the review, and read the findings off the review."
+understanding:
+  - id: u1
+    type: mcq
+    concept: deriv.forward_pricing
+    prompt: >-
+      Brent for December 2027 is quoted at 57.51 against a full-carry price of 59.60. A junior analyst says the firm
+      should buy the future and sell oil today. Why is that wrong for the firm, and what does the gap mean?
+    options:
+      - "It is right: any gap is an arbitrage"
+      - "The firm holds no oil to sell and cannot borrow it cheaply; people who do hold oil value having it now (the convenience yield, about 3.3% a year here) and will not give it up for a slightly cheaper future. The gap is information about tight supply, not free money"
+      - "The future is too cheap because Brent will fall"
+      - "The storage cost is too high"
+    answer: 1
+    explain: >-
+      The upper bound on a futures price holds for any asset, because anyone can buy, store and deliver. The lower
+      bound needs someone willing to sell or lend the asset today, which holds for gold and currencies but not for a
+      consumption good. Below full carry, a commodity's futures price measures its convenience yield.
+  - id: u2
+    type: mcq
+    concept: deriv.fx_forwards
+    prompt: >-
+      The six-month USD/ZAR forward is 17.83 against spot of 17.53. A client concludes that the market expects the
+      rand to weaken by 1.7%. What should Camille tell them?
+    options:
+      - "That is right: the forward is the market's forecast"
+      - "The forward is the price at which a bank can hedge itself by borrowing in one currency and depositing in the other; it reflects the interest-rate difference, not a view. Over 2023 to 2026 the six-month forward overstated the later rand price of a dollar four times in five"
+      - "The forward should be below spot"
+      - "Forwards are only for companies"
+    answer: 1
+    explain: >-
+      Covered interest parity is arithmetic about deposits; it contains no forecast. Whether forwards are good
+      predictors of later spot rates is an empirical question, and in the firm's own data they were mostly not.
+  - id: u3
+    type: mcq
+    concept: deriv.forward_pricing
+    prompt: >-
+      The gold December 2027 future is 12.79 above fair value per ounce. Is that USD 12.79 an ounce of free money for
+      the firm?
+    options:
+      - "Yes, on any size"
+      - "Not necessarily: it is a model gap before costs at the dealer's quote; capturing it needs financing at the assumed rate, insured storage, margin on a short futures position for more than a year, and dealers who will trade size at that price. A clean number on a sheet is not a tradeable profit until each of those is checked"
+      - "No, because gold never trades above fair value"
+      - "Yes, because gold is an investment asset"
+    answer: 1
+    explain: >-
+      No-arbitrage bounds are where professional traders act, and they act because they have cheap financing,
+      storage and credit lines. The firm's version of the trade would face its own costs, and a gap that survives a
+      model can vanish in execution.
+debrief: >-
+  Four of ten quotes break the cost of carry by more than the cost of trading: gold and Brent futures too dear, the
+  euro forward and the index future too cheap. Two other Brent quotes sit below full carry, and your function
+  correctly leaves them alone, because the lower bound needs someone willing to part with oil today, and the
+  convenience yield of about 3% says they are not. The same arithmetic that prices the Mahlangus' forward tells Ingrid
+  which quotes to question. None of it says where gold, oil or the rand are going.

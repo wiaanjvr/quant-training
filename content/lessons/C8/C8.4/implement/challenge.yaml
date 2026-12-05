@@ -1,0 +1,61 @@
+id: C8.4.implement
+title: How good is the signal, and for how long?
+datasets: [lessons/C8/signal_panel.parquet]
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [qr.information_coefficient, qr.signal_decay]
+revisits: [stat.pearson_spearman, stat.autocorrelated_errors, stat.coefficient_inference]
+brief: |
+  Your workspace has `signal_panel.parquet`: the research panel (`date`, `company_id`, `sector`, `mcap`, `bm`, `roe`,
+  `mom`, `next_return`, `return_date`, ...) with the founder data in force and two signals, `score` and `signal`
+  (Eleanor's). Her specification, which is the firm's (c8_definitions.md section 4):
+
+  > **`ic_series(frame, column, horizon=1)`**: `frame` has at least `date`, `company_id`, `next_return` and the signal
+  > `column`, in any order. Its formation dates are its distinct dates in order. For each formation date $t_k$, the
+  > information coefficient is the **Spearman** correlation, across companies, between the signal at $t_k$ and the
+  > return of the single month ending `horizon` months later: the `next_return` of the same company on the row dated
+  > $t_{k+h-1}$ ($h$ = `horizon`; for $h = 1$, the row itself). Companies without the signal or without that return are
+  > left out; a date needs at least two companies, and dates whose horizon runs past the last formation date are left
+  > out. Return a Series of ICs indexed by formation date, in date order.
+  >
+  > **`ic_summary(ic, lags=3)`**: for a Series of monthly ICs (NaN ignored), a dict with `"mean"`, `"sd"` (`ddof=1`),
+  > `"icir"` (mean over sd), `"t"` (the mean over $s/\sqrt{n}$), `"nw_t"` (the Newey-West t of the mean: the ICs
+  > regressed on a constant, `lags` lags, Bartlett weights $1 - l/(L+1)$, no small-sample factor) and `"months"`.
+  >
+  > Do not change anything you are given. E.V.
+
+  Then print the summary of `signal` at one month, and its mean IC at horizons of 1, 3, 6 and 12 months.
+acceptance:
+  - "`signal`: mean IC about 0.0098, sd 0.0393, ICIR 0.25, t 2.02, Newey-West t 2.25, 65 months"
+  - "Its mean IC decays to about 0.0076 at three months, 0.0030 at six and -0.0064 at twelve"
+  - "A company that has left the panel by the horizon is left out of that month's IC"
+hints:
+  - "The IC at a horizon pairs each company's signal on one date with its return on a later row. What identifies 'the same company, h - 1 dates later', and what should happen when that row does not exist?"
+  - "Index the returns by (`date`, `company_id`); map each formation date to the date h - 1 places later in the sorted list of dates; look up each company's return there with `reindex`. `Series.corr(other, method=\"spearman\")` gives the IC. For Newey-West, the variance of the mean is (gamma_0 + 2 sum of (1 - l/(L+1)) gamma_l) / n, with gamma_l the lag-l autocovariance of the centred ICs divided by n."
+  - "Loop over the dates (65 is few): for each date with a later date available, take its rows with a signal, look up their returns, keep the pairs with both, and correlate. In `ic_summary`, drop NaN first, centre the values, and build the Newey-West variance from the lag products `e[l:] @ e[:-l]`."
+  - |
+    ```
+    ic_series(frame, column, h):
+        dates = sorted distinct dates;  returns = next_return indexed by (date, company)
+        for k, t in enumerate(dates) while k + h - 1 is a valid position:
+            rows = frame on t with the signal
+            r = returns at (dates[k + h - 1], each company)
+            keep pairs with both; if at least two: IC[t] = Spearman(signal, r)
+
+    ic_summary(ic, L):
+        x = ic without NaN;  e = x - mean;  n = len(x)
+        s = e.e / n + sum over l = 1..L of 2 (1 - l / (L + 1)) e[l:].e[:-l] / n
+        nw_t = mean / sqrt(s / n)
+    ```
+  - |
+    ```python
+    later = {d: dates[k + horizon - 1] for k, d in enumerate(dates) if k + horizon - 1 < len(dates)}
+    returns = frame.set_index(["date", "company_id"])["next_return"]
+    ```
+debrief: >-
+  Eleanor's signal now has a proper evaluation: a mean IC of 0.0098 with a standard deviation of 0.0393, an ICIR of 0.25
+  a month, a classical t of 2.02 and a Newey-West t of 2.25 over 65 months. It decays quickly, 0.0076 at three months and
+  0.0030 at six, and turns negative at a year, which looks more like a reversal running its course than a lasting premium
+  for owner-operators. Your functions passed on hand-built frames with companies that left the panel before the horizon.
+  Next: what is left once the tilts the firm already owns are held fixed.

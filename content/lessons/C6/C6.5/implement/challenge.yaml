@@ -1,0 +1,56 @@
+id: C6.5.implement
+title: The tail and the tests
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [risk.expected_shortfall, risk.var_backtesting]
+revisits: [risk.historical_var, stat.null_alternative, stat.p_values, prob.common_distributions]
+datasets: [v1/market/index.csv]
+brief: |
+  Ingrid wants the four tools of her model review written once, to the C6 sheet (sections 7 and 9), and proven on
+  cases she can check by hand.
+
+  > **`expected_shortfall(returns, confidence)`**: the sample ES as a positive loss: minus the average of the returns at
+  > or below the $\alpha$-quantile that defines historical VaR (numpy's default interpolation, $\alpha = 1 - $
+  > `confidence`). Raise `ValueError` unless `confidence` is strictly between 0 and 1.
+  >
+  > **`binomial_tail(n, x, confidence)`**: the exact one-sided p-value for "too many exceedances": the probability that
+  > a correct model, with exceedance probability $1 - $ `confidence` in each of `n` independent periods, has `x` or more.
+  >
+  > **`kupiec(n, x, confidence)`**: Kupiec's proportion-of-failures statistic and its $\chi^2_1$ p-value, as a tuple
+  > `(lr, p_value)`, with $0 \ln 0 = 0$ so that `x = 0` and `x = n` work. Raise `ValueError` unless `0 <= x <= n` and
+  > `n > 0`.
+  >
+  > **`christoffersen(exceedances)`**: `exceedances` is a sequence of booleans (or 0 and 1), one per day in order.
+  > Return Christoffersen's independence statistic and its $\chi^2_1$ p-value as `(lr, p_value)`, from the $n - 1$
+  > transitions between consecutive days (so $\hat\pi = (n_{01} + n_{11})/(n - 1)$), with $0 \ln 0 = 0$ and a factor
+  > dropped when it has no data (no exceedance followed by another day gives $\hat\pi_{11}$ nothing to estimate).
+  >
+  > Nothing may change its inputs. I.S.
+acceptance:
+  - "The index's 95% and 99% ES are about 0.0241 and 0.0372"
+  - "`binomial_tail(12, 4, 0.95)` is about 0.0022; `kupiec(12, 4, 0.95)` is about (9.51, 0.0020)"
+  - "`kupiec(250, 0, 0.99)` works; exceedances that come in pairs give a small Christoffersen p-value"
+hints:
+  - "Each tool is one formula from the C6 sheet. Which scipy distributions give the binomial upper tail and the chi-square upper tail? For Christoffersen, what are the four kinds of consecutive pairs of days?"
+  - "ES: `q = np.quantile(r, 1 - c)`, then `-r[r <= q].mean()`. Binomial: `stats.binom.sf(x - 1, n, 1 - c)` is P(X >= x). Kupiec: the log-likelihood at p = 1 - c minus the one at x / n, times -2, then `stats.chi2.sf(lr, 1)`. Write a small helper `k * log(p)` that returns 0 when k is 0."
+  - "Christoffersen: with `a, b = flags[:-1], flags[1:]`, count n00, n01, n10 and n11 (`((a == 0) & (b == 1)).sum()` and so on). pi01 = n01 / (n00 + n01), pi11 = n11 / (n10 + n11) (0 when its denominator is 0), pi = (n01 + n11) / (n - 1). LR = -2 (logL(pi) - logL(pi01, pi11))."
+  - |
+    ```
+    kupiec(n, x, c):
+        p = 1 - c;  phat = x / n
+        logL0 = (n - x) log(1 - p) + x log p
+        logL1 = (n - x) log(1 - phat) + x log phat      (each term 0 when its count is 0)
+        lr = -2 (logL0 - logL1);  return lr, chi-square(1) upper tail at lr
+    ```
+  - |
+    ```python
+    def term(count, probability):
+        return count * np.log(probability) if count > 0 else 0.0
+    ```
+debrief: >-
+  The four tools are the whole of the C6 sheet's sections 7 and 9, and the edge cases you were held to are the ones a
+  live backtest meets: a year with no exceedances (x = 0, where a careless log gives NaN), a test on twelve months
+  where the exact binomial and Kupiec's approximation differ, and exceedances that never follow each other. On the
+  index, ES runs about 40% above VaR at both levels, where a normal model would put it 15 to 25% above: the measure
+  sees the fat tail that VaR stops short of.

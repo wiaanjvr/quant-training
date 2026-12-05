@@ -1,0 +1,95 @@
+id: C4.6.master
+title: "Assessment: better, or luckier?"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [port.sharpe, port.information_ratio, port.sortino, port.treynor]
+revisits: [stat.confidence_intervals, stat.bootstrap_ci, stat.annualisation, port.arithmetic_geometric]
+datasets: [v1/finance/yield_curves.csv]
+limits: {check_s: 12}
+brief: |
+  Eleanor will compare managers this way for every mandate from now on, and wants a test she can state to a client:
+
+  > Is one manager's Sharpe ratio really higher than another's, or is the gap luck? How you build the test is yours. I
+  > will judge it by how it behaves on hundreds of pairs of managers I have invented, where I know the truth.
+  >
+  > **`sharpe_difference(excess_a, excess_b)`**: two Series (or arrays) of daily excess returns over the same dates, at
+  > least a year of them. Return a dict with `"difference"`, manager a's annual Sharpe ratio minus manager b's (the firm's
+  > definition), and `"p_value"`, the two-sided p-value for the null hypothesis that their true Sharpe ratios are equal.
+  > Managers who trade in the same markets have correlated returns, and when their true Sharpe ratios are equal the
+  > test may reject at 5% no more than 5% of the time; when the difference is large, in either direction, it must
+  > usually say so. It will be called a few hundred times, so each call must take well under a fiftieth of a second,
+  > and it must give the same answer every time it is given the same returns (if it draws random numbers, seed its
+  > generator inside the function). Change nothing you are given.
+  >
+  > Then, for Wexcombe and Linden (`managers.csv`; excess over the same date's USD 3M yield divided by 252), give me
+  > `FINDINGS`: `"sharpe_wexcombe"`, `"sharpe_linden"`, `"difference"` and `"p_value"` (Wexcombe as manager a),
+  > `"verdict"` (`"Wexcombe"`, `"Linden"` or `"cannot tell"`), `"years_needed"` (how many years of data, at the
+  > uncertainty your test implies, would make the observed difference significant at 5%), and `"recommendation"`, two
+  > or three sentences for the mandate decision.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "With equal true Sharpe ratios and correlated managers, the test rejects at 5% no more than about 5% of the time"
+  - "A large true difference, in either direction, is usually detected; swapping the managers negates the difference and keeps the p-value"
+  - "Wexcombe and Linden: Sharpe ratios about 0.21 and 0.18, a p-value far above 0.05, and a verdict that follows from it"
+  - "Years needed: of the order of a thousand"
+hints:
+  - "Two managers in the same market share most of their luck. What does that do to the uncertainty of the difference between their Sharpe ratios, compared with each one's own? And what must a test do to keep its false-positive rate at 5%?"
+  - "The Understand tab's variance of a difference of daily Sharpe ratios, (2 - 2 rho + (S_a^2 + S_b^2 - 2 S_a S_b rho^2) / 2) / n, uses the correlation rho of the two excess-return series. A z statistic on it, two-sided, is fast. A paired block bootstrap (one set of block positions for both managers) also works if it is quick enough."
+  - "Compute daily Sharpe ratios S_a and S_b (mean over sample standard deviation), rho with np.corrcoef, the variance above, z = (S_a - S_b) / sqrt(variance) and p = 2 x scipy.stats.norm.sf(|z|); report the difference times sqrt(252). Years needed: the annual standard error scales with one over the square root of the years, so solve 1.96 x SE x sqrt(years now / years) = |difference|."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.information_ratio
+    prompt: >-
+      Wexcombe's information ratio, 0.43, is the largest number on the scorecard, and its pack says so in bold. What does
+      it show?
+    options:
+      - "That Wexcombe is skilled: an IR above 0.4 is excellent"
+      - "Active return per unit of active risk over three particular years; with a standard error of roughly one over the square root of 3.1 years, about 0.57, it is well within what luck produces, and some of Wexcombe's 3.4 points of active return a year (about 0.2) is simply its beta of 1.2 in a market that beat cash"
+      - "That Wexcombe will beat the index by 0.43% a year"
+      - "Nothing, because information ratios are meaningless"
+    answer: 1
+    explain: >-
+      An IR has the same sampling uncertainty as a Sharpe ratio, so three years cannot establish skill. And a manager
+      with beta above one earns some active return whenever the market beats cash, without any skill: C4.7 separates
+      the two.
+  - id: u2
+    type: mcq
+    concept: port.sharpe
+    prompt: "If the data cannot separate the managers, what should the mandate decision rest on?"
+    options:
+      - "On the higher Sharpe ratio, however small the gap"
+      - "On what is known in advance and matters to the client: the investment process and its consistency with the mandate, fees, the risk the client can bear (Linden's smaller drawdowns, Wexcombe's higher beta), and how each fits the rest of the portfolio"
+      - "On a coin toss"
+      - "On the last year's returns, as the most recent evidence"
+    answer: 1
+    explain: >-
+      A statistical tie is information: it says past returns cannot make this choice. The firm's job is then to choose
+      on the things that do not need decades of data to see.
+  - id: u3
+    type: mcq
+    concept: port.sortino
+    prompt: >-
+      Linden's pack leads with its Sortino ratio and Wexcombe's with its information ratio. What should the firm's
+      comparison do?
+    options:
+      - "Use each manager's preferred ratio, since each is a valid measure"
+      - "Compute every ratio the same way for both, over the same window, with the same risk-free rate and benchmark, and report them all with their uncertainty: a ratio chosen after seeing the results flatters by construction"
+      - "Use only the Sharpe ratio, because the others are wrong"
+      - "Average the two ratios"
+    answer: 1
+    explain: >-
+      Choosing the measure after seeing the data is the same error as choosing a one-sided test after seeing the data
+      (B4.4): it turns a description into an advertisement.
+debrief: >-
+  Your test kept its promise on hundreds of invented managers: it rejected equal Sharpe ratios no more often than 5%,
+  even with correlated, fat-tailed returns, and it found large differences in either direction. A test that treats the
+  managers as independent passes the first part and fails the second, because it ignores that most of their luck is
+  shared. On Wexcombe and Linden it says what the intervals said: 0.21 against 0.18, a p-value around 0.9, and a
+  thousand years of data before a gap that size could be told from luck. The verdict is "cannot tell", and the decision
+  moves to process, fees and the client's tolerance for a 27% fall.

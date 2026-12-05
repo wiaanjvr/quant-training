@@ -1,0 +1,73 @@
+id: C7.1.apply
+title: Whose price is right?
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fi.accrued_clean_dirty, fi.bond_pricing]
+revisits: [fin.day_count, fi.ytm, se.unit_tests]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  The custodian's month-end valuation is in your workspace as `custodian_bonds.csv`, one row per bond on the
+  firm's list: `bond_id,face,clean_price,accrued,market_value`. Prices and accrued interest are per 100 of face
+  value; `market_value` is `face / 100 * (clean_price + accrued)` in the bond's currency, to the cent. The firm's
+  own figures are `bonds.csv` (clean prices for settlement on 30 October 2026) with ACT/ACT accrued interest.
+
+  > Bring the engine from your Implement, with the same names and arguments: `cash_flows`, `accrued_interest`,
+  > `dirty_price`, `clean_price`, `newton_step` and `yield_to_maturity`.
+  >
+  > **`reconcile(bonds, custodian, settle)`**: both tables as `pd.read_csv` returns them. A DataFrame indexed by
+  > `bond_id` in the custodian file's order with the columns `currency`, `firm_value` (`face / 100` times the
+  > firm's clean price plus ACT/ACT accrued on `settle`), `custodian_value` (the custodian's `market_value`),
+  > `difference` (custodian minus firm) and `cause`, the first of these that applies:
+  >
+  > | `cause` | When |
+  > |---|---|
+  > | `"agrees"` | the values differ by 0.05 or less |
+  > | `"accrued in price"` | the custodian's clean price is within 0.0006 of the firm's dirty price |
+  > | `"day count"` | the custodian's clean price is within 0.0006 of the firm's (its prices are rounded to three decimals), and its accrued within 0.000001 of the 30/360 accrued |
+  > | `"settlement date"` | the custodian's clean price and accrued are, within the same tolerances, the firm's for settlement on the next business day (Monday to Friday; no holidays) at the yield implied by the firm's clean price on `settle` |
+  > | `"price"` | anything else |
+  >
+  > **`reconciliation_summary(table)`**: from such a table, a DataFrame of summed `difference` with the five causes
+  > as rows, in the order above, and the columns `EUR`, `GBP`, `USD`, `ZAR`; 0.0 where nothing falls.
+  >
+  > And I want tests. Write `test_` functions for your `accrued_interest` and `clean_price` that pass on correct
+  > code and would fail if the firm's engine made any of the custodian's mistakes: accruing on 30/360 when ACT/ACT
+  > is asked for, counting the days still to run instead of the days elapsed, or leaving the accrued interest
+  > in the clean price. Do not change the tables you are given. T.H.
+
+  Run the reconciliation for 30 October 2026 and print the summary.
+acceptance:
+  - "33 of the 64 positions differ by more than 0.05; every one gets exactly one cause from the table"
+  - "Lowther Offices (VHB029), valued for 2 November, is ex-coupon at the custodian: about GBP 12,900 below the firm"
+  - "The rules give the same causes on a custodian file you have not seen"
+  - "Your tests pass on correct code and fail on each of the three faulty engines"
+hints:
+  - "Each cause is a different way of getting the same bond's value wrong. For each one, what would the custodian's clean price and accrued interest be if that were the explanation? Can you compute that figure yourself?"
+  - "You already have everything: `accrued_interest(..., convention=\"30/360\")` gives the day-count version, `yield_to_maturity` then `clean_price` and `accrued_interest` at a later date give the settlement version, and the firm's clean plus accrued is the dirty price. Find the next business day with `datetime.timedelta` and `.weekday()`. `pivot_table` with `fill_value` and `reindex` builds the summary."
+  - "Loop over the custodian's rows, look up each bond's terms, and test the causes in the order given, returning at the first that fits. For a settlement-date candidate, solve the yield on 30 October from the firm's clean price, then compute the clean price and accrued interest for 2 November at that yield. Your tests should assert exact figures you have counted by hand: a 30/360 and an ACT/ACT accrual that differ, a date two days after a coupon, and a clean price between coupons."
+  - |
+    ```
+    diagnose(bond, position):
+        accrued = ACT/ACT accrued on settle
+        firm_value = face / 100 * (clean + accrued)
+        if |market_value - firm_value| <= 0.05: agrees
+        if |custodian clean - (clean + accrued)| <= 0.0006: accrued in price
+        if clean matches and custodian accrued matches 30/360: day count
+        later = next business day; y = yield from the firm's clean on settle
+        if custodian clean ~ clean_price(y, ..., later) and accrued ~ accrued on later: settlement date
+        otherwise: price
+    ```
+  - |
+    ```python
+    def test_act_act_differs_from_30_360():
+        # VHB045 on 30 October: 182 actual days of 184; 30/360 would give 179 of 180
+        assert abs(accrued_interest(0.04875, 2, "2031-11-01", "2026-10-30") - 2.4375 * 182 / 184) < 1e-12
+    ```
+debrief: >-
+  Thirty-one positions agree, and the other thirty-three have four different explanations. The ten dollar corporates
+  are a convention, not an error: the US corporate market accrues on 30/360, and the firm's list on ACT/ACT. The
+  seventeen valued for Monday are worth a few days' interest more, except Lowther Offices, which is worth a coupon
+  less because it went ex-coupon on the Sunday. Three positions carry the accrued interest twice, and three have
+  a genuinely different price, which is the only kind of difference that needs a market answer rather than a
+  conventions one. Your tests now guard the firm's own engine against every mistake you found in someone else's.

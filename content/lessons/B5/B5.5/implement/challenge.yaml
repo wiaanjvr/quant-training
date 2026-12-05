@@ -1,0 +1,69 @@
+id: B5.5.implement
+title: A sampler and its diagnostics
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [stat.metropolis_hastings, stat.mcmc_diagnostics]
+revisits: [stat.markov_chains, stat.stationary_distribution, se.reproducibility]
+limits: {run_s: 15, check_s: 8, cpu_s: 40, wall_s: 60}
+brief: |
+  Before the firm samples a posterior nobody can check, Ingrid wants the sampler and its diagnostics built and proved
+  on one everybody can: Kittiwake's posterior for its annual alpha, N(0.0142, 0.0192^2) from B4.11. Her note:
+
+  > **`metropolis(log_target, start, step, n_steps, rng)`**: random-walk Metropolis. `log_target` takes a 1-D parameter
+  > array and returns the log of the target density up to a constant (possibly minus infinity); `start` is a 1-D array
+  > or list of length d; `step` is a number or an array of d proposal standard deviations. Each proposal is the current
+  > state plus `step` times d standard normals from `rng`; accept it when the log of a uniform from `rng` is below the
+  > log target at the proposal minus the log target at the current state. Return `(chain, acceptance_rate)`, with
+  > `chain` a NumPy array of shape (n_steps, d): the state after each step, accepted or not.
+  >
+  > **`effective_sample_size(draws)`**: for a 1-D array or list of n draws, $n / (1 + 2\sum_{l=1}^{L}\hat\rho_l)$, where
+  > $\hat\rho_l$ is the sum over t of $(x_t - \bar x)(x_{t+l} - \bar x)$ over the sum of $(x_t - \bar x)^2$ (both
+  > autocovariances divided by n, so the n cancels), and the sum runs from lag 1 while $\hat\rho_l$ is positive,
+  > stopping at the first lag where it is zero or negative.
+  >
+  > **`r_hat(chains)`**: for an array or nested list of m chains by n draws, $\sqrt{((n - 1)/n\,W + B/n)/W}$, with W the
+  > average of the chains' variances (ddof=1) and B equal to n times the variance (ddof=1) of the chain means.
+  >
+  > I.S.
+
+  Then sample Kittiwake's posterior (log target $-\frac12((\theta - 0.0142)/0.0192)^2$) with four chains of 20,000 steps
+  from 0.2, -0.2, 0.0 and 0.1, step 0.046, seeds 20261264 to 20261267 in that order. Discard each chain's first 2,000
+  draws and print the acceptance rate, R-hat, the total effective sample size, the posterior mean with its Monte Carlo
+  standard error, and the posterior standard deviation, beside the closed form.
+acceptance:
+  - "The chain reproduces N(0.0142, 0.0192^2) to within its Monte Carlo error, on skewed and two-dimensional targets too"
+  - "Acceptance rates of about 0.84, 0.44 and 0.13 with steps of 0.5, 2.4 and 10 posterior standard deviations, and one repeated state per rejection"
+  - "Effective sample sizes and R-hat follow the brief's definitions exactly, including a series whose first autocorrelation is negative"
+  - "Kittiwake's four chains: R-hat about 1.000 and an effective sample size of about 15,000 of 72,000 draws"
+hints:
+  - "Three short functions. The sampler only ever compares the target at two points, so what does it need from the target? And what exactly belongs in the chain at a step where the proposal is rejected?"
+  - "Draw the proposal as `current + step * rng.standard_normal(d)` and accept when `np.log(rng.random()) < log_target(proposal) - log_target(current)`. Keep the current log target so that each step evaluates the target once. For the effective sample size, the autocorrelation at lag l is `(d[:-l] @ d[l:]) / (d @ d)` with d the deviations from the mean."
+  - "`metropolis`: a chain array of shape (n_steps, d) filled step by step with the current state, and a count of acceptances. `effective_sample_size`: loop l = 1, 2, ..., break when rho is not positive, then `n / (1 + 2 * total)`. `r_hat`: `W = chains.var(axis=1, ddof=1).mean()`, `B = n * chains.mean(axis=1).var(ddof=1)`, `np.sqrt(((n - 1) / n * W + B / n) / W)`."
+  - |
+    ```
+    metropolis(log_target, start, step, n_steps, rng):
+        current = start as floats;  log_current = log_target(current);  accepted = 0
+        repeat n_steps times:
+            proposal = current + step * d standard normals
+            log_proposal = log_target(proposal)
+            if log(uniform) < log_proposal - log_current:
+                current, log_current = proposal, log_proposal;  accepted += 1
+            record current as the next row of the chain
+        give back the chain and accepted / n_steps
+    ```
+  - |
+    ```python
+    def r_hat(chains):
+        chains = np.asarray(chains, dtype=float)
+        n = chains.shape[1]
+        within = chains.var(axis=1, ddof=1).mean()
+        between = n * chains.mean(axis=1).var(ddof=1)
+        ...
+    ```
+debrief: >-
+  The sampler reproduces Kittiwake's posterior to within its own Monte Carlo error, from four chains started well away
+  from it, with R-hat at 1.000 and about 15,000 effective draws out of 72,000. The acceptance rates match the theory to
+  two decimal places, and every rejection is in the chain, which is what keeps the stationary distribution right. None
+  of this was needed for Kittiwake, whose answer was known; that is exactly why it was the right place to prove the
+  tools before pointing them at a posterior nobody can check.

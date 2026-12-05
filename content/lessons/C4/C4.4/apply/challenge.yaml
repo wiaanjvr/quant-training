@@ -1,0 +1,61 @@
+id: C4.4.apply
+title: The Venter profile
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [port.systematic_idiosyncratic, port.diversification, port.effective_bets]
+revisits: [fin.indices, la.pca, port.portfolio_variance]
+brief: |
+  Eleanor meets the Venters next week and wants one page of numbers: how much of their portfolio's risk is the market,
+  how much is their own choice, and how many holdings and bets it really contains. `venter_holdings.csv` has `ticker`,
+  `name`, `sector` and `value_zar`; `zar_monthly_closes.csv` each holding's month-end close in rand; `zar_market.csv`
+  the firm's rand index, the equal-weighted average return of every rand-listed company (`date`, `market`), for the
+  month ending on each date. Monthly figures are annualised with 12 and sqrt(12).
+
+  > **`single_index(returns, market)`**: `returns` is a DataFrame of monthly returns, one column per asset; `market` a
+  > Series of monthly market returns indexed by date, which may cover other dates too. For each column, regress its
+  > returns on the market's, with an intercept (OLS), on the dates both have. Return a DataFrame indexed by asset with
+  > columns `beta`, `r_squared` (the share of the column's variance that beta times the market explains),
+  > `systematic_vol` (the absolute beta times the market's volatility) and `idiosyncratic_vol` (the volatility of the
+  > residuals), all annualised and all with sample variances (`ddof=1`) on those dates.
+  >
+  > **`family_profile(holdings, closes, market)`**: return a dict with `"volatility"` (the portfolio's annualised
+  > volatility, today's value weights held constant, from the annualised covariance of the monthly returns),
+  > `"r_squared"` and `"idiosyncratic_vol"` (from `single_index` on the portfolio's own monthly returns),
+  > `"effective_holdings"`, `"effective_bets"` (as in the last challenge) and `"banks_and_miners"` (the share of the
+  > value in the Financials and Materials sectors).
+  >
+  > Bring your functions from the last challenge. Change nothing you are given. E.V.
+
+  Print the family's profile, and the single-index table for its five largest holdings.
+acceptance:
+  - "For every asset, systematic and idiosyncratic variances add up to its total variance"
+  - "The family: volatility about 0.150, R-squared about 0.62, idiosyncratic volatility about 0.093"
+  - "About 23.6 effective holdings, 1.14 effective bets, and 86% of the money in banks and miners"
+  - "The market is matched to the returns by date; nothing passed in is changed"
+hints:
+  - "A single-index regression has one explanatory variable, so its slope and its R-squared come straight from a covariance and two variances. What does B4.7's formula for a slope need?"
+  - "beta = Cov(r, m) / Var(m) on the common dates; the intercept makes the residuals average zero; R-squared = beta^2 Var(m) / Var(r). `np.linalg.lstsq` with a column of ones gives the same beta. Line up the market with `market.reindex(returns.index)` and drop dates where either is missing."
+  - "Loop over the columns, or do all of them at once: centre returns and market, beta = centred returns' cross product with the centred market over the market's sum of squares; residuals = centred returns minus beta times the centred market. Annualise standard deviations with sqrt(12). The portfolio's own return series is `returns @ weights`; put it in a one-column DataFrame and reuse single_index."
+  - |
+    ```
+    single_index(returns, market):
+        m = market on the returns' dates ; keep dates where both exist
+        for each asset column r:
+            beta = cov(r, m) / var(m)
+            residual = r - mean(r) - beta * (m - mean(m))
+            r_squared = beta^2 var(m) / var(r)
+            systematic = |beta| * std(m) * sqrt(12) ; idiosyncratic = std(residual) * sqrt(12)
+    ```
+  - |
+    ```python
+    portfolio = (returns @ weights.reindex(returns.columns)).to_frame("portfolio")
+    profile = single_index(portfolio, market).loc["portfolio"]
+    ```
+debrief: >-
+  The page Eleanor takes to the Venters: 15.0% volatility, of which the market explains 62% of the variance; 9.3% of
+  idiosyncratic volatility, more than twice what a broad portfolio of the same size carries; 23.6 effective holdings,
+  1.14 effective bets, and 86% of the money in two sectors. The single-index table shows why: the five largest
+  holdings have R-squared between 0.11 and 0.27, so most of each one's risk is its own, and the family's holdings share a sector risk the
+  market index does not capture. The R-squared depends on the index too: against a cap-weighted index, or one with
+  more banks and miners in it, the split would come out differently. Say which index a figure uses.

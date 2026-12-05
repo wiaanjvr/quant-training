@@ -1,0 +1,110 @@
+id: C6.7.master
+title: "Assessment: the liquidity engine and a first sale"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [risk.liquidity_horizon, risk.concentration, risk.single_stock]
+revisits: [port.effective_bets, fin.liquidity, fin.trading_costs, fin.illiquidity]
+datasets: [v1/market/prices.csv, v1/finance/fund_prices.csv, v1/market/holdings.csv, v1/market/accounts.csv,
+           v1/environments/liquidity_crisis_prices.parquet, lessons/C6/spreads.csv]
+limits: {check_s: 8}
+brief: |
+  The Beaumonts are asking what a first, staged sale would change, and Ingrid wants every concentrated client measured
+  the same way from now on:
+
+  > How you build it is yours. I will run it on other books, in other currencies, and in the middle of a crisis that
+  > never happened, and compare every number with my own.
+  >
+  > **`liquidity_risk(positions, market, as_of, confidence)`**: `positions` and `market` shaped as in the last
+  > challenge (every holding in one currency, the base currency; funds in `market` with no volume or spread; private
+  > holdings with a `last_value`), `as_of` a date and `confidence` a decimal. Using only rows dated on or before
+  > `as_of`, by C1.3's rules and the C6 sheet's section 12, return a dict:
+  > - `"value"`, `"hhi"`, `"effective_number"` and `"top_share"` (the largest weight), every holding at its value;
+  > - `"days"`: a Series of days to liquidate by holding (NaN for a private holding);
+  > - `"profile"`: a Series indexed `[1, 5, 21, 63]`, the share of the whole value sold within each horizon;
+  > - `"var"`: the 1-day parametric VaR (normal, zero mean) of the holdings that can be sold, in money;
+  > - `"lvar"`: their liquidity-adjusted VaR, liquidation market risk plus costs, and `"cost"`: the costs alone;
+  > - `"not_liquidatable"`: the value of the holdings that cannot be sold.
+  >
+  > Risk uses the daily sample covariance of the sellable holdings' returns over every date up to `as_of`. Change
+  > nothing you are given.
+  >
+  > For the Beaumonts on 30 October 2026, the staged sale is 2,000,000 Beaumont Hotels shares at that day's close, the
+  > proceeds put into MWEI at its NAV. Give me `FINDINGS` at 99%: `"hhi_after"`, `"bmh_days_after"`, `"var_after"`,
+  > `"lvar_after"`, and `"var_cut"` and `"lvar_cut"`, the proportional falls in the two VaRs (before minus after, over
+  > before).
+  >
+  > And have your code write the note for the family's adviser to `report.md`, with sections headed **Method**,
+  > **Results** and **Limitations** (at least 15 words each). Results must state the liquidity-adjusted VaR before and
+  > after the sale as your code computed them; Limitations must say what the figures leave out.
+  >
+  > I.S.
+
+  `beaumont_positions.csv` and `spreads.csv` are the files from the last challenge. This is an independent assessment.
+  Hints stop at level 3 and there is no solution to reveal. The report's prose is checked only for being there; its
+  figures are checked against your analysis.
+acceptance:
+  - "The family before the sale reproduces the last challenge: USD 74.6 million liquidity-adjusted, 13.1 million 1-day"
+  - "After the sale: HHI about 0.312, Beaumont Hotels 80 days, liquidity-adjusted VaR about USD 44.1 million and 1-day about 11.3 million"
+  - "The sale cuts the liquidity-adjusted VaR by about 41% and the 1-day VaR by about 13%"
+  - "Other books, currencies and a crisis market give the reference figures"
+hints:
+  - "Three separate questions sit inside the engine: what the family is worth and how concentrated, how fast each holding can be sold, and what the market can do while it is being sold. Which holdings belong in each?"
+  - "Every holding is in the concentration figures; only the sellable ones (days not NaN) are in the VaRs and the profile's numerator. Daily exposures shrink as V x max(0, (d - k + 1) / d). The staged sale changes two quantities: BMH's falls by 2,000,000 and MWEI's rises by the proceeds over MWEI's NAV."
+  - "The cuts are (before - after) / before for each VaR. Write the report with f-strings from the two dicts, so that the note and the analysis cannot disagree."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.liquidity_horizon
+    prompt: >-
+      The first sale cuts the liquidity-adjusted VaR by about 41% but the 1-day VaR by only about 13%. What should the
+      adviser take from that?
+    options:
+      - "That the liquidity-adjusted figure is unreliable, because the two should fall together"
+      - "That most of the family's risk lies in how long it would take to get out: the sale shortens the exit from 116 to 80 days for what remains and puts the proceeds in something saleable tomorrow, so it removes far more exit risk than day-to-day volatility. A 1-day figure cannot see the benefit"
+      - "That the family should sell everything at once"
+      - "That the sale increases the risk"
+    answer: 1
+    explain: >-
+      The two measures answer different questions. A 1-day VaR asks what tomorrow could cost a family that could leave
+      at any time; the liquidity-adjusted VaR asks what the market could do while the family is leaving. For a stake that
+      takes months to sell, the second is the one that matters.
+  - id: u2
+    type: mcq
+    concept: risk.single_stock
+    prompt: >-
+      The adviser wants to tell the family: "after the sale, your maximum loss on Beaumont Hotels is USD 44 million". What
+      is wrong with that sentence?
+    options:
+      - "Nothing: the liquidity-adjusted VaR is the maximum loss"
+      - "Several things: 44.1 million is a 99% figure, not a maximum; it covers the whole family, not only the stake; it assumes normal, independent days at today's volumes over months, which a crisis like the firm's stress history would stretch to twice as long; and it says nothing about the stake falling while the family chooses not to sell"
+      - "Only that it should be in pounds"
+      - "That it should use the 1-day VaR"
+    answer: 1
+    explain: >-
+      A risk figure without its confidence, horizon and assumptions misleads. Here the assumptions do real work: the
+      volumes, the participation cap, the normal model over months. The honest sentence gives the figure, its confidence,
+      and what would make it larger.
+  - id: u3
+    type: mcq
+    concept: fin.illiquidity
+    prompt: >-
+      The engine reports the private fund as USD 15 million not liquidatable, and leaves it out of both VaRs. A colleague
+      proposes giving it the 6% volatility of its reported NAV and including it. Why does Ingrid refuse?
+    options:
+      - "Because 15 million is too small to matter"
+      - "Because a smoothed NAV understates the fund's true volatility and its link to the market (C1.9), so including it would make the family look safer than it is; the honest report shows the value, says it cannot be sold, and treats its risk separately"
+      - "Because private funds have no risk"
+      - "Because the fund is in dollars"
+    answer: 1
+    explain: >-
+      A clean number is not a correct number. Returns built from appraisals carry the appraiser's smoothing; the true
+      risk is closer to that of listed equity, and it cannot be reduced by selling.
+debrief: >-
+  The engine gave the reference figures for the Beaumonts, for a rand family whose thinnest shares take two months to
+  sell, and in the middle of a liquidity crisis that never happened. For the family: selling 2,000,000 Beaumont Hotels
+  shares into MWEI takes the stake from 60% to 41% of the money and its exit from 116 days to 80, and cuts the
+  liquidity-adjusted VaR from USD 74.6 million to 44.1 million, 41%, while the 1-day VaR falls only 13%. That is the
+  argument for a first sale in one sentence: it buys liquidity, not calm. The note says what the figures assume, a normal
+  market over months, today's volumes, a fixed pace, and what they leave out: a crisis that halves volumes, and the
+  private fund that cannot be sold at all.

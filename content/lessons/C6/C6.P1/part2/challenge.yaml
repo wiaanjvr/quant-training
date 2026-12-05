@@ -1,0 +1,54 @@
+id: C6.P1.part2
+title: "Part 2: The record, the scenarios and the sensitivities"
+type: data
+brief_mode: open
+npc: ingrid
+xp: 50
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/holdings.csv, v1/market/accounts.csv, v1/market/index.csv,
+           v1/environments/bear_prices.parquet, v1/environments/high_volatility_prices.parquet,
+           v1/environments/regime_change_prices.parquet, v1/environments/rate_shock_prices.parquet,
+           v1/environments/liquidity_crisis_prices.parquet]
+limits: {check_s: 8}
+concepts: []
+revisits: [risk.var_backtesting, risk.historical_scenarios, risk.hypothetical_scenarios, risk.sensitivity_analysis,
+           risk.currency_exposure]
+brief: |
+  The pack's second layer: how the VaR has done, what the crisis library would do, and which way the client is
+  exposed. The starter holds the reference engine of part 1. Ingrid's specification (the C6 sheet, sections 9, 14, 15):
+
+  > **`var_backtest(returns, confidence=0.99, window=250)`**: returns a dict: `"forecasts"`, a Series of the historical
+  > VaR forecast for every day from the `window + 1`-th, each from the `window` returns before it, dated by the day it
+  > applies to; `"exceedances"`; `"kupiec_p"` and `"independence_p"`.
+  >
+  > **`scenario_pack(positions, prices, fx_rates, base, histories)`**: `histories` maps library names (`"bear"`,
+  > `"high_volatility"`, `"regime_change"`, `"rate_shock"`, `"liquidity_crisis"`) to long price tables. Return a dict
+  > from each name given to the P&L, as a fraction of today's value, of replaying its window (section 14's table) on
+  > today's holdings, currencies moving as v1's rates did over the same dates.
+  >
+  > **`sensitivities(positions, prices, fx_rates, base, market)`**: `market` a Series of the market's daily returns.
+  > Return a dict: `"market"`, the P&L fraction for a 1% rise in the market (each share's beta, the OLS slope of its
+  > daily local return on `market`, times its weight, times 0.01, added up), and `"currencies"`, a dict from each
+  > foreign currency to the P&L fraction for a 1% rise in it against the base.
+  >
+  > **`hypothetical(positions, prices, fx_rates, base, market, market_move, currency_moves)`**: the P&L fraction of a
+  > designed scenario repriced: $\sum_i w_i\big((1 + \beta_i m)(1 + x_i) - 1\big)$, with $m$ the market move and $x_i$
+  > the move of holding $i$'s currency from the dict `currency_moves` (absent: no move).
+  >
+  > Nothing you are given may change. I.S.
+
+  Then print, for the Abiodun Family in dollars, the backtest, the five scenarios, the sensitivities to `index.csv`,
+  and a scenario of the market down 30% with sterling down 10%. This part is an independent assessment.
+acceptance:
+  - "Abiodun at 99%: 9 exceedances in 532 days, Kupiec p about 0.14, independence p about 0.58"
+  - "The long bear costs about 66.7% of the family, the liquidity crisis about 19.8%"
+  - "About 0.78% per 1% of the market and 0.30% per 1% of sterling; the market -30% with sterling -10% costs about 25.6%"
+  - "No forecast uses a later return; other clients and base currencies give the reference figures"
+hints:
+  - "Each function reuses the engine's table of holdings and today's weights; the new work is choosing the right dates. Which returns may the forecast for a day use, and which two closes does a replay compare?"
+  - "The forecasts are the C6.5 backtest at another confidence: a rolling quantile of the previous `window` returns (`sliding_window_view` makes it fast). A replay compares the closes on the window's two dates and the base-currency prices of each currency on the same two dates."
+  - "Betas are Cov(r, m) / Var(m) on the dates both have. The market sensitivity is the weighted sum of betas times 0.01; a currency's is the weight held in it times 0.01, because a 1% move in a currency moves every holding in it by 1%."
+debrief: >-
+  The Abiodun Family's VaR passed its record: 9 exceedances where 5.3 were expected, Kupiec p 0.14, no clustering. Its
+  holdings would have lost two thirds in the long bear and a fifth in the liquidity crisis. It moves 0.78% for each 1% of
+  the market, a beta of 0.78 on the whole family, and 0.30% for each 1% of sterling. The record, the replays and the
+  sensitivities say three different things, and the pack needs all three.

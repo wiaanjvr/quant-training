@@ -1,0 +1,140 @@
+id: C8.9
+title: "Statistical arbitrage"
+npc: eleanor
+location: quant_lab
+estimated_minutes: 115
+
+ticket:
+  subject: Free money in two currencies
+  summary: >-
+    Halvard Ostrand's London line trades at a persistent discount to its Amsterdam twin. An adviser calls it free money;
+    Eleanor wants to know what could go wrong before it converges. Test the spread, trade it as a rule, and measure what
+    the path would have cost.
+  dialog:
+    - who: eleanor
+      text: "The adviser's note says one company, two prices, buy the cheap one, sell the dear one, and wait. He calls it free money."
+    - who: tobias
+      text: "It is the oldest trade in the book. The question is never whether it converges. It is whether you are still in it when it does."
+    - who: player
+      text: "The ratio is fixed by the equalisation agreement, so the discount itself is the spread. It can be tested directly, and traded with a rule decided at each close."
+    - who: eleanor
+      text: "And then tell me what it would have done to us on the way. Leverage, borrowing, the bad weeks. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: qr.pairs_cointegration
+    prompt: "Why is the ordinary Dickey-Fuller critical value (-2.86), not Engle-Granger's (-3.34), the right hurdle for Halvard Ostrand's discount?"
+    options:
+      - "Because the two prices are in different currencies"
+      - "Because the combination is fixed by the equalisation agreement (two plc shares for one NV share) rather than estimated: no least-squares slope was chosen to make the residuals look stationary, so the discount is one known series and the ordinary test applies"
+      - "Because Engle-Granger only works for shares in the same market"
+      - "Because the discount is negative"
+    answer: 1
+    explain: >-
+      Engle-Granger's stricter value compensates for fitting the hedge ratio, which makes any pair's residuals look more
+      stationary than they are. With a contractual ratio nothing is fitted. Estimating it anyway gives a slope of about
+      1.07 instead of 1 and an Engle-Granger t of -3.47: close, but answering a looser question.
+  - id: q2
+    type: numeric
+    concept: qr.mean_reversion
+    prompt: >-
+      The discount's Dickey-Fuller regression gives $\hat\gamma = -0.025$ a day, so $\hat\phi = 0.975$. What is the
+      half-life of a deviation from its average, in trading days? Give one decimal place.
+    answer: 27.4
+    tolerance: 0.1
+    explain: >-
+      ln(0.5) / ln(0.975) = -0.6931 / -0.02532 = 27.4 trading days, a little over a month. A deviation from the average,
+      not from parity: the discount reverts to about -7%, and a trade that waits for zero is a different bet.
+  - id: q3
+    type: mcq
+    concept: qr.spread_trading
+    prompt: "Why does the firm's rule decide each position from a trailing z-score rather than from the discount's average over the whole history?"
+    options:
+      - "Because z-scores are easier to compute"
+      - "Because on each date the firm only knew the discount up to that date: an average over the whole history uses the future, and a backtest built on it would trade on levels nobody could have known (look-ahead bias). The trailing window is what a desk could have computed at each close"
+      - "Because the whole-history average is always zero"
+      - "Because a trailing z-score never changes"
+    answer: 1
+    explain: >-
+      C8.5's rule for rolling estimates applies to every signal: a value dated t uses data up to t. The price of honesty
+      is that the trailing mean moves with the spread, which matters in a widening.
+  - id: q4
+    type: mcq
+    concept: qr.arbitrage_limits
+    prompt: >-
+      A trade is opened when the discount is 11% and closed nine weeks later at 10%, a gain. In between the discount
+      reached 18%. At USD 25 million a leg on USD 10 million of capital, why might the firm never have seen the gain?
+    options:
+      - "Because the gain was too small to cover commission"
+      - "Because 7 points against a USD 25 million leg is about USD 1.75 million, 17% of the capital: a margin call or a risk limit at that point forces the position closed at the worst price, turning a trade that converged into a realised loss"
+      - "Because the discount was measured in the wrong currency"
+      - "Because dual listings cannot be sold short"
+    answer: 1
+    explain: >-
+      Limits to arbitrage: convergence pays only those who can hold on. Leverage, margin, a short-sale recall or an
+      investor's redemption can end the position before the spread comes back, which is why spreads can widen further
+      exactly when arbitrageurs are forced out.
+  - id: q5
+    type: mcq
+    concept: stat.residual_analysis
+    prompt: >-
+      Before the widening (the 500 days to October 2025) the discount's Dickey-Fuller t was -2.72; over the whole
+      history it is -3.14. What is the right reading?
+    options:
+      - "The discount was a random walk until October 2025 and stationary afterwards"
+      - "The test has little power on a few hundred days of a slowly reverting series, so -2.72 was weak evidence either way; the full sample is stronger evidence of reversion in this history. Neither guarantees the future: the reason to believe the discount reverts is the agreement, not the statistic"
+      - "The full-sample test proves the discount will always revert"
+      - "The earlier test must contain an error"
+    answer: 1
+    explain: >-
+      Failing to reject is not accepting (C8.5). A test that does not yet confirm a known economic link says more about
+      the sample's length than about the link; a test that confirms it describes the past.
+
+explore:
+  datasets: [v1/market/fx_rates.csv]
+  intro: |
+    **One company, two prices.** The playground loads Halvard Ostrand's two daily closes, converts them to US dollars,
+    and builds the London line's log discount to parity (two plc shares for one NV share). `dickey_fuller_t(x)` is
+    C8.5's test with a constant. Nothing here is graded. Each experiment is detected automatically when you run code
+    that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `df_london`: the Dickey-Fuller t of London's log price in US dollars, `np.log(prices[\"HOPL\"] * fx[\"GBP\"])`."
+      insight: >-
+        About -1.71: each line on its own behaves like a random walk. Only the combination that the agreement fixes,
+        the discount, clears the hurdle (-3.14). That is cointegration with a known vector.
+    - id: e2
+      prompt: "Create `df_local`: the Dickey-Fuller t of the discount built in local currencies, `np.log(2 * prices[\"HOPL\"]) - np.log(prices[\"HONV\"])`."
+      insight: >-
+        About -3.75, and its mean is about -0.217: a 'discount' of 22% of which about 14 points are the price of a pound
+        in euros. Without converting to one currency the spread measures the company and the exchange rate together,
+        and a trade on it is partly a currency bet.
+    - id: e3
+      prompt: "Create `df_before`: the Dickey-Fuller t of `discount` on the dates before 2025-10-13."
+      insight: >-
+        About -2.72: short of -2.86. On the 500 days the firm had before the widening, the test could not confirm that
+        the discount reverts. Slow reversion needs a long history to show up, which is exactly when an arbitrageur most
+        wants the confirmation.
+    - id: e4
+      prompt: "Create `widest`: the most negative value of `discount`."
+      insight: >-
+        About -0.181, on 27 November 2025, against an average of -0.073. From about -2% in early October the discount
+        widened by 16 points in seven weeks. A trade sized for the average wobble of 3 points would have met five
+        times that.
+
+capability:
+  id: spread_trading_desk
+  name: Spread trading desk
+  description: >-
+    The firm can test a spread whose ratio is fixed by contract, trade it with entry, exit and stop rules decided at
+    each close, and log every trade's worst moment, holding period and carry, so that a convergence trade is sized for
+    its path and not only its destination.
+
+debrief:
+  - who: eleanor
+    text: "Eight trades, all closed with gains, and one that would have cost us seventeen per cent of the capital on the way. Free is not the word."
+  - who: tobias
+    text: "And it reverts to seven per cent, not to nothing. The adviser was selling the destination and leaving out the road."
+  - who: eleanor
+    text: "If we ever run it, it will be small enough to survive the road. Put that in the note."

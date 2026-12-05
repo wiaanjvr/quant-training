@@ -1,0 +1,60 @@
+id: B5.9.implement
+title: Uniforms that crash together
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [stat.copulas, stat.copula_simulation, stat.tail_dependence]
+revisits: [stat.correlated_sampling, stat.pearson_spearman, la.correlation_matrix, se.reproducibility]
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+brief: |
+  Ingrid wants the copula toolkit built and pinned down before it goes near a stress test.
+
+  > **`pseudo_observations(data)`**: `data` is an (n, d) array or DataFrame of returns. Return an (n, d) NumPy array:
+  > each value's rank within its own column (ties get the average rank) divided by n + 1.
+  >
+  > **`kendall_correlation(data)`**: the (d, d) NumPy array with $\sin(\pi\tau_{ij}/2)$ off the diagonal, from
+  > Kendall's tau of columns i and j (`scipy.stats.kendalltau`), and ones on it.
+  >
+  > **`gaussian_copula(corr, n, rng)`** and **`t_copula(corr, nu, n, rng)`**: n draws of uniforms, an (n, d) NumPy
+  > array, from a Gaussian copula and from a Student t copula with `nu` degrees of freedom and correlation matrix
+  > `corr`. Draw correlated normals with a Cholesky factor; for the t copula, divide each row by one shared
+  > $\sqrt{W/\nu}$ with $W \sim \chi^2_\nu$. Draw only from `rng`.
+  >
+  > **`t_tail_dependence(rho, nu)`**: $2\, t_{\nu+1}\left(-\sqrt{(\nu+1)(1-\rho)/(1+\rho)}\right)$, a float.
+  >
+  > Inputs must not be changed. I.S.
+
+  Then build the financials and property sleeves (each the equal-weighted average of its sector's six daily simple
+  returns in `prices.csv`, sectors from `securities.csv`), and print their copula correlation, the number of days
+  on which both pseudo-observations are at or below 0.05, and how many such days 200,000 simulated days of each
+  copula imply over 782 days, with $\nu = 4$ and `np.random.default_rng(20261201)`.
+acceptance:
+  - "`pseudo_observations` and `kendall_correlation` agree with scipy's ranks and tau"
+  - "Simulated uniforms are uniform, carry the right correlation, and hit the right joint-tail probabilities"
+  - "The t copula's joint extremes match its closed form: one shared chi-square per row, not one per column"
+  - "Sleeves: a copula correlation of about 0.373 and 12 joint days at 5%; the Gaussian copula implies about 7 and the t about 11"
+hints:
+  - "Every function is a transformation you can state in one line: ranks into (0, 1), tau into a correlation, normals into uniforms. For the t copula, what has to be common to every column of a row for crashes to arrive together?"
+  - "`scipy.stats.rankdata(column)` gives average ranks; `stats.kendalltau(x, y)[0]` gives tau. `L = np.linalg.cholesky(corr)` and `rng.standard_normal((n, d)) @ L.T` give correlated normals; `stats.norm.cdf` turns them into a Gaussian copula's uniforms. `rng.chisquare(nu, size=(n, 1))` is one draw per row."
+  - "For the t copula, divide the correlated normals by `np.sqrt(w / nu)` with `w` of shape (n, 1), so that it broadcasts across the row, then apply `stats.t.cdf(..., nu)`. The tail dependence is `2 * stats.t.cdf(-np.sqrt((nu + 1) * (1 - rho) / (1 + rho)), nu + 1)`."
+  - |
+    ```
+    t_copula(corr, nu, n, rng):
+        L = cholesky(corr)
+        z = standard normals of shape (n, d) times L transposed
+        w = chi-square(nu) draws of shape (n, 1)      one per row
+        return t cdf(z / sqrt(w / nu), nu)
+    ```
+  - |
+    ```python
+    def gaussian_copula(corr, n, rng):
+        L = np.linalg.cholesky(np.asarray(corr, dtype=float))
+        z = rng.standard_normal((n, L.shape[0])) @ L.T
+        return stats.norm.cdf(z)
+    ```
+debrief: >-
+  The toolkit is pinned down. The sleeves' copula correlation is 0.373 from Kendall's tau, against a Pearson
+  correlation of 0.46 that the crisis days pull up. Both sleeves were in their worst 5% together on 12 days; a
+  Gaussian copula with the same rank correlation implies about 7 such days in 782, a t copula with 4 degrees of
+  freedom about 11. And your simulation draws one chi-square per row, which is the only way to get the t copula's
+  tail dependence of about 0.2. Next: let the data choose the degrees of freedom.

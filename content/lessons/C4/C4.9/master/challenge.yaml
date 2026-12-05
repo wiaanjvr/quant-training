@@ -1,0 +1,115 @@
+id: C4.9.master
+title: "Assessment: quality, measured"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [port.quality_factor, port.factor_crowding, port.momentum_factor, port.low_vol_factor]
+revisits: [port.fama_french, port.alpha, ds.pandas_rolling, stat.economic_significance]
+limits: {check_s: 6}
+brief: |
+  Eleanor's three questions, answered for the firm's own direct-equity strategies. Your workspace has:
+
+  - `strategies_returns.csv`: `date` (month end), `strategy` and `return`, the monthly USD returns, gross of costs, of
+    Vale Quality Equity, Vale Core Equity and Vale Defensive Equity, from April 2022;
+  - `factors_monthly.csv`: the firm's factor file (`MKT_RF`, `SMB`, `HML`, `MOM`, `QUAL`, `LOWVOL`, and `RF`, the
+    month's risk-free return: the USD 3M yield at the previous month end over 12, from the firm's monthly bill record,
+    since `yield_curves.csv` only begins in November 2023).
+
+  Eleanor's note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`rolling_loading(excess_returns, factors, name, window=36)`**: a Series of monthly excess returns and a DataFrame
+  > of factors, both indexed by date. On the months where the strategy and every factor have a value, regress the
+  > strategy on all the factors, with an intercept, by ordinary least squares, over each run of `window` consecutive
+  > months among those shared months (a month missing from any series is skipped, not a break in the window); return a
+  > Series of the loading on the factor `name`, dated by the last month of each window. Each value may use returns up to
+  > its own date only. Do not change what you are given.
+  >
+  > Then `FINDINGS`. Every regression uses all six factors at once, a strategy's excess return (its `return` minus
+  > `RF`), and Newey-West standard errors with 3 lags (Bartlett weights $1 - l/4$, no small-sample factor):
+  >
+  > - `"qual_premium"`, `"qual_premium_t"`: QUAL's mean monthly return times 12 and its Newey-West t-statistic, on
+  >   QUAL's own months;
+  > - `"qual_worst_12m"`: QUAL's worst compounded return over 12 consecutive months;
+  > - `"quality_loading"`, `"quality_loading_t"`: Vale Quality Equity's loading on QUAL and its t-statistic;
+  > - `"core_quality_loading"`: Vale Core Equity's loading on QUAL;
+  > - `"quality_tilt_contribution"`: Vale Quality Equity's QUAL loading times QUAL's mean monthly return times 12, over
+  >   the months of its regression: what the tilt added a year;
+  > - `"rolling_quality_min"`, `"rolling_quality_max"`: the lowest and highest of Vale Quality Equity's 36-month rolling
+  >   QUAL loading;
+  > - `"measurable_tilt"`: whether quality is a measurable tilt in Vale Quality Equity;
+  > - `"reliable_premium"`: whether QUAL's record shows a reliable premium;
+  > - `"explanation"`: a few sentences I can say to clients.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations**, each at least 30
+  > words, stating, as your code computed them, QUAL's annual premium and its t-statistic, Vale Quality Equity's QUAL
+  > loading and QUAL's worst 12 months.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there, and so is the report's prose.
+acceptance:
+  - "On a simulated strategy whose tilt changes, `rolling_loading` follows the change, window by window, and never uses a later month"
+  - "QUAL: about 0.016 a year, t about 0.53, worst 12 months about -0.099"
+  - "Vale Quality Equity loads about 0.79 on QUAL (t about 4.7); its tilt added about 0.012 a year; Vale Core Equity's loading is slightly negative"
+  - "The two booleans follow from the t-statistics; `report.md` states the four figures beside its Limitations"
+hints:
+  - "Eleanor asked three different questions: is the tilt there, what has the factor paid, and when has it hurt. Each needs a different number, and the first two can have different answers."
+  - "A factor's mean and its Newey-West t come from regressing it on a constant alone. The tilt is a loading in the six-factor regression of the strategy's excess returns. A rolling loading is the same regression repeated on each run of 36 consecutive common months, keeping one coefficient."
+  - "Pivot the strategies to one column each and subtract `RF` by date. Align each strategy with the six factors and drop incomplete months before fitting; for the rolling loading, slice the aligned arrays `[end - window:end]` for each `end` from `window` to the number of months, and date each result by the last month of its slice."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.quality_factor
+    prompt: "What can Eleanor honestly tell clients about quality in the firm's strategies?"
+    options:
+      - "That owning quality has earned clients a reliable premium"
+      - "That Vale Quality Equity really does own quality, measurably: a loading of about 0.79 with a t of 4.7. But the quality factor itself paid about 1.6% a year with a t of 0.5 over this record, so the tilt added about 1.2% a year that cannot be told from luck, and in its worst 12 months the factor lost about 10%. Quality is a preference the firm acts on, not a demonstrated source of return"
+      - "That quality is not a measurable tilt, because the premium is not significant"
+      - "That Vale Core Equity is the firm's best quality strategy"
+    answer: 1
+    explain: >-
+      The two questions have different answers. Whether a portfolio carries a tilt is a question about its loading,
+      which can be measured precisely. Whether the tilt pays is a question about the factor's premium, which a short
+      record cannot settle. A client deserves both answers, and not the second dressed as the first.
+  - id: u2
+    type: mcq
+    concept: port.factor_crowding
+    prompt: >-
+      Vale Quality Equity's 36-month rolling loading on QUAL has ranged from about 0.31 to 0.98. What should Naledi
+      take from that?
+    options:
+      - "That the strategy's manager changes the tilt deliberately every month"
+      - "That the size of the tilt is not stable: part of the swing is estimation noise (36 months and six correlated factors), part is real drift in which companies the rule selects. A tilt reported as one number should come with its range, and a client should not be told the strategy always carries the same exposure"
+      - "That the rolling regression is wrong and should be discarded"
+      - "That the tilt will be 0.98 next year"
+    answer: 1
+    explain: >-
+      A rolling estimate mixes two things: the exposure moving and the estimate wobbling. With six factors that overlap
+      (QUAL's correlation with SMB is about 0.6) and 36 points per window, the wobble alone is large. Stability is
+      itself a finding to report.
+  - id: u3
+    type: mcq
+    concept: port.momentum_factor
+    prompt: >-
+      A broker proposes a momentum overlay, showing a backtest of decades of real-market momentum returns. In the firm's
+      own universe, momentum lost about 17% a year. What is the sound response?
+    options:
+      - "Reject momentum, because it fails in our data"
+      - "Accept it, because decades of real data outweigh five years of ours"
+      - "Neither number is a forecast: the broker's is a backtest of other markets, with momentum's well-known crash risk, and ours is a short record of a market whose prices revert. A decision needs a reason the premium should exist in the assets the firm actually holds, its costs, and how badly it can fail, not the more flattering backtest"
+      - "Average the two backtests"
+    answer: 2
+    explain: >-
+      A backtest is evidence about a sample, not a law. Two conflicting samples do not average into a forecast; they show
+      that the premium depends on the market and the period. Investment honesty means presenting both, and the worst
+      case, before anyone commits client money.
+debrief: >-
+  Eleanor has her answers, and they are not the same answer. Vale Quality Equity carries a quality tilt that a
+  regression can see from across the room: a loading of 0.79 with a t of 4.7, while Vale Core Equity carries none. The
+  quality factor itself paid 1.6% a year with a t of 0.53, so the tilt added about 1.2% a year that this record cannot
+  distinguish from luck, and it lost about 10% in its worst year. The rolling loading moved between 0.31 and 0.98, which
+  tells Naledi to report the tilt as a range. Your `rolling_loading` passed on strategies whose tilt changed partway and
+  never used a month it had not reached. The firm can now say what it owns, and stop implying what it earns.

@@ -1,0 +1,71 @@
+id: C6.7.apply
+title: The Beaumont family's way out
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [risk.concentration, risk.liquidity_horizon, risk.single_stock]
+revisits: [fin.etf_mechanics, fin.alternatives, fin.illiquidity, fin.trading_costs]
+datasets: [v1/market/prices.csv, v1/finance/fund_prices.csv, v1/market/fundamentals.csv, v1/market/securities.csv,
+           v1/market/fx_rates.csv, v1/environments/liquidity_crisis_prices.parquet, lessons/C6/spreads.csv]
+brief: |
+  The Beaumont family (a prospective client, base currency US dollars; every holding is in dollars) founded Beaumont
+  Hotels (BMH). `beaumont_positions.csv` has columns `holding`, `kind` (`"share"`, `"fund"` for an ETF or ETC, or
+  `"private"`), `currency`, `quantity` and `last_value` (the manager's last NAV, for the private fund only).
+
+  > **`holding_liquidity(positions, market, as_of, participation=0.2)`**: `market` is a long DataFrame with columns
+  > `date`, `ticker`, `close`, `volume` and `spread_bps`: shares with their volumes and quoted spreads, funds with their
+  > NAV as `close` and no volume or spread. Using only rows dated on or before `as_of`, return a DataFrame indexed by
+  > holding (in the file's order) with columns:
+  > - `value`: quantity times the close on `as_of`, or `last_value` for a private holding;
+  > - `adv` and `spread_bps`: the means over the last 20 dates (shares only, otherwise NaN);
+  > - `days`: for a share, $\lceil q / (\pi\,\text{ADV}) \rceil$; for an ETF or ETC 1 (creation and redemption, C1.7);
+  >   for a private holding NaN (it cannot be sold before its term, C1.9);
+  > - `cost`: for a share $V\big(\tfrac12 s + \sigma\sqrt{q/(d\,\text{ADV})}\big)$ with $\sigma$ the sample standard
+  >   deviation of its daily returns over every date up to `as_of`; 0 otherwise.
+  >
+  > Leave the inputs unchanged.
+  >
+  > Build `market` for 30 October 2026 from `prices.csv`, `spreads.csv` (the dealing desk's quotes) and
+  > `fund_prices.csv`. Then give me `FINDINGS`, money in US dollars, risk on every daily return to 30 October 2026:
+  > - `"value"`, `"hhi"`, `"effective_number"` and `"top_share"` (the largest weight), every holding counted at its value;
+  > - `"look_through_bmh"`: Beaumont Hotels' direct weight plus MWEI's weight times BMH's weight in the firm's index
+  >   that day (FY2025 `shares_m` × close × `usd_per_unit`, as C4 built the index);
+  > - `"bmh_days"` and `"week_share"`: the share of the family sold within 5 business days;
+  > - `"var"`: the 1-day 99% parametric VaR (normal, zero mean) of the holdings that can be sold, and `"lvar"`: their
+  >   liquidity-adjusted VaR at 99%, the liquidation market risk plus every cost (the C6 sheet, section 12);
+  >   `"sale_cost"`: the costs alone;
+  > - `"bmh_risk_share"`: Beaumont Hotels' share of the 1-day variance of the holdings that can be sold;
+  > - `"crisis_bmh_days"`: BMH's days to liquidate with the volumes of `liquidity_crisis_prices.parquet` over the 20
+  >   days to 2025-01-29.
+  >
+  > I.S.
+
+  The Implement challenge's tools do much of the work; bring them with you.
+acceptance:
+  - "USD 475.9 million; HHI about 0.403 (2.48 effective holdings), Beaumont Hotels 59.9%, about 60.1% looked through MWEI"
+  - "Beaumont Hotels takes 116 business days; 38.8% of the family can be sold within a week"
+  - "1-day 99% VaR about USD 13.1 million; liquidity-adjusted about 74.6 million, of which 2.48 million is the cost of selling"
+  - "Beaumont Hotels is about 87% of the 1-day risk; in the crisis it would take 200 days"
+hints:
+  - "One table per holding first: its value, how long it takes to sell and what that costs. Which rows of `market` may a figure dated 30 October use, and what are an ETF's and a private fund's days?"
+  - "Build `market` with `prices.merge(spreads, on=[\"date\", \"ticker\"])` and the NAVs renamed to `ticker` and `close`. In `holding_liquidity`, pivot `market` (cut at `as_of`) to dates by tickers for close, volume and spread; take the last 20 rows' means. The liquid holdings' 1-day VaR is `z * sqrt(V @ S @ V)` with S the daily covariance of their returns."
+  - "The liquidity-adjusted VaR is the Implement challenge's `liquidation_var` on the values, the days and the daily covariance, plus the sum of the costs. BMH's share of the 1-day variance is `V_bmh * (S @ V)_bmh / (V @ S @ V)`."
+  - |
+    ```
+    table = holding_liquidity(positions, market, "2026-10-30")
+    liquid = rows of table with days (not the private fund)
+    S = daily covariance of the liquid holdings' returns (closes in market)
+    var  = z99 x sqrt(V' S V);   lvar = liquidation_var(V, days, S, 0.99) + sum of costs
+    ```
+  - |
+    ```python
+    navs = fund_prices.rename(columns={"fund_id": "ticker", "nav": "close"})[["date", "ticker", "close"]]
+    market = pd.concat([prices.merge(spreads, on=["date", "ticker"]), navs], ignore_index=True)
+    ```
+debrief: >-
+  The report Ingrid wanted. Nine holdings, two and a half effective ones; Beaumont Hotels is 60% of the money and 87% of
+  the 1-day risk. A third of the family can be cash tomorrow, under half within a month, and the stake itself takes 116
+  business days at the desk's pace, 200 in a crisis like the one in the firm's stress history. Over that time the
+  family's 99% liquidity-adjusted VaR is USD 74.6 million, nearly six times the 1-day figure, and the exit itself would
+  cost about 2.5 million. The private fund is 3% of the wealth and none of the liquidity. None of this says the family
+  should sell; it says what keeping the stake means.

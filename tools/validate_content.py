@@ -57,6 +57,18 @@ def main() -> int:
             if module_id not in modules:
                 problems.append(f"capstone {capstone.id} requires unknown module {module_id}")
 
+    # A misspelt dataset is skipped silently at run time, so catch it here.
+    datasets = store.root / "datasets"
+    for challenge in store.challenges.values():
+        for name in challenge.datasets:
+            if not (datasets / name).is_file():
+                problems.append(f"{challenge.id} declares dataset {name}, which does not exist under content/datasets/")
+    for lesson in store.lessons.values():
+        explore = getattr(lesson, "explore", None)
+        for name in getattr(explore, "datasets", None) or []:
+            if not (datasets / name).is_file():
+                problems.append(f"{lesson.id} (explore) declares dataset {name}, which does not exist under content/datasets/")
+
     lessons = sum(len(m.lessons) for m in modules.values())
     print(
         f"{len(modules)} modules, {lessons} lessons mapped, {len(store.concepts)} concepts, "

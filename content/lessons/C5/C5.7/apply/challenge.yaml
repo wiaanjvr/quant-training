@@ -1,0 +1,77 @@
+id: C5.7.apply
+title: The Goldfarbs' tax-aware plan
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.tax_aware, opt.cost_aware_objective]
+revisits: [fin.trading_costs, calc.objective_design, opt.bounds_constraints]
+datasets: [v1/market/prices.csv]
+limits: {check_s: 30, run_s: 30, cpu_s: 90, wall_s: 120}
+brief: |
+  Now the tax. The Goldfarb Family Office pays 20% on the gain of every lot it sells (the firm's simplified rule: each
+  lot's **positive** gain, quantity × (price − cost), is taxed; a loss earns nothing). Base currency USD; the 24
+  USD-listed shares; the same tracking utility, costs and horizon as the Implement challenge. How you solve it is yours.
+  Naledi's note:
+
+  > **`tax_aware_plan(lots, prices, target, cov, delta, costs, tax_rate, cap=1.0, horizon=1.0)`**: `lots` is a
+  > DataFrame with `ticker`, `acquired`, `quantity` and `cost` (price paid per share); `prices` a Series of today's
+  > prices by ticker; `target` and `costs` Series by ticker; `cov` an annualised covariance DataFrame naming the
+  > universe. The account's value $V$ is the lots' quantities at today's prices. Choose the trades, and which lots each
+  > sale draws on, that maximise
+  > $U_T(\mathbf{w}) - \big(\sum_i c_i|w_i - w^0_i| + \text{tax}/V\big)/H$, fully invested, long-only, none above `cap`.
+  > Return a dict:
+  > - `"weights"`: the weights after trading, a Series indexed like `cov`;
+  > - `"sales"`: a DataFrame with columns `ticker`, `acquired` and `quantity`, one row for each lot shares are sold
+  >   from (no rows if nothing is sold);
+  > - `"tax"`: the tax those sales realise, in the account's currency;
+  > - `"cost"`: the spreads and commission of every trade, in the account's currency.
+  >
+  > Every rule met to within 0.0002, the sales adding up to each share's reduction, and an objective, with the tax your
+  > sales realise, no more than 5e-6 below the best plan's. If no plan meets the rules, raise `ValueError` beginning
+  > `"infeasible"`. Change nothing you are given.
+  >
+  > Then `FINDINGS` for the Goldfarbs (`lots_goldfarb.csv`, the last close in `prices.csv`, `target.csv`, the costs of
+  > `cost_model.csv`, $\delta = 4$, `cap=0.10`, rate 0.20, $H = 1$):
+  > - `"tracking_now"`: the tracking utility of the account as it stands;
+  > - `"full_tax"` and `"full_cost"`: the tax and the trading cost, in USD, of moving exactly to the target, each sale
+  >   drawing on the highest-cost lots first;
+  > - `"plan_tax"`, `"plan_cost"` and `"plan_tracking"`: your plan's tax, cost and tracking utility after trading;
+  > - `"captured"`: the share of the tracking gap the plan closes, (after − now) / (0 − now);
+  > - `"advice"`: two or three sentences for the family.
+  >
+  > N.D.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "Plans are feasible and optimal, with consistent sales, tax and cost, on accounts with gains and losses, at other rates and horizons, when no trade pays, and an impossible mandate raises ValueError"
+  - "The full move would cost about USD 417,000 of tax and USD 30,800 of spreads and commission"
+  - "The plan pays about USD 82,000 of tax and USD 17,600 of costs and closes about 80% of the tracking gap"
+hints:
+  - "Tax depends on which lots are sold, so make the lots the decision: what does one unit of value sold from a given lot cost in tax and spread, and does that cost depend on how much is sold?"
+  - "One sale variable per lot, between zero and the lot's value as a weight (quantity x price / V), and one buy variable per share: w = w0 + buy - M sell, with M a 0/1 matrix mapping lots to shares. A lot's cost per unit sold is its share's one-way cost plus rate x max(0, 1 - cost / price). The objective is then the Implement's, with those costs; cvxpy solves it as written."
+  - "Afterwards, read the plan back in shares: quantity sold from lot k = sell_k x V / price; keep the lots with a quantity above a tiny threshold. Tax = rate x sum of max(0, price - cost) x quantity sold. For the full move, sort each share's lots by cost, highest first, and sell until the share is down to its target."
+  - |
+    ```
+    tax_aware_plan(lots, prices, target, cov, delta, costs, rate, cap, horizon):
+        index = cov's labels ; price of each lot = prices[lot's ticker]
+        lot value = quantity x price ; V = sum of lot values ; w0 = lot values summed by ticker / V
+        M = 0/1 matrix, M[i, k] = 1 when lot k is a lot of share i
+        gain_k = max(0, 1 - cost_k / price_k)
+        variables w, buy (per share), sell (per lot)
+        maximise -delta / 2 (w - t)' S (w - t) - (c . buy + (c[owner] + rate gain) . sell) / horizon
+        subject to w = w0 + buy - M sell ; sum(w) = 1 ; 0 <= w <= cap ; buy >= 0 ; 0 <= sell <= lot value / V
+        sales: lots with sell above a tiny threshold, quantity = sell x V / price
+        tax = rate x sum max(0, price - cost) x quantity ; cost = sum c |w - w0| x V
+    ```
+  - |
+    ```python
+    w, buy, sell = cp.Variable(n), cp.Variable(n), cp.Variable(len(lots))
+    one_off = rate @ buy + (rate[owner] + tax_rate * gain) @ sell
+    rules = [w == w0 + buy - M @ sell, cp.sum(w) == 1, w >= 0, w <= cap, buy >= 0, sell >= 0, sell <= lot_value / V]
+    ```
+debrief: >-
+  The plan closes 80% of the Goldfarbs' tracking gap for USD 82,000 of tax, a fifth of the USD 417,000 that the full
+  move would have cost. It gets there by choosing lots: it sells all of TMH, whose lots stand at a loss and cost no tax,
+  and the 2025 and 2026 lots of ALD before the 2023 lot that cost 40. Making each lot a variable is what lets the
+  optimiser find that; the custodian's average cost would have hidden it. The rest of the gap stays open because, over
+  one year, closing it costs more in tax than it is worth.

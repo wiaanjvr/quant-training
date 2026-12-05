@@ -1,0 +1,60 @@
+id: C4.6.apply
+title: The managers' scorecard
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [port.sharpe, port.sortino, port.treynor, port.information_ratio]
+revisits: [fin.drawdown, fin.tracking_difference, stat.bootstrap_ci, stat.confidence_intervals, port.arithmetic_geometric]
+datasets: [v1/market/index.csv, v1/finance/yield_curves.csv]
+brief: |
+  Eleanor wants one table for both managers, built to the firm's definitions, and an interval around each Sharpe ratio
+  computed two ways. `managers.csv` holds each manager's daily NAV (`wexcombe`, `linden`), net of fees, in dollars;
+  `index.csv` the benchmark's `level`; `yield_curves.csv` the USD `3M` yield (the risk-free return on a day is that
+  date's yield over 252).
+
+  > **`scorecard(nav, index, yields)`**: `nav` a DataFrame of daily NAVs, one column per manager; `index` a Series of
+  > the benchmark's levels; `yields` a Series of 3M yields; all indexed by date. Using daily returns from the second
+  > date, return a DataFrame indexed by manager with the columns `annual_return` (compound: (1 + R)^(252 / n) - 1),
+  > `volatility` (annualised, of the daily returns themselves, not the excess returns), `sharpe`, `sharpe_low` and
+  > `sharpe_high` (the Sharpe ratio less and plus 1.96 standard errors, Lo's formula), `sortino`, `beta` and `treynor`
+  > (against the benchmark's excess returns), `tracking_error`, `information_ratio`, `tracking_difference` (the manager's compound return over the whole period less the
+  > benchmark's) and `max_drawdown` (the most negative fall of the NAV from its running peak, a negative decimal).
+  >
+  > **`bootstrap_sharpe_interval(excess, rng, n_boot=2000, block=21)`**: a 95% percentile interval for the annual
+  > Sharpe ratio of a Series of daily excess returns, from `n_boot` circular block-bootstrap resamples (B4.9) with
+  > blocks of `block` days, every draw from `rng`. Return a tuple `(low, high)`.
+  >
+  > Bring your ratio functions. Change nothing you are given. E.V.
+
+  Print the scorecard, and each manager's bootstrap interval with `rng = np.random.default_rng(20270111)`.
+acceptance:
+  - "Sharpe about 0.21 (Wexcombe) and 0.18 (Linden), each with Lo's interval from about -0.9 to 1.3"
+  - "Maximum drawdowns of about -27.4% and -10.5%; tracking differences of about +9.5 and +5.9 points"
+  - "The bootstrap intervals are close to Lo's and are reproducible from the seed"
+  - "Nothing passed in is changed"
+hints:
+  - "Most columns are your ratio functions applied to the right series. Which need the excess returns, which the raw returns, which the active returns, and which the NAV itself?"
+  - "Excess returns: the manager's returns less the same date's yield over 252; the benchmark's excess returns the same way. The drawdown is `nav / nav.cummax() - 1`, its minimum. For the bootstrap, draw block starts with `rng.integers(0, n, size=(n_boot, ceil(n / block)))` and wrap positions round with `% n`."
+  - "Build one row per manager in a dict and turn it into a DataFrame with `orient=\"index\"`. Bootstrap: positions = (starts[:, :, None] + np.arange(block)) % n, reshaped to (n_boot, -1) and cut to n columns; each row's Sharpe ratio is its mean over its sample standard deviation times sqrt(252); the interval is `np.quantile(values, [0.025, 0.975])`."
+  - |
+    ```
+    scorecard:
+        returns = nav returns ; bench = index returns ; rf = yields on those dates / 252
+        for each manager:
+            e = returns - rf ; m = bench - rf ; a = returns - bench
+            sharpe, se from e ; sortino from e ; beta, treynor from e and m ; ir, te from a
+            tracking difference = (1 + returns).prod() - (1 + bench).prod()
+            max drawdown = min(nav / running max - 1)
+    ```
+  - |
+    ```python
+    k = -(-n // block)
+    starts = rng.integers(0, n, size=(n_boot, k))
+    positions = ((starts[:, :, None] + np.arange(block)) % n).reshape(n_boot, -1)[:, :n]
+    ```
+debrief: >-
+  Wexcombe returned 7.0% a year and fell 27.4% at worst; Linden 6.0% and 10.5%. On every risk-adjusted ratio they are
+  close, and on every interval they overlap almost entirely: Lo's formula gives roughly -0.9 to 1.3 for both, and the
+  bootstrap, which keeps the fat tails and the volatility clustering, gives a slightly wider range. Both managers beat the
+  index's compound return over the three years, by 9.5 and 5.9 points, which is a description of what happened and,
+  with intervals this wide, not yet evidence of skill.

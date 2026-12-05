@@ -1,0 +1,66 @@
+id: C6.6.apply
+title: Which holdings, and how much is the market?
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [risk.risk_decomposition, risk.factor_risk_model, risk.marginal_contribution]
+revisits: [port.systematic_idiosyncratic, port.factor_models, la.covariance_matrix]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/fund_prices.csv]
+brief: |
+  Naledi's two questions about the Reyes-Montoya family (client `C024`, base currency US dollars): which holdings its
+  risk comes from, and how much of it is one big bet on the equity market.
+
+  `reyes_montoya_positions.csv` is the family's whole book: the sixteen shares at the custodian and three funds on the
+  firm's fund platform, with columns `holding`, `kind` (`"share"` or `"fund"`), `currency` and `quantity`.
+
+  > **`portfolio_inputs(positions, prices, nav, fx_rates, base)`**: `positions` shaped like that file; `prices` like
+  > `prices.csv`; `nav` like `fund_prices.csv` (`date`, `fund_id`, `nav`, `market_price`); `fx_rates` like
+  > `fx_rates.csv` (US dollars per unit; USD itself is not listed and is 1). A share is priced at its close and a fund
+  > at its NAV, each in its own currency, and converted to `base` on the same date. Return `(returns, values)`: each
+  > holding's daily simple return in the base currency, one column per holding in the file's order, from the second
+  > date; and each holding's value in the base currency on the last date. Leave the inputs unchanged.
+  >
+  > Then, with today's weights held constant, every daily return (782 of them) and C4's factors `EQUITY`, `BOND` and
+  > `GOLD`, give me `FINDINGS`:
+  > - `"value"`: the family's total in US dollars on 30 October 2026;
+  > - `"volatility"` and `"model_volatility"`: annual, from the sample covariance and from the factor model;
+  > - `"largest"`, `"second"`, `"third"`: the holdings with the three largest component contributions (sample
+  >   covariance), and `"top_three_share"`: their combined share of the risk;
+  > - `"equity_exposure"`: the portfolio's loading on `EQUITY`; `"market_share"` and `"specific_share"`: the shares
+  >   of the model's variance from `EQUITY` and from specific risk;
+  > - `"highest_marginal"`: the holding with the highest marginal contribution (sample covariance), and
+  >   `"sgbe_marginal"`: SGBE's.
+  >
+  > N.D.
+
+  The tools from the Implement challenge do most of the work; bring them with you.
+acceptance:
+  - "The family is worth about USD 13.00 million; volatility about 11.70% (sample) and 11.60% (model)"
+  - "MWEI, Corran Apparel and Halcyon Data carry about 45.9% of the risk with 28.1% of the money"
+  - "An `EQUITY` loading of about 0.676, and `EQUITY` about 88.1% of the model's variance, specific risk about 15.9%"
+  - "Halcyon has the highest marginal contribution; SGBE's is negative"
+hints:
+  - "Two steps: every holding valued in dollars on every day (shares and funds alike), then the four tools. Which day's exchange rate converts a euro share's close, and where does a fund's price come from?"
+  - "Pivot prices to dates by tickers, NAVs to dates by fund_id and rates to dates by currency (add a USD column of ones). For each row of the positions, take the close or the NAV and multiply by usd_per_unit of its currency over that of the base. `pct_change()` without its first row gives the returns; the last row times the quantities gives the values."
+  - "Weights are `values / values.sum()`. The sample covariance is `returns.cov() * 252`. Fit the factor model with `asset_factors_daily.csv`'s `EQUITY`, `BOND` and `GOLD`. The largest three components: `table[\"component\"].nlargest(3)`; the highest marginal: `table[\"marginal\"].idxmax()`."
+  - |
+    ```
+    levels = for each holding: (close or NAV) x usd_per_unit[its currency] / usd_per_unit[base]
+    returns = levels.pct_change() without the first row;  values = last row x quantity
+    w = values / total;  table = risk_contributions(w, sample cov)
+    model = factor_model(returns, factors);  split = factor_contributions(w, model)
+    market_share = split["EQUITY"] / split.sum()
+    ```
+  - |
+    ```python
+    closes = prices.pivot(index="date", columns="ticker", values="close")
+    navs = nav.pivot(index="date", columns="fund_id", values="nav")
+    usd = fx_rates.pivot(index="date", columns="currency", values="usd_per_unit").assign(USD=1.0)
+    ```
+debrief: >-
+  Naledi's answer, in two sentences. Three holdings, MWEI, Corran Apparel and Halcyon Data, 28% of the money, carry 46%
+  of the family's 11.7% volatility, and the bond fund, the largest holding, lowers it. With an equity loading of 0.68, the
+  equity market is 88% of the risk: nineteen holdings, one bet. Halcyon, not MWEI, is the first sale if the family wants
+  less risk, because its marginal contribution is the highest; and SGBE's negative marginal says that more bonds lower
+  volatility at once. The model's 11.6% sits a tenth of a point under the sample's: the euro shares share more than the
+  three factors can see.

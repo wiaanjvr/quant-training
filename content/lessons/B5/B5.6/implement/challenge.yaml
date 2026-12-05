@@ -1,0 +1,65 @@
+id: B5.6.implement
+title: A density you can see inside
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.kde, stat.bandwidth]
+revisits: [stat.quantiles, prob.pmf_pdf_cdf, calc.numerical_integration]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv]
+brief: |
+  Before Camille's picture goes anywhere, Tobias wants the estimator built by hand and checked against scipy.
+
+  > **`kde(data, points, bandwidth)`**: the Gaussian kernel density estimate from the observations `data`,
+  > evaluated at every value in `points`, with bandwidth `bandwidth`:
+  > $\hat f_h(x) = \frac{1}{nh}\sum_i \varphi\left(\frac{x - x_i}{h}\right)$. Return a NumPy array with one
+  > density per point, in the order of `points`. Compute all the points at once (no Python loop over points and
+  > observations): I will evaluate it on thousands of points.
+  >
+  > **`kde_cdf(data, points, bandwidth)`**: the estimate's cdf at every point, $\hat F_h(x) = \frac{1}{n}\sum_i
+  > \Phi\left(\frac{x - x_i}{h}\right)$, as a NumPy array.
+  >
+  > **`silverman_bandwidth(data)`**: $0.9 \min(\hat\sigma, \widehat{\text{IQR}} / 1.34)\, n^{-1/5}$, with
+  > $\hat\sigma$ the sample standard deviation (`ddof=1`) and the interquartile range from `np.quantile` with its
+  > default interpolation. Return a float.
+  >
+  > **`kde_quantile(data, q, bandwidth)`**: the value $x$ at which $\hat F_h(x) = q$, for $0 < q < 1$, accurate to
+  > within $10^{-10}$. Return a float.
+  >
+  > `data` and `points` may be lists or arrays and must not be changed. T.H.
+
+  Then build the Okafor Family Trust's daily returns: account `ACC0053` in `holdings.csv`, weights equal to each
+  holding's `market_value` over the account's total, applied to every day's simple returns of those shares from
+  `prices.csv` (constant weights, rebalanced daily, gross of fees). Print Silverman's bandwidth, the KDE's
+  probability of a day worse than -2% and its 1% quantile.
+acceptance:
+  - "`kde` and `kde_cdf` agree with `scipy.stats.gaussian_kde` at the same bandwidth"
+  - "`silverman_bandwidth` uses the smaller of the standard deviation and IQR/1.34"
+  - "`kde_quantile` returns a value whose cdf is q to within 1e-10"
+  - "Okafor: a bandwidth of about 0.00208, P(day worse than -2%) about 0.0229 and a 1% quantile of about -0.0262"
+hints:
+  - "Every function is an average over the observations of one normal curve centred on each of them. Which array shape lets you compute every point against every observation at once? And for the quantile: what kind of problem is 'find x where a function equals q'?"
+  - "Broadcasting: `points[:, None] - data[None, :]` is a (points, observations) table of differences. `scipy.stats.norm.pdf` and `norm.cdf` work on the whole table; average across axis 1. For the quantile, `scipy.optimize.brentq` finds a root between two values where the function changes sign."
+  - "Convert both inputs with `np.asarray(..., dtype=float)`. Divide the table of differences by h, apply the normal pdf, sum each row and divide by n h; for the cdf, apply the normal cdf and take each row's mean. The quantile lies between `min(data) - 10 h` and `max(data) + 10 h`, where the cdf is below and above any sensible q; pass `xtol=1e-12` to `brentq`."
+  - |
+    ```
+    kde(data, points, h):
+        z = (points as a column - data as a row) / h
+        return sum of normal pdf(z) along each row / (n h)
+
+    kde_quantile(data, q, h):
+        low, high = min(data) - 10 h, max(data) + 10 h
+        return the root of kde_cdf(data, [x], h)[0] - q between low and high
+    ```
+  - |
+    ```python
+    def kde_cdf(data, points, bandwidth):
+        data = np.asarray(data, dtype=float)
+        points = np.asarray(points, dtype=float)
+        return stats.norm.cdf((points[:, None] - data[None, :]) / bandwidth).mean(axis=1)
+    ```
+debrief: >-
+  The estimator matches scipy to the last few digits wherever scipy can check it, and you know exactly what its
+  one setting means. On the Okafor trust, Silverman's rule gives a bandwidth of 0.00208, about a fifth of a
+  percentage point, and the KDE puts the chance of a day worse than -2% at 2.29%, against 1.92% in the raw counts
+  (15 days of 782) and 1.63% under a normal fit. The KDE smooths the counts; it does not change their story. Next,
+  Camille needs the bandwidth chosen by the data rather than by a rule.

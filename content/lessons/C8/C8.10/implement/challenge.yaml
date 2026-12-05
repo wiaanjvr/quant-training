@@ -1,0 +1,62 @@
+id: C8.10.implement
+title: A flag the firm could have raised
+datasets: [v1/market/index.csv, v1/market/regimes.csv]
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [qr.regime_indicators, qr.regime_caveats]
+revisits: [qr.rolling_estimation, ds.pandas_rolling, prob.conditional, qr.look_ahead_bias]
+brief: |
+  `regimes.csv` labels every day of the firm's market `bull`, `bear`, `high_volatility` or `calm`. The labels were
+  drawn by the simulation that made the market, so they are hindsight: nobody at the firm could have read them on the
+  day. Ingrid Solberg wants a stress flag the firm could have raised at each close, and an honest comparison with the
+  labels. Her specification:
+
+  > **`regime_indicators(levels, vol_window=21, trend_window=63, vol_limit=0.20)`**: `levels` is a Series of index
+  > levels indexed by date. At each close: `vol`, the sample standard deviation (`ddof=1`) of the last `vol_window` daily
+  > simple returns times $\sqrt{252}$; `trend`, the level over the mean of the last `trend_window` levels (that day's
+  > included), minus one; and `stress`, 1 when `vol` is above `vol_limit` **or** `trend` is below zero, else 0. Return a
+  > DataFrame with exactly the columns `vol`, `trend` and `stress`, from the first date on which both windows are full.
+  > Each row may use levels up to its own date only.
+  >
+  > **`conditional_rates(flags, labels)`**: `flags` is a Series of 0/1 and `labels` a Series of regime names, both
+  > indexed by date. On the dates both have, return a dict: `"flag_share"` (the share of days flagged), `"precision"`
+  > ($P(\text{stress label} \mid \text{flag})$, the share of flagged days labelled `bear` or `high_volatility`),
+  > `"recall"` ($P(\text{flag} \mid \text{stress label})$) and `"agreement"` (the share of days on which the flag and the
+  > label say the same thing).
+  >
+  > Neither may change what it is given. I.S.
+
+  Then print the four rates for the firm's index (`index.csv`, `level`) against `regimes.csv`.
+acceptance:
+  - "Indicators from 2024-01-26 (721 days); none uses a later level"
+  - "Flagged on about 0.466 of days; precision about 0.414, recall about 0.863, agreement about 0.696"
+hints:
+  - "A regime label says what kind of market it was. Which two measurements, each computable at a close from closes up to then, would tell a calm rise from a fall or a storm?"
+  - "Daily returns with `pct_change()`, then `rolling(vol_window).std()` times the square root of 252; the trend is the level over `rolling(trend_window).mean()`. Drop the rows where either is missing. For the rates, align the two Series and compare boolean masks."
+  - "Build the DataFrame from the two columns, `dropna()`, then add `stress = ((vol > vol_limit) | (trend < 0)).astype(int)`. In `conditional_rates`, `pd.concat([flags, labels], axis=1, join='inner')`, then `stress = label.isin(['bear', 'high_volatility'])`; precision is `stress[flag].mean()`, recall `flag[stress].mean()`."
+  - |
+    ```
+    regime_indicators(levels, vw, tw, limit):
+        r = daily returns of levels
+        vol = rolling sd of r over vw, times sqrt(252);  trend = levels / rolling mean over tw - 1
+        keep rows with both;  stress = 1 if vol > limit or trend < 0 else 0
+
+    conditional_rates(flags, labels):
+        align on common dates;  flag = flags == 1;  stress = labels in (bear, high_volatility)
+        return mean(flag), mean(stress where flag), mean(flag where stress), mean(flag == stress)
+    ```
+  - |
+    ```python
+    def regime_indicators(levels, vol_window=21, trend_window=63, vol_limit=0.20):
+        returns = levels.pct_change()
+        out = pd.DataFrame({
+            "vol": returns.rolling(vol_window).std() * np.sqrt(252),
+            ...
+    ```
+debrief: >-
+  Ingrid has a flag the firm could have raised at every close since 26 January 2024, and its honest record. It caught
+  86% of the days the simulation labels bear or high volatility, but it was up on 47% of all days, and only 41% of the
+  days it was up were stress days by the labels. A flag that is sensitive enough to catch a storm early is also raised
+  by every dip below a moving average. The labels themselves were never available on the day; the comparison is the
+  only fair way to use them.

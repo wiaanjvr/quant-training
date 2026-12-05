@@ -1,0 +1,77 @@
+id: C5.6.implement
+title: The robustness toolkit
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [opt.shrinkage_inputs, opt.resampling]
+revisits: [stat.shrinkage, stat.bootstrap, se.reproducibility, port.estimation_error]
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+limits: {check_s: 10, run_s: 15}
+brief: |
+  Before the committee sees any remedy, Naledi wants its parts as tested functions. Base currency USD: the 24
+  USD-listed shares, daily simple returns of the `prices.csv` closes. Every annual figure is the daily one ×252 (means)
+  or the sample covariance (`ddof=1`) ×252.
+
+  > **`shrink_means(mu, se, prior, prior_sd)`**: `mu`, `se` and `prior` are Series labelled by ticker (`prior` may be
+  > in another order); `prior_sd` is a positive number. Return B4.11's posterior means, share by share:
+  > $B_i = s_i^2/(s_i^2 + \tau^2)$ and $\tilde\mu_i = B_i\,m_i + (1 - B_i)\hat\mu_i$, as a Series indexed like `mu`.
+  >
+  > **`shrink_covariance(cov, intensity)`**: `cov` an annualised covariance DataFrame, `intensity` $\lambda$ between 0
+  > and 1. Return $(1 - \lambda)\,\texttt{cov} + \lambda\mathbf{F}$, where the constant-correlation target $\mathbf{F}$
+  > keeps every variance and replaces every correlation by the average pairwise correlation (the mean of the
+  > off-diagonal correlations): a DataFrame with `cov`'s labels in `cov`'s order.
+  >
+  > **`bootstrap_weights(returns, optimiser, n_resamples, rng)`**: `returns` is a DataFrame of daily returns (one
+  > row per day, one column per asset); `optimiser(mu, cov)` is any function that takes annual means (a Series) and
+  > an annual covariance (a DataFrame), both labelled by asset, and returns weights as a Series. For each resample,
+  > draw as many days as `returns` has, with replacement, keeping each day's row whole (every asset's return from the
+  > same day stays together), re-estimate the means and the covariance from the drawn rows, and call `optimiser`. Draw
+  > only from `rng`, a `numpy.random.Generator`. Return a DataFrame with one row per resample, numbered from 0, and one
+  > column per asset in `returns`' column order.
+  >
+  > **`turnover(old, new)`**: two Series of weights labelled by ticker, not necessarily holding the same tickers.
+  > Return $\sum_i |w^{\text{new}}_i - w^{\text{old}}_i|$ as a float, a ticker missing from one side counting as zero
+  > weight there.
+  >
+  > Change nothing you are given. N.D.
+
+  Then print, for the 252 returns ending 2026-09-30, the smallest and largest weight the posterior puts on the
+  historical means, $1 - B_i$, with the standard error $s_i$ = annual volatility / $\sqrt{\text{years}}$ and the prior
+  the equilibrium returns for that date in `equilibrium_quarterly.csv` (`date`, `ticker`, `expected_return`),
+  $\tau = 0.02$.
+acceptance:
+  - "`shrink_means` and `shrink_covariance` match the formulas on the sleeve, keep the labels, and reduce to the inputs at the limits"
+  - "`bootstrap_weights` keeps days whole, draws only from `rng`, and its averages agree with what the bootstrap must give"
+  - "`turnover` counts a share that appears on one side only"
+  - "For 2026-09-30 the historical means get between about 0.2% and 1.2% of the weight"
+hints:
+  - "Each function is one idea. Which number in B4.11's posterior decides how far a mean is pulled, and what does a correlation matrix look like when every off-diagonal entry is the same?"
+  - "For the target: the volatilities are the square roots of the diagonal, the correlation matrix is cov / outer(sd, sd), and its off-diagonal mean is (sum - n) / (n (n - 1)). For the bootstrap: draw row positions with `rng.integers(0, n, n)` and take those rows with `.iloc`, so the days stay whole. For turnover: `new.sub(old, fill_value=0)`."
+  - "Align before you compute: `prior.reindex(mu.index)` and `se.reindex(mu.index)`. Build F as rbar x outer(sd, sd) with the diagonal set back to the variances, then mix. In the bootstrap, estimate from the drawn rows exactly as from the originals: `.mean() * 252` and `.cov() * 252`, then collect each Series the optimiser returns."
+  - |
+    ```
+    shrink_covariance(cov, lam):
+        S = cov as an array ; sd = sqrt(diagonal) ; R = S / outer(sd, sd)
+        rbar = (sum of R - n) / (n (n - 1))
+        F = rbar x outer(sd, sd) ; set F's diagonal to S's diagonal
+        return DataFrame((1 - lam) S + lam F) with cov's index and columns
+
+    bootstrap_weights(returns, optimiser, B, rng):
+        rows = []
+        repeat B times: picks = rng.integers(0, n, n) ; drawn = returns.iloc[picks]
+                         rows.append(optimiser(drawn.mean() * 252, drawn.cov() * 252))
+        return DataFrame(rows) with columns in returns' order and index 0 .. B - 1
+    ```
+  - |
+    ```python
+    def shrink_means(mu, se, prior, prior_sd):
+        se = se.reindex(mu.index)
+        B = se ** 2 / (se ** 2 + prior_sd ** 2)
+        return B * prior.reindex(mu.index) + (1 - B) * mu
+    ```
+debrief: >-
+  Four small tools that every remedy is made of. The striking number is the last one: with standard errors of 18 to 45
+  points on a year's mean, B4.11's posterior gives the history between 0.2% and 1.2% of the weight. The optimiser was
+  taking at face value numbers that, honestly weighed, barely move a sensible prior. The bootstrap keeps days whole
+  because the covariances live in the rows; resampling each column on its own would quietly set every correlation to
+  zero.

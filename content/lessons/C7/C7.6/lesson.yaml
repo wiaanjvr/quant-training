@@ -1,0 +1,153 @@
+id: C7.6
+title: "Options: calls, puts and payoffs"
+npc: eleanor
+location: markets
+estimated_minutes: 85
+
+ticket:
+  subject: A collar for the founder, before anyone signs
+  summary: >-
+    Isobel Penrose, founder of Halcyon Data, cannot sell her 1.5 million shares until August 2028. Her bank offers a
+    two-year "zero-cost collar": puts at EUR 32, calls at EUR 48. Eleanor wants its payoff, and the bank's prices,
+    understood before anyone signs.
+  dialog:
+    - who: eleanor
+      text: "Isobel Penrose built Halcyon Data from nothing. On paper she is worth fifty-seven million euros, and she cannot sell a share for two years."
+    - who: eleanor
+      text: "The shares have more than tripled in two years and fallen a fifth since June. She would like to sleep."
+    - who: player
+      text: "And the bank has a product for that."
+    - who: eleanor
+      text: "A collar. Puts at thirty-two, calls at forty-eight, and the word 'free' in the covering letter. I distrust the word."
+    - who: eleanor
+      text: "Show me what she owns at every price in August 2028, and whether the bank's own prices hang together. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: deriv.option_payoffs
+    prompt: "Isobel's collar, per share, at three prices at expiry. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      spot = np.array([20.0, 40.0, 60.0])
+      collar = spot + np.maximum(32 - spot, 0) - np.maximum(spot - 48, 0)
+      print(collar.tolist())
+    answer: "[32.0, 40.0, 48.0]"
+    explain: >-
+      At 20 the shares are worth 20 and the put pays 12: 32. At 40 neither option pays: 40. At 60 the shares are worth 60
+      and the short call costs 12: 48. Whatever happens, the collar's value at expiry stays between the two strikes.
+      `np.maximum` works element by element, which is why one line values the position at every price at once.
+  - id: q2
+    type: numeric
+    concept: deriv.put_call_parity
+    prompt: >-
+      A two-year Halcyon call struck at EUR 32 is worth 13.50. The share is at 38.07, pays no dividend, and the two-year
+      EUR rate is 2.5135%, continuously compounded, over T = 2.0027 years. What must the put with the same strike and
+      expiry be worth? Give two decimal places.
+    answer: 5.86
+    tolerance: 0.005
+    explain: >-
+      Parity: P = C - S + K e^{-rT} = 13.50 - 38.07 + 32 x e^{-0.050337} = 13.50 - 38.07 + 30.429 = 5.86. A long call
+      and a short put pay S_T - K at expiry whatever happens, like a forward, so they must cost what a forward struck at
+      K costs today. No volatility appears anywhere.
+  - id: q3
+    type: mcq
+    concept: deriv.option_strategies
+    prompt: "The bank calls the collar 'zero cost'. What does Isobel actually give up?"
+    options:
+      - "Nothing: no premium is paid, so the protection is free"
+      - "Every gain above EUR 48 a share in August 2028: the call she sells pays for the put she buys, and whether the two are worth the same is a separate question about the bank's prices"
+      - "The dividends on her shares"
+      - "Her voting rights"
+    answer: 1
+    explain: >-
+      No premium changes hands, but she sells a valuable right: the upside above 48. That is the price of the floor.
+      "Zero cost" says the premiums cancel at the bank's prices; it does not say they are fair, which is why the lesson
+      checks the bank's prices against each other and C7.7 values each leg independently.
+  - id: q4
+    type: mcq
+    concept: deriv.put_call_parity
+    prompt: "Someone holds a share, a long put and a short call, both struck at EUR 40 with the same expiry. What do they own?"
+    options:
+      - "A leveraged bet on the share"
+      - "A riskless payment of 40 at expiry: below 40 the put sells the share for 40, above 40 the call takes it for 40, so the position is worth 40 e^{-rT} today"
+      - "A share with its downside removed and its upside kept"
+      - "Nothing, because the options cancel"
+    answer: 1
+    explain: >-
+      This is the conversion, put-call parity rearranged: S + P - C = K e^{-rT}. A collar whose strikes meet has sold
+      the shares forward. That is why a lock-up that forbids sales also looks hard at collars with narrow strikes.
+  - id: q5
+    type: mcq
+    concept: deriv.put_call_parity
+    prompt: >-
+      On a dealer's sheet, every call-put pair implies a forward of about 39.24, except the 44 strike, which implies 38.68.
+      What is the most likely explanation?
+    options:
+      - "The market expects the share to fall to 38.68"
+      - "A mistyped or stale price at the 44 strike: parity ties the call and the put to the same forward, so one pair out of line with the rest is either an arbitrage or, far more often, a bad quote to query before trading on it"
+      - "Options at 44 are riskier"
+      - "Parity does not hold for out-of-the-money options"
+    answer: 1
+    explain: >-
+      Parity holds strike by strike and does not depend on any model, so every pair on one sheet must imply one forward.
+      A single outlier is a price to query. A genuine arbitrage would be closed by the first trader to see it.
+  - id: q6
+    type: numeric
+    concept: deriv.option_strategies
+    prompt: >-
+      Instead of a collar, Isobel could write a covered call: keep the shares and sell the two-year 48 calls at the
+      bank's 7.37. Ignoring interest on the premium, what is her largest possible profit per share at expiry, from
+      Monday's 38.07? Give two decimal places.
+    answer: 17.30
+    tolerance: 0.005
+    explain: >-
+      The shares can rise to 48 before the call takes the rest: 48 - 38.07 = 9.93, plus the 7.37 premium kept: 17.30.
+      Below 38.07 - 7.37 = 30.70 she makes a loss, and nothing stops it. A covered call earns income and caps the upside;
+      it protects only by the premium.
+
+explore:
+  intro: |
+    **The collar, the put and the shares at every price in August 2028.** The playground values Isobel's 1.5 million
+    shares at expiry on their own, with the bank's protective put, and with the collar, at the bank's premiums, and
+    draws the three as profit diagrams.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Change `call_strike` to `40.0` and run again. How wide is the collar's range now?"
+      insight: >-
+        Between 32 and 40 a share, EUR 48 million to 60 million. The closer the strikes, the less the position moves with
+        the share: with both strikes at one price it would not move at all, which is a sale in all but name.
+    - id: e2
+      prompt: "Create `equal_strikes`: the value per share at expiry, over `prices`, of a share with a long put and a short call both struck at 38. Print its smallest and largest values."
+      insight: >-
+        38 at every price: the conversion. Put-call parity in payoffs: S_T + max(38 - S_T, 0) - max(S_T - 38, 0) = 38.
+        Today that position is worth 38 e^{-rT}, a two-year deposit, whatever the share does.
+    - id: e3
+      prompt: "Create `parity_put`: the price of the two-year put struck at 32 implied by a call worth 13.50, using `spot`, `rate` and `years` from the playground."
+      insight: >-
+        About 5.86. Parity needed no volatility and no model: the call fixes the put. The bank's own 32 put is 6.68,
+        which a 13.50 call cannot justify; the bank's call is quoted at 13.57, and the gap is a question for the Master.
+    - id: e4
+      prompt: "Create `put_breakeven`: the price at expiry at which shares plus the protective put, after its 6.68 premium, are worth the same as Monday's 38.07 a share."
+      insight: >-
+        44.75: the share must rise 17.5% before protection pays for itself, in a world where it can also fall. A protective
+        put is insurance with an expensive premium; the collar pays that premium by selling the upside instead.
+
+capability:
+  id: option_payoff_desk
+  name: Option payoffs and parity
+  description: >-
+    Any structure of calls, puts and shares valued at every price at expiry, with its floor, cap and premium; profit
+    diagrams; and a dealer's option prices checked against put-call parity, with the forward they imply and the
+    zero-cost strike they justify.
+
+debrief:
+  - who: eleanor
+    text: "A floor of forty-eight million euros, a cap of seventy-two, and no premium. That much the bank told us."
+  - who: eleanor
+    text: "What it did not tell us is that its own prices justify a cap above fifty, not forty-eight, and that they carry a charge of one per cent a year for borrowing Halcyon shares to hedge it."
+  - who: eleanor
+    text: "I have asked the bank to move the cap. Next I want an independent price for each leg, not the bank's."

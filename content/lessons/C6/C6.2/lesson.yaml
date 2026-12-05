@@ -1,0 +1,157 @@
+id: C6.2
+title: Maximum drawdown
+npc: naledi
+location: risk
+estimated_minutes: 85
+
+ticket:
+  subject: Down eighteen per cent for twenty-one months
+  summary: >-
+    Clients do not experience volatility; they experience being down, and staying down. Camille wants every model
+    portfolio's worst fall and how long it took to recover, and an honest way to tell a new client what falls to expect.
+  dialog:
+    - who: camille
+      text: "A client rang me this morning. Growth model. He wanted to know whether being down six per cent for a year is normal."
+    - who: naledi
+      text: "Our fact sheet gives him a volatility of thirteen point eight per cent. Which answers a question he did not ask."
+    - who: camille
+      text: "I need the worst fall each model has had, and how long it stayed under water. In days, not adjectives."
+    - who: naledi
+      text: "And then the harder part: what a portfolio like his should expect over three years, without promising him a worst case."
+    - who: player
+      text: "Depth, dates and duration first. Then a simulation, with its assumptions on the label."
+
+questions:
+  - id: q1
+    type: predict
+    concept: risk.max_drawdown
+    prompt: "Six closing values of a portfolio. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      v = np.array([100, 110, 99, 105, 112, 100])
+      print(round(float((v / np.maximum.accumulate(v) - 1).min()), 4))
+    answer: "-0.1071"
+    explain: >-
+      The running peak is 100, 110, 110, 110, 112, 112. The fall from 110 to 99 is -10%, but the fall from the new peak of
+      112 to 100 is -10.71%, and that is the maximum drawdown. Measuring every day from the first value would miss it;
+      measuring from the overall maximum, 112, would wrongly count the early days as a fall from a peak not yet reached.
+  - id: q2
+    type: numeric
+    concept: risk.max_drawdown
+    prompt: >-
+      A portfolio closes at 100, 104, 101, 97, 99, 103, 104.5 and 102 on eight consecutive business days. By the firm's
+      definition (recovery date minus peak date, in business days), how long was its first drawdown episode under water?
+    answer: 5
+    tolerance: 0
+    explain: >-
+      The peak is 104 on day 2, the trough 97 on day 4, and the first close back at or above 104 is 104.5 on day 7: 7 - 2 =
+      5 business days. The fall to 102 on day 8 starts a new episode from the new peak, 104.5, and it is ongoing.
+  - id: q3
+    type: mcq
+    concept: risk.max_drawdown
+    prompt: >-
+      The Cautious model's worst fall was -5.63%, a third of Growth's, yet it spent 275 business days under water against
+      Growth's 453. A retired client draws an income from the Cautious model each quarter. Which figure matters to her?
+    options:
+      - "Only the depth: 5.6% is too small to matter"
+      - "Both: the depth is the loss she sees, and the time under water is how long her withdrawals are taken from a portfolio below its peak, which turns a paper loss into a permanent one; neither figure implies the other"
+      - "Only the volatility, which already includes both"
+      - "Neither, because the portfolio recovered"
+    answer: 1
+    explain: >-
+      Depth and duration are different questions and can come from different episodes. For someone drawing an income,
+      a long time under water means selling units at depressed prices for longer, which is why the firm reports both.
+  - id: q4
+    type: mcq
+    concept: risk.drawdown_distribution
+    prompt: >-
+      Simulating three years of a portfolio with Growth's mean return and volatility, the median maximum drawdown is
+      about -19.9% and one path in ten falls further than -31.6%. Growth actually fell -18.3%. What should Camille tell a
+      Growth client?
+    options:
+      - "That -18.3% is the worst the portfolio can do"
+      - "That Growth was unlucky, and the next three years should be better"
+      - "That a fall of around a fifth is normal for a portfolio like this over three years, that about one path in ten falls further than 30%, and that both figures rest on assumptions about its return and volatility"
+      - "That drawdowns cannot be estimated"
+    answer: 2
+    explain: >-
+      The history was ordinary, not unlucky and not a ceiling. A simulated distribution gives the client a sense of
+      scale; its tail is a property of the model, and the model's mean return is uncertain by several points a year.
+  - id: q5
+    type: mcq
+    concept: fin.drawdown
+    prompt: "A colleague computes drawdowns as `values / values.max() - 1`. What is wrong?"
+    options:
+      - "Nothing: the maximum is the peak"
+      - "It compares every day with the highest value in the whole record, including peaks that come later, so early days look like falls from a level nobody had yet seen: look-ahead in one line. The running peak, `values.cummax()`, is the right denominator"
+      - "It should use the minimum"
+      - "It is right, but slower than a loop"
+    answer: 1
+    explain: >-
+      A drawdown on day t is measured from the highest value up to day t. With the overall maximum, a portfolio that
+      rose steadily all year would show a "drawdown" on every day but the last.
+  - id: q6
+    type: mcq
+    concept: stat.block_bootstrap
+    prompt: >-
+      B4.9 resampled Halberd's daily returns to get a range of three-year drawdowns, and found deeper falls when it
+      resampled 21-day blocks than single days. The C6.2 outlook draws independent normal days. Which weakness do the
+      two share, and why?
+    options:
+      - "None: independent days and single-day resampling both keep the order of the original returns"
+      - "Both treat days as independent, so they scatter the runs of bad days that volatility clustering produces; a drawdown is precisely such a run, so both make deep falls rarer than markets that cluster do, which is why B4.9 kept blocks of days together"
+      - "Both overstate drawdowns, because random days are more volatile than real ones"
+      - "Neither uses the portfolio's mean return"
+    answer: 1
+    explain: >-
+      A drawdown depends on the order of returns, not only on their distribution. Anything that breaks the order, an iid
+      bootstrap or independent simulated days, loses the clustering that strings bad days together; block resampling keeps
+      it within each block, and only within it.
+
+explore:
+  intro: |
+    **One portfolio's worst fall, and what it should expect.** The playground finds a model portfolio's deepest
+    drawdown with its dates, then simulates many three-year paths with the portfolio's own mean return and volatility
+    and summarises their maximum drawdowns.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `model = \"cautious\"` and run again."
+      insight: >-
+        A fall of only -5.63%, from 6 March 2024 to 8 January 2025, and back at the peak on 26 March 2025: 275 business
+        days under water for a fall a third the size of Growth's. Its simulated median three-year drawdown is about -5%.
+        A shallow drawdown can still be a long one.
+    - id: e2
+      prompt: "Back on Growth, set `mu = 0.0` (keep its volatility) and run again."
+      insight: >-
+        The median simulated drawdown deepens from about -19.9% to -24.1%, and the share of paths falling at least 20%
+        rises from about half to 69%. Three years pin Growth's mean return down only to about plus or minus 7.8 points
+        a year, so the drawdown outlook is only as good as an input nobody knows well.
+    - id: e3
+      prompt: "Create `recovery_gain`: the gain Growth needed from its trough to regain its peak."
+      insight: >-
+        0.2239: a 22.39% rise to undo an 18.29% fall. Losses are measured from a higher base than the gains that repair
+        them, which is part of why recoveries take longer than declines.
+    - id: e4
+      prompt: "Set `years = 10` and run again."
+      insight: >-
+        Over ten years the median maximum drawdown is about -30.8%, and 93% of paths fall at least 20% at some point.
+        The longer a client holds, the deeper the worst fall they should expect to live through: a maximum drawdown
+        always depends on the length of the record it comes from.
+
+capability:
+  id: drawdown_report
+  name: Drawdown report
+  description: >-
+    Every drawdown episode of a portfolio with its peak, trough and recovery dates and its time under water, and a
+    simulated range of the falls a portfolio with given return and volatility should expect.
+
+debrief:
+  - who: naledi
+    text: "Eighteen per cent and four hundred and fifty-three business days. Camille has that in front of every Growth client now."
+  - who: camille
+    text: "And the part I like: a fall of a fifth over three years is normal for that portfolio. I would rather a client hears that from me before it happens."
+  - who: naledi
+    text: "With the assumptions on the label. A simulation that sounds like a promise is worse than none."

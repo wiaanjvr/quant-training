@@ -1,0 +1,68 @@
+id: C6.8.apply
+title: The risks the Farringtons did not choose
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [risk.currency_exposure, risk.rate_sensitivity, risk.credit_exposure]
+revisits: [fin.fx_return, fin.fx_hedging_intro, fin.price_yield, fin.credit_ratings, port.contribution]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/yield_curves.csv, v1/finance/bonds.csv,
+           lessons/C6/bond_returns.csv]
+brief: |
+  The Farrington family (client `C032`) lives in London and spends in sterling, the base currency. It holds sterling
+  and dollar shares and two Strand Residential bonds in rand. `farrington_positions.csv` has `holding`, `kind`
+  (`"share"` or `"bond"`), `currency` and `quantity` (shares held, or face value in rand for a bond).
+  `bond_returns.csv` holds every bond's daily local total return (the C6 sheet, section 13), empty before it was issued.
+
+  > **`base_returns(local_returns, currencies, fx_rates, curves, base, hedged=False)`**: `local_returns` is a DataFrame of
+  > daily returns in each holding's own currency (dates by holdings), `currencies` a Series of each holding's currency,
+  > `fx_rates` and `curves` the files as read. Return a DataFrame shaped like `local_returns` of returns in `base`:
+  > unhedged, $(1 + r^L)(1 + r^X) - 1$, with $r^X$ the day's change in the base-currency price of one unit of the
+  > holding's currency; hedged, $r^L + (y_B - y_c)/252$, with $y$ the 3M government yields of the base and the holding's
+  > currency on the same date. Holdings in the base currency are unchanged either way. Leave the inputs unchanged.
+  >
+  > Then, with today's weights held constant over the dates on which every holding has a return, give me `FINDINGS`,
+  > money in sterling at today's rates:
+  > - `"value"`: shares at today's close, bonds at their dirty value; `"returns_used"`: the number of daily returns;
+  > - `"volatility_unhedged"` and `"volatility_hedged"` (both foreign currencies hedged), annual;
+  > - `"currency_share"`: the currencies' share of the linear model's volatility, unhedged;
+  > - `"hedge_cost"`: the annual cost of hedging both currencies at today's 3M yields, as a fraction of the family's
+  >   value (positive for a cost);
+  > - `"dv01"`: the two bonds' DV01 together; `"loss_100bp"`: their change in value if rand yields rise 100 bps,
+  >   repriced, and `"loss_100bp_approx"`: by duration and convexity (both negative for a loss);
+  > - `"spread_2036"`: the 2036 bond's spread over the rand government curve, a decimal; `"expected_loss"`: both bonds'
+  >   one-year expected loss on the firm's rating table (`rating_pd.csv`); `"implied_pd_2036"`: the 2036 bond's
+  >   spread-implied annual default probability, $s / (1 - R)$.
+  >
+  > I.S.
+
+  The Implement challenge's tools do much of this; bring them with you.
+acceptance:
+  - "GBP 3.91 million, 586 daily returns from 2 August 2024 (the 2036 bond's first); 28.6% in rand bonds"
+  - "Volatility about 13.2% unhedged and 11.9% hedged; the currencies are about 17.5% of the risk; hedging both costs about 1.0% a year"
+  - "DV01 about GBP 472; +100 bps costs about GBP 45,786 repriced against 45,748 by duration and convexity"
+  - "The 2036 bond yields about 372 bps over the rand curve; expected loss about GBP 5,389 a year; spread-implied default probability about 6.2% a year against the table's 0.8%"
+hints:
+  - "Three risks, one portfolio. Which returns does each figure need: local, unhedged in sterling, or hedged? And on which days do all fourteen holdings have a return?"
+  - "Sterling per unit of a currency is usd_per_unit of that currency over usd_per_unit of GBP; its `pct_change()` is r^X. The 3M yields come from `curves[curves[\"tenor\"] == \"3M\"].pivot(index=\"date\", columns=\"currency\", values=\"yield\")`. A bond's value in sterling is face x dirty / 100 x the rand's sterling price today."
+  - "The currency share uses `currency_split` with the sterling-based currency returns. DV01 = duration x dirty value x 0.0001; the repriced change is dirty_price at ytm + 0.01 over the dirty price, minus one, times the value. The expected loss uses the BB row of `rating_pd.csv`."
+  - |
+    ```
+    local = shares' pct_change and the bonds' columns of bond_returns, without rows with a gap
+    w = today's values / total
+    unhedged = base_returns(local, currencies, ..., hedged=False) @ w
+    hedged   = base_returns(local, currencies, ..., hedged=True)  @ w
+    hedge_cost = sum over foreign currencies of e_c x (y_c - y_GBP) on the last date
+    ```
+  - |
+    ```python
+    usd = fx_rates.pivot(index="date", columns="currency", values="usd_per_unit").assign(USD=1.0)
+    in_base = usd.div(usd[base], axis=0)          # base-currency price of one unit of each currency
+    ```
+debrief: >-
+  Ingrid's answer to "how much of their risk has nothing to do with the assets they chose": about a sixth. The rand
+  alone carries 1.9 of the 13.2 points, the dollar 0.4, and hedging both would bring volatility to 11.9% at a cost of
+  about 1% of the family's wealth a year, nearly all of it the rand's interest differential. The bonds' rate risk is
+  GBP 472 a basis point, 45,786 for a 100 bps rise, and duration with convexity gets that within GBP 40. Their spreads,
+  about 360 and 372 bps, would need a default rate near 6% a year to be all expected loss; the rating table says 0.8%.
+  The rest of the spread is what investors charge for bearing a rand property company's risk in a bad year, and for
+  bonds that are hard to sell in one.

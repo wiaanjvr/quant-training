@@ -1,0 +1,58 @@
+id: B5.10.implement
+title: Survival you can see inside
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [stat.survival_function, stat.censoring]
+revisits: [stat.population_sample, stat.confidence_intervals]
+datasets: [v1/screening/screening.db]
+brief: |
+  Tobias wants the Kaplan-Meier estimator built by hand, with delayed entry, before anyone quotes a survival figure
+  to Eleanor.
+
+  > **`kaplan_meier(durations, events, entry=None)`**: `durations` are the times at which each subject left
+  > observation; `events` say whether that exit was the event (`1` or `True`) or a censoring (`0` or `False`);
+  > `entry`, if given, are the times at which each subject was first observed (otherwise every subject is observed
+  > from time 0). A subject is at risk at time $t$ when $\text{entry} < t \le \text{duration}$; an event and a
+  > censoring at the same time count the censored subject as still at risk. Return a DataFrame indexed by the
+  > distinct event times in ascending order (index name `"time"`), with columns `at_risk` and `events` (integers),
+  > `survival` ($\hat S$ just after each time) and `se` (Greenwood's standard error). Once every subject at risk has
+  > the event the survival is 0 and Greenwood's standard error is undefined: return `inf` or `NaN` there, never an
+  > error. Inputs may be lists or arrays and must not be changed. T.H.
+
+  Then, from the `companies` table of `screening.db`, measure every company's age in years (days / 365.25) from
+  `listed_on` to `delisted_on`, or to 30 October 2026 if it is still listed (censored). The database's first day is
+  1 January 2021: a company listed earlier enters observation at the age it had then. Print the survival to ages 10,
+  25 and 50, ignoring the entry ages and using them.
+acceptance:
+  - "`kaplan_meier` agrees with `scipy.stats.ecdf` on censored data, including its Greenwood standard errors"
+  - "With entry times, only subjects already observed count in each risk set"
+  - "Screening database: survival to age 50 of about 0.912 ignoring entry, and about 0.548 (standard error about 0.033) with it"
+hints:
+  - "The estimate is a running product over the event times. At each one, which subjects belong in the denominator? Think about a subject censored at that very time, and one that will not be observed until later."
+  - "Loop over `np.unique(durations[events])`: the risk set is `(entry < t) & (durations >= t)`, the events `(durations == t) & events`. Multiply the survival by 1 - d / n, and keep a running sum of d / (n (n - d)) for Greenwood (infinite once d = n): the standard error is the survival times the square root of that sum."
+  - "Convert inputs with `np.asarray`: durations and entry to float, events to bool (`np.asarray(events).astype(bool)`). Build a list of rows and turn it into a DataFrame with `pd.DataFrame(rows, columns=[...]).set_index(\"time\")`. For the database: `delisted_on.fillna(pd.Timestamp(\"2026-10-30\"))` for the exit, and `listed_on.clip(lower=pd.Timestamp(\"2021-01-01\"))` for the start of observation."
+  - |
+    ```
+    kaplan_meier(durations, events, entry):
+        entry = zeros if not given
+        survival = 1;  greenwood = 0;  rows = []
+        for t in the distinct event times, ascending:
+            n = number with entry < t <= duration;  d = number with an event at t
+            survival = survival x (1 - d / n);  greenwood += d / (n (n - d)), or infinity when d = n
+            rows.append(t, n, d, survival, survival x sqrt(greenwood))
+    ```
+  - |
+    ```python
+    for t in np.unique(durations[events]):
+        at_risk = int(((entry < t) & (durations >= t)).sum())
+        exits = int(((durations == t) & events).sum())
+        survival *= 1 - exits / at_risk
+        ...
+    ```
+debrief: >-
+  The estimator matches scipy wherever scipy can check it, and handles what scipy cannot: subjects who enter late.
+  On the screening database that difference is the whole answer. Ignoring the database's start, nine companies in
+  ten survive to fifty; counting each company only from the age at which it was first seen, about half do (0.548,
+  standard error 0.033). The naive curve was built from survivors: every company listed before 2021 is in the
+  database because it lasted until 2021. Next, Eleanor's second question: what shortens a company's life?

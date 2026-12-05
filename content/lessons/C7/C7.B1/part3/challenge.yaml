@@ -1,0 +1,98 @@
+id: C7.B1.part3
+title: "Part 3: The euro and the report"
+type: boss
+brief_mode: open
+npc: eleanor
+xp: 80
+datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+limits: {check_s: 20}
+concepts: []
+revisits: [deriv.fx_forwards, deriv.hedge_cost, fin.fx_hedging_intro]
+brief: |
+  Hedge the euro income, then bring the three books together for Eleanor. The starter holds the reference code for parts
+  1 and 2, with their figures in `PART1` and `PART2`; one euro is GBP 0.8675617 today, 30 October 2026.
+
+  > **`forward_rates(spot, base_quotes, base_currency, quote_quotes, quote_currency, settle, dates)`**: `spot` is units of
+  > the quote currency per one unit of the base; the quotes are each currency's seven tenors. A list of forwards, one per
+  > date: spot x P_base(t) / P_quote(t), with t the calendar days from `settle` over 365 and each P off its own currency's
+  > curve (C7.3).
+  >
+  > `FINDINGS`, with exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"income_locked_gbp"` | sterling received for the four euro payments in `penrose.json`, each sold forward to its date |
+  > | `"income_at_spot_gbp"` | the same euros at today's rate |
+  > | `"hedge_carry_gbp"` | locked less at spot: the interest difference the forwards pass on |
+  > | `"fx_stress_income_unhedged_gbp"` | the change in the unhedged income's sterling value if the euro falls 10% against sterling today |
+  > | `"fx_stress_position_gbp"` | the same fall's change in the sterling value of the share position (part 1) |
+  > | `"recommendation"`, `"limitations"` | your words: which hedges are worth paying for, and what none of them covers |
+  >
+  > And `report.md`, written by your code, with the sections **Exposures**, **Hedges**, **Stresses**, **Costs**,
+  > **Recommendation** and **Limitations**, each at least 30 words. It must state, in whole units with thousands
+  > separators and a minus sign for a loss: the position's value (GBP), its 30% stress (GBP), the further put's cost (EUR),
+  > the ladder's surplus (GBP), the 2033 gilt face that matches the bills' DV01 (GBP, negative to sell), the income locked
+  > (GBP), the forwards' carry (GBP) and the euro stress on the position (GBP); and the further put's cost per year as a
+  > percentage with two decimals.
+  >
+  > E.V.
+
+  Your recommendation and limitations, and the report's prose, are checked for being there and long enough, never for
+  what they argue. That part is for Eleanor.
+acceptance:
+  - "The four forwards lock in about GBP 1,047,221 against GBP 1,041,074 at today's rate: about GBP 6,147 of interest difference"
+  - "A 10% fall in the euro would cost the unhedged income about GBP 104,107 and the share position about GBP 5.26 million"
+  - "report.md has all six sections and states every figure the brief lists, as your code computed it"
+  - "Hidden currency pairs and dates give the firm's forwards"
+hints:
+  - "Every figure but two already exists in PART1 and PART2. What do the forwards depend on, and why is the 'carry' an interest difference rather than a forecast of the euro?"
+  - "`quotes_on(curves, 'EUR', settle)` and `bootstrap_curve(quotes, 'EUR')` give each currency's discount factors; the forward to t is spot x P_EUR(t) / P_GBP(t). Write the report with f-strings such as f\"GBP {value:,.0f}\" so that every figure is the computed one."
+  - "forward_rates loops over the dates. FINDINGS: locked = sum of amount x forward; at spot = total euros x spot; carry = their difference; the two stresses are -10% of the income at spot and of PART1's position value. Then one f-string per section, with '#' headings named as the brief names them."
+understanding:
+  - id: u1
+    type: mcq
+    concept: deriv.hedge_cost
+    prompt: "The further 41.50 put would cost about 12.8% of the shares a year. Which reason for declining it is sound?"
+    options:
+      - "That Halcyon is unlikely to fall"
+      - "That the collar already floors the shares at 32 until August 2028, so the put insures only the band between 41.50 and 32 for a year, at a price that assumes Halcyon's high volatility; whether that band is worth 12.8% a year depends on what a fall to 32 would do to the family, and the report shows them both numbers"
+      - "That options always lose money"
+      - "That the 30% stress shows the put gaining, so it is too profitable to be fair"
+    answer: 1
+    explain: >-
+      A hedge is judged against what it removes and what it costs, not against a forecast. Here most of the downside is
+      already removed; the extra put buys a narrower band at a high price. Declining it is a decision about the family's
+      needs, made with the cost in view.
+  - id: u2
+    type: mcq
+    concept: deriv.fx_forwards
+    prompt: "The forwards lock in about GBP 6,147 more than today's rate. How should the report describe it?"
+    options:
+      - "As a profit from the hedge"
+      - "As the interest difference between sterling and euro deposits, passed on by covered interest parity; it is known today, it is not a forecast that the euro will rise, and the hedge also gives up any gain if the euro strengthens"
+      - "As the bank's fee"
+      - "As evidence that the euro will be stronger in a year"
+    answer: 1
+    explain: >-
+      Forward points are arithmetic about deposits (C7.5). The hedge's purpose is to remove the euro's moves from the family's
+      income, in both directions; its carry is a side effect of the two interest rates.
+  - id: u3
+    type: mcq
+    concept: deriv.duration_hedging
+    prompt: "Matching the bills' DV01 means selling about GBP 436,000 of the 2033 gilt, more than the GBP 400,000 the family holds. What does that say?"
+    options:
+      - "That the calculation is wrong"
+      - "That the ladder runs well past the bills it funds: matching their rate risk exactly would take selling all the 2033 gilts and a little more, so a switch into shorter gilts does the job better; and even a matched ladder leaves Fairlight's credit and the curve's shape"
+      - "That the family must short gilts"
+      - "That rate risk cannot be hedged for a family"
+    answer: 1
+    explain: >-
+      A DV01 match is a target, and the instrument used to reach it is a choice. The finding is that the ladder is longer than
+      the bills, which a switch to shorter bonds fixes without any short position.
+debrief: >-
+  Three books, one report. The collar has done most of the work on the share: a 30% fall costs the family about GBP 5.0
+  million rather than the shares' full fall, and a further put would cost 12.8% a year to insure a band that is already
+  mostly insured. The ladder covers the bills with a surplus of about GBP 355,000 but runs longer than they do, so it loses
+  when rates rise; shorter gilts would match it. The euro salary sold forward removes the euro from the family's income
+  and passes on the interest difference. Every hedge in the report names what it leaves: the bank as counterparty, the
+  curve's shape, Fairlight's credit and the euro value of everything still in euros.

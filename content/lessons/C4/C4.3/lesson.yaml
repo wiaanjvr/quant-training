@@ -1,0 +1,144 @@
+id: C4.3
+title: Covariance, correlation and portfolio variance
+npc: naledi
+location: portfolio
+estimated_minutes: 90
+
+ticket:
+  subject: Four risk figures for one portfolio
+  summary: >-
+    Ingrid has measured the Okafor Family Trust's risk four ways and got 15.3%, 15.2%, 17.2% and 16.9%. In calm spells
+    it is 10%; in volatile ones, 33%. Work out which differences are noise, which are real, and what the trustees should
+    be shown.
+  dialog:
+    - who: naledi
+      text: "Ingrid came round with a page of risk figures for the Okafor trust. All of them for the same portfolio."
+    - who: naledi
+      text: "Fifteen per cent on three years of daily data. Seventeen on monthly data. Seventeen on the last year. Ten if you only count the calm months."
+    - who: player
+      text: "And which one is she proposing to report?"
+    - who: naledi
+      text: "She asked me. I asked you. The trustees will ask why it changed since last year, so whatever we show them has to survive that question."
+    - who: naledi
+      text: "Find out which of the differences mean something. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: port.portfolio_variance
+    prompt: >-
+      A portfolio is half in a share with 20% volatility and half in one with 10%, and their correlation is 0.3. What is
+      the portfolio's volatility, as a decimal to four places?
+    answer: 0.1245
+    tolerance: 0.00005
+    explain: >-
+      The variance is 0.5^2 x 0.04 + 0.5^2 x 0.01 + 2 x 0.5 x 0.5 x 0.3 x 0.20 x 0.10 = 0.0100 + 0.0025 + 0.0030 =
+      0.0155, and its square root is 0.1245. The weighted average of the two volatilities, 0.15, is the answer only if
+      the correlation is one.
+  - id: q2
+    type: predict
+    concept: la.correlation_matrix
+    prompt: "A daily covariance matrix is annualised. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      daily = np.array([[0.0004, 0.0001], [0.0001, 0.0001]])
+      annual = daily * 252
+      corr = annual[0, 1] / np.sqrt(annual[0, 0] * annual[1, 1])
+      print(round(corr, 2))
+    answer: "0.5"
+    explain: >-
+      Every entry is multiplied by 252, so the 252s cancel in the ratio: 0.0001 / sqrt(0.0004 x 0.0001) = 0.0001 / 0.0002
+      = 0.5. Annualising changes variances and covariances, never correlations.
+  - id: q3
+    type: mcq
+    concept: port.estimation_window
+    prompt: >-
+      From 35 monthly returns the Okafor portfolio's volatility is 17.2%; from 782 daily returns over the same three
+      years it is 15.3%. Which conclusion is justified?
+    options:
+      - "Monthly data reveals risk that daily data hides, so 17.2% is the true figure"
+      - "With 35 observations the monthly estimate's standard error is about 17.2% / sqrt(68), roughly 2.1 points, so the two figures are about one standard error apart: no evidence that they measure different things"
+      - "Daily data is always more accurate, so the monthly figure is wrong"
+      - "The difference proves that returns are autocorrelated"
+    answer: 1
+    explain: >-
+      If returns are independent, daily, weekly and monthly data estimate the same annual volatility, and the
+      coarser data does it less precisely. A gap of one standard error is what sampling produces all the time.
+      Autocorrelation could make them differ for real, but this gap is not evidence of it.
+  - id: q4
+    type: mcq
+    concept: port.correlation_instability
+    prompt: "What happened to the Okafor holdings' average pairwise correlation in the market's high-volatility spells?"
+    options:
+      - "It fell, so diversification helped most when markets were stressed"
+      - "It stayed near its three-year average of 0.30"
+      - "It rose from about 0.19 in calm spells to about 0.50, so diversification gave least protection when it was most needed"
+      - "It became negative"
+    answer: 2
+    explain: >-
+      In a sell-off, the shared market shock dominates each share's own news, so correlations rise along with
+      volatilities. A risk figure built on calm-period correlations understates the stress the client will feel.
+  - id: q5
+    type: mcq
+    concept: stat.correlation_inference
+    prompt: >-
+      Two holdings correlate at 0.077 over 296 calm days (95% interval -0.04 to 0.19) and at 0.149 over 163 stress days
+      (95% interval -0.01 to 0.30). What can you conclude about this pair?
+    options:
+      - "Their correlation doubled in stress"
+      - "The data cannot distinguish the two: the intervals overlap heavily and a two-sided test of the difference gives p of about 0.46"
+      - "Their correlation is zero in both regimes"
+      - "Fisher's transformation does not apply to correlations this small"
+    answer: 1
+    explain: >-
+      With a few hundred observations, a single correlation is uncertain by about plus or minus 0.1. Evidence that
+      correlations rise in stress comes from many pairs together (the average over 300 pairs rose from 0.19 to 0.42) or
+      from long histories, not from one pair.
+
+explore:
+  intro: |
+    **One portfolio, many risk figures.** The playground converts the trust's 25 holdings to dollars, estimates the
+    annualised covariance matrix over a window and at a frequency you choose, and prints the portfolio's volatility
+    and, regime by regime, its volatility and the average correlation between its holdings.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/market/regimes.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `window_start = \"2025-10-31\"` to use only the last year, and run again."
+      insight: >-
+        16.9% from 261 returns, against 15.3% from 782. The standard error of the shorter estimate is about 0.7 points,
+        so this is about two standard errors higher: the last year really was rougher, because it contained the
+        high-volatility spells. A shorter window follows the market more closely and knows it less precisely.
+    - id: e2
+      prompt: "Set `frequency = \"monthly\"` (with the full window) and run again."
+      insight: >-
+        17.2% from just 35 monthly returns, with a standard error of about 2.1 points. Monthly data is not wrong, it is
+        thin: about one standard error from the daily figure, which is noise. Weekly gives 15.2%.
+    - id: e3
+      prompt: "Create `stress_corr`: the average pairwise correlation of the daily returns on the days labelled `bear` or `high_volatility`."
+      insight: >-
+        0.42, against 0.19 on calm days and 0.30 over the whole three years. The stress days are where the client feels
+        the portfolio's risk, and they are where diversification is weakest.
+    - id: e4
+      prompt: "Create `sum_of_vols`: the weighted sum of the 25 holdings' own annualised volatilities (daily returns, `std() * np.sqrt(252)`)."
+      insight: >-
+        0.284, almost twice the portfolio's 0.153. The weighted sum is the volatility the portfolio would have if every
+        correlation were one; the ratio, 1.85, measures what diversification is worth here. In the high-volatility spells
+        it is worth much less.
+
+capability:
+  id: risk_estimation
+  name: Risk estimation
+  description: >-
+    Portfolio volatility from annualised covariance matrices, estimated over stated windows and frequencies with their
+    standard errors, and measured regime by regime to show how correlations change under stress.
+
+debrief:
+  - who: naledi
+    text: "So the monthly figure was noise, the last year was real, and the calm-month figure is the one that would have embarrassed us."
+  - who: naledi
+    text: "Ingrid is happy. She has started calling the stress range the honest half of the report."
+  - who: naledi
+    text: "The Okafor trustees asked one more question: are twenty-five shares actually diversified? I said you would know."

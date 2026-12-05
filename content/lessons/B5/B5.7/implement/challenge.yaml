@@ -1,0 +1,71 @@
+id: B5.7.implement
+title: Estimates a fat finger cannot move
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [stat.robust_estimators, stat.robust_covariance, stat.breakdown_point]
+revisits: [ds.robust_summaries, la.covariance_matrix, la.conditioning, stat.shrinkage]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv, v1/market/prices.csv]
+brief: |
+  Ingrid wants the firm's robust toolkit built and pinned down before anyone relies on it.
+
+  > **`mad_scale(x)`**: $1.4826 \times \operatorname{median}|x_i - \operatorname{median}(x)|$. A float.
+  >
+  > **`huber_location(x, k=1.345)`**: the Huber M-estimate of location with the scale $s$ fixed at `mad_scale(x)`:
+  > the $\hat\mu$ that solves $\sum_i \psi_k\big((x_i - \hat\mu)/s\big) = 0$ with $\psi_k(u) = \max(-k, \min(k, u))$,
+  > accurate to within $10^{-10} s$. A float.
+  >
+  > **`ledoit_wolf(returns)`**: `returns` is an (n, p) array, one row per day. Demean each column, take
+  > $\mathbf{S}$ as the sample covariance **on n** (the estimator's own convention), $m = \operatorname{tr}(\mathbf{S})/p$,
+  > $d^2 = \lVert \mathbf{S} - m\mathbf{I}\rVert^2 / p$ and
+  > $\bar b^2 = \frac{1}{n^2 p}\sum_t \lVert \mathbf{x}_t\mathbf{x}_t^\top - \mathbf{S}\rVert^2$ over the demeaned
+  > rows $\mathbf{x}_t$, where $\lVert\mathbf{A}\rVert^2$ is the sum of the squared entries. The shrinkage is
+  > $\hat\delta = \min(\bar b^2, d^2) / d^2$, and the estimate $\hat\delta m\mathbf{I} + (1 - \hat\delta)\mathbf{S}$.
+  > Return a tuple `(covariance, shrinkage)`: a (p, p) NumPy array and a float.
+  >
+  > Inputs may be lists or arrays and must not be changed. I.S.
+
+  Then print, for AMM's daily simple returns on the feed (`prices_feed_with_gaps.csv`, on the closes as written,
+  missing days left out), the mean, `huber_location` and the annualised volatility from the standard deviation
+  and from `mad_scale` (both times $\sqrt{252}$); and, for the 60 shares in `prices.csv` over their last 40 daily
+  returns, the condition numbers of the sample covariance and of `ledoit_wolf`'s, and its shrinkage.
+acceptance:
+  - "`mad_scale` and `huber_location` agree with independent calculations, and the Huber estimate solves its own equation"
+  - "One bad value moves the mean without limit and `huber_location` hardly at all; up to nearly half the data can be bad"
+  - "`ledoit_wolf` matches an independent calculation, keeps the trace of S, and is clipped at full shrinkage"
+  - "AMM on the feed: a mean of 0.0325 against a Huber estimate of 0.00037; 40 days of 60 shares: shrinkage about 0.43, condition number about 20"
+hints:
+  - "Each function is a formula or a fixed point you can write down. For Huber: what does each observation contribute to the estimating equation, and how does a weighted mean make that contribution zero on balance?"
+  - "Huber by iteratively reweighted least squares: start at the median, set weights `min(1, k * s / |x - mu|)`, replace mu by the weighted mean, and stop when it moves by less than 1e-12 times s. Ledoit-Wolf: `Xc = X - X.mean(axis=0)`, `S = Xc.T @ Xc / n`; the squared norm of a matrix is `np.sum(A**2)`."
+  - "Guard the weights against division by zero with `np.maximum(np.abs(x - mu), 1e-300)`. For the noise term, loop over the rows of Xc adding `np.sum((np.outer(row, row) - S)**2)`, or use the identity that the sum equals `sum over rows of (row @ row)**2` minus `n * np.sum(S**2)`. Then `delta = min(b2bar, d2) / d2`."
+  - |
+    ```
+    huber_location(x, k):
+        s = mad_scale(x);  mu = median(x)
+        repeat until mu stops moving:
+            w = min(1, k s / |x - mu|)
+            mu = sum(w x) / sum(w)
+
+    ledoit_wolf(X):
+        Xc = demeaned X;  S = Xc' Xc / n;  m = trace(S) / p
+        d2 = squared norm of (S - m I) / p
+        b2bar = sum over rows x of squared norm of (x x' - S) / (n^2 p)
+        delta = min(b2bar, d2) / d2;  return delta m I + (1 - delta) S, delta
+    ```
+  - |
+    ```python
+    def huber_location(x, k=1.345):
+        x = np.asarray(x, dtype=float)
+        s = mad_scale(x)
+        mu = np.median(x)
+        for _ in range(1000):
+            w = np.minimum(1.0, k * s / np.maximum(np.abs(x - mu), 1e-300))
+            new = np.sum(w * x) / np.sum(w)
+            ...
+    ```
+debrief: >-
+  The toolkit is pinned down. On the feed, AMM's mean daily return is 3.25%, a number no share has ever earned; the
+  Huber estimate is 0.04%. The standard deviation gives a volatility of 905% and the MAD 29%, close to the clean
+  prices' 29%. Over the last 40 days the sample covariance of all 60 shares is singular, with a condition number
+  near 10^18; Ledoit-Wolf shrinks it by 0.43 towards the average variance and brings the condition number down to
+  about 20. Two different failures, two different remedies: next, a correlation that a bad print cannot move.

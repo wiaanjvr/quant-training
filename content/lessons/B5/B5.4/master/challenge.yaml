@@ -1,0 +1,102 @@
+id: B5.4.master
+title: "Assessment: how much is the prior?"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.prior_sensitivity, stat.posterior_predictive, stat.hierarchical_models]
+revisits: [stat.prior_posterior, stat.credible_intervals, stat.shrinkage]
+limits: {check_s: 8}
+brief: |
+  The pooled estimates treat the population's spread, tau, as known, and twenty records pin it down only loosely.
+  Eleanor wants tau's uncertainty carried through, the answer shown under priors a sceptic and an enthusiast might
+  hold, and the model tested against the one record everyone will ask about. Her note:
+
+  > Use the review table (`review_table.csv`) and the same model: estimate_j ~ N(a_j, se_j^2), a_j ~ N(mu, tau^2), now
+  > with a flat prior on mu and a half-normal prior on tau with scale `prior_scale`. Work on a grid of tau values you
+  > are given. How you compute is yours.
+  >
+  > **`tau_posterior(estimates, standard_errors, prior_scale, grid)`**: a NumPy array of the posterior probabilities of
+  > tau at each grid value, summing to one.
+  >
+  > **`manager_posteriors(estimates, standard_errors, prior_scale, grid)`**: a dict with `"tau_mean"` and `"mu_mean"`
+  > (posterior means) and two NumPy arrays in input order: `"means"` (each manager's posterior mean alpha) and
+  > `"prob_positive"` (each manager's posterior probability of a positive alpha).
+  >
+  > **`best_record_check(estimates, standard_errors, prior_scale, grid, n_rep, rng)`**: the posterior predictive p-value
+  > of the largest estimate, from n_rep replicated review tables, each drawn through every layer of the model: tau, mu,
+  > the true alphas, then the estimates with the same standard errors. The share of replicated tables whose largest
+  > estimate is at least the observed largest. Draw only from `rng`.
+  >
+  > I will try other groups, grids and priors.
+  >
+  > Then `FINDINGS`, on the grid 0 to 0.08 in steps of 0.0005 (`np.arange(0, 0.08 + 1e-12, 0.0005)`), for prior
+  > scales 0.005 (`sceptic`), 0.02 (`central`) and 0.05 (`wide`): `"tau_mean_sceptic"`, `"tau_mean_central"`,
+  > `"tau_mean_wide"`; the same three for `"shearwater_..."` and `"greenshank_..."` (their posterior mean alphas);
+  > `"leader_robust"` (whether the same manager has the highest posterior mean under all three);
+  > `"ppc_best_record"` (from `best_record_check` with the central prior, 20,000 replicates and
+  > `np.random.default_rng(20261256)`); `"model_fits_best_record"` (whether that p-value lies between 0.05 and 0.95);
+  > and `"caveat"`.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Posterior mean tau of about 0.0083, 0.0129 and 0.0135 under the three priors"
+  - "Shearwater's posterior mean alpha about 0.0125, 0.0171 and 0.0178; Greenshank's about 0.0255, 0.0310 and 0.0315; Greenshank leads under every prior"
+  - "The best record's posterior predictive p-value is about 0.37"
+  - "Other groups, coarser grids and a prior concentrated at tau = 0 reproduce the reference"
+hints:
+  - "With one hyperparameter left after mu is integrated out, a grid turns the posterior into a weighted list. What must each grid point carry, and how does each manager's conditional posterior change across the grid?"
+  - "Given tau, mu's posterior is N(mu_tau, V), with mu_tau the precision-weighted mean of the estimates (weights 1 / (se^2 + tau^2)) and V one over the sum of those weights. The posterior of tau is proportional to the prior times V^(1/2) times the product of (se^2 + tau^2)^(-1/2) exp(-(estimate - mu_tau)^2 / (2 (se^2 + tau^2))). Given tau, alpha_j is normal with mean B mu_tau + (1 - B) estimate and variance se^2 tau^2 / (se^2 + tau^2) + B^2 V, where B = se^2 / (se^2 + tau^2)."
+  - "Compute the log posterior at each grid point, subtract its maximum, exponentiate and normalise. Average the conditional means, and `stats.norm.sf(0, mean, sd)`, with those probabilities. For the check: `taus = rng.choice(grid, size=n_rep, p=probs)`, then mu from its conditional normal, an (n_rep, k) array of alphas from N(mu, tau^2), records from N(alpha, se^2), and the share whose maximum reaches the observed maximum."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.prior_sensitivity
+    prompt: "Under the sceptic's prior Greenshank's posterior mean is 2.6%; under the wide prior, 3.2%. What should Eleanor report?"
+    options:
+      - "Only the central prior's 3.1%, because it is in the middle"
+      - "That Greenshank leads under every prior tried and its alpha is positive with near certainty, while its size depends on how different managers are believed to be, from about 2.6% to 3.2%; the prior is part of the result and is reported with it"
+      - "Nothing, because the answer depends on the prior"
+      - "The raw 4.0%, because priors are subjective"
+    answer: 1
+    explain: >-
+      Prior sensitivity separates the conclusions that survive any reasonable prior (Greenshank first, alpha positive)
+      from those that do not (its size). Reporting the range, with the priors named, is what makes a Bayesian answer
+      defensible; choosing the most flattering prior, or none, is what makes it not.
+  - id: u2
+    type: mcq
+    concept: stat.posterior_predictive
+    prompt: "The best record's posterior predictive p-value is 0.37. A colleague concludes that the normal hierarchical model is right. What is wrong with that?"
+    options:
+      - "Nothing: 0.37 is far from zero"
+      - "A check can only fail to find a misfit in the feature it measures. The best of twenty noisy records is expected to look impressive, so a 6.9% record is ordinary under the model; but the same data would look ordinary under a model in which a few managers are genuinely skilled. Passing one check is not proof"
+      - "The p-value should be below 0.05 for the model to be right"
+      - "The check used the wrong prior"
+    answer: 1
+    explain: >-
+      A posterior predictive check is a search for disagreement. Finding none in one statistic says the model can
+      reproduce that statistic, nothing more. Other models, with heavier tails for skill, would pass this check too;
+      telling them apart needs a statistic, or data, that they predict differently.
+  - id: u3
+    type: mcq
+    concept: stat.hierarchical_models
+    prompt: "Why does Shearwater's posterior mean rise from 1.25% to 1.78% as the prior on tau widens?"
+    options:
+      - "Because a wider prior adds alpha to every manager"
+      - "Because a wider prior allows larger values of tau, a more spread-out population, which lowers the weight Shearwater's noisy record puts on the group mean and lets more of its 6.9% through"
+      - "Because Shearwater's standard error falls"
+      - "Because the prior on mu changes"
+    answer: 1
+    explain: >-
+      Shrinkage depends on tau through B = se^2 / (se^2 + tau^2). Noisy records are the most sensitive: a small change in
+      tau changes their weight a lot. Greenshank's precise record moves far less, which is why its lead survives every
+      prior.
+debrief: >-
+  Carrying tau's uncertainty through changes the numbers but not the story. The posterior mean of tau runs from 0.008
+  to 0.014 across a sceptic's and an enthusiast's priors; Shearwater's alpha from 1.3% to 1.8% and Greenshank's from
+  2.6% to 3.2%, with Greenshank first every time. The best record on the list, Shearwater's 6.9%, has a posterior
+  predictive p-value of 0.37: the best of twenty noisy records is expected to look like that. The check cannot say the
+  model is right, only that this record does not contradict it, and every number rests on treating twenty quite
+  different funds as one population.

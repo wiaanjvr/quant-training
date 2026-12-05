@@ -1,0 +1,79 @@
+id: C8.9.apply
+title: Trading the discount
+datasets: [v1/market/fx_rates.csv]
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.spread_trading, qr.pairs_cointegration]
+revisits: [qr.mean_reversion, qr.cost_models, qr.backtest_engine, qr.look_ahead_bias]
+brief: |
+  The adviser's proposal is to buy London and sell Amsterdam whenever the discount looks too wide. Eleanor wants it as
+  a rule the firm could have followed day by day, with what it would have earned after costs. Your workspace has
+  `dual_listing.csv`, `fx_rates.csv` and `engine.py` (the reviewed `backtest`). Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`spread_positions(discount, window=126, entry=2.0, exit=0.5, stop=4.0)`**: `discount` is the Implement
+  > challenge's log discount (a Series indexed by date). From the `window`-th date on, compute the trailing z-score
+  > (the discount minus the mean of the last `window` values, over their sample standard deviation) and walk the dates
+  > in order, starting flat, deciding each day's position at that day's close:
+  >
+  > - **flat**: if $z \le -\text{entry}$ go **+1** (buy London, sell Amsterdam: the discount is unusually wide); if
+  >   $z \ge \text{entry}$ go **-1**;
+  > - **+1**: if $z \le -\text{stop}$ close it (a **stop-out**); otherwise, if $z \ge -\text{exit}$ close it (it has
+  >   come back);
+  > - **-1**: the mirror image: stop out if $z \ge \text{stop}$, otherwise close if $z \le \text{exit}$;
+  > - after a stop-out, open nothing until a day with $|z| < \text{entry}$; that day ends the wait and is then treated
+  >   as flat.
+  >
+  > Return a Series of positions (+1, 0 or -1) indexed by those dates. The checks cut the discount at several dates.
+  > Do not change the discount.
+  >
+  > Then put the rule through the engine: each day's targets are HOPL at the position and HONV at minus it (one unit
+  > of capital per leg, nothing else held), on the two lines' daily returns in US dollars, from the day after the first
+  > position. `FINDINGS`:
+  >
+  > - `"trades"`: the number of days on which a position opens from flat; `"days_in_market"`; `"stops"`: the number of
+  >   positions closed by the stop;
+  > - `"annual_return"`, `"volatility"`, `"sharpe"`, `"max_drawdown"`: the engine's, at 10 bps per unit traded;
+  >   `"gross_annual_return"`: at no cost;
+  > - `"explanation"`: what the rule traded, and what it did not. E.V.
+
+  Your explanation is checked only for being there.
+acceptance:
+  - "Eight trades, 228 days in the market, no stop-out with the firm's parameters; on tighter parameters the stop fires and the wait after it holds"
+  - "Net of 10 bps: about 0.049 a year, volatility 0.067, Sharpe 0.75, maximum drawdown -0.070; about 0.064 gross"
+  - "No position depends on a later price"
+hints:
+  - "A position is a state that carries over from one day to the next. Write down the states (flat, long, short, waiting after a stop) and what moves the rule from each to the others before writing any code."
+  - "Compute the trailing z-scores once (C8.5's rolling estimates, never centred), then loop over them with the position and a 'waiting' flag kept between iterations. For the legs, a DataFrame with HOPL = positions and HONV = -positions is a set of daily targets the engine understands; convert both lines to US dollars before taking returns."
+  - "Inside the loop: first end the wait if |z| < entry; then, if flat and not waiting, test the entries; if long, test the stop before the exit; if short, the mirror image. Count a stop-out where yesterday's position was +1 and today's z is at or below -stop (or -1 and at or above stop)."
+  - |
+    ```
+    spread_positions(discount, window, entry, exit, stop):
+        z = trailing z-scores from the window-th date
+        position = 0;  waiting = False
+        for each date and its z:
+            if waiting and |z| < entry: waiting = False
+            if position == 0 and not waiting: +1 if z <= -entry, -1 if z >= entry
+            elif position == +1: stop (0, waiting) if z <= -stop, else 0 if z >= -exit
+            elif position == -1: stop (0, waiting) if z >= stop, else 0 if z <= exit
+            record position
+
+    legs = HOPL: positions, HONV: -positions;  returns in USD from the day after the first position
+    ```
+  - |
+    ```python
+    usd = pd.DataFrame({"HOPL": prices["HOPL"] * fx["GBP"].reindex(prices.index),
+                        "HONV": prices["HONV"] * fx["EUR"].reindex(prices.index)})
+    returns = usd.pct_change().iloc[1:]
+    returns = returns[returns.index > positions.index[0]]
+    net = backtest(pd.DataFrame({"HOPL": positions, "HONV": -positions}), returns, cost_bps=10.0)
+    ```
+debrief: >-
+  As a rule the adviser's trade opened eight times in two and a half years and was in the market on 228 days. After
+  10 bps per unit traded it made about 4.9% a year with a Sharpe ratio of 0.75 and a worst fall of 7.0% (6.4% a year
+  gross). It made that from the discount's wobble around its own average of about 7%, not from a convergence to
+  parity, which never came. The stop never fired, because a trailing z-score moves with the discount: when London fell
+  to 18% below parity in late 2025, the window's mean fell too. The Master challenge asks what that episode would have
+  cost a firm holding the trade.

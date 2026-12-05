@@ -1,0 +1,97 @@
+id: C7.1.implement
+title: The firm's bond engine
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [fi.bond_pricing, fi.accrued_clean_dirty, fi.ytm]
+revisits: [fin.day_count, fin.bond_basics, fin.time_value, ds.numpy_vectorisation, ds.scipy_optimize]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  Before anyone argues with the custodian, Tobias wants one engine that rebuilds any bond on the firm's list from
+  its terms, and he wants it written so that the reconciliation, the yield work and every later risk number can
+  stand on it.
+
+  > Bonds pay `coupon_rate` (a decimal) in `coupons_per_year` (f) equal coupons on the maturity date's day of the
+  > month, stepping back from `maturity` by 12 / f months. Dates are ISO strings; payment dates are not moved
+  > for weekends. The coupons still to come are those on dates strictly after `settle`: a coupon falling on the
+  > settlement date has been paid. The previous coupon date is one step before the first coupon to come. All
+  > prices are per 100 of face value.
+  >
+  > **`cash_flows(coupon_rate, coupons_per_year, maturity, settle)`**: a tuple `(times, flows)` of NumPy arrays,
+  > one entry per coupon to come. With w the days from `settle` to the next coupon date over the days from the
+  > previous coupon date to the next, payment k (from 0) is `(w + k) / f` years away and pays `100 c / f`; the
+  > last also pays 100.
+  >
+  > **`accrued_interest(coupon_rate, coupons_per_year, maturity, settle, convention="ACT/ACT")`**: the coupon
+  > earned since the previous coupon date.
+  > - `"ACT/ACT"`: the coupon per period times actual days elapsed over actual days in the period.
+  > - `"30/360"`: the coupon per period times the days elapsed counted as 360 (Y2 - Y1) + 30 (M2 - M1) + (D2 - D1),
+  >   over 360 / f. Before counting, a first day of 31 becomes 30, and a second day of 31 becomes 30 when the first
+  >   day is 30.
+  > - `"ACT/365"`: the annual coupon `100 c` times actual days elapsed over 365.
+  > - Any other name raises `ValueError`.
+  >
+  > **`dirty_price(ytm, coupon_rate, coupons_per_year, maturity, settle)`**: each payment discounted by
+  > `(1 + ytm / f) ** (-f t)`. `ytm` may be a float, giving a float, or a 1-D NumPy array of yields, giving an
+  > array with one price per yield.
+  >
+  > **`clean_price(ytm, ...)`**, same arguments: the dirty price less ACT/ACT accrued interest, for one yield or
+  > many.
+  >
+  > **`newton_step(ytm, clean, coupon_rate, coupons_per_year, maturity, settle)`**: one step of Newton's method
+  > from the guess `ytm` towards the yield at which the clean price equals `clean`, using the exact derivative
+  > of the dirty price.
+  >
+  > **`yield_to_maturity(clean, coupon_rate, coupons_per_year, maturity, settle)`**: the yield, compounded f times
+  > a year, at which the clean price is `clean`, to at least eight decimal places. It must work for a distressed
+  > bond, for a negative yield and for a zero-coupon bond. Raise `ValueError` if `clean` is not positive.
+  >
+  > **`yield_table(bonds, settle)`**: `bonds` is `bonds.csv` as `pd.read_csv` returns it. A DataFrame indexed by
+  > `bond_id` in the file's order with the columns `accrued` (ACT/ACT), `dirty`, `ytm` and `annual_effective`
+  > (`(1 + ytm / f) ** f - 1`). Do not change `bonds`.
+  >
+  > T.H.
+
+  Run the table for settlement on 30 October 2026 and look at it before you go on.
+acceptance:
+  - "`cash_flows` and `accrued_interest` agree with the bond's terms on and between coupon dates"
+  - "Northgate Brewing's 2031 bond (VHB045) accrues 2.411005 per 100 on ACT/ACT and 2.423958 on 30/360 on 30 October 2026"
+  - "`dirty_price` and `clean_price` accept a float or an array of yields"
+  - "Yarrow Provisions' 2032 bond (VHB063) at 101.294 yields about 0.101728; a zero-coupon bond due June 2028 at 101.20 yields about -0.0073"
+  - "`yield_table` covers all 64 bonds without changing the table it is given"
+hints:
+  - "Everything rests on one object: the list of payments still to come and how far away each is. Which dates are they, and what fraction of a period separates settlement from the first one?"
+  - "Build the coupon dates by stepping back from maturity with a small helper (C1.5's `months_before`). With `times` and `flows` as arrays, the dirty price is `(flows * (1 + y / f) ** (-f * times)).sum()`; for an array of yields, `y[:, None]` broadcasts against the times. Newton's step needs P'(y) from B2.3."
+  - "Write `cash_flows` first and make everything use it. Accrued interest needs only the previous and next coupon dates. For the array case, convert with `np.asarray(ytm, dtype=float)`, add an axis, sum over the last axis, and return a float when the input was a float. In `yield_to_maturity`, start at the coupon rate and repeat `newton_step` until the change is tiny; if a step would land at or below -f, move halfway towards -f instead."
+  - |
+    ```
+    newton_step(y, clean, terms):
+        times, flows = cash_flows(terms)
+        growth = 1 + y / f
+        discounted = flows * growth ** (-f * times)
+        error = sum(discounted) - (clean + accrued)
+        slope = -sum(times * discounted) / growth
+        return y - error / slope
+
+    yield_to_maturity(clean, terms):
+        refuse a price that is not positive
+        y = coupon rate
+        repeat up to 50 times:
+            nxt = newton_step(y, ...); if nxt <= -f: nxt = (y - f) / 2
+            stop when |nxt - y| is tiny
+    ```
+  - |
+    ```python
+    def dirty_price(ytm, coupon_rate, coupons_per_year, maturity, settle):
+        times, flows = cash_flows(coupon_rate, coupons_per_year, maturity, settle)
+        y = np.asarray(ytm, dtype=float)
+        prices = (flows * (1 + y[..., None] / coupons_per_year) ** (-coupons_per_year * times)).sum(axis=-1)
+        return float(prices) if prices.ndim == 0 else prices
+    ```
+debrief: >-
+  Every number the firm will publish about a bond now comes from the same two arrays, so a disagreement can only
+  come from the inputs: the price, the settlement date or the convention. Notice how little work Newton does: three
+  to six steps for every bond on the list, because near the answer each step squares the error. Its weakness is far
+  from the answer, which is why your solver starts at the coupon and refuses to step to -f or below. The table has
+  a lesson of its own: the highest yields are rand corporate bonds, compensation for rand inflation and for
+  credit risk, not a free lunch.

@@ -1,0 +1,69 @@
+id: B5.4.implement
+title: What Kittiwake's clients will see
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [stat.posterior_predictive]
+revisits: [stat.conjugate_updating, stat.prior_posterior, stat.credible_intervals]
+limits: {check_s: 6}
+brief: |
+  In B4.11 Eleanor's prior and Kittiwake's twelve months became a posterior for its annual alpha, N(0.0142, 0.0192^2),
+  and a Beta(21, 11) posterior for the share of months it beats its benchmark. Clients ask about next year, not about
+  parameters, and Tobias wants the model checked against the record. Eleanor's note:
+
+  > **`normal_predictive(post_mean, post_sd, noise_sd)`**: a normal posterior for a parameter, and a new observation
+  > equal to the parameter plus independent normal noise with standard deviation `noise_sd`. Return the predictive
+  > `(mean, sd)`.
+  >
+  > **`predictive_interval(post_mean, post_sd, noise_sd, level)`**: the equal-tailed predictive interval `(low, high)`.
+  >
+  > **`betabinom_pmf(c, d, n)`**: a NumPy array of the n + 1 predictive probabilities of 0, 1, ..., n successes in n new
+  > trials under a Beta(c, d) posterior.
+  >
+  > **`ppc_pvalue(observed, replicated)`**: the upper-tail posterior predictive p-value, the share of replicated
+  > statistics at least as large as the observed one.
+  >
+  > **`replicate_hits(post_mean, post_sd, monthly_sd, months, n_rep, rng)`**: n_rep replicated records. For each, draw
+  > an annual alpha from N(post_mean, post_sd^2), then `months` monthly active returns from N(alpha / 12,
+  > monthly_sd^2), and count the positive months. Return a NumPy array of the n_rep counts. Draw only from `rng`. E.V.
+
+  Then, from `kittiwake_record.csv` (`month`, `fund_return`, `benchmark_return`; gross returns, before the 1.5% fee)
+  and B4.11's figures (an estimate of 12 times the mean monthly active return, a tracking error of the monthly standard
+  deviation with ddof=1 times the square root of 12, and a N(0, 0.02^2) prior), print: the predictive distribution of
+  next year's annual active return and its 90% interval; the probability that next year's active return beats the fee;
+  the probability of 9 or more winning months next year under the Beta(10, 10) prior updated with the record; and the
+  posterior predictive p-value of the record's hit count from 20,000 replicates with `np.random.default_rng(20261251)`
+  (monthly noise: the tracking error over the square root of 12).
+acceptance:
+  - "Next year's active return: N(0.0142, 0.0692^2), a 90% interval of about -0.100 to 0.128, and a probability of about 0.50 of beating the fee"
+  - "Nine or more winning months next year with probability about 0.39"
+  - "Replicated records reach 11 winning months only about 0.6% of the time"
+  - "The beta-binomial and the p-value handle their edge cases; replicated hit counts have the right distribution"
+hints:
+  - "A prediction combines two uncertainties: about the parameter, and the noise of the next observation given the parameter. For the check, how would you produce many records the fitted model could have generated, and compare them with the real one?"
+  - "Normal: variances add, so the predictive standard deviation is `np.hypot(post_sd, noise_sd)`. Beta-binomial: C(n, k) B(c + k, d + n - k) / B(c, d), with `scipy.special.comb` and `scipy.special.betaln`, or `stats.betabinom.pmf`. Replicates: draw n_rep alphas at once, then an (n_rep, months) array of months with each row's mean set by its own alpha."
+  - "`alphas = rng.normal(post_mean, post_sd, n_rep)`; `active = rng.normal(alphas[:, None] / 12, monthly_sd, (n_rep, months))`; `(active > 0).sum(axis=1)`. The p-value is `np.mean(replicated >= observed)`. Next year's probability of beating the fee is `stats.norm.sf(0.015, mean, sd)` with the predictive mean and standard deviation."
+  - |
+    ```
+    replicate_hits(post_mean, post_sd, monthly_sd, months, n_rep, rng):
+        alphas = n_rep draws from N(post_mean, post_sd^2)
+        active = n_rep rows of `months` draws, row i from N(alphas[i] / 12, monthly_sd^2)
+        give back the number of positive entries in each row
+
+    betabinom_pmf(c, d, n):
+        k = 0, 1, ..., n
+        give back exp(log C(n, k) + log B(c + k, d + n - k) - log B(c, d))
+    ```
+  - |
+    ```python
+    def betabinom_pmf(c, d, n):
+        k = np.arange(n + 1)
+        return np.exp(np.log(special.comb(n, k)) + special.betaln(c + k, d + n - k) - special.betaln(c, d))
+    ```
+debrief: >-
+  Next year's active return for Kittiwake is centred on 1.4% with a standard deviation of 6.9%: the posterior's own
+  uncertainty, 1.9%, is small beside a year's tracking error, so even a known alpha would leave next year wide open. The
+  check is the more important result. Replicated records drawn from the posterior reach eleven winning months only 0.6%
+  of the time, so the fitted model and the record disagree about consistency: either Eleanor's prior is too sceptical for
+  this manager, or the year was a fluke. A posterior predictive check does not choose between them; it says where to
+  look.

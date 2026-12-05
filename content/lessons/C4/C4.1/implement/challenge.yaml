@@ -1,0 +1,69 @@
+id: C4.1.implement
+title: One definition of return
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [port.log_returns, port.arithmetic_geometric, port.twr]
+revisits: [fin.simple_return, fin.compounding, stat.annualisation, ds.pandas_pct_change]
+brief: |
+  Every report in Portfolio Management computes returns its own way, which is how a brochure's "average" ends up
+  beside a client's compound figure as if they meant the same thing. Naledi wants three functions that every report
+  will call instead.
+
+  > **`log_returns(prices)`**: `prices` is a pandas Series of closes or NAVs indexed by date, oldest first. Return the
+  > Series of log returns, ln(P_t / P_t-1), named `"log_return"` and indexed by the date each return ends on: the
+  > first date has no return and is not in the result.
+  >
+  > **`average_returns(returns, periods_per_year)`**: `returns` is a list, array or Series of simple returns, one per
+  > period, and `periods_per_year` is 1 (annual), 12 (monthly) or 252 (daily). Return a dict with three floats:
+  > `"arithmetic"`, the mean return times `periods_per_year`; `"geometric"`, the annualised compound return
+  > (1 + R)^(periods_per_year / n) - 1, where R is the cumulative return and n the number of returns; and `"drag"`,
+  > arithmetic minus geometric.
+  >
+  > **`time_weighted_return(values, flows)`**: `values` is a Series of an account's closing values and `flows` a
+  > Series of its external flows on the same dates (positive in, negative out, zero on most days). Each day's value
+  > already includes that day's flow. A flow arrives at the close and earns nothing that day, and the first date's
+  > flow is the opening investment. Return the cumulative time-weighted return over the whole period, as a decimal,
+  > not annualised.
+  >
+  > None of them may change what it is given. N.D.
+
+  Then use `average_returns` on the Ferrand fund's calendar-year returns, 0.28, -0.16, 0.24, -0.05 and 0.19, and
+  print the three figures.
+acceptance:
+  - "`log_returns` sums to ln(last price / first price), and its Series is named `log_return`"
+  - "Ferrand's five years: arithmetic 0.100, geometric about 0.0855, drag about 0.0145"
+  - "With no flows, the TWR is the last value over the first, less one; a deposit is never counted as a gain"
+  - "No input is changed"
+hints:
+  - "Three ideas from the Understand tab: log returns add over time; the geometric mean is the constant return that compounds to the same total; and the TWR chains each day's return after taking out that day's flow. Which value is each day's return measured against?"
+  - "`np.log(prices).diff()` or `np.log1p(prices.pct_change())` gives log returns (drop the first, empty, one). The cumulative return is `np.prod(1 + r) - 1`. For the TWR, each day's growth factor is (value minus that day's flow) over the previous day's value."
+  - "Convert `returns` with `np.asarray(returns, dtype=float)` so that lists, arrays and Series all work. Annualise the arithmetic mean by multiplying; annualise the compound return with the exponent periods_per_year / n. For the TWR, line the two Series up by date, compute the daily factors from the second date onwards, and multiply them."
+  - |
+    ```
+    log_returns(prices):
+        logs = log of each price minus log of the previous one
+        drop the first (empty) entry, name the Series "log_return"
+
+    average_returns(returns, periods_per_year):
+        r = returns as a float array ; n = length of r
+        arithmetic = mean of r * periods_per_year
+        geometric = (product of (1 + r)) ** (periods_per_year / n) - 1
+
+    time_weighted_return(values, flows):
+        factor on each day after the first = (value - flow) / previous value
+        return product of the factors - 1
+    ```
+  - |
+    ```python
+    def time_weighted_return(values, flows):
+        factors = (values - flows) / values.shift(1)
+        return float(factors.iloc[1:].prod() - 1)
+    ```
+    The other two are one or two lines each.
+debrief: >-
+  Ferrand's 10.0% and 8.55% are both correct statements about the same five numbers: one is the average year, the
+  other is what the years compounded to. Your TWR function is the other half of the firm's vocabulary. It refuses to
+  count a deposit as a gain, and because each day's return is measured against the previous close, the size of the
+  account on any day does not matter: exactly what makes it a fair measure of the manager and an unfair one of the
+  client's own experience.

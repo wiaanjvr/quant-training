@@ -1,0 +1,152 @@
+id: B5.3
+title: "Markov chains"
+npc: ingrid
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Regimes, ratings and what three years can tell
+  summary: >-
+    Ingrid wants the firm's regime model checked against the regime path it produced, and the bond sleeve's chances of
+    default and of falling below investment grade within five years. Both are Markov chains: estimate one, project the
+    other, and say honestly what a single three-year path cannot show.
+  dialog:
+    - who: ingrid
+      text: "Two questions. The regime model says bull markets last about six months. Our own three years say about five. Which do I believe?"
+    - who: ingrid
+      text: "And the bond sleeve. Twenty companies from A down to B. The partners want to know how many of them we should expect to default, or drop out of investment grade, over five years."
+    - who: player
+      text: "Both are chains of states with transition probabilities. One we estimate from a path, the other we project forward."
+    - who: ingrid
+      text: "Good. And when you estimate, tell me how many transitions you actually saw. I suspect it is fewer than people think."
+    - who: ingrid
+      text: "The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: stat.markov_chains
+    prompt: "Estimating one row of a transition matrix from a short path. What does this print? Type the output exactly."
+    code: |
+      path = ["calm", "calm", "bull", "bull", "bull", "calm", "calm", "calm"]
+      moves = list(zip(path[:-1], path[1:]))
+      from_bull = [b for a, b in moves if a == "bull"]
+      print(len(from_bull), round(from_bull.count("calm") / len(from_bull), 2))
+    answer: "3 0.33"
+    explain: >-
+      Seven moves, of which three start in bull: bull to bull twice and bull to calm once. The estimate of the
+      probability of moving from bull to calm is the count over the number of moves out of bull, 1 / 3. The last day of
+      a path starts no move, which is why a path of n days has n - 1 transitions.
+  - id: q2
+    type: numeric
+    concept: stat.markov_chains
+    prompt: "A regime has a daily probability of 0.98 of continuing. What is the expected length of a spell, in days?"
+    answer: 50
+    tolerance: 0.01
+    explain: >-
+      Each day the spell ends with probability 0.02, so its length is geometric with mean 1 / 0.02 = 50 days. A small
+      change in a probability near one is a large change in the spell: 0.99 gives 100 days, 0.97 gives 33.
+  - id: q3
+    type: numeric
+    concept: stat.stationary_distribution
+    prompt: >-
+      A two-state chain moves from state 1 to state 2 with probability 0.1 and from state 2 to state 1 with
+      probability 0.3. What share of the time does it spend in state 1 in the long run?
+    answer: 0.75
+    tolerance: 0.0005
+    explain: >-
+      In balance, the flow out of state 1 equals the flow into it: pi_1 x 0.1 = pi_2 x 0.3, with pi_1 + pi_2 = 1, so
+      pi_1 = 0.3 / (0.1 + 0.3) = 0.75. Check: (0.75, 0.25) times the matrix [[0.9, 0.1], [0.3, 0.7]] is (0.75, 0.25).
+  - id: q4
+    type: predict
+    concept: stat.markov_chains
+    prompt: "Two ways of squaring a transition matrix. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      P = np.array([[0.9, 0.1], [0.3, 0.7]])
+      print(round(float((P**2)[0, 1]), 2), round(float(np.linalg.matrix_power(P, 2)[0, 1]), 2))
+    answer: "0.01 0.16"
+    explain: >-
+      `P**2` squares each entry: 0.1 squared is 0.01, which is not a probability of anything useful. The two-step
+      probability of going from state 1 to state 2 sums over the routes: stay then move, 0.9 x 0.1, or move then stay,
+      0.1 x 0.7, which is 0.16. That is the matrix product, `np.linalg.matrix_power(P, 2)` or `P @ P`.
+  - id: q5
+    type: mcq
+    concept: stat.absorbing_states
+    prompt: >-
+      For a BBB issuer, the five-year matrix puts 0.248 of the probability on BB, B, CCC or D in year five. Is that the
+      probability that it falls below investment grade at some point within the five years?
+    options:
+      - "Yes: it is the same thing"
+      - "No: it is lower, because an issuer that falls to BB in year two and recovers to BBB by year five is not counted; making the sub-investment-grade states absorbing gives the probability of ever falling below, 0.273"
+      - "No: it is higher, because default is absorbing"
+      - "No: the five-year matrix cannot be used for ratings"
+    answer: 1
+    explain: >-
+      The power of the matrix gives where an issuer is at the end, not where it has been. To count every issuer that
+      touches BB or below, stop the chain there: replace those rows with rows of the identity so that nothing leaves
+      them, and take the power of the changed matrix. Default is already absorbing, so the five-year default
+      probability needs no such change.
+  - id: q6
+    type: mcq
+    concept: stat.stationary_distribution
+    prompt: "The bear-to-high-volatility entry of the matrix estimated from `regimes.csv` is exactly zero. What does that mean?"
+    options:
+      - "That a bear market can never turn into a high-volatility one"
+      - "That it did not happen in this path. Bear was left only twice in three years, so a transition with a daily probability of a few in a thousand is more likely than not to be missing from any one path"
+      - "That the estimation is wrong"
+      - "That the chain is not Markov"
+    answer: 1
+    explain: >-
+      An estimated probability is a count over a number of opportunities. With 106 days in bear, a transition of
+      probability 0.0045 per day is expected about 0.5 times, and is absent with probability of about 0.6. Zero
+      counts are the normal state of affairs for rare transitions in short histories.
+
+explore:
+  intro: |
+    **One path, one draw.** The playground loads the regime path and the generating matrix from the market manifest,
+    estimates a matrix from the path, and has a `simulate` function that draws a new path from any matrix.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/regimes.csv, v1/market/manifest.json]
+  experiments:
+    - id: e1
+      prompt: "Create `pi_true`: the stationary distribution of the generating matrix `P_true`, in the manifest's order (bull, bear, high_volatility, calm)."
+      insight: >-
+        About 0.50, 0.15, 0.07 and 0.28. The path spent 41% of its days in bull and 38% in calm, against a long-run
+        expectation of 50% and 28%. Nothing is wrong with the path; three years is a few spells, and a few spells can
+        easily land like this.
+    - id: e2
+      prompt: "Start power iteration from all calm, `u = np.array([0, 0, 0, 1.0])`, apply `u = u @ P_true` 100 times, and create `gap_100`: the largest absolute difference between `u` and `pi_true`."
+      insight: >-
+        About 0.19: after 100 days the chain still remembers it started in calm. The second-largest eigenvalue is 0.987,
+        and the distance shrinks by about that factor a day, so ten decimal places need about 1,800 steps. Solve the
+        linear system instead.
+    - id: e3
+      prompt: "Create `spells_true`: the expected spell length of each regime under `P_true`, in business days."
+      insight: >-
+        125, 67, 29 and 100 days, against 108, 53, 29 and 99 from the path. Each of the path's estimates rests on two
+        or three completed spells, so gaps of this size are what one draw of history looks like.
+    - id: e4
+      prompt: "Draw a new 783-day path from `P_true` with `simulate`, starting in calm, estimate its matrix, and create `pi_sim`: that matrix's stationary distribution. Try a few seeds."
+      insight: >-
+        Some seeds give a bull share near 0.8, some below 0.3; some paths end inside a regime they never leave, and some
+        never visit bear at all, so their matrix has a row that cannot be estimated (NaN). The generating matrix is the same every time. That is how much a single
+        three-year path can vary.
+
+capability:
+  id: regime_and_rating_chains
+  name: Regime and rating chains
+  description: >-
+    Transition matrices estimated from regime histories with honest statements of what a short path can show,
+    stationary distributions and spell lengths, and multi-year rating projections for the bond sleeve: default
+    probabilities, first falls below investment grade, and expected times to default.
+
+debrief:
+  - who: ingrid
+    text: "Ten regime changes in three years. That is the whole sample behind the spell lengths, and I am glad it is written down."
+  - who: ingrid
+    text: "Two of the twenty issuers expected to default in five years, and one in five of the investment-grade names expected to touch junk at some point. The partners will not enjoy that, but they will understand it."
+  - who: ingrid
+    text: "And our path is a perfectly ordinary draw from the model. Bull at forty-one per cent is unremarkable. I will stop worrying about that one."

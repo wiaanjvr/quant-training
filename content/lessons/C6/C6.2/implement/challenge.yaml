@@ -1,0 +1,67 @@
+id: C6.2.implement
+title: Every episode, with its dates
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [risk.max_drawdown]
+revisits: [fin.drawdown, py.accumulators, ds.numpy_vectorisation]
+datasets: [v1/environments/bear_market.csv]
+brief: |
+  Before Camille's table, Naledi wants the drawdown machinery written once, to the C6 sheet's definitions, so that
+  every report dates a fall the same way.
+
+  > `values` is a Series of a portfolio's closing values indexed by business date. It may begin with missing values (a
+  > portfolio launched after the file starts): ignore those; after the first value there are none.
+  >
+  > **`drawdown_series(values)`**: the drawdown on each date from the first value on, $V_t / \max_{s \le t} V_s - 1$,
+  > as a Series on those dates. It will run on long histories: a million values must take well under a twentieth
+  > of a second.
+  >
+  > **`max_drawdown(values)`**: the most negative drawdown, a negative float, or 0.0 if the portfolio never falls
+  > below a previous peak.
+  >
+  > **`drawdown_episodes(values)`**: a DataFrame with one row per episode (a run of consecutive dates under water), in
+  > date order, with the columns:
+  > - `peak`, `trough`, `recovery`: the last date at the peak before the run, the date of the run's lowest drawdown
+  >   (the first, if tied), and the first date back at or above the peak (`NaT` if the series ends under water);
+  > - `depth`: the drawdown at the trough;
+  > - `decline`, `recovery_days`, `duration`: trough − peak, recovery − trough and recovery − peak, **counted in rows**
+  >   (business days). For an episode still under water, `recovery_days` is NaN and `duration` is the last date − peak;
+  > - `ongoing`: True for an episode still under water at the end.
+  >
+  > A portfolio that never falls gives an empty DataFrame with these columns. None of the three may change `values`.
+  > N.D.
+
+  The model portfolios' values are in `model_values.csv` (date, cautious, income, balanced, growth, flagship).
+acceptance:
+  - "Growth's maximum drawdown is about -0.1829; its deepest episode runs from 2024-01-02 to a trough on 2025-01-14 and recovers on 2025-09-26, 453 business days"
+  - "Income begins on 2026-02-02 and ends in an ongoing episode"
+  - "A value back exactly at its peak ends an episode; a fall on the first day is an episode from the first date"
+  - "A million values in well under a twentieth of a second"
+hints:
+  - "Everything follows from one series: the drawdown on each date. Which pandas or NumPy call gives the running peak in one step, without a Python loop? And how do you find where a run of negative values starts and ends?"
+  - "`values.dropna()`, then `values / values.cummax() - 1`: it is exactly 0.0 on every new or equal peak. An episode is a maximal run of dates with a drawdown below zero; its peak is the row just before the run, its recovery the row just after it (if there is one)."
+  - "Walk through the drawdowns by position with an index `i`: when `dd[i] < 0`, move `j` forward while `dd[j] < 0`; the run is `i` to `j - 1`, the peak `i - 1`, the trough `i + argmin(dd[i:j])`, and the recovery `j` if `j` is inside the series. Record the row, then continue from `j`. Positions give the counts in rows directly."
+  - |
+    ```
+    episodes(values):
+        v = values without missing; dd = v / running max of v - 1
+        i = 0
+        while i < len(dd):
+            if dd[i] >= 0: i += 1; continue
+            j = i; while j < len(dd) and dd[j] < 0: j += 1
+            peak = i - 1;  trough = i + position of min(dd[i:j]);  recovery = j if j < len(dd) else none
+            add a row; i = j
+    ```
+  - |
+    ```python
+    def drawdown_series(values):
+        v = values.dropna()
+        return v / v.cummax() - 1
+    ```
+debrief: >-
+  The same function now dates every fall in the firm's reports: Growth's 18.29% from 2 January 2024, its trough on
+  14 January 2025 and the 453 business days before it was back. Three details are easy to get wrong and you were held
+  to all of them: the running peak (not the overall maximum), a value back exactly at its peak counting as recovered,
+  and an unrecovered episode reported as ongoing rather than given a duration it has not finished. The vectorised
+  running maximum is also what makes a million-day history take milliseconds instead of seconds.

@@ -1,0 +1,159 @@
+id: C7.3
+title: "Yield curves"
+npc: tobias
+location: markets
+estimated_minutes: 95
+
+ticket:
+  subject: Same duration, different damage
+  summary: >-
+    Two of Tobias's dollar portfolios have the same duration, 6.44, and in his steepening scenario one gains 0.7%
+    while the other loses 2.1%. A single "rates up one point" number hides where on the curve each family is
+    exposed. Build the curve, and measure exposure to each part of it.
+  dialog:
+    - who: tobias
+      text: "Two portfolios. Same value, same duration to two decimal places. Naledi would call them interchangeable."
+    - who: tobias
+      text: "In my steepening scenario, short yields down and long yields up, one gains seven tenths of a per cent and the other loses two."
+    - who: player
+      text: "Then duration was answering a question nobody asked."
+    - who: tobias
+      text: "It answers 'what if every yield moves together'. Curves rarely oblige. I want the whole curve built from the quotes, and each bond's exposure to each part of it."
+    - who: tobias
+      text: "Zero rates, forwards, and key-rate durations. Show me the interpolation too; I do not trust a forward until I know where it came from."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fin.money_market_instruments
+    prompt: >-
+      The sterling 6M government yield is 3.241%, a money-market yield on ACT/365, and the curve treats 6M as
+      t = 0.5. What is the six-month discount factor? Give six decimal places.
+    answer: 0.984053
+    tolerance: 0.0000005
+    explain: >-
+      tau = 0.5 x 365 / 365 = 0.5, so P = 1 / (1 + 0.03241 x 0.5) = 1 / 1.016205 = 0.984053. Simple interest, as in
+      C1.4: a money-market yield is not compounded. For the dollar, the same 0.5 years is 0.5 x 365 / 360 =
+      0.5069 of a 360-day year.
+  - id: q2
+    type: numeric
+    concept: fi.bootstrapping
+    prompt: >-
+      The dollar six-month discount factor is 0.983335 and the 1Y par yield 3.424%, with coupons twice a year.
+      Bootstrap the one-year discount factor. Give six decimal places.
+    answer: 0.966617
+    tolerance: 0.0000005
+    explain: >-
+      A par bond is worth 1: 1 = 0.01712 x P(0.5) + 1.01712 x P(1). So P(1) = (1 - 0.01712 x 0.983335) / 1.01712
+      = 0.983165 / 1.01712 = 0.966617. Every later factor is found the same way, using the ones before it.
+  - id: q3
+    type: predict
+    concept: fi.spot_forward_rates
+    prompt: "Two discount factors, one forward rate. What does this print? Type the output exactly."
+    code: |
+      import math
+
+      p1, p2 = 0.97, 0.93                  # discount factors at 1 and 2 years
+      forward = math.log(p1 / p2) / (2 - 1)
+      print(round(forward, 4))
+    answer: "0.0421"
+    explain: >-
+      ln(0.97 / 0.93) = 0.0421: the continuously compounded rate for lending from year 1 to year 2. The zero rates
+      are 3.05% (one year) and 3.63% (two years); the forward must be above both so that a one-year deposit then
+      rolled at the forward matches a two-year deposit: 1 x 3.05% + 1 x 4.21% = 2 x 3.63%.
+  - id: q4
+    type: mcq
+    concept: fi.bootstrapping
+    prompt: >-
+      On the firm's dollar curve, the six-month forward from 9.5 to 10 years is 4.48% and from 10 to 10.5 years
+      4.06%. What does the 42 basis point jump tell you?
+    options:
+      - "The market expects rates to fall sharply in ten years' time"
+      - "Mostly the interpolation: par yields are joined by straight lines, the slope changes abruptly at the 10Y quote, and forward rates magnify that corner"
+      - "The 10Y quote is wrong"
+      - "Nothing: forward rates are always discontinuous"
+    answer: 1
+    explain: >-
+      A forward rate is a derivative of the curve, and derivatives magnify corners. Zero rates hardly notice the
+      join; forwards jump. A spline would smooth it, at the risk of wiggles elsewhere. Before quoting a forward,
+      know how the curve between the quotes was drawn.
+  - id: q5
+    type: mcq
+    concept: fi.curve_shapes
+    prompt: >-
+      At the end of 2023 the dollar 3M yield was 5.33% and the 10Y 4.80%. By 30 October 2026 they were 3.30% and
+      4.05%. What best explains the change of shape?
+    options:
+      - "Long-term inflation in the US doubled"
+      - "The policy rate fell from 5.25% to 3.5%; the short end, anchored to it, fell by about two points while the long end, which reflects expected rates over many years plus a term premium, fell by less, so the curve went from inverted (-52 bp) to normal (+75 bp)"
+      - "The Treasury issued fewer long bonds"
+      - "The curve is always normal; the 2023 data are an error"
+    answer: 1
+    explain: >-
+      An inverted curve usually means markets expect the central bank to cut. When the cuts came, the short end
+      followed the policy rate down. The long end moved less, and the slope turned positive. Curves are shaped by
+      expected policy at the front and by expectations and term premium further out.
+  - id: q6
+    type: mcq
+    concept: fi.key_rate_duration
+    prompt: >-
+      Tobias's bullet has key-rate durations of 3.27 at 5Y and 3.18 at 10Y; his barbell 1.41 at 2Y and 4.70 at 30Y.
+      Both sum to 6.44. Which scenario costs the barbell much more than the bullet?
+    options:
+      - "Every quote rises by one point"
+      - "The 2Y falls and the 30Y rises: a steepener around the middle of the curve"
+      - "The 5Y and 10Y rise while the 2Y and 30Y stay put"
+      - "Only the 3M quote moves"
+    answer: 1
+    explain: >-
+      The change in value is close to minus the sum of each KRD times its quote's move. A rise at 30Y hits the
+      barbell's 4.70 and not the bullet; a fall at 2Y helps the barbell a little. A parallel move costs both about
+      the same, and a rise in the middle hurts the bullet more.
+
+explore:
+  intro: |
+    **One curve, from seven quotes.** The playground bootstraps a government curve on a date: discount factors
+    from the 3M and 6M money-market yields, then one coupon date at a time from the par yields, interpolated in
+    a straight line between the quotes. It prints zero rates and three forward rates.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/yield_curves.csv]
+  experiments:
+    - id: e1
+      prompt: "Change `day` to `\"2023-12-29\"` and run. Compare the zero rates and forwards with today's."
+      insight: >-
+        An inverted curve: zero rates fall from 5.36% at three months to 4.50% at thirty years, and the 1y1y
+        forward (5.30%) sits far above the 5y5y (4.56%). Markets were pricing the cuts that later came. Today the
+        same curve rises from 3.33% to 4.13%.
+    - id: e2
+      prompt: "Create `forward_jump`: the forward from 10 to 10.5 years minus the forward from 9.5 to 10 years, on the dollar curve for 30 October 2026."
+      insight: >-
+        About -0.0042: 42 basis points, all at once, at the 10Y quote. Nothing happens in the economy at exactly
+        ten years; the straight lines joining the par yields change slope there, and forwards magnify the corner.
+    - id: e3
+      prompt: "Set `currency = \"EUR\"` and run. How many discount factors does the curve have now, and why?"
+      insight: >-
+        32: the two money-market points and one a year to 30 years, because euro government bonds pay annual
+        coupons, so the par bonds have yearly coupon dates. The same rules give a coarser grid.
+    - id: e4
+      prompt: "Create `rand_5y5y`: the ZAR 5y5y forward rate on 30 October 2026."
+      insight: >-
+        About 9.93%, against 4.27% for the dollar. The rand curve is steep, +250 basis points from 3M to 10Y, and
+        its forwards say what lending to South Africa for longer costs, inflation and credit risk included, not
+        what rates will be.
+
+capability:
+  id: zero_curve_builder
+  name: Zero curve builder
+  description: >-
+    Government zero curves bootstrapped from the quotes in four currencies, with forward rates, curve shapes,
+    bonds priced off the curve against their market prices, and key-rate durations that show where on the curve
+    each portfolio is exposed.
+
+debrief:
+  - who: tobias
+    text: "Six point four four each, and one is a bet on thirty-year yields. The key-rate table makes it obvious; the duration column never could."
+  - who: tobias
+    text: "Since March the two lost almost exactly the same: a small rise at two years and a large one at thirty happened to cost the barbell what the middle cost the bullet. That is luck, not design."
+  - who: tobias
+    text: "The families' letters will carry the curve exposure as well as the duration. And nobody quotes me a forward without the interpolation."

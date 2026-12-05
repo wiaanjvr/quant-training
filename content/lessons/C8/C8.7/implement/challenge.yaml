@@ -1,0 +1,70 @@
+id: C8.7.implement
+title: What a trade really costs
+datasets: [lessons/C8/liquidity.parquet, lessons/C8/signal_panel.parquet]
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [qr.cost_models, qr.net_of_cost]
+revisits: [fin.trading_costs, fin.bid_ask_spread, fin.liquidity]
+brief: |
+  A flat 10 bps treats a trade in a giant and a trade in a company worth USD 300 million as if they cost the same.
+  Tobias wants the firm's cost model built once, so that every backtest from now on is priced the same way. Your
+  workspace has `liquidity.parquet`, the dealing desk's estimates for every company-month of the research panel:
+  `date`, `company_id`, `daily_vol` (daily volatility, a decimal), `adv_usd_m` (average daily value traded, USD
+  millions) and `spread_bps` (the quoted bid-ask spread, bps of the mid). His specification, the firm's convention
+  (c8_definitions.md section 10):
+
+  > **`trade_cost_bps(trade_usd_m, adv_usd_m, spread_bps, daily_vol, commission_bps=3.0, impact_coef=0.5)`**: the cost
+  > of trading `trade_usd_m` (USD millions, a buy or a sale, as a positive number) in basis points of the value traded:
+  > $$c = \text{commission} + \tfrac12\,\text{spread} + 10^4\,Y\,\sigma_d\sqrt{Q / \text{ADV}}$$
+  > with $Y$ = `impact_coef` and $\sigma_d$ = `daily_vol`. Every argument may be a number, an array or a Series; return a
+  > float for numbers and one cost per trade, in order, otherwise.
+  >
+  > **`portfolio_costs(trades, liquidity, aum_usd_m, commission_bps=3.0, impact_coef=0.5)`**: `trades` has `date` (the
+  > formation date that decided the trade), `company_id` and `trade` (the change in the company's weight, a decimal,
+  > signed). Each trade of size $|\text{trade}|$ is $Q = |\text{trade}| \times$ `aum_usd_m`, priced with the `liquidity`
+  > row of the same date and company. Return a Series indexed by date, in order: each date's cost as a fraction of the
+  > portfolio, $\sum |\text{trade}|\, c / 10^4$. Trades of zero are skipped, and so is a trade with no liquidity row for
+  > its date and company (a company no longer listed, whose proceeds are already cash): it costs nothing.
+  >
+  > **`break_even_bps(gross_active_annual, monthly_turnover)`**: the cost per unit traded, in bps, at which costs take
+  > the whole gross active return: gross active over (the mean of `monthly_turnover` times 12), times 10,000.
+  >
+  > None of them may change what it is given. T.H.
+
+  Then print, for 2026-09-30, the median and the 95th percentile of the cost of a USD 1 million trade across every
+  company, and the break-even cost of a 4% gross edge that turns over 1.2 a month.
+acceptance:
+  - "`trade_cost_bps(1.0, 4.0, 20.0, 0.02)` is 63.0: 3 + 10 + 50"
+  - "A USD 1 million trade on 2026-09-30 costs about 39 bps in the median company and 134 bps at the 95th percentile"
+  - "A 4% gross edge turning over 1.2 a month breaks even at about 27.8 bps per unit traded"
+  - "`portfolio_costs` prices each trade with its own date's liquidity and matches the firm's model on the founder portfolio"
+hints:
+  - "Three things are paid on every trade: a fee, the distance from the mid to the price you can deal at, and the price moving against you as you take liquidity. Which of them depends on how much you trade?"
+  - "Half the spread is paid on each trade, because the mid sits halfway between the bid and the offer. The impact term grows with the square root of the trade's share of a day's volume. In `portfolio_costs`, merge the trades with the liquidity table on date and company_id, then group the costs by date."
+  - "Convert each argument with `np.asarray(..., dtype=float)` so that numbers, arrays and Series all work, and return `float(cost)` when the result has no dimensions. In `portfolio_costs`, size = |trade|, Q = size x AUM, cost = size x trade_cost_bps(Q, ...) / 10,000, then `.groupby(date).sum()`."
+  - |
+    ```
+    trade_cost_bps(Q, adv, spread, vol, commission, Y):
+        return commission + spread / 2 + 10000 * Y * vol * sqrt(Q / adv)     (element by element)
+
+    portfolio_costs(trades, liquidity, aum):
+        t = trades with trade != 0, merged with liquidity on (date, company_id)
+        size = |t.trade|;  bps = trade_cost_bps(size * aum, t.adv, t.spread, t.vol)
+        return sum over each date of size * bps / 10000
+
+    break_even_bps(G, turnover):  G / (12 * mean(turnover)) * 10000
+    ```
+  - |
+    ```python
+    def trade_cost_bps(trade_usd_m, adv_usd_m, spread_bps, daily_vol, commission_bps=3.0, impact_coef=0.5):
+        q = np.asarray(trade_usd_m, dtype=float)
+        adv = np.asarray(adv_usd_m, dtype=float)
+        ...
+    ```
+debrief: >-
+  The firm prices trades by liquidity now. A USD 1 million trade costs about 39 bps in the median company and 134 bps
+  at the 95th percentile: half the spread, a commission, and the impact of taking a share of the day's volume, which
+  grows with the square root of the trade's size. Turnover converts that into a hurdle: a strategy that trades 1.2 of
+  its value a month must earn 27.8 bps on every unit traded just to stand still against a 4% gross edge. The square
+  root is a convention, fitted on real markets and assumed here; C8.7's Apply puts it to work.

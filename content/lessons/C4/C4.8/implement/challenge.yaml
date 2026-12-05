@@ -1,0 +1,75 @@
+id: C4.8.implement
+title: What the firm knew, month by month
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [port.long_short_factors, port.factor_models]
+revisits: [ds.pandas_sorting, ds.pandas_groupby]
+datasets: [v1/screening/screening.db]
+limits: {run_s: 20, check_s: 30, cpu_s: 200, wall_s: 240}
+brief: |
+  Every factor starts from two tables: what each company was worth, and what its accounts said, at each month end, as
+  the firm knew them then. In your workspace, `screening.py` (Data Engineering's loader) has `load()`, which returns
+  `(companies, filings, closes, fx)` from `screening.db`, and `month_ends(closes)`, the last date with prices in each
+  month. `closes` has one row per price date and one column per `company_id`, in US dollars; `fx` has one row per
+  business day and the columns `EUR`, `GBP`, `ZAR` and `USD` (always 1). Tobias's specification:
+
+  > **`monthly_returns(closes)`**: a DataFrame indexed by month end from the second month end onwards, with the same
+  > columns as `closes`. Each value is the company's return for the month ending on that date: its close on the month
+  > end over its close on the previous month end, minus one. A company with a close on the previous month end but none
+  > on this one stopped trading during the month: use its **last close in the month** (its delisting return, which is
+  > zero when that last close is the previous month end's). A company with no close on the previous month end has no
+  > return (NaN).
+  >
+  > **`market_cap(closes, filings)`**: a DataFrame indexed by every month end, with the same columns as `closes`: for
+  > each company with a close that day, the close times `shares_m` of its **latest known quarter**, in USD millions.
+  > The latest known quarter on date $t$: among the filings with `published_on` on or before $t$, the quarter with the
+  > latest `period_end`; its figures come from the version of that quarter published last on or before $t$ (use
+  > `filing_id` to order filings published on the same day). NaN when no quarter is known or the figure is missing.
+  >
+  > **`book_to_market(closes, filings, companies, fx)`**: the same shape: the latest known quarter's
+  > `total_equity_m`, converted to US dollars at the month end's rate for the company's `reporting_currency`, over its
+  > market cap. NaN unless the equity is positive and the market cap is known.
+  >
+  > Do not change anything you are given. T.H.
+
+  **Speed matters.** The checks call your functions about ten times on the full database, so each call should take a
+  second or two. Work one month end at a time with whole-table pandas operations (`sort_values`, `drop_duplicates`,
+  `groupby` aggregations); a Python function applied to each company with `groupby(...).apply` takes minutes.
+
+  Then print, for the month end of 31 October 2024, how many companies have a book-to-market, and Radstock Gas's
+  (`company_id` 3) market cap.
+acceptance:
+  - "A company taken over in the middle of June 2026 earns its last close over May's in June, and nothing after"
+  - "On 31 October 2024 Radstock Gas's market cap uses the second quarter's share count: its first-quarter restatement, published later, describes an older quarter"
+  - "A restatement counts only from the day it is published; a quarter published out of order is not the latest"
+  - "Neither function's value for a month end changes when later prices or filings are added"
+hints:
+  - "For each month end, ask two questions in order: which filings existed that day, and among them, which quarter is the latest? Only then pick that quarter's version. What goes wrong if you pick the most recently published filing instead?"
+  - "Loop over `month_ends(closes)`. For filings: keep `published_on <= date`, sort by `published_on` and `filing_id`, keep the last row of each (`company_id`, `period_end`) with `drop_duplicates(..., keep=\"last\")`, then sort by `period_end` and keep the last row of each company. For returns: the rows of `closes` from the previous month end to this one, forward-filled, give each company's last close in the month."
+  - "A helper `latest_quarters(filings, date)` returning one row per company (indexed by `company_id`) does most of the work. Market cap is `closes.loc[date]` times its `shares_m`, aligned by company. Book equity in USD is `total_equity_m` times `fx.loc[date, currency]`, where the currency comes from `companies[\"reporting_currency\"]` in the order of the columns."
+  - |
+    ```
+    latest_quarters(filings, date):
+        known = filings published on or before date
+        versions = known sorted by (published_on, filing_id), last row per (company, period_end)
+        return versions sorted by period_end, last row per company, indexed by company_id
+
+    monthly_returns(closes):
+        for each consecutive pair of month ends (start, end):
+            window = rows of closes from start to end inclusive, forward-filled
+            row for end = last row of window / closes at start - 1
+    ```
+  - |
+    ```python
+    def latest_quarters(filings, date):
+        known = filings[filings["published_on"] <= date]
+        versions = known.sort_values(["published_on", "filing_id"]).drop_duplicates(["company_id", "period_end"], keep="last")
+        return versions.sort_values("period_end").drop_duplicates("company_id", keep="last").set_index("company_id")
+    ```
+debrief: >-
+  Two tables the firm can trust. On 31 October 2024, 1,836 companies have a book-to-market as the firm knew it that
+  day, and Radstock Gas is valued on its second-quarter share count, not on the restated first quarter that arrived
+  three weeks earlier. A company that was taken over or failed now earns its last price, not a price that never
+  existed, and the checks confirmed that adding later data changes nothing that was already known. That last property
+  is what separates a factor from a fantasy: next, the 2x3 sorts.

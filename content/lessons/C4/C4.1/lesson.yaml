@@ -1,0 +1,160 @@
+id: C4.1
+title: Returns done properly
+npc: naledi
+location: portfolio
+estimated_minutes: 85
+
+ticket:
+  subject: Ten per cent on the brochure, seven in the account
+  summary: >-
+    The Ferrand Growth Fund advertises an average annual return of 10.0% over five years. The Rothwell family held
+    it for all five and earned 6.9% a year. Explain the difference, and make the firm's own return figures say
+    exactly what they mean.
+  dialog:
+    - who: naledi
+      text: "Welcome to Portfolio Management. Naledi Dube. Eleanor tells me you like numbers that mean one thing."
+    - who: naledi
+      text: "Here is one that means two. Ferrand's brochure says ten per cent a year. The Rothwells held it for five years and earned six point nine."
+    - who: player
+      text: "Fees?"
+    - who: naledi
+      text: "Not fees. Ferrand's returns are already net. Their adviser thinks the brochure is lying; I think it is averaging. Probably both are a bit true."
+    - who: naledi
+      text: "I want the gap taken apart, and then I want our own reports to say which return they mean, every time. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: port.log_returns
+    prompt: "A share rises 50% one year and falls 50% the next. What does this print? Type the output exactly."
+    code: |
+      import math
+
+      print(round(math.log(1.5) + math.log(0.5), 3))
+    answer: "-0.288"
+    explain: >-
+      Log returns add over time: ln(1.5) + ln(0.5) = ln(0.75) = -0.288, the log of the two-year growth factor. The
+      share has lost a quarter of its value, which the simple returns' average of zero hides completely.
+  - id: q2
+    type: mcq
+    concept: port.arithmetic_geometric
+    prompt: "A fund returns +30% in one year and -20% in the next. Which pair is its arithmetic and geometric mean annual return?"
+    options:
+      - "Arithmetic 0.05, geometric 0.05"
+      - "Arithmetic 0.05, geometric about 0.0198"
+      - "Arithmetic about 0.0198, geometric 0.05"
+      - "Arithmetic 0.05, geometric 0.04"
+    answer: 1
+    explain: >-
+      The arithmetic mean is (0.30 - 0.20) / 2 = 0.05. Money grew by 1.30 x 0.80 = 1.04 over two years, and the
+      constant yearly return that does the same is sqrt(1.04) - 1 = 0.0198. The geometric mean is never above the
+      arithmetic one; the gap is the volatility drag, and here it is three points.
+  - id: q3
+    type: numeric
+    concept: port.twr
+    prompt: >-
+      An account is worth 1,000,000 at Monday's close. On Tuesday its holdings gain 2% and the client deposits
+      500,000 at the close, so Tuesday's closing value is 1,520,000. Wednesday's close is 1,505,000, with no flow.
+      What is the time-weighted return over Tuesday and Wednesday, as a decimal to four places?
+    answer: 0.0099
+    tolerance: 0.00005
+    explain: >-
+      Tuesday: (1,520,000 - 500,000) / 1,000,000 - 1 = 0.02, because the deposit arrived at the close and earned
+      nothing. Wednesday: 1,505,000 / 1,520,000 - 1 = -0.00987. Chained: 1.02 x 0.99013 - 1 = 0.0099. Dividing
+      Wednesday's value by Monday's (0.505) would count the client's own deposit as performance.
+  - id: q4
+    type: mcq
+    concept: port.log_returns
+    prompt: >-
+      A portfolio is half in a share that gains 10% today and half in one that loses 10%. Which number is the
+      portfolio's return for the day?
+    options:
+      - "0.0, the weighted sum of the simple returns"
+      - "-0.0050, the weighted sum of the log returns"
+      - "-0.01, the product of the growth factors less one"
+      - "It cannot be known without the prices"
+    answer: 0
+    explain: >-
+      Half the money gains 10% and half loses 10%: the value is unchanged, a return of 0.0. Weighting log returns
+      gives 0.5 x (ln 1.1 + ln 0.9) = -0.0050, which is not the log of anything the portfolio did. Log returns add
+      across time; simple returns add across holdings.
+  - id: q5
+    type: mcq
+    concept: port.twr
+    prompt: "An account's transactions include deposits, withdrawals, dividends and quarterly fees. Which are external flows for the time-weighted return the firm reports, net of its fees?"
+    options:
+      - "All four: each one moves cash"
+      - "Deposits and withdrawals only: dividends are income the holdings earned, and fees are a cost of the service, so both belong in the return"
+      - "Deposits, withdrawals and fees, so that the return is gross of fees"
+      - "Deposits and dividends, the two that add cash"
+    answer: 1
+    explain: >-
+      A flow is money the client moves in or out by choice. A dividend is part of the total return; removing it
+      throws away income. A fee is what the client pays for the management, so a return that is net of fees keeps it
+      in. Treating fees as flows makes the report gross of fees without saying so.
+
+  - id: q6
+    type: mcq
+    concept: fin.private_market_returns
+    prompt: >-
+      A family's private equity fund reports an IRR of 14% a year; their listed equity fund reports a time-weighted
+      return of 9% a year over the same years. What does the comparison show?
+    options:
+      - "That private equity outperformed by five points a year"
+      - "Less than it seems: the IRR is money-weighted, so it includes the manager's own timing of capital calls and distributions, while the TWR removes all timing; and the IRR rests on the manager's unsold valuations (C1.9). The two numbers answer different questions"
+      - "That the listed fund's TWR should be converted to an IRR by adding the fees back"
+      - "Nothing, because IRRs cannot be annualised"
+    answer: 1
+    explain: >-
+      A private fund decides when to call and return money, and an IRR rewards calling late and returning early, a
+      timing effect a TWR deliberately excludes. A fair comparison puts both on the same footing, for example by
+      computing what the same dated cash flows would have earned in the listed fund, before anyone reads a gap as skill.
+
+explore:
+  intro: |
+    **Ferrand's five years, and the Rothwells' money.** The playground holds the fund's calendar-year returns, the
+    family's three purchases at the year-end NAV, and computes the arithmetic mean, the geometric mean and the
+    family's money-weighted return (ACT/365, with brentq as in A3.11).
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Move the two top-ups to just after the two bad years: set `purchases` to `{\"2020-12-31\": 1_000_000, \"2022-12-30\": 750_000, \"2024-12-31\": 750_000}` and run again."
+      insight: >-
+        The fund's arithmetic and geometric means do not move: they describe the fund. The family's money-weighted
+        return jumps from 6.9% to 10.2%, above even the brochure's figure, because each top-up now buys units after a
+        fall and rides the recovery. Same fund, same years, a 3.3-point difference that belongs entirely to the
+        client's timing.
+    - id: e2
+      prompt: "Create `drag_rule`: half the square of the sample standard deviation (`ddof=1`) of the five returns, and compare it with `arithmetic - geometric`."
+      insight: >-
+        The rule of thumb says 1.88 points; the exact gap is 1.45. The approximation sigma^2 / 2 comes from a Taylor
+        expansion that assumes small returns, and years of plus or minus 20% are not small. Use it to understand the
+        drag, never to compute it.
+    - id: e3
+      prompt: "Make the family invest everything at the start: set `purchases` to `{\"2020-12-31\": 2_500_000}` and run again."
+      insight: >-
+        Their money-weighted return becomes 8.547%, the fund's own compound return on ACT/365. With one flow at the
+        start, the client's experience and the manager's record coincide; every gap you saw came from the two
+        top-ups. (The geometric mean of 8.552% differs only because five calendar years with a leap day are 1,826
+        days, not 5 x 365.)
+    - id: e4
+      prompt: "Create `log_sum`: the sum of the five years' log returns (`np.log1p`). Then check that `np.exp(log_sum)` equals the five-year growth factor."
+      insight: >-
+        0.4103, and e to that power is 1.5072: log returns add exactly where simple returns compound. Dividing
+        `log_sum` by five and converting back with `np.expm1` gives the geometric mean, the same 8.55%.
+
+capability:
+  id: return_definitions
+  name: Return definitions
+  description: >-
+    One firm-wide set of return calculations: log returns, arithmetic and compound averages, time-weighted
+    returns across client flows and money-weighted returns, each labelled with what it measures.
+
+debrief:
+  - who: naledi
+    text: "One point four five of averaging, one point six of the Rothwells buying after the good years. Nobody lied. Everybody was imprecise."
+  - who: naledi
+    text: "Our own statements now say time-weighted or money-weighted next to every return. Camille's trustees have stopped calling the foundation's six per cent a return."
+  - who: naledi
+    text: "Next I want to know what a portfolio's return is made of. Holding by holding."

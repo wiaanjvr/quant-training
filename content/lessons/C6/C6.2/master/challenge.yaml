@@ -1,0 +1,106 @@
+id: C6.2.master
+title: "Assessment: what a client should expect"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [risk.drawdown_distribution, risk.max_drawdown]
+revisits: [port.sharpe, ds.numpy_vectorisation, fin.drawdown]
+limits: {run_s: 20, check_s: 15, cpu_s: 120, wall_s: 150}
+brief: |
+  Camille wants to tell every new client, before they invest, what falls a portfolio like theirs should expect. Naledi
+  wants the tool built so that it can be trusted:
+
+  > How you simulate is yours. I will check your numbers against distributions I know exactly, for portfolios you have
+  > not seen.
+  >
+  > **`drawdown_outlook(annual_return, volatility, days, n_paths, rng)`**: the model is the C6 sheet's: daily simple
+  > returns, independent and normal, with mean `annual_return / 252` and standard deviation `volatility / sqrt(252)`;
+  > each path is `days` returns long and starts at 1, which counts as its first peak. Simulate `n_paths` paths, drawing
+  > only from `rng` (a `numpy.random.Generator`), and return a dict:
+  > - `"median_drawdown"`: the median over paths of the maximum drawdown (a negative decimal);
+  > - `"bad_drawdown"`: its 10th percentile, the fall that one path in ten exceeds;
+  > - `"prob_20"`: the share of paths whose maximum drawdown is -20% or worse;
+  > - `"median_longest"`: the median over paths of the longest time under water, in business days: the longest
+  >   recovery − peak of any episode, or last date − peak if the path ends under water, 0 if it never falls.
+  >
+  > It must be quick: 4,000 paths of five years in a second or two. The sandbox has 768 MB, and one array of 20,000
+  > paths of 756 days takes about 120 MB, so simulate many paths in batches of a few thousand.
+  >
+  > Then, for the Growth model (`model_values.csv`), give me `FINDINGS`: `"mu"` and `"sigma"` (its annualised mean daily
+  > return, ×252, and volatility, sample, ×$\sqrt{252}$), the four outlook figures for three years (756 days) from at
+  > least 20,000 paths, `"observed"` (Growth's actual maximum drawdown), `"observed_share"` (the share of your simulated
+  > paths that fell at least as far), and `"verdict"`: `"unusually deep"` if fewer than 10% of paths fell that far,
+  > `"unusually shallow"` if more than 90% did, otherwise `"typical"`.
+  >
+  > And have your code write `report.md` with sections headed **Method**, **Results** and **Limitations** (at least
+  > 15 words each). Results must state the median simulated drawdown and Growth's actual one, written from the
+  > computed values; Limitations must say what the outlook rests on and what it leaves out.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. The report's prose is
+  checked only for being there; its figures are checked against your analysis.
+acceptance:
+  - "For a portfolio returning 5% a year with 14% volatility over 756 days: median maximum drawdown about -20.3%, one path in ten beyond about -32.3%, about 52% of paths at -20% or worse, median longest time under water about 372 days"
+  - "Reproducible from the generator, with no global random state; exact answers when volatility is zero"
+  - "Growth: mu about 5.15%, sigma about 13.79%, an actual drawdown of -18.29% that about 59% of simulated paths match or exceed, so the verdict is typical"
+  - "`report.md` has Method, Results and Limitations and states the median and the actual drawdown"
+hints:
+  - "Each path is a growth-of-1 series. Which two statistics do you need per path, and can you compute them for every path at once rather than in a Python loop? For time under water, think about the positions at which each path is at its running peak."
+  - "Draw a `(n_paths, days)` array of daily returns from `rng.normal`, prepend a column of ones to `np.cumprod(1 + r, axis=1)`, and divide by `np.maximum.accumulate(..., axis=1)`. The maximum drawdown is the row minimum of that minus one. A path's episodes run between consecutive positions where the drawdown is exactly 0; the last one may run to the end."
+  - "For the longest time under water: `last = np.maximum.accumulate(np.where(at_peak, positions, 0), axis=1)` gives, at every position, the latest peak so far. Where a path is at a peak at position t > 0, `t - last[t - 1]` is the length of the episode that just ended (a value of 1 means there was none); the open episode at the end is `days - last[-1]`. Take the largest per path, then the median over paths."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.drawdown_distribution
+    prompt: >-
+      Your outlook says one Growth path in ten falls further than about 32% over three years. A client asks whether
+      32% is the most he could lose.
+    options:
+      - "Yes: 90% of simulated paths do better, so 32% is the worst case"
+      - "No: one path in ten falls further than that by construction, the model's normal, independent days understate how bad days cluster in crises, and its mean return is uncertain by several points a year; 32% is a scale for a bad three years, not a floor under losses"
+      - "Yes, provided the portfolio's weights do not change"
+      - "No, because simulations are always too optimistic by exactly half"
+    answer: 1
+    explain: >-
+      A percentile of a simulated distribution is not a worst case even inside the model, and the model itself leaves out
+      clustering, fat tails and regime changes. The honest phrase is "falls of this size are normal for a portfolio like
+      this", never "this is the most you can lose".
+  - id: u2
+    type: mcq
+    concept: risk.drawdown_distribution
+    prompt: >-
+      Growth's actual -18.3% sits where about 59% of simulated paths fell at least as far. A colleague concludes that
+      the portfolio has been managed unusually well. What is wrong with that?
+    options:
+      - "Nothing: a milder drawdown than the median shows skill"
+      - "The simulation used Growth's own mean and volatility, estimated from the same three years, and those three years are one path; landing near the middle of the distribution says the history was ordinary for a portfolio with these inputs, not that anyone steered it, and a 59th-percentile outcome is what chance produces all the time"
+      - "The verdict should be 'unusually shallow' because 59% is above half"
+      - "Drawdowns cannot be compared with simulations"
+    answer: 1
+    explain: >-
+      An outcome near the middle of its own model's distribution is the definition of typical. Using the same data to
+      build the model and to judge the outcome also makes the comparison flattering; it cannot separate skill from luck.
+  - id: u3
+    type: mcq
+    concept: port.sharpe
+    prompt: >-
+      Two portfolios have the same 14% volatility; one is expected to return 10% a year and the other 0%. Over five years,
+      which statement is right?
+    options:
+      - "They have the same drawdowns, because drawdowns depend only on volatility"
+      - "The higher-return portfolio has smaller and much shorter drawdowns: depth is set mostly by volatility, but time under water grows quickly as the return shrinks relative to volatility, which is why a low Sharpe ratio means long stretches below a previous peak"
+      - "The lower-return portfolio recovers faster because it falls less"
+      - "Time under water depends only on the number of days simulated"
+    answer: 1
+    explain: >-
+      With no drift, a path wanders and may take years to regain a peak; a positive drift pulls it back up. That is why
+      the outlook's time-under-water figure is so sensitive to the assumed return, and why it must be shown with that
+      assumption on the label.
+debrief: >-
+  Your simulation matched distributions known to high precision, for portfolios you had not seen, including one with
+  no drift whose median path spends more than three years under water. For Growth it says the three-year fall that
+  actually happened, -18.29%, was ordinary: about the median for a portfolio with its mean and volatility, which is
+  exactly what Camille needs a client to hear before investing rather than after. The report says what the outlook
+  rests on: a mean return the data know only to about eight points a year, and independent normal days that string bad
+  days together less often than real markets do.

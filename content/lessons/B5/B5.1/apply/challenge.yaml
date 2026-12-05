@@ -1,0 +1,74 @@
+id: B5.1.apply
+title: Normal or t, and by how much
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.mle, stat.model_comparison, stat.fisher_information]
+revisits: [prob.fat_tails, calc.constrained_solvers, ds.scipy_optimize]
+datasets: [v1/market/index.csv, v1/market/prices.csv, v1/environments/high_volatility_market.csv]
+limits: {run_s: 20, check_s: 8, cpu_s: 40, wall_s: 60}
+brief: |
+  Ingrid Solberg is taking the normal out of her risk reports, and she wants the case for its replacement made in
+  numbers the partners can check. How you build it is yours; this is what it must do.
+
+  > **`compare_models(returns)`**: `returns` is a 1-D array, list or Series of daily simple returns. Fit a normal and
+  > a Student t by maximum likelihood, the t's degrees of freedom between 1 and 1000. Return a dict with:
+  >
+  > - `"loglik_normal"` and `"loglik_t"`: the two maximised log-likelihoods;
+  > - `"df"`, `"loc"` and `"scale"`: the t's estimates, and `"df_se"`, the standard error of df from the observed
+  >   information in the parameters (df, loc, scale);
+  > - `"lr"`: the likelihood-ratio statistic, $2(\log\hat L_t - \log\hat L_N)$;
+  > - `"aic_normal"`, `"aic_t"`, `"bic_normal"` and `"bic_t"`, with 2 and 3 parameters;
+  > - `"q001_normal"` and `"q001_t"`: each fitted model's 0.1% quantile, the daily return that it expects to be beaten
+  >   on the downside one day in a thousand.
+  >
+  > I will run it on series you have not seen, in other units. Do not change what you are given.
+  >
+  > Then `FINDINGS` for the index (`index.csv`): `"lr"`, `"bic_gap"` (the normal's BIC minus the t's), `"df"`,
+  > `"df_se"`, `"q001_normal"`, `"q001_t"`, `"q001_data"` (the returns' own 0.1% quantile, `np.quantile` with its
+  > default method), `"shares_preferring_t"` (how many of the 60 shares in `prices.csv`, each fitted to its own daily
+  > simple returns, have a lower BIC under the t), `"prefer_t"` (whether the evidence favours the t for the index) and
+  > `"explanation"`: a sentence or two for the partners, including what the comparison cannot show.
+  >
+  > I.S.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "The index: log-likelihoods of about 2457.44 and 2515.46, LR about 116.0, and the t lower by about 109 on BIC"
+  - "df about 3.69 with a standard error of about 0.51; 0.1% quantiles of about -0.032 (normal) and -0.057 (t), against -0.056 in the data"
+  - "The same method reproduces the reference figures on other series, in other units, and keeps df within its bounds"
+  - "Every one of the 60 shares prefers the t on BIC"
+hints:
+  - "Two fits, then a fair comparison. What does each criterion charge for the t's extra parameter, and what does the likelihood-ratio statistic measure? For the tail, what is the one-in-a-thousand-day return of each fitted model?"
+  - "The normal's MLE is `x.mean()` and `x.std()` (ddof=0). The t's comes from `scipy.optimize.minimize` on the negative log-likelihood, with df bounded; your `t_fit` and `hessian_se` from the Implement challenge do the work. `stats.norm.ppf(0.001, mu, sigma)` and `stats.t.ppf(0.001, df, loc, scale)` are the quantiles."
+  - "`compare_models`: convert to a float array; fit both; `lr = 2 * (loglik_t - loglik_normal)`; `aic = 2 * k - 2 * loglik`; `bic = k * np.log(n) - 2 * loglik` with k = 2 and 3; `df_se` is the first entry of `hessian_se` on the t's negative log-likelihood in (df, loc, scale) at the estimate. Start the t's optimiser from the median, the standard deviation and about 5 degrees of freedom so that it works in any units. For the shares, pivot `prices.csv` by ticker, take `pct_change().dropna()`, and count the tickers whose `bic_t` is below `bic_normal`."
+  - |
+    ```
+    compare_models(returns):
+        x = returns as floats;  n = its length
+        normal: mu = mean, sigma = sd dividing by n;  loglik_normal = sum of normal log-densities
+        t: (df, loc, scale) maximising the t log-likelihood, 1 <= df <= 1000;  loglik_t at those values
+        df_se = first standard error from the inverse Hessian of the t's negative log-likelihood
+        lr = 2 (loglik_t - loglik_normal)
+        aic = 2k - 2 loglik;  bic = k ln n - 2 loglik   (k = 2 normal, 3 t)
+        q001 = each fitted distribution's 0.001 quantile
+    ```
+  - |
+    ```python
+    def compare_models(returns):
+        x = np.asarray(returns, dtype=float)
+        n = len(x)
+        mu, sigma = x.mean(), x.std()
+        loglik_normal = stats.norm.logpdf(x, mu, sigma).sum()
+        theta = ...                                      # (df, loc, scale) from your t fit
+        loglik_t = stats.t.logpdf(x, *theta).sum()
+        ...
+    ```
+debrief: >-
+  The case is made. On the index the t gains 58 in log-likelihood for one extra parameter: a likelihood ratio of 116
+  and a BIC 109 lower, and all 60 shares agree. In Ingrid's own terms, the normal puts the one-in-a-thousand-day
+  return at -3.2% and the t at -5.7%, against -5.6% in the data. Two cautions belong beside those numbers. The
+  chi-squared p-value of the likelihood ratio is only approximate here, because the normal sits on the edge of the t's
+  parameter space; with a ratio of 116 nothing depends on it. And a comparison between two families says which is
+  less wrong, not that either is right: both treat three years of regime changes as independent draws from one
+  distribution.

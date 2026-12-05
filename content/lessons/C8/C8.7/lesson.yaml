@@ -1,0 +1,150 @@
+id: C8.7
+title: "Transaction costs and slippage"
+npc: tobias
+location: quant_lab
+estimated_minutes: 110
+
+ticket:
+  subject: What is left after trading?
+  summary: >-
+    Tobias's value-and-reversal portfolio beats its benchmark by 4.0% a year before costs and replaces about three
+    fifths of itself every month, in smaller companies. Naledi asks what is left after trading: build the firm's cost
+    model, price every trade by its liquidity, and find how large the strategy could ever be.
+  dialog:
+    - who: tobias
+      text: "If the founder signal is mostly reversal and value, I would rather own the reversal and value outright. Four per cent a year over the benchmark, t of two point three."
+    - who: naledi
+      text: "And it sells three fifths of itself every month. Gross of costs, I assume."
+    - who: player
+      text: "Gross. A flat ten basis points would not be honest either: a trade in a small company costs more than one in a giant, and a large order costs more per dollar than a small one."
+    - who: naledi
+      text: "Then price each trade properly, and tell me how big this could be before the trading eats it. The sleeve it would go into is two hundred and fifty million."
+    - who: tobias
+      text: "Spread, commission and impact, as the desk estimates them. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fin.bid_ask_spread
+    prompt: >-
+      A share is quoted at 99.90 bid and 100.10 offered. Buying at the offer, how many basis points of the mid do you pay
+      in spread on that one trade?
+    answer: 10
+    tolerance: 0.01
+    explain: >-
+      The mid is 100.00 and the quoted spread is 0.20, or 20 bps of the mid. A buyer pays the offer, 10 bps above the mid,
+      and a seller receives the bid, 10 bps below it: half the spread on each trade, the whole spread on a round trip.
+  - id: q2
+    type: numeric
+    concept: qr.cost_models
+    prompt: >-
+      Under the square-root law, a USD 1 million order in a company costs 20 bps of market impact. What does a USD 4
+      million order in the same company cost in impact, in bps of the value traded?
+    answer: 40
+    tolerance: 0.01
+    explain: >-
+      Impact per unit grows with the square root of size: 20 x sqrt(4) = 40 bps. In money the order costs 4 times the
+      value at twice the rate, eight times as much. That is why a strategy's costs grow faster than its size.
+  - id: q3
+    type: numeric
+    concept: qr.net_of_cost
+    prompt: >-
+      A strategy earns a gross active return of 4.0% a year, turns over 1.22 of its value a month, and pays 41 bps per
+      unit traded. What is its net active return a year, as a decimal? Give three decimal places.
+    answer: -0.020
+    tolerance: 0.0006
+    explain: >-
+      Annual turnover is 1.22 x 12 = 14.64; at 41 bps that costs 14.64 x 0.0041 = 0.060 a year, against a gross edge of
+      0.040: a net active return of about -0.020. Its break-even cost is 0.040 / 14.64, about 27 bps per unit traded.
+  - id: q4
+    type: mcq
+    concept: fin.order_book
+    prompt: "Why does a large order cost more per share than a small one in the same company?"
+    options:
+      - "Because brokers charge a higher commission rate on large orders"
+      - "Because the best quotes have limited size: a large order exhausts them and fills at worse prices further into the order book, and other traders who see the demand move their prices away"
+      - "Because large orders are always executed at the close"
+      - "Because the spread is quoted per order"
+    answer: 1
+    explain: >-
+      C1.3's order book: each price level offers a limited quantity. Walking the book is mechanical impact; the
+      information an order reveals moves the quotes too. The square-root law summarises both from large samples of
+      real trades.
+  - id: q5
+    type: mcq
+    concept: qr.signal_decay
+    prompt: >-
+      The founder portfolio turns over 0.14 of its value a month; the value-and-reversal portfolio 1.22. Both pay about
+      the same cost per unit traded. Why the difference, and what follows?
+    options:
+      - "The founder portfolio is badly built"
+      - "The founder signal changes once a year, so its holdings barely move; last month's return is new every month, so a reversal portfolio must replace most of itself to stay on the signal. A fast-decaying signal needs a much larger gross edge to pay for the same cost per unit"
+      - "Turnover does not matter when costs per unit are equal"
+      - "Reversal signals have lower costs per unit"
+    answer: 1
+    explain: >-
+      Decay (C8.4) and turnover are two views of the same thing: how quickly the information in a signal is used up.
+      Costs are paid per unit traded, so annual cost is cost per unit times turnover, and a signal that must be traded
+      nine times as often needs nine times the edge.
+  - id: q6
+    type: mcq
+    concept: qr.slippage
+    prompt: >-
+      A strategy's capacity, the size at which its net active return reaches zero, is about USD 28 million. The firm's
+      sleeve is USD 250 million. What should Naledi expect if it is run at that size?
+    options:
+      - "The same gross return, because the signal does not depend on size"
+      - "A loss against the benchmark: impact grows with the square root of size, so at nine times capacity the trading costs exceed the gross edge by a wide margin, and the paper return is not available to a portfolio that size"
+      - "Higher returns, because larger portfolios get lower commissions"
+      - "Nothing, as long as the trades are split over several days"
+    answer: 1
+    explain: >-
+      Capacity is where the gross edge is used up. Beyond it every extra dollar earns less than nothing. Splitting orders
+      over days lowers impact per day but delays the trades, and a fast signal decays while it waits: the cost moves,
+      it does not vanish.
+
+explore:
+  datasets: [lessons/C8/liquidity.parquet]
+  intro: |
+    **The same trades at different sizes.** `vr_trades.parquet` holds the value-and-reversal portfolio's trades from a
+    gross run of C8.6's engine (`date` is the formation date that decided each trade, `trade` the change in weight), and
+    `vr_active.csv` its monthly gross active return. `annual_cost(trades, liquidity, aum_usd_m, ...)` prices every trade
+    with the firm's cost model and returns the yearly cost as a fraction of the portfolio. Nothing here is graded. Each
+    experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `cost_100`: the yearly cost at USD 100 million."
+      insight: >-
+        About 0.060, against 0.031 at USD 10 million and a gross edge of 0.040. Ten times the size costs about twice as
+        much per dollar traded: the square root at work. At this size the strategy loses about 2% a year to its
+        benchmark.
+    - id: e2
+      prompt: "Create `cost_fixed`: the yearly cost at USD 100 million with `impact_coef=0`, commission and half spreads only."
+      insight: >-
+        About 0.0175: the part of the cost that does not depend on size. The gap between it and the gross edge, about
+        2.25% a year, is all the impact can ever take before nothing is left: capacity is where it does.
+    - id: e3
+      prompt: "Create `cost_1000`: the yearly cost at USD 1 billion."
+      insight: >-
+        About 0.153: fifteen per cent of the portfolio a year paid to trade a 4% edge. A strategy can be real on paper
+        and impossible at the size of a firm's model portfolios.
+    - id: e4
+      prompt: "Create `cost_crisis`: the yearly cost at USD 100 million with `spread_mult=5.0` and `adv_mult=0.4`, as in the liquidity crisis of `v1/environments`."
+      insight: >-
+        About 0.138, more than twice the normal cost. In a crisis the commission and half spread alone (about 7% a year)
+        exceed the gross edge: liquidity disappears exactly when a reversal strategy wants to buy what everyone is selling.
+
+capability:
+  id: cost_aware_backtests
+  name: Cost-aware backtests
+  description: >-
+    The firm prices every backtest's trades by liquidity: commission, half the spread and square-root market impact
+    from the dealing desk's estimates, with break-even costs and the capacity at which a strategy's edge is used up.
+
+debrief:
+  - who: naledi
+    text: "Four per cent on paper, minus two after trading at a hundred million. And the most it could ever manage is about twenty-eight."
+  - who: tobias
+    text: "And the edge was found after looking. I would sooner know that now than after we had run it for a year."
+  - who: naledi
+    text: "Keep the cost model in every backtest. I do not want to see a gross number again without its net beside it."

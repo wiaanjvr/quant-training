@@ -634,3 +634,120 @@ def changes(s):
     by_id = {c["id"]: c for c in result.checks}
     assert by_id["uses_rng"]["passed"], by_id["uses_rng"]["message"]
     assert not by_id["changes"]["passed"]
+
+
+def test_research_helpers_lookahead_reports_and_backtests(executor):
+    checks = '''
+import numpy as np, pandas as pd
+from qcheck import check, expect, backtest, walk_forward_splits, figure_appears
+
+def prices():
+    rng = np.random.default_rng(3)
+    dates = pd.bdate_range("2025-01-01", periods=120)
+    return pd.DataFrame(100 * np.exp(np.cumsum(rng.normal(0, 0.01, (120, 3)), axis=0)), index=dates, columns=list("ABC"))
+
+@check("A trailing signal passes")
+def clean(s):
+    s.expect_no_lookahead("momentum", prices(), 20)
+
+@check("A centred signal is caught")
+def leaky(s):
+    s.expect_no_lookahead("centred", prices(), 20)
+
+def books():
+    when = pd.to_datetime(["2025-01-20", "2025-03-03", "2025-04-14", "2025-05-26"])
+    return pd.DataFrame({"published_on": when, "book": [50.0, 52.0, 55.0, 51.0]})
+
+@check("A monthly signal from daily prices is compared")
+def monthly_clean(s):
+    s.expect_no_lookahead("monthly", prices(), 1)
+
+@check("A monthly signal that peeks is caught")
+def monthly_leaky(s):
+    s.expect_no_lookahead("monthly_peek", prices(), 1)
+
+@check("Fundamentals are cut at their publication date")
+def books_clean(s):
+    s.expect_no_lookahead("book_to_price", prices(), books(), cut={0: "published_on"})
+
+@check("Using a book value before it was published is caught")
+def books_leaky(s):
+    s.expect_no_lookahead("book_to_price_peek", prices(), books(), cut={0: "published_on"})
+
+@check("Report sections and figures")
+def report(s):
+    s.report(["Method", "Results", "Limitations"], min_words=5)
+    s.expect_figures_reported({"Sharpe": 0.4213, "return": 0.0567, "AUM": 1234567.0})
+
+@check("A section named like the title")
+def titled(s):
+    s.report(["Model", "Limitations"], path="model.md", min_words=5)
+    expect.true(figure_appears("a rate of 1.2e-05 a day", 1.2e-5) and figure_appears("about 3.4 × 10^-4", 0.00034)
+                and not figure_appears("1.2e-05", 1.3e-5), "scientific notation")
+
+@check("Report missing a figure")
+def wrong_figure(s):
+    s.expect_figures_reported({"Sharpe": 0.52})
+
+@check("Reference backtest and splits")
+def reference(s):
+    p = prices()
+    r = p.pct_change().dropna()
+    w = pd.DataFrame(1 / 3, index=r.index, columns=r.columns)
+    out = backtest(w, r, cost_bps=10)
+    expect.close(out["gross"].iloc[5], r.iloc[5].mean(), kind="closed_form", what="equal-weight gross return")
+    expect.true(out["gross"].iloc[0] == 0 and out["net"].iloc[1] < out["gross"].iloc[1], "weights earn from the next day, which pays the cost of buying in")
+    expect.close(out["turnover"].iloc[1], 1.0, kind="closed_form", what="turnover when the portfolio is bought")
+    drifted = (1 / 3) * (1 + r.iloc[1]) / (1 + out["net"].iloc[1])
+    expect.close(out["turnover"].iloc[2], float((1 / 3 - drifted).abs().sum()), kind="closed_form", what="daily rebalancing trades back the drift")
+    # Buy and hold: one decision, no costs, grows like the shares bought
+    first = backtest(w.iloc[:1], r)
+    bought = ((1 + r.iloc[1:]).prod() / 3).sum()
+    expect.close(float((1 + first["net"]).prod()), float(bought), kind="closed_form", what="buy and hold")
+    no_cost_drift = (1 / 3) * (1 + r.iloc[1]) / (1 + first["net"].iloc[1])
+    expect.true(np.allclose(first["held"].iloc[2].to_numpy(), no_cost_drift.to_numpy(), rtol=0, atol=1e-12), "weights drift between rebalances")
+    # Monthly decisions take effect the next day, not the next month; cash earns the risk-free rate
+    month_ends = r.groupby(r.index.to_period("M")).tail(1).index
+    half = pd.DataFrame({"A": 0.5}, index=month_ends)
+    rf = pd.Series(0.0002, index=r.index)
+    monthly = backtest(half, r, risk_free=rf)
+    after = r.index.get_loc(month_ends[0]) + 1
+    expect.close(monthly["held"]["A"].iloc[after], 0.5, kind="closed_form", what="the day after the first month end")
+    expect.close(monthly["gross"].iloc[after], 0.5 * r["A"].iloc[after] + 0.5 * 0.0002, kind="closed_form", what="cash earns the risk-free rate")
+    excess = monthly["net"] - rf
+    expect.close(monthly["sharpe"], float(excess.mean() / excess.std(ddof=1) * np.sqrt(252)), kind="closed_form", what="excess-return Sharpe")
+    splits = walk_forward_splits(r.index, train=60, test=20)
+    expect.true(len(splits) == 2 and splits[0][1][0] > splits[0][0][-1], "test follows train")
+    expect.true(figure_appears("costs 12.5 bp", 12.5) and not figure_appears("about 0.43", 0.4213), "precision rule")
+'''
+    code = (
+        "import pandas as pd\n"
+        "def momentum(prices, window):\n    return prices.pct_change(window)\n"
+        "def centred(prices, window):\n    return prices.rolling(window, center=True).mean() / prices - 1\n"
+        "def monthly(prices, n):\n    return prices.resample('ME').last().pct_change(n)\n"
+        "def monthly_peek(prices, n):\n    return prices.resample('ME').last().pct_change(n).shift(-1)\n"
+        "def book_to_price(prices, books):\n"
+        "    book = books.set_index('published_on')['book'].reindex(prices.index, method='ffill')\n"
+        "    return book / prices['A']\n"
+        "def book_to_price_peek(prices, books):\n    return books['book'].iloc[-1] / prices['A']\n"
+        "report = '''# Momentum study\\n\\n## Method\\nTwelve-month momentum, rebalanced monthly, ranked within sectors.\\n\\n"
+        "## Results\\nThe Sharpe ratio was 0.42 and the annual return 5.67%, on AUM of USD 1,234,567.\\n\\n"
+        "## Limitations\\nThree years is short and the costs are estimates, not fills.\\n'''\n"
+        "open('report.md', 'w').write(report)\n"
+        "open('model.md', 'w').write('# Model risk report\\n\\n## 1. Model\\nA GARCH model fitted by maximum likelihood to daily returns.\\n\\n"
+        "## Limitations\\nOne market, three years, and parameters that drift.\\n')\n"
+    )
+    result = executor.run(Job(code=code, checks=checks))
+    by_id = {c["id"]: c for c in result.checks}
+    assert by_id["clean"]["passed"], by_id["clean"]["message"]
+    assert not by_id["leaky"]["passed"] and "look-ahead" in by_id["leaky"]["message"]
+    assert by_id["monthly_clean"]["passed"], by_id["monthly_clean"]["message"]
+    assert not by_id["monthly_leaky"]["passed"] and "look-ahead" in by_id["monthly_leaky"]["message"]
+    assert by_id["books_clean"]["passed"], by_id["books_clean"]["message"]
+    assert not by_id["books_leaky"]["passed"] and "look-ahead" in by_id["books_leaky"]["message"]
+    assert by_id["report"]["passed"], by_id["report"]["message"]
+    assert not by_id["wrong_figure"]["passed"] and "Sharpe" in by_id["wrong_figure"]["message"]
+    assert by_id["reference"]["passed"], by_id["reference"]["message"]
+    assert by_id["titled"]["passed"], by_id["titled"]["message"]
+    documents = {d["name"]: d for d in result.documents}
+    assert "report.md" in documents and "Limitations" in documents["report.md"]["text"]

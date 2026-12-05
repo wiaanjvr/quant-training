@@ -1,0 +1,103 @@
+id: C7.1.master
+title: "Assessment: one yield for a whole account"
+type: research
+brief_mode: open
+npc: tobias
+concepts: [fi.ytm, fi.bond_pricing, fi.accrued_clean_dirty]
+revisits: [fin.bond_basics, fin.time_value, ds.scipy_optimize]
+datasets: [v1/finance/bonds.csv]
+limits: {check_s: 6}
+brief: |
+  Camille's quarterly letters give each family's bond account "a yield": the average of its bonds' yields,
+  weighted by value. Tobias says an account has a yield of its own, and that the average is not it.
+  `bond_accounts.csv` lists six families' accounts: `client_id,client,currency,bond_id,face`, face values in the
+  account's currency.
+
+  > I want the account's own yield for any account the firm runs. How you find it is yours; I will test it on
+  > accounts you have not seen.
+  >
+  > **`account_yield(holdings, bonds, settle)`**: `holdings` maps a `bond_id` to the face value held; `bonds` is
+  > `bonds.csv` as read. Return the single yield, compounded at the bonds' coupon frequency, at which every
+  > payment the account will receive, each discounted exactly as the firm's engine discounts it, is worth the
+  > account's dirty value on `settle` (each bond at its clean price in `bonds.csv` plus ACT/ACT accrued), accurate
+  > to 1e-8. Refuse
+  > an account that mixes currencies or coupon frequencies with `ValueError`. Do not change the holdings.
+  >
+  > Then for the Chen-Whitfield Family (`C022`) on 30 October 2026, `FINDINGS` with `"account_yield"`,
+  > `"average_yield"` (the value-weighted average of the bonds' own yields, weighting by dirty value),
+  > `"gap_bps"` (the average minus the account yield, in basis points), `"letter_figure"` (`"account yield"` or
+  > `"average yield"`: the one Camille should quote) and `"caveat"` (a sentence or two on what the figure
+  > promises and what it does not).
+  >
+  > T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your caveat is
+  checked only for being there.
+acceptance:
+  - "An account holding one bond yields exactly that bond's yield"
+  - "On any account, discounting every payment at your yield gives back the account's dirty value"
+  - "Accounts mixing currencies are refused; scaling every holding leaves the yield unchanged"
+  - "The Chen-Whitfield account yields about 5.32% while its bonds' value-weighted average is about 6.47%"
+hints:
+  - "What would have to be true of a single rate for it to be 'the account's yield'? Write that condition as an equation in y, using the functions you already have for one bond."
+  - "The account's value at a trial yield is the sum, over its bonds, of face / 100 times `dirty_price(y, ...)`. The account yield is the root of that value minus today's dirty value: Newton's method on the summed price and summed derivative, or `scipy.optimize.brentq` on a bracket from well below zero to well above any bond's yield, both work."
+  - "Build the account's value as a function of one yield; check that all its bonds share a currency and a frequency; solve for the yield that matches today's value. For the findings, solve each bond's own yield, weight by dirty value for the average, and compare. Ask which bonds dominate the account's payments in time, not in value."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fi.ytm
+    prompt: >-
+      Camille drafts: "Your bond account will return 5.32% a year." What should the sentence say instead?
+    options:
+      - "Nothing: the account yield is the return the family will earn"
+      - "That 5.32% is what the account earns if every bond is held to maturity, every payment is made in full and each coupon is reinvested at 5.32%; until then its value will rise and fall with yields, and two of its bonds are rated B, whose promised payments may not all arrive"
+      - "That the account will return 6.47%, the average of its bonds' yields"
+      - "That 5.32% is the most the account can lose in a year"
+    answer: 1
+    explain: >-
+      A yield to maturity, for a bond or an account, is the rate that equates a price with promised payments.
+      It is a return only under its assumptions: held to the end, paid in full, coupons reinvested at the same
+      rate. Two-fifths of this account is in B-rated bonds whose yields include compensation for default, so the
+      promise is not an expectation. The sentence needs its conditions beside it.
+  - id: u2
+    type: mcq
+    concept: fi.bond_pricing
+    prompt: >-
+      Why is the value-weighted average of the bonds' yields (about 6.47%) so far above the account's own yield
+      (about 5.32%)?
+    options:
+      - "Because the average is computed in dollars and the account yield is not"
+      - "The high yields belong to bonds maturing in three to ten years, while most of the account's distant payments come from a 4.1% Treasury maturing in 2056; the account's yield weights each bond by value and by how long its payments last, roughly its duration, so the long, low-yielding bond dominates"
+      - "Because the account yield ignores coupons"
+      - "Because averages of yields are always too high"
+    answer: 1
+    explain: >-
+      A yield is a rate per year, and a bond's rate acts on its payments for as long as they last. The account's
+      own yield is close to an average weighted by value times duration. Abbey Estates' 8.3% acts on payments
+      over three years; the Treasury's 4.1% acts on payments for thirty. Averaging by value alone treats a rate
+      that lasts three years as if it lasted thirty.
+  - id: u3
+    type: mcq
+    concept: fi.ytm
+    prompt: >-
+      A colleague wants `account_yield` to accept the Kruger Family's rand bonds and the Thackeray Trust's dollar
+      bonds together, "to give the firm one number". What is the problem?
+    options:
+      - "None: a yield is a percentage, so currencies do not matter"
+      - "The function would return a number, but a meaningless one: rand and dollar payments carry different interest rates and inflation, and adding them needs exchange rates now and in future; a single tidy figure would hide that it describes no investor's return in any currency"
+      - "The function would be too slow"
+      - "Rand bonds pay once a year"
+    answer: 1
+    explain: >-
+      Code that runs is not code that means something. A 9% rand yield and a 4% dollar yield are not two
+      observations of one quantity: the difference is mostly expected inflation and currency risk. Any combined
+      figure would depend on how the payments were converted, and it is better refused than published.
+debrief: >-
+  Your function passed the test that matters: on accounts it had never seen, the yield it returns discounts every
+  promised payment back to exactly what the account is worth. The Chen-Whitfield account shows why the average
+  misleads: its value-weighted average yield is 6.47%, its own yield 5.32%, a gap of 115 basis points, because
+  the high yields belong to short bonds and the low one to a bond that lasts thirty years. On the other five
+  accounts the gap runs from a fraction of a basis point to 28, and there the average is the lower figure: which
+  way it errs depends on whether the high yields sit on the short bonds or the long ones. And the figure that
+  goes in the letter is still a promise, with conditions, about bonds whose prices will move long before they
+  mature.

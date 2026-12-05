@@ -1,0 +1,31 @@
+id: R.b5_3_feed_status
+title: How often is the price feed down?
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.stationary_distribution, stat.markov_chains]
+brief: |
+  Dev logs the custodian's price feed each morning as `ok`, `delayed` or `down`. From a year of logs he has the daily
+  transition matrix, in that order:
+
+  ```
+  ok       0.94  0.05  0.01
+  delayed  0.50  0.40  0.10
+  down     0.30  0.20  0.50
+  ```
+
+  > **`feed_outlook(P)`**: `P` a 3 by 3 NumPy array in the order ok, delayed, down. Return a dict with
+  > `"long_run"` (the stationary distribution as a NumPy array in the same order) and `"outage_days"` (the expected
+  > length, in days, of a spell of `down`). D.R.
+acceptance:
+  - "In the long run the feed is ok on about 88% of mornings and down on about 3.5%"
+  - "An outage lasts two days on average"
+hints:
+  - "The long-run shares are the distribution that one more day leaves unchanged. And a spell continues each day with the probability on the diagonal."
+  - "Solve pi P = pi with the entries summing to one: stack P' - I with a row of ones and use `np.linalg.lstsq`. A spell's expected length is 1 / (1 - p_ii)."
+  - "`A = np.vstack([P.T - np.eye(3), np.ones(3)])`; `pi = np.linalg.lstsq(A, np.r_[0, 0, 0, 1.0], rcond=None)[0]`; `outage_days = 1 / (1 - P[2, 2])`."
+debrief: >-
+  The feed is ok on about 88% of mornings, delayed on about 8.5% and down on about 3.5%, and an outage, once started, lasts
+  two days on average. Those are long-run shares: after a bad week the next few days are worse than the average,
+  because the chain remembers where it is. And a year of logs gives only a handful of outages, so the down row of the
+  matrix is the least certain part of it.

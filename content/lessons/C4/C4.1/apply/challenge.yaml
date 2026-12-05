@@ -1,0 +1,73 @@
+id: C4.1.apply
+title: The foundation's six per cent
+type: data
+brief_mode: specified
+npc: camille
+concepts: [port.twr, port.arithmetic_geometric]
+revisits: [fin.money_weighted_return, fin.total_return, ds.pandas_pct_change, fin.compounding]
+datasets: [v1/market/transactions.csv, v1/market/prices.csv]
+brief: |
+  The Vale Charitable Foundation's trustees have read their statement for account ACC0009 (GBP): GBP 1.30 million
+  when it opened in November 2023, GBP 1.38 million now, "growth 6.1%". They have paid out grants almost every month,
+  and they are asking Camille two questions: how well has the firm managed the money, and what has the foundation's
+  own money earned? Neither answer is 6.1%.
+
+  `transactions.csv` holds every account's `DEPOSIT`, `WITHDRAWAL`, `BUY`, `SELL`, `DIVIDEND` and `FEE` rows, each
+  with a signed `amount` (positive adds cash) in the account's currency; `prices.csv` holds every share's daily close.
+  Purchases and sales happen at that day's close.
+
+  > **`account_history(transactions, prices, account_id)`**: both tables as read from the files, with `date` parsed
+  > as dates. Return a DataFrame indexed by date, one row for every date in `prices` from the account's first
+  > transaction date to the last price date, with two columns: `value`, the account's cash (the running sum of
+  > `amount`) plus each position's quantity (bought less sold so far) times that day's close, after all of that day's
+  > transactions; and `flow`, that day's deposits less withdrawals (0.0 on days with none).
+  >
+  > **`performance(history)`**: such a DataFrame. Return a dict with four floats: `"growth"`, the last value over the
+  > first, less one (what the statement shows); `"twr"`, the cumulative time-weighted return, with flows arriving at
+  > the close; `"twr_annual"`, the TWR on ACT/365, (1 + twr)^(365 / d) - 1 with d the calendar days from the first to
+  > the last date; and `"mwr"`, the money-weighted return on ACT/365 as A3.11 defined it, with the first value as the
+  > opening investment, deposits negative and withdrawals positive from the client's side, and the last value
+  > positive on the last date.
+  >
+  > Do not change the tables you are given. C.L.
+
+  Print all four for ACC0009.
+acceptance:
+  - "ACC0009: growth about 0.061, TWR about 0.364 (about 0.109 a year) and MWR about 0.096"
+  - "Dividends and fees are not flows: they are part of the return"
+  - "An account that opened later starts on its own first transaction date"
+  - "Neither table is changed"
+hints:
+  - "The value on any day is cash plus shares at that day's close, and both are running totals of the transactions so far. Which transaction types move money across the account's boundary, and which only move it around inside, or are the return itself?"
+  - "`groupby(\"date\")[\"amount\"].sum()` then `reindex(dates, fill_value=0.0).cumsum()` gives the cash on every date. A pivot of signed quantities (BUY positive, SELL negative) by date and ticker, filled with zero and summed cumulatively, gives the positions; multiply by the matching closes. A3.11's NPV and brentq give the MWR."
+  - "Take the account's rows; the dates are the price dates from its first transaction date on. Cash is the cumulative sum of each day's amounts. Positions are the cumulative sum of signed quantities, a DataFrame with a column per ticker; their value is that DataFrame times the closes for the same dates and tickers, summed across the row. The flow column sums only DEPOSIT and WITHDRAWAL amounts. For the MWR, the client's cash flows are minus each day's flow, plus the last value on the last day, at times of days since the first date over 365."
+  - |
+    ```
+    account_history:
+        rows = transactions of this account ; dates = price dates >= its first date
+        cash = daily sum of amount, on every date, running total
+        signed = quantity for BUY, -quantity for SELL
+        positions = running total of signed, dates x tickers
+        value = cash + sum over tickers of positions * closes
+        flow = daily sum of DEPOSIT and WITHDRAWAL amounts, 0 elsewhere
+
+    performance:
+        twr = product over days after the first of (value - flow) / previous value, less 1
+        mwr = root of sum(cash_i / (1 + m) ** (days_i / 365)), cash = -flow, plus last value on the last day
+    ```
+  - |
+    ```python
+    closes = prices.pivot(index="date", columns="ticker", values="close").loc[dates]
+    signed = trades["quantity"].where(trades["type"] == "BUY", -trades["quantity"])
+    positions = (trades.assign(signed=signed)
+                 .pivot_table(index="date", columns="ticker", values="signed", aggfunc="sum")
+                 .reindex(dates).fillna(0.0).cumsum())
+    ```
+debrief: >-
+  Three honest numbers for one account. The statement's 6.1% is growth in value, and the foundation took GBP 321,000
+  out along the way, so it is not a return at all. The firm's management earned 36.4% over the three years, 10.9% a
+  year: that is the figure to compare with a benchmark or another manager. The foundation's own money earned 9.6% a
+  year: lower, because its money was largest in the weak first year (a time-weighted -1.6%); by the strong years that
+  followed (+22.0% and +13.6%), that loss and the grants had cut it to about GBP 1.1 million. Count the GBP 164,182 of
+  dividends as flows, and the fees with them, and the TWR falls to 21.1%:
+  the report would throw away the income the portfolio earned.

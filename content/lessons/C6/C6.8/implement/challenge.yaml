@@ -1,0 +1,73 @@
+id: C6.8.implement
+title: Five tools for the risks a client did not choose
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [risk.currency_exposure, risk.rate_sensitivity, risk.credit_exposure]
+revisits: [fin.price_yield, fin.credit_ratings, fin.fx_return]
+datasets: [v1/finance/bonds.csv, v1/finance/yield_curves.csv, v1/finance/fund_prices.csv, v1/market/fx_rates.csv]
+brief: |
+  Ingrid wants the tools written once, to the C6 sheet's section 13, and tried on the firm's bond list.
+
+  > **`dirty_price(coupon, frequency, maturity, settle, y)`**: the dirty price per 100 of face of a bond paying
+  > `100 x coupon / frequency` on the maturity date's day of the month every `12 / frequency` months, settling on
+  > `settle` (ISO date strings), at yield `y` compounded `frequency` times a year (C1.5):
+  > $\sum_k C_k (1 + y/f)^{-(w + k)}$, with $w$ the days from `settle` to the next coupon over the days in that coupon
+  > period (a coupon falling on `settle` has been paid).
+  >
+  > **`bond_risk(coupon, frequency, maturity, clean, settle)`**: from the clean price, return a dict: `"accrued"`
+  > ($100\,c/f\,(1 - w)$), `"dirty"`, `"ytm"` (solved to $10^{-10}$ or better), `"duration"` (modified,
+  > $\sum_k t_k\,\text{PV}_k / P / (1 + y/f)$ with $t_k = (w + k)/f$ years), `"convexity"`
+  > ($\sum_k t_k (t_k + 1/f)\,\text{PV}_k / P / (1 + y/f)^2$) and `"maturity"`, the time to the last payment in years.
+  >
+  > **`government_spread(ytm, maturity, par_yields)`**: `par_yields` maps tenors to the government's par yields in the
+  > bond's currency on the same day (it may also carry `"3M"` and `"6M"`, which are money-market rates: ignore them).
+  > Return the bond's yield minus the par yield interpolated linearly in maturity between the `"1Y"`, `"2Y"`, `"5Y"`,
+  > `"10Y"` and `"30Y"` quotes (flat beyond them), as a decimal.
+  >
+  > **`expected_loss(dirty_value, face, pd, recovery=0.40)`**: one year's expected credit loss in money,
+  > $\text{PD} \times (\text{dirty value} - R \times \text{face})$.
+  >
+  > **`currency_split(weights, local_returns, fx_returns, currencies)`**: `weights` and `currencies` are Series by
+  > holding (each holding's currency, the base currency for those with no currency risk); `local_returns` a DataFrame of
+  > daily local-currency returns; `fx_returns` a DataFrame of daily returns of each foreign currency against the base,
+  > one column per currency. In the linear model $r_p \approx \sum_i w_i r^L_i + \sum_c e_c r^X_c$, with $e_c$ the summed
+  > weights in currency $c$, return a dict: `"volatility"` (annual, from the joint sample covariance ×252 on the dates
+  > every series has), `"assets"` (the holdings' components added up) and `"currencies"` (a Series of each currency's
+  > component), which together add up to the volatility.
+  >
+  > Nothing may change its inputs. I.S.
+acceptance:
+  - "The 2046 gilt (VHB021): yield about 3.66%, modified duration about 16.17 and convexity about 303.4, as in B2.3"
+  - "Greywell Chemicals' 2038 bond yields about 188 bps over gilts; Lowther Offices' 2031 about 478"
+  - "A B-rated bond worth 101.13 per 100 has an expected loss of 0.035 x (101.13 - 40) per 100 a year"
+  - "The assets' and currencies' components add up to the linear model's volatility"
+hints:
+  - "Two of the tools are C1.5 with a derivative's worth of extra arithmetic; one is a straight-line interpolation; one is a product; the last is section 11's decomposition with currencies treated as extra holdings. What does each bond tool need first?"
+  - "Build the coupon dates by stepping back 12 / f months from maturity until you pass the settle date; w is (next coupon - settle) days over (next coupon - previous coupon) days. Solve the yield with `scipy.optimize.brentq` on dirty_price minus the dirty price. Interpolate with `np.interp(maturity, [1, 2, 5, 10, 30], [the five quotes])`."
+  - "For `currency_split`, join the local returns and the currency returns into one DataFrame, build the exposure vector [weights; e_c] in the same order, and use the components x * (S @ x) / sigma with S the covariance x 252. The currencies' components are the ones on the currency columns."
+  - |
+    ```
+    bond_risk(c, f, maturity, clean, settle):
+        coupon dates after settle, previous coupon;  w = days(settle, next) / days(previous, next)
+        t = (w + 0, w + 1, ...) / f;  cash flows 100 c / f, the last plus 100
+        accrued = 100 c / f (1 - w);  dirty = clean + accrued
+        y = root of dirty_price(y) - dirty;  PV = CF (1 + y/f)^(-f t)
+        duration = sum(t PV) / dirty / (1 + y/f);  convexity = sum(t (t + 1/f) PV) / dirty / (1 + y/f)^2
+    ```
+  - |
+    ```python
+    def coupon_dates(maturity, settle, frequency):
+        step = 12 // frequency
+        dates = [maturity]
+        while months_back(dates[-1], step) > settle:
+            dates.append(months_back(dates[-1], step))
+        return sorted(dates), months_back(min(dates), step)
+    ```
+debrief: >-
+  Five tools, one for each way a client's money can move without anything happening to the assets they chose. The
+  gilt reproduces B2.3's 16.17 years of duration from the market's own price. Spreads over the government curve rank
+  the issuers as the ratings do, 188 bps for a BBB chemicals company and 478 for a B-rated office landlord, and the
+  expected loss on the landlord's bond, about 2.1 per 100 a year on the firm's rating table, is less than half the
+  spread: the rest pays for uncertainty and for a bond that is hard to sell. The currency split is section 11's Euler
+  step with the currencies as extra holdings, which is why its two parts add up exactly.

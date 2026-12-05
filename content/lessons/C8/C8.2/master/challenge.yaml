@@ -1,0 +1,108 @@
+id: C8.2.master
+title: "Assessment: Dev's dataset"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [qr.survivorship_bias, qr.look_ahead_bias, qr.point_in_time_universe]
+revisits: [sql.quality_checks, stat.population_sample, ds.pandas_merge]
+datasets: [v1/research/founders.csv, lessons/C8/research_panel.parquet]
+limits: {check_s: 6}
+brief: |
+  Naledi wants a simpler founder screen, "hold the founder-led companies", and Dev built its dataset over a weekend:
+  `dev_dataset.parquet`, one row per company and month end with `date`, `company_id`, `founder_ceo`, `founder_stake`
+  and `next_return`. He is proud of it: no missing values anywhere. Your workspace also has the firm's
+  `research_panel.parquet`, `founders.csv` and `pit.py` (`founder_state`, the reviewed point-in-time join). Naledi's
+  note:
+
+  > How you check it is up to you; this is what I need.
+  >
+  > **`audit(dataset, panel, founders)`**: compare a dataset built like Dev's with the firm's point-in-time data (the
+  > panel's universe and returns, and the founder rows in force on each date, published by then). `dataset` and
+  > `panel` may be in any order, with any index. Return a dict of counts:
+  >
+  > - `"missing_rows"`: panel rows (a `date` and `company_id` pair) that are not in the dataset;
+  > - `"missing_companies"`: panel companies with no row at all in the dataset;
+  > - `"extra_rows"`: dataset rows whose pair is not in the panel;
+  > - `"wrong_founder_rows"`: rows in both whose `founder_ceo` or `founder_stake` differs from the point-in-time state
+  >   (a missing value matches only a missing value);
+  > - `"wrong_returns"`: rows in both whose `next_return` differs from the panel's by more than 1e-9.
+  >
+  > Do not change what you are given.
+  >
+  > Then `FINDINGS`:
+  >
+  > - the five counts for Dev's dataset, under the same keys;
+  > - `"dev_spread"`, `"dev_spread_t"`: on Dev's dataset, the founder-led spread: each month, the equal-weighted mean
+  >   `next_return` of founder-led companies (`founder_ceo` 1) minus that of the others with founder data (0); the
+  >   mean of the monthly spreads times 12, and the t-statistic of the monthly spreads (mean over $s/\sqrt{n}$,
+  >   `ddof=1`);
+  > - `"repaired_spread"`, `"repaired_spread_t"`: the same on the firm's panel with the founder data point in time;
+  > - `"usable"`: whether Dev's dataset can be used for the screen as it is;
+  > - `"explanation"`: a few sentences for Dev, kindly.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations** (30 words each at
+  > least), stating the two spreads and the number of missing rows, as your code computed them. N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your sentences are
+  checked only for being there.
+acceptance:
+  - "`audit` finds exactly the planted problems in datasets it has never seen, whatever their order"
+  - "Dev's dataset: 5,329 missing rows from 142 missing companies, 8,214 rows with founder data the firm did not yet have, nothing extra and no wrong returns"
+  - "The founder-led spread is about +0.1% a year on Dev's data and about -1.4% repaired; neither t is far from zero"
+  - "`report.md` states the three figures beside its Limitations"
+hints:
+  - "A dataset can be complete, consistent and wrong. Ask of every row two questions (should this company be here on this date, and could the firm have known these numbers then?) and of the panel the reverse: who is missing?"
+  - "Pairs present in one table and not the other come from an outer merge on `date` and `company_id` with `indicator=True`. The founder state comes from `founder_state(panel, founders)`; compare it with the dataset on the pairs both share, treating NaN as equal to NaN."
+  - "Count each kind of problem separately so that one does not hide another. The spread is a `groupby([\"date\", \"founder_ceo\"])` mean, unstacked, column 1 minus column 0, with months that lack either group dropped."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.survivorship_bias
+    prompt: "Dev says: \"My dataset has no missing values, so it is clean.\" What should Naledi tell him?"
+    options:
+      - "That he is right: a dataset with no gaps is clean"
+      - "That a complete-looking dataset can be wrong in the ways that matter: 142 companies are missing without leaving a gap, because they were never in the vendor's file, and 8,214 rows hold founder facts nobody had published yet. Missing values are the defects you can see; survivorship and look-ahead are the ones you cannot"
+      - "That he should fill the missing values with zeros"
+      - "That datasets built at weekends are always wrong"
+    answer: 1
+    explain: >-
+      A clean number is not a correct number. Survivorship removes whole companies, so no row is blank; year-end dating
+      fills every row with a value, just the wrong one. Only a comparison with an independent point-in-time source finds
+      them, which is why the firm audits datasets against the research database rather than trusting their tidiness.
+  - id: u2
+    type: mcq
+    concept: qr.look_ahead_bias
+    prompt: >-
+      On Dev's data founder-led companies matched the rest (about +0.1% a year); repaired, they lagged by about 1.4% a
+      year with a t of about -1.0. What can Naledi conclude about the screen?
+    options:
+      - "That founder-led companies underperform by 1.4% a year, so the firm should avoid them"
+      - "That neither dataset shows a reliable difference: both t-statistics are near zero. What changed is not the conclusion but its direction and the honesty of the estimate. The repair matters because a flattering bias would have been invisible had the first result been significant"
+      - "That Dev's dataset was right after all, because both results are insignificant"
+      - "That the repaired data must be wrong, because it changed the sign"
+    answer: 1
+    explain: >-
+      A significant result is not an important one, and an insignificant one is not evidence of nothing. The point of
+      the audit is not this result but every future one: a pipeline that flatters by a point or more a year will one day
+      flatter a weak idea over the hurdle.
+  - id: u3
+    type: mcq
+    concept: qr.point_in_time_universe
+    prompt: "Which change to Dev's process prevents both problems the next time?"
+    options:
+      - "Deleting the rows with the largest returns"
+      - "Starting from the research database's companies listed on each date (delisted ones included, with their delisting returns) instead of today's list, and joining every dated fact on its publication date, with an automatic look-ahead audit before any result is shared"
+      - "Using a longer history"
+      - "Replacing equal weights with value weights"
+    answer: 1
+    explain: >-
+      Both biases are built in at the first step: the choice of universe and the choice of date to join on. A longer
+      history or other weights carry the same biases forward. Fixing the process, and testing it mechanically, is what
+      makes the next dataset trustworthy.
+debrief: >-
+  Dev's dataset was tidy and wrong in two ways a quick look cannot see: it started from the vendor's 1,858 survivors, so
+  5,329 company-months of 142 delisted companies were simply absent, and it joined the founder data on the day each
+  fact became true, so 8,214 rows held stakes and departures nobody had published. On it, founder-led companies matched
+  the rest; repaired, they lagged by about 1.4% a year, with a t near -1 either way, so the screen has no reliable
+  edge in either direction. Your `audit` found exactly the planted problems in datasets it had never seen. That is the
+  firm's first automated data review, and Dev now has a checklist rather than a scolding.

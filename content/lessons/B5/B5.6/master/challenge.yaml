@@ -1,0 +1,114 @@
+id: B5.6.master
+title: "Assessment: a year drawn from the picture"
+type: research
+brief_mode: open
+npc: camille
+concepts: [stat.kde, stat.bandwidth]
+revisits: [stat.quantiles, prob.pmf_pdf_cdf, se.reproducibility]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv]
+limits: {run_s: 20, check_s: 8}
+brief: |
+  The trustees liked the picture, and asked the natural next question: what could a year look like? Camille's
+  note:
+
+  > I want a range of one-year outcomes that is consistent with the picture we showed them, not with a normal
+  > curve. Ingrid has one condition: the simulated days must have the same mean and the same standard deviation
+  > (on n, `ddof=0`) as the trust's actual days, in expectation, while keeping the shape the KDE gives them. How you
+  > build it is up to you; this is what it must do.
+  >
+  > **`kde_sample(data, bandwidth, size, rng)`**: `size` independent draws from the Gaussian KDE of `data` at
+  > that bandwidth, as a NumPy array. Draw only from `rng`, a `numpy.random.Generator`.
+  >
+  > **`matched_sample(data, bandwidth, size, rng)`**: `size` draws with the KDE's shape whose mean and variance
+  > (on n) equal those of `data` in expectation. Draw only from `rng`.
+  >
+  > **`one_year_outcomes(data, bandwidth, n_paths, rng)`**: `n_paths` one-year outcomes, each the compounded
+  > return of 252 independent days drawn by `matched_sample`: $\prod_{t=1}^{252} (1 + r_t) - 1$. A NumPy array.
+  >
+  > Inputs must not be changed. Then `FINDINGS` for the Okafor Family Trust's daily returns (account `ACC0053`,
+  > today's weights, constant, rebalanced daily, gross of fees) at the cross-validated bandwidth 0.0032, from
+  > 20,000 paths and `np.random.default_rng(20261201)`:
+  >
+  > - `"sd_inflation"`: the standard deviation of plain KDE draws over the data's standard deviation (on n),
+  >   exactly, from the formula;
+  > - `"median_outcome"`, `"outcome_5pct"`: the median and the 5% quantile of the one-year outcomes;
+  > - `"p_loss_over_10pct"`: the share of paths that lose more than 10% in the year;
+  > - `"what_it_is_not"`: a sentence or two for Camille on what these outcomes do not show.
+  >
+  > C.L.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "`kde_sample` draws from the mixture the KDE describes: its draws have the data's shape, mean and the variance on n plus h squared"
+  - "`matched_sample` keeps that shape while matching the data's mean and variance on n"
+  - "`one_year_outcomes` compounds 252 matched daily draws per path; every function draws only from `rng` and reproduces with a seed"
+  - "Okafor: plain KDE draws are about 5.5% too volatile; the median year is about +7.5% and the 5% quantile about -16%"
+hints:
+  - "A KDE is a mixture: choose one of the observations at random, then add a normal step of size h. What does that do to the mean, and to the variance? And how could you undo the extra variance without destroying the shape?"
+  - "Draw positions with `rng.integers`, add `bandwidth * rng.standard_normal(...)`. The plain draws have the data's mean and variance (on n) plus h squared; shrink each draw's distance from the data's mean by the factor 1 / sqrt(1 + h^2 / variance) and the variance returns to the data's, with the mean unchanged. For a year, draw a (paths, 252) array at once."
+  - |
+    ```
+    kde_sample(data, h, size, rng):
+        picks = data at size random positions;  return picks + h * standard normal draws
+    matched_sample(data, h, size, rng):
+        m, v = mean and variance (on n) of data
+        return m + (kde_sample(...) - m) / sqrt(1 + h^2 / v)
+    one_year_outcomes(data, h, n_paths, rng):
+        days = matched draws of shape (n_paths, 252);  return product of (1 + days) along each row - 1
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.kde
+    prompt: >-
+      The 5% quantile of the simulated one-year outcomes is about -16%. A trustee asks whether that means the
+      trust will lose no more than 16% in nineteen years out of twenty. What should Camille say?
+    options:
+      - "Yes: that is what a 5% quantile means"
+      - "No. The figure says what reshuffling the last three years' days into independent years produces. Real years are not shuffled days: bad days cluster, regimes last for months, and the KDE cannot produce a day much worse than the worst of the three years, so the true range of bad years is wider than this, by an amount the simulation cannot tell us"
+      - "No: it means the trust will lose 16% one year in twenty"
+      - "Yes, provided the bandwidth was chosen by cross-validation"
+    answer: 1
+    explain: >-
+      A simulation is only as wide as its assumptions. Independent draws from a smoothed copy of three years ignore
+      volatility clustering, which makes runs of bad days more likely, and they cannot reach beyond the data's tail.
+      A precise quantile of a model is not a precise statement about the future, and a simulated range is not a
+      guarantee.
+  - id: u2
+    type: mcq
+    concept: stat.bandwidth
+    prompt: "Why did Ingrid insist that the simulated days match the data's variance rather than the KDE's?"
+    options:
+      - "Because the KDE's variance is wrong for any bandwidth"
+      - "Because smoothing adds the bandwidth's variance to every draw: here about 5.5% on the standard deviation, which over a year compounds into a visibly wider range of outcomes that comes from the smoothing choice, not from the trust"
+      - "Because matched draws are faster to compute"
+      - "Because the mean would otherwise be wrong"
+    answer: 1
+    explain: >-
+      A KDE's variance is the data's variance plus h squared. That is harmless in a picture and material in a
+      simulation, where the extra spread is a by-product of the smoothing setting. Rescaling the deviations removes
+      it and leaves the mean and the shape alone.
+  - id: u3
+    type: mcq
+    concept: stat.kde
+    prompt: >-
+      Camille wonders whether to quote the median one-year outcome of about +7.5% to the trustees. What is the
+      fair framing?
+    options:
+      - "As the return the trust should expect next year"
+      - "As a description of the last three years: the typical year that their days, reshuffled, would have produced. It is not a forecast; three years with a bull market in them say little about the next one, and the figure is gross of fees"
+      - "As a guaranteed minimum, since the KDE is smooth"
+      - "As the trust's long-run return, since 20,000 paths is a large sample"
+    answer: 1
+    explain: >-
+      The number of paths makes the simulation precise, not the inputs right. The average day in three particular
+      years drives the median, and those years included a strong bull run. Historical performance, however
+      carefully resampled, is not evidence of future returns.
+debrief: >-
+  The trustees now have a range of years, built from their own days with the shape the picture showed. Plain KDE
+  draws would have been about 5.5% too volatile, an artefact of smoothing that compounds over a year; matching the
+  variance removed it without flattening the shape. The median year comes out near +7.5% and one year in twenty
+  near -16% or worse, and your note says what those are: three years of days reshuffled into independent years,
+  gross of fees. The simulation cannot see clustering, regimes, or any day worse than the worst it was given. For
+  that, the next lessons model the tail and the dependence directly.

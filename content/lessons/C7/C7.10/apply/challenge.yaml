@@ -1,0 +1,64 @@
+id: C7.10.apply
+title: How good is a hedge?
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.delta_hedging, deriv.hedge_cost]
+revisits: [deriv.delta_gamma, deriv.greeks_numerical, prob.monte_carlo_error]
+datasets: [v1/environments/calm_bull_market.csv, v1/environments/high_volatility_market.csv]
+limits: {run_s: 20, check_s: 20}
+brief: |
+  Before Eleanor shows the Okafors any hedge, she wants to know how well a delta hedge works in practice: as the interval
+  between rebalancings grows, and when the market's volatility is not the one the option was sold at.
+  `calm_bull_market.csv` and `high_volatility_market.csv` are two of the firm's alternative histories (`date,regime,index`).
+
+  > Bring your Implement's `simulate_paths` and `delta_hedge_error`.
+  >
+  > **`error_table(times, paths, kind, strike, rate, vol, frequencies)`**: `paths` is a 2-D array, one path per row, all
+  > starting at the same price. A DataFrame indexed by frequency (the rows between rebalancings, in the order given) with
+  > the columns `mean` and `std` (`ddof=1`) of the sold option's hedging error, and `std_share`: `std` over the option's
+  > Black-Scholes premium at the start.
+  >
+  > **`environment_path(market, start, end)`**: an environment's market file as read; the tuple `(times, levels)` of NumPy
+  > arrays for its rows from `start` to `end` inclusive: calendar days from `start` over 365, and the index.
+  >
+  > Then `FINDINGS`:
+  > - simulated, with paths from `simulate_paths(1139.57, 364 / 365, 0.06, 0.2659, 252, 2000, np.random.default_rng(20261201))`
+  >   at times `np.linspace(0, 364 / 365, 253)`, for a sold call struck at 1,140 at rate 0.033952 and vol 0.2659:
+  >   `"std_share_daily"`, `"std_share_weekly"` and `"std_share_monthly"` (frequencies 1, 5 and 21);
+  > - on each history's first year, 1 November 2023 to 31 October 2024: `"calm_realised"` and `"wild_realised"` (the
+  >   sample standard deviation of all its daily log returns, times `sqrt(252)`), and `"calm_error_share"` and
+  >   `"wild_error_share"`: the error of a sold put struck at 90% of the first level, priced and hedged daily at 0.2190
+  >   with rate 0.043636, over its premium;
+  > - `"seller_gains_when"`: `"realised below implied"` or `"realised above implied"`.
+  >
+  > E.V.
+acceptance:
+  - "The error's spread is about 4.8%, 10.4% and 21.0% of the premium for daily, weekly and monthly hedging"
+  - "On the calm history the put's seller keeps about 76% of the premium; on the high-volatility history it loses about 16%"
+  - "Realised volatilities of about 9.4% and 25.1% against the 21.9% the put was sold at"
+  - "Every simulated figure reproduces from the seed"
+hints:
+  - "A hedge's error has a mean, which says whether the price was right, and a spread, which says how far any one hedge can miss. Which of the two does rebalancing more often change?"
+  - "`delta_hedge_error(times, paths, ..., every=k)` returns one error per path; take `.mean()` and `.std(ddof=1)`. For an environment, filter the rows by date, turn the dates into years with `(pd.to_datetime(dates) - pd.Timestamp(start)).days / 365`, and pass the levels as one path."
+  - "error_table loops over the frequencies and builds one row each; std_share divides by the Black-Scholes premium of the option at the paths' first price. environment_path filters, converts the dates and returns two arrays. FINDINGS: one error_table call for the simulation and two environment paths for the real ones."
+  - |
+    ```
+    table = error_table(times, paths, "call", 1140.0, 0.033952, 0.2659, [1, 5, 21])
+    for history in calm, wild:
+        t, level = environment_path(history, "2023-11-01", "2024-10-31")
+        realised = std(diff(log(level)), ddof=1) * sqrt(252)
+        error = delta_hedge_error(t, level, "put", 0.9 * level[0], 0.043636, 0.2190);  share = error / put premium
+    ```
+  - |
+    ```python
+    def environment_path(market, start, end):
+        rows = market[(market["date"] >= start) & (market["date"] <= end)]
+        times = ((pd.to_datetime(rows["date"]) - pd.Timestamp(start)).dt.days / 365).to_numpy()
+        return times, rows["index"].to_numpy(dtype=float)
+    ```
+debrief: >-
+  Two lessons a hedger never forgets. Rebalancing daily rather than monthly cuts the spread of the error from about 21% of
+  the premium to about 5%, roughly the square root of the number of trades, and costs a spread on every one of them. And no
+  rebalancing rescues a price set at the wrong volatility: sold at 21.9%, the put's seller kept three quarters of the
+  premium in a 9% market and lost a sixth of it in a 25% one. A family buying protection is on the other side of that bet.

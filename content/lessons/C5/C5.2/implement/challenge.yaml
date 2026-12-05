@@ -1,0 +1,68 @@
+id: C5.2.implement
+title: Two optimal portfolios and a sensitivity matrix
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [opt.min_variance, opt.max_sharpe, opt.input_sensitivity]
+revisits: [opt.mvo_formulation, port.sharpe, port.capital_market_line, la.conditioning]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Naledi wants the two candidate "optimal portfolios" as functions, and the sensitivity of the unconstrained answer as a
+  matrix. Base currency USD. `mu` is a Series of annual expected returns, `cov` an annualised covariance DataFrame
+  labelled by asset (any order), `rf` an annual risk-free rate, `cap` the largest weight allowed (at least one over the
+  number of assets). Portfolios are fully invested and long-only unless a function says otherwise.
+
+  > **`sharpe_ratio(weights, mu, cov, rf)`**: the ex-ante Sharpe ratio $(\boldsymbol\mu^\top\mathbf{w} - r_f)/\sqrt{\mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}}$
+  > of a Series of weights, matched by label.
+  >
+  > **`min_variance_weights(cov, cap=1.0)`**: the long-only, capped minimum-variance weights, a Series indexed like `cov`.
+  >
+  > **`max_sharpe_weights(mu, cov, rf, cap=1.0)`**: the long-only, capped weights with the highest ex-ante Sharpe
+  > ratio, a Series indexed like `mu`. If no allowed portfolio expects more than `rf`, there is no such portfolio:
+  > raise `ValueError`.
+  >
+  > Both optimisers may use any solver, and must meet every constraint to within 1e-6 and come within 0.001% of the best
+  > variance or Sharpe ratio.
+  >
+  > **`tangency_sensitivity(mu, cov, rf)`**: for the **unconstrained** tangency portfolio (C4.5; short positions
+  > allowed), the matrix of derivatives $\partial w_i / \partial \mu_j$: a DataFrame with one row per weight and one
+  > column per expected return, both labelled like `mu`. Use the closed form, with linear solves.
+  >
+  > Change nothing you are given. N.D.
+
+  Then print, for MWEI, HAEF, SGBE and KGLD with the committee's `capital_market_assumptions.csv`, the three-year
+  covariance (252 times the sample covariance of daily NAV returns in `fund_prices.csv`) and `rf = 0.03303` (the latest
+  USD 3M yield): both long-only portfolios and the column of `tangency_sensitivity` for HAEF.
+acceptance:
+  - "Long-only minimum variance about 13.5% MWEI, 0.9% HAEF, 79.8% SGBE, 5.8% KGLD; maximum Sharpe about 26.7% MWEI and 73.3% SGBE, Sharpe 0.411"
+  - "Both optimisers are feasible and optimal on capped problems with assets in any order; no portfolio above rf raises ValueError"
+  - "The sensitivity matrix matches finite differences; MWEI's entry in HAEF's column is about -64"
+hints:
+  - "One optimiser needs no expected returns at all. For the other, a ratio is hard to optimise directly: what happens to the problem if you scale the weights so that the numerator is exactly one?"
+  - "Minimum variance: minimise w' Sigma w with sum(w) = 1, 0 <= w <= cap. Maximum Sharpe: with y = w / kappa, minimise y' Sigma y subject to (mu - rf)' y = 1, y >= 0 and y_i <= cap sum(y); then w = y / sum(y). For the sensitivity, differentiate w = x / (1'x) with x = Sigma^-1 (mu - rf 1)."
+  - "Before solving the maximum-Sharpe problem, check that some allowed portfolio beats rf: long-only and capped, the highest expected return is a small linear programme (or, with no binding cap, the largest mu). The derivative matrix is (I - w 1') Sigma^-1 / (1'x): compute Sigma^-1 as `np.linalg.solve(S, np.eye(n))`."
+  - |
+    ```
+    max_sharpe_weights(mu, cov, rf, cap):
+        S = cov aligned to mu ; e = mu - rf
+        if no allowed portfolio has e'w > 0: raise ValueError
+        y = argmin y'Sy  s.t.  e'y = 1, y >= 0, y_i <= cap * sum(y)
+        return y / sum(y), labelled by mu's index
+
+    tangency_sensitivity(mu, cov, rf):
+        x = solve(S, e) ; w = x / sum(x)
+        J = (identity - outer(w, ones)) @ solve(S, identity) / sum(x)
+    ```
+  - |
+    ```python
+    y = cp.Variable(n)
+    constraints = [(m - rf) @ y == 1, y >= 0, y <= cap * cp.sum(y)]
+    cp.Problem(cp.Minimize(cp.quad_form(y, cp.psd_wrap(S))), constraints).solve()
+    w = y.value / y.value.sum()
+    ```
+debrief: >-
+  Minimum variance holds four-fifths in SGBE without looking at a single expected return; maximum Sharpe holds a
+  quarter in MWEI and the rest in SGBE because of them. The scaling trick turns a ratio into a quadratic programme with
+  a certificate, and the sensitivity matrix shows why the unconstrained answer was never usable: an entry of -64 means
+  half a point of assumption is thirty-two points of portfolio, because two of the four funds are nearly the same
+  asset and Sigma^-1 magnifies the difference.

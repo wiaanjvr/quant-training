@@ -1,0 +1,54 @@
+id: C6.B1.part2
+title: "Part 2: The record"
+type: boss
+brief_mode: open
+npc: ingrid
+xp: 50
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/fund_prices.csv, lessons/C6/bond_returns.csv,
+           v1/market/index.csv, v1/environments/liquidity_crisis_market.csv]
+limits: {check_s: 8}
+concepts: []
+revisits: [risk.var_backtesting, risk.volatility_clustering, risk.var_scaling, risk.drawdown_distribution,
+           stat.block_bootstrap, se.reproducibility]
+brief: |
+  How wrong has the firm's model been for the trust, and how does its risk behave over time? The starter holds the
+  reference code of part 1. The C6 sheet's sections 2, 5, 6 and 9 fix the details.
+
+  > **`var_backtest(returns, confidence=0.99, window=250)`**: a dict: `"forecasts"` (the historical VaR for every day
+  > from the `window + 1`-th, from the `window` returns before it, a Series dated by the day it applies to),
+  > `"exceedances"`, `"kupiec_p"`, `"independence_p"`, and `"mean_exceedance_loss"` (the average loss, positive, on
+  > exceedance days; 0.0 if none).
+  >
+  > **`clustering(returns, lag=1)`**: the autocorrelation of squared returns at `lag`.
+  >
+  > **`drawdown_probability(returns, threshold, days, block, n, rng)`**: from `n` circular block-bootstrap paths of
+  > `days` returns (B4.9: `ceil(days / block)` blocks of `block` consecutive returns, each starting at a uniformly drawn
+  > position and wrapping round the end, cut to `days`), the share whose maximum drawdown (growth starting at 1) is
+  > `threshold` or worse. Draw only from `rng`.
+  >
+  > Change nothing you are given.
+  >
+  > Then give me `FINDINGS` for the trust's daily rand returns: `"exceedances"`, `"kupiec_p"`, `"independence_p"` and
+  > `"mean_exceedance_loss"` at 99% with the 250-day window; `"clustering"` at lag 1; `"month_var_scaled"` (the 1-day 95%
+  > historical VaR times $\sqrt{21}$) and `"month_var_direct"` (from overlapping compounded 21-day returns); and
+  > `"drawdown_probability"`: a drawdown of 10% or worse within 252 days, 5,000 paths, blocks of 21,
+  > `np.random.default_rng(20261201)`.
+  >
+  > I.S.
+acceptance:
+  - "11 exceedances in 532 days at 99% (5.3 expected): Kupiec p about 0.03, independence p about 0.50; failures average 1.76%"
+  - "Squared returns autocorrelate at about 0.31 at lag 1, against a band of about 0.07"
+  - "A month's 95% VaR: about 5.32% scaled by the square root of time, 3.70% read directly"
+  - "About a one-in-four chance of a 10% drawdown within a year, from the block bootstrap"
+hints:
+  - "The record is the C6.5 backtest at 99%; the new pieces are how the trust's risk behaves from one day to the next. What would make the square-root rule disagree with the direct monthly figure, and why must a bootstrap keep days together?"
+  - "Forecasts from `sliding_window_view(x[:-1], window)` and `np.quantile(..., axis=1)`. Clustering is `(returns ** 2).autocorr(lag)`. For the bootstrap, `rng.integers(0, n_returns, size=(n, k))` block starts, plus `np.arange(block)`, modulo the length, cut to `days`."
+  - "Each path's growth starts at 1: prepend a column of ones before the cumulative product. Use a fresh `default_rng(20261201)` for the findings, so the figure reproduces."
+debrief: >-
+  The record the partners asked for. The 99% VaR failed on 11 of 532 days, twice the promised rate, and Kupiec rejects
+  it at 5%; the failures do not come in pairs, but squared returns autocorrelate at 0.31, so calm and storm cluster and a
+  250-day window reacts slowly. The square-root rule overstates the trust's monthly risk, 5.3% against 3.7% read
+  directly, for two reasons: its daily moves partly reverse (a month's variance is three quarters of 21 days' worth, as
+  the rand cushions the dollar shares), and over a month its average gain, about 1%, offsets part of the loss. A block
+  bootstrap that keeps the days together gives about a one-in-four chance of a 10% fall within a year; independent days
+  would say about one in three.

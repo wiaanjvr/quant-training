@@ -1,0 +1,77 @@
+id: C8.2.apply
+title: How much of the result was the data's doing
+type: research
+brief_mode: open
+npc: tobias
+concepts: [qr.survivorship_bias, qr.look_ahead_bias, qr.point_in_time_universe]
+revisits: [stat.population_sample, sql.lag_lead, sql.security_master, ds.pandas_merge]
+datasets: [v1/research/founders.csv, v1/research/vendor_prices.csv, lessons/C8/research_panel.parquet]
+brief: |
+  Tobias wants his first result taken apart, one trap at a time. Your workspace has `research_panel.parquet`,
+  `founders.csv`, `vendor_prices.csv` (the vendor's file: `date`, `ticker`, `close` in the listing currency, today's
+  companies only) and `pit.py`, whose `founder_state(panel, founders, dated_by="published_on")` is the reviewed join
+  from the Implement challenge (`dated_by="effective_on"` reproduces year-end dating). His note:
+
+  > The statistic is the plan's: on each formation date, the **Spearman** correlation between `founder_stake` and
+  > `next_return` across the **family companies** (stake above zero) that have a return; the mean of those monthly ICs;
+  > its t-statistic, the mean over $s/\sqrt{n}$ with $s$ the standard deviation of the monthly ICs (`ddof=1`) and $n$
+  > the number of months.
+  >
+  > **`stake_ic(frame)`**: `frame` has at least `date`, `founder_stake` and `next_return`, in any order, possibly with
+  > NaN. Return a Series of monthly ICs indexed by date, in date order, one per date that has at least two family
+  > companies with a return. Do not change what you are given.
+  >
+  > Then `FINDINGS`:
+  >
+  > - `"ic_vendor"`, `"ic_vendor_t"`: my test exactly as I ran it, on `vendor_prices.csv`. Keep only the month ends
+  >   (in each calendar month, the rows on the last date the file has in that month: this drops listing days); give
+  >   each row the **next** month end's close of the same ticker over its own, minus one (the SQL `LEAD` of A5.5); keep
+  >   the formation dates from 31 May 2021 to 30 September 2026; join the founder rows **by ticker** (tickers are never
+  >   reused here, as the security master guarantees) as of `effective_on`, the latest row that had become true by
+  >   the date. Then the same statistic, in listing currencies;
+  > - `"ic_trap"`, `"ic_trap_t"`: survivors only (`survivor` True), founder data dated by `effective_on`: my test, in
+  >   US dollars, on the firm's panel;
+  > - `"ic_survivors"`, `"ic_survivors_t"`: survivors only, point in time;
+  > - `"ic_look_ahead"`, `"ic_look_ahead_t"`: every company, dated by `effective_on`;
+  > - `"ic_clean"`, `"ic_clean_t"`: every company, point in time;
+  > - `"survivorship_effect"`: `ic_survivors` minus `ic_clean`; `"look_ahead_effect"`: `ic_look_ahead` minus `ic_clean`;
+  > - `"missing_companies"`: how many companies of the panel the vendor's file of today's companies leaves out;
+  > - `"clears_plan_hurdle"`: whether the clean t clears the plan's hurdle of 2.64 (six variations, two-sided, 5%);
+  > - `"explanation"`: a few sentences for Eleanor.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations** (30 words each at
+  > least), stating the vendor-file IC, the clean IC and the clean t, as your code computed them. T.H.
+
+  Your sentences are checked only for being there.
+acceptance:
+  - "`stake_ic` gives the monthly Spearman ICs among family companies on frames it has never seen"
+  - "The vendor file: about 0.017 (t about 2.9); survivors dated by `effective_on` in US dollars: about 0.018 (t about 3.1); point in time on every company: about 0.010 (t about 1.8)"
+  - "Survivorship adds about 0.003 and look-ahead about 0.005; 142 companies are missing from the vendor's file"
+  - "The clean result does not clear the plan's hurdle; `report.md` states the three figures beside its Limitations"
+hints:
+  - "First reproduce Tobias's number exactly, then change one thing at a time: the same statistic on the same panel, once with the survivors only and once with every company, once with each dating. Which comparison isolates which trap?"
+  - "Join once per dating with `founder_state`, then compute `stake_ic` on the whole frame and on `frame[frame[\"survivor\"]]`. Inside `stake_ic`: keep rows with a positive stake and a return, `groupby(\"date\")`, and `corr(..., method=\"spearman\")` within each date."
+  - "A helper that returns (mean, t) from a Series of ICs keeps the ten numbers consistent. For the vendor file, `groupby(date.dt.to_period(\"M\"))[\"date\"].transform(\"max\")` marks the month ends, `groupby(\"ticker\")[\"close\"].shift(-1)` is the next close, and `pd.merge_asof(..., by=\"ticker\")` on `effective_on` is year-end dating. The missing companies are the panel's companies whose `survivor` is False, counted once each."
+  - |
+    ```
+    stake_ic(frame):
+        family = rows with stake > 0 and a return
+        for each date in order: Spearman correlation of stake and return (if at least two rows)
+        return those as a Series indexed by date
+
+    for each dating in (effective_on, published_on):
+        joined = founder_state(panel, founders, dating)
+        for each universe in (survivors, everyone): ic = stake_ic(...); mean and t
+    ```
+  - |
+    ```python
+    def summary(ic):
+        return ic.mean(), ic.mean() / (ic.std(ddof=1) / len(ic) ** 0.5)
+    ```
+debrief: >-
+  Tobias's result, taken apart. On the vendor's file, as he ran it, the IC is 0.017 with a t of 2.9; on the firm's panel,
+  survivors with year-end dating give 0.018 with a t of 3.1, so the currency and the file were not the problem; on every
+  company, point in time, it is 0.010 with a t of 1.8. Survivorship alone adds about 0.003, because the 142 companies the
+  vendor deletes include a disproportionate share of founder-led failures; year-end dating alone adds about 0.005,
+  because it uses each year's stake months before the annual report. Together they account for the whole gap, and the
+  honest number does not clear the hurdle the plan set before anyone looked. That is the plan working, not failing.

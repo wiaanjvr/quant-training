@@ -1,0 +1,110 @@
+id: B5.9.master
+title: "Assessment: four sleeves, one bad day"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.copula_simulation, stat.copulas, stat.tail_dependence]
+revisits: [la.positive_definite, la.correlation_matrix, stat.correlated_sampling, prob.joint]
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+limits: {run_s: 40, check_s: 20, cpu_s: 120, wall_s: 150}
+brief: |
+  Ingrid's stress committee asks about the four cyclical sleeves together: financials, property, industrials and
+  consumer discretionary, each the equal-weighted average of its sector's six daily simple returns, held in equal
+  weights. Her note:
+
+  > I want to know how often all four have a terrible day at once, and what that does to the 99% value at risk,
+  > under a Gaussian copula and under a t copula, against what actually happened. How you build it is up to you;
+  > this is what it must do.
+  >
+  > **`simulate_sleeves(returns, nu, n_sims, rng)`**: `returns` is an (n, d) DataFrame or array of daily returns.
+  > Use the copula correlation from Kendall's tau ($\sin(\pi\tau/2)$); if that matrix is not positive definite,
+  > repair it as in B1.6 (eigenvalues below $10^{-8}$ raised to $10^{-8}$, the matrix rebuilt and rescaled to a unit
+  > diagonal). With `nu=None` simulate a Gaussian copula, otherwise a t copula with `nu` degrees of freedom. Give
+  > each column its own sleeve's returns as the marginal, through `np.quantile` of that sleeve at the simulated
+  > uniforms. Return an (n_sims, d) NumPy array of simulated daily returns, drawing only from `rng`.
+  >
+  > Do not change what you are given. Then `FINDINGS`, each simulation with 1,000,000 days and its own
+  > `np.random.default_rng(20261201)`:
+  >
+  > - `"nu"`: the t copula's degrees of freedom for the four sleeves by maximum likelihood (as in the Apply challenge);
+  > - `"crash_days_observed"`: days on which all four pseudo-observations are at or below 0.05;
+  > - `"crash_days_gaussian"` and `"crash_days_t"`: how many such days each copula implies over 782 days (a simulated
+  >   day counts when all four simulated returns are at or below their own sleeve's 5% quantile);
+  > - `"var99_historical"`, `"var99_gaussian"` and `"var99_t"`: the equal-weighted book's 99% value at risk, minus
+  >   its 1% quantile (`np.quantile`), from the actual days and from each simulation;
+  > - `"es99_historical"` and `"es99_t"`: the average loss on the days at or below that 1% quantile;
+  > - `"conclusion"`: a sentence or two for the committee.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "`simulate_sleeves` keeps each sleeve's own distribution, carries the copula's dependence (one shared chi-square per row for the t), and survives a correlation matrix that is not positive definite"
+  - "Four sleeves: nu about 5.7; all four in their worst 5% together on 8 days, against about 1.7 (Gaussian) and 3.1 (t) implied"
+  - "99% value at risk about 0.0270 historically, 0.0245 (Gaussian) and 0.0254 (t)"
+hints:
+  - "Three layers: a dependence structure estimated from ranks, a simulation of uniforms from it, and the marginals put back. Which layer decides how often all four crash together, and which decides how large each sleeve's crash is?"
+  - "Kendall correlations, a Cholesky factor (after the B1.6 repair if the smallest eigenvalue is too small), correlated normals, one chi-square per row for the t; uniforms through `stats.norm.cdf` or `stats.t.cdf`; then `np.quantile(sleeve_returns, uniforms[:, j])` column by column. The joint crash in a simulation compares each simulated column with its own sleeve's 5% quantile."
+  - |
+    ```
+    simulate_sleeves(returns, nu, n_sims, rng):
+        R = sin(pi tau / 2) for every pair;  if min eigenvalue < 1e-8: repair as in B1.6
+        z = standard normals (n_sims, d) @ cholesky(R).T
+        u = norm cdf(z) if nu is None else t cdf(z / sqrt(chi-square(nu, (n_sims, 1)) / nu), nu)
+        return column j = np.quantile(returns[:, j], u[:, j]) for each j
+
+    crash days = 782 x share of simulated rows with every column <= its sleeve's 5% quantile
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.tail_dependence
+    prompt: >-
+      All four sleeves had a worst-5% day together 8 times in three years. The Gaussian copula implies about 1.7 and
+      the t copula about 3.1. What should Ingrid tell the committee?
+    options:
+      - "That the t copula is accurate, because it is closer"
+      - "That both models understate how often the sleeves crash together; the t copula less badly. All eight days fell in stressed spells, when every correlation rose, and a single copula fitted to three years averages that away. Stress scenarios should be sized from those days, not from either model alone"
+      - "That eight days in three years is too few to say anything"
+      - "That the Gaussian copula should be kept because it is the industry standard"
+    answer: 1
+    explain: >-
+      Matching the rank correlation does not make a model match the joint tail. The t copula's shared factor puts
+      joint extremes back, but one structure for calm and crisis days alike cannot produce the crisis clustering
+      the data shows. A model is a tool for scenarios, not a replacement for looking at the days that happened.
+  - id: u2
+    type: mcq
+    concept: stat.copula_simulation
+    prompt: "The simulated books' 99% value at risk is about 2.45% (Gaussian) and 2.54% (t), against 2.70% historically. Which should go in the risk report?"
+    options:
+      - "The t copula's, because it is the best model"
+      - "None of them on its own as 'the' figure: the historical figure is one path's estimate, both simulations borrow the same empirical marginals and so cannot produce a sleeve loss worse than its worst day, and the models' gap to history is itself the finding. Report the range with its assumptions"
+      - "The lowest, to avoid alarming clients"
+      - "The highest, because value at risk is a worst case"
+    answer: 1
+    explain: >-
+      Value at risk is not a worst case, and a precise simulated number is not an accurate one. Empirical marginals
+      cap each sleeve at its own worst day, so the simulated tail is bounded by three years of history in every
+      coordinate. Lesson B5.8's fitted tails, put into the marginals, are the next improvement, and the boss's work.
+  - id: u3
+    type: mcq
+    concept: la.positive_definite
+    prompt: "Why must the Kendall-implied correlation matrix be checked before the Cholesky factor is taken?"
+    options:
+      - "It never needs checking: correlations estimated from data are always valid"
+      - "Each entry is converted from its own pair's tau, so the matrix as a whole need not be positive semi-definite; Cholesky then fails or, near the edge, amplifies noise. A small repair makes it usable, and should be reported because it changes the dependence slightly"
+      - "Because Kendall's tau can exceed one"
+      - "Because Cholesky only works for two assets"
+    answer: 1
+    explain: >-
+      A matrix assembled pair by pair (B1.6's stitched correlations, or sin(pi tau / 2) entry by entry) is not
+      guaranteed to be a correlation matrix of anything. Four sleeves gave a healthy matrix here; the hidden test
+      did not, and a stress run must not crash on the day the data is unusual.
+debrief: >-
+  Eight days in three years with all four cyclical sleeves in their worst 5% together. A Gaussian copula with the same
+  rank correlations implies fewer than two; a t copula with 5.7 degrees of freedom a little over three. The book's
+  99% value at risk is 2.70% on the actual days, about 2.45% from the Gaussian simulation and 2.54% from the t, and
+  its expected shortfall 3.89% against the t's 3.26%. The t copula narrows the gap, it does not close it: every joint
+  crash came in a stressed spell, and three years of one market cannot be one stable copula. Your simulation also
+  survives a broken correlation matrix, which matters on exactly the days when stress tests are run.

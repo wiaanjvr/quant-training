@@ -1,0 +1,62 @@
+id: C4.5.implement
+title: The frontier in closed form
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [port.mean_variance, port.efficient_frontier, port.capital_market_line]
+revisits: [la.linear_systems, la.inverse, la.conditioning, port.portfolio_variance]
+datasets: [v1/finance/fund_prices.csv, v1/finance/yield_curves.csv]
+brief: |
+  Naledi wants the three closed forms of the Understand tab as functions, solved the way B1.3 taught: with linear
+  solves, never an explicit inverse. `mu` is a Series of annual expected returns by asset, `cov` an annualised
+  covariance DataFrame labelled by asset (its order need not match `mu`'s), `rf` an annual risk-free rate. Portfolios
+  are fully invested and may hold short positions.
+
+  > **`min_variance_weights(cov)`**: the global minimum-variance weights, a Series indexed like `cov`.
+  >
+  > **`frontier_weights(mu, cov, target)`**: the minimum-variance weights with expected return `target`, a Series
+  > indexed like `mu`.
+  >
+  > **`tangency_weights(mu, cov, rf)`**: the tangency portfolio's weights, a Series indexed like `mu`. If the minimum-
+  > variance portfolio's expected return is not above `rf`, there is no tangency portfolio: raise `ValueError` with a
+  > reason.
+  >
+  > Use `np.linalg.solve` (not `inv` or `pinv`), and change nothing you are given. N.D.
+
+  Then print the four funds' minimum-variance and tangency weights, with the inputs of C4's definitions sheet: daily
+  NAV returns of MWEI, HAEF, SGBE and KGLD from `fund_prices.csv` (2023-11-02 to 2026-10-30), mean and sample
+  covariance times 252, and `rf` the mean of the USD `3M` yield from `yield_curves.csv` on the same dates.
+acceptance:
+  - "The minimum-variance weights make Sigma w the same for every asset; frontier weights hit the target exactly"
+  - "Tangency weights make Sigma w proportional to mu - rf, and raise ValueError when no tangency portfolio exists"
+  - "Weights are matched to assets by name; no explicit inverse"
+  - "The four funds: minimum variance about 13.5% MWEI and 79.8% SGBE; tangency about 66% MWEI, -48% HAEF, 136% SGBE, -54% KGLD"
+hints:
+  - "Each closed form is Sigma^-1 times a vector, scaled. Which vector for each portfolio, and how do you get Sigma^-1 v without inverting Sigma?"
+  - "`np.linalg.solve(cov, v)` returns Sigma^-1 v. Minimum variance: v = 1, scaled to sum to one. Frontier: combine Sigma^-1 1 and Sigma^-1 mu with lambda = (C - B m) / D and gamma = (A m - B) / D. Tangency: v = mu - rf, scaled to sum to one, and check B / A against rf first."
+  - "Align first: `cov = cov.loc[mu.index, mu.index]`. With a = solve(cov, ones) and b = solve(cov, mu): A = ones @ a, B = ones @ b, C = mu @ b, D = A C - B^2. The frontier weights are lambda a + gamma b."
+  - |
+    ```
+    frontier_weights(mu, cov, target):
+        align cov to mu's order
+        a = solve(cov, ones) ; b = solve(cov, mu)
+        A = sum(a) ; B = sum(b) ; C = mu . b ; D = A C - B^2
+        lambda = (C - B target) / D ; gamma = (A target - B) / D
+        return lambda a + gamma b, labelled by mu's index
+
+    tangency_weights(mu, cov, rf):
+        if B / A <= rf: raise ValueError
+        x = solve(cov, mu - rf) ; return x / sum(x)
+    ```
+  - |
+    ```python
+    def min_variance_weights(cov):
+        x = np.linalg.solve(cov.to_numpy(), np.ones(len(cov)))
+        return pd.Series(x / x.sum(), index=cov.index)
+    ```
+debrief: >-
+  Three solves and some scaling, and the whole of Markowitz's frontier follows. Two habits in your code matter more
+  than the formulas. Solving instead of inverting keeps the digits that an ill-conditioned covariance matrix would
+  otherwise destroy. And refusing to return tangency weights when the minimum-variance return is below the risk-free
+  rate stops the firm reporting the worst portfolio on the frontier as its best: on these inputs the margin is half a
+  point, well inside the uncertainty of the means.

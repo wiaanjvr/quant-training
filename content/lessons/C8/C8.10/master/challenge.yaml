@@ -1,0 +1,106 @@
+id: C8.10.master
+title: "Assessment: could we have known?"
+datasets: [v1/market/index.csv, v1/market/regimes.csv, v1/finance/yield_curves.csv, v1/environments/bear_market.csv, v1/environments/calm_bull_market.csv, v1/environments/high_volatility_market.csv, v1/environments/regime_change_market.csv, v1/environments/rate_shock_market.csv, v1/environments/liquidity_crisis_market.csv]
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [qr.regime_caveats, qr.regime_indicators, qr.regime_conditional]
+revisits: [port.correlation_instability, prob.conditional, qr.momentum_crashes, qr.backtest_engine]
+brief: |
+  Ingrid's question for the risk committee: could the firm have known, at the time, which kind of market it was in? One
+  market is one history, so she wants the firm's flag (the reviewed `regime_indicators`, with its default windows and
+  limit, set once and not searched) tested on the firm's market and on the six alternative histories in
+  `v1/environments`, each of which carries its own hindsight labels (`<name>_market.csv`: `date`, `regime`, `index`).
+  Your workspace has those files, `index.csv`, `regimes.csv`, `yield_curves.csv`, `engine.py` and `regimes.py`. Her
+  note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`detection_lags(flags, labels)`**: `flags` is a Series of 0/1 indexed by date; `labels` a Series of regime names
+  > indexed by date, perhaps out of order and starting earlier than the flags. A **stress spell** is a run of
+  > consecutive dates (in date order) labelled `bear` or `high_volatility`; a bear spell that runs straight into a
+  > high-volatility one is a single spell. For each spell that starts on or after the first date of `flags`, in order,
+  > return a row with `start` and `end` (its first and last dates), `days` (its number of dates) and `lag` (the number of
+  > dates from its start to the first flagged date within it: 0 if flagged on its first day, NaN if never flagged
+  > within it). Do not change the inputs.
+  >
+  > Then `FINDINGS`, over the seven markets (the firm's and the six environments, each with its own index, labels and
+  > flags):
+  >
+  > - `"spells"`, `"median_lag"`, `"max_lag"`, `"undetected"`: the spells of all seven pooled, the median and largest
+  >   lag, and how many were never flagged;
+  > - `"false_alarm_share"`: over all seven markets' flagged dates pooled, the share not labelled stress;
+  > - `"switch_better_sharpe"`, `"switch_smaller_drawdown"`: on how many of the seven markets the Apply challenge's
+  >   switching (cash after a flagged close) had a higher Sharpe ratio, and a smaller maximum drawdown, than holding the
+  >   index, both through the engine from the day after the first flag date with cash at the same-date USD 3M yield /
+  >   252;
+  > - `"regime_known_at_the_time"`: whether the firm could have known which regime it was in at the time;
+  > - `"explanation"`: for the risk committee.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations** (30 words each at
+  > least), stating the median and largest lag, the false alarm share and the number of markets where switching improved
+  > the Sharpe ratio. I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your sentences are
+  checked only for being there.
+acceptance:
+  - "Seven spells start after the flags exist; every one is flagged, with a median lag of 1 day and at most 11"
+  - "About 0.351 of flagged days are not stress days by the labels"
+  - "Switching has the higher Sharpe ratio on 5 of the 7 markets and the smaller drawdown on all 7"
+  - "`detection_lags` leaves out spells that began earlier, joins adjacent stress labels and reports NaN for a missed spell; the verdict and `report.md` follow from the evidence"
+hints:
+  - "Being right about a storm a day late and being right about it at all are different claims, and both have to be set against how often the flag was raised when nothing was wrong."
+  - "Sort the labels, mark the stress days, and number the runs where the mark changes (`(mark != mark.shift()).cumsum()`); each run of marked days is a spell. The lag is the position of the first 1 in the flags between its start and end."
+  - "Loop over the seven markets with the same code: flags from `regime_indicators(levels)`, the lags table, the flagged and labelled days for the pooled false-alarm share, and the two engine runs. `pd.concat` the lags tables and take `median()` and `max()` of the lag column."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.regime_caveats
+    prompt: "What should Ingrid tell the risk committee?"
+    options:
+      - "That the firm's flag identifies regimes reliably: it caught every stress spell within days"
+      - "That a flag built from trailing volatility and trend caught every stress spell that began while it existed, usually within a day or two, but a third of the days it was raised were not stress days, and on the firm's own market most were not. It never told the firm which regime it was in: the labels exist only afterwards. Used to cut exposure it reduced the worst falls in all seven markets and cost returns in the calm ones"
+      - "That regimes cannot be identified at all"
+      - "That the firm should switch to cash whenever the flag is up"
+    answer: 1
+    explain: >-
+      Regime identification at the time is a trade-off between speed and false alarms, judged against labels that only
+      hindsight can draw. Saying so, with the rates, is more useful to a risk committee than either 'it works' or 'it
+      cannot be done'.
+  - id: u2
+    type: mcq
+    concept: qr.regime_indicators
+    prompt: >-
+      A colleague proposes lowering the volatility limit until the flag never misses a stress day on the firm's market,
+      and reporting that. What is wrong with that?
+    options:
+      - "Nothing: a flag that never misses is the goal"
+      - "Tuning the limit on the same labels it is judged against is a search on one history: the flag would be raised more often, its false alarms would grow, and its record on this market would overstate what it would do on the next. The environments, where the limit was not tuned, are the fairer test"
+      - "The volatility limit should be raised instead"
+      - "A lower limit would introduce look-ahead"
+    answer: 1
+    explain: >-
+      Every parameter chosen after looking at the answer is a hidden test (C8.1, C8.11). A flag tuned to its own history
+      fits that history; the firm fixed its windows and limit in advance for exactly this reason.
+  - id: u3
+    type: mcq
+    concept: qr.regime_conditional
+    prompt: >-
+      By the hindsight labels the index lost at a rate of about 75% a year in the bear spells. A colleague concludes that
+      avoiding bear markets would have added that much. What is the better reading?
+    options:
+      - "Agree: the labels show what was lost"
+      - "The labels are drawn with knowledge of the whole path, so returns grouped by them include the very moves that defined them; a flag the firm could have raised caught spells a day or more late, was often wrong, and in the Apply challenge did not pick out worse days. The gain from avoiding labelled bear markets is a hindsight number, not an achievable one"
+      - "The figure should be divided by the number of bear spells"
+      - "The colleague should use calm markets instead"
+    answer: 1
+    explain: >-
+      Conditioning on a hindsight label mixes the definition with the outcome. Regime-conditional performance is useful
+      for understanding a strategy, never as an estimate of what a timing rule would have earned.
+debrief: >-
+  Ingrid has an honest answer for the risk committee. The firm's flag, fixed in advance, caught all seven stress spells
+  that began while it existed on the firm's market and six other histories, with a median lag of one day and at most
+  eleven. But 35% of the days it was raised were not stress days, and it never told the firm the regime: the labels are
+  drawn afterwards. Cutting exposure on the flag reduced the worst fall on all seven markets and improved the Sharpe
+  ratio on five, at the cost of returns in the calm ones. Your `detection_lags` handled spells that began early,
+  adjacent labels and a missed spell it had never seen.

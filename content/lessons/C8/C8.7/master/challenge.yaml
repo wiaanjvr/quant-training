@@ -1,0 +1,111 @@
+id: C8.7.master
+title: "Assessment: how big can it get?"
+datasets: [lessons/C8/signal_panel.parquet, lessons/C8/liquidity.parquet]
+type: research
+brief_mode: open
+npc: naledi
+concepts: [qr.slippage, qr.net_of_cost, qr.cost_models]
+revisits: [qr.signal_decay, fin.liquidity, fin.trading_costs, qr.backtest_metrics]
+brief: |
+  The firm's direct-equity sleeve is USD 250 million; the family accounts that might hold a strategy on their own are
+  USD 10 to 25 million. Naledi wants to know how large the value-and-reversal portfolio and the founder portfolio could
+  each be before trading uses up their edge, and what a liquidity crisis would do. Your workspace has
+  `signal_panel.parquet` (the research panel with the founder `score`), `liquidity.parquet`, `engine.py`, `costs.py`
+  and `strategies.py` (the reviewed `founder_targets(panel)`, `benchmark_targets(panel)` and
+  `value_reversal_targets(panel, returns)`, each returning `date`, `company_id`, `weight`). Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`capacity(gross_active, trades, liquidity, commission_bps=3.0, impact_coef=0.5)`**: `gross_active` is a
+  > strategy's annual gross active return $G$; `trades` has `date` (the formation date that decided the trade),
+  > `company_id` and `trade` (the signed change in weight). With the firm's cost model, the yearly cost at a size of
+  > $A$ USD millions splits into a part that does not depend on size and a part that grows with $\sqrt A$:
+  >
+  > - `"fixed"`: $F = 12 \times$ the mean over the distinct dates in `trades` of $\sum |\text{trade}|\,(\text{commission} + \tfrac12\text{spread}) / 10^4$;
+  > - `"impact"`: $k = 12 \times$ the same mean of $\sum |\text{trade}|^{1.5}\, Y \sigma_d / \sqrt{\text{ADV}}$, so that the
+  >   impact a year at size $A$ is $k\sqrt A$;
+  > - `"capacity_usd_m"`: the size at which nothing is left, $\big((G - F)/k\big)^2$, or 0.0 when $G \le F$.
+  >
+  > Each trade meets the liquidity row of its own date and company; trades of zero, and trades with no liquidity row
+  > (a company no longer listed), cost nothing. Do not change what you are given.
+  >
+  > For each strategy, take $G$ and the trades from a gross monthly run of the engine over the months it holds
+  > positions (as in the Apply challenge), against the equal-weighted benchmark. The net active return at size $A$ is
+  > $G - F - k\sqrt A$. Then `FINDINGS`:
+  >
+  > - `"vr_capacity"`, `"vr_net_25"`, `"vr_net_250"`: the value-and-reversal portfolio's capacity, and its net active
+  >   return at USD 25m and USD 250m;
+  > - `"founder_capacity"`, `"founder_net_250"`: the founder portfolio's;
+  > - `"vr_fixed_crisis"`, `"vr_impact_crisis"`, `"vr_capacity_crisis"`: the value-and-reversal portfolio's fixed
+  >   costs, impact coefficient and capacity with every spread five times wider and every ADV at 40% of normal, as in
+  >   the liquidity crisis of `v1/environments`;
+  > - `"run_in_sleeve"`: whether either strategy should go into the USD 250m sleeve;
+  > - `"explanation"`: what I can tell the investment committee.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Capacity** and **Limitations** (30 words each at
+  > least), stating both capacities, the value-and-reversal net active return at USD 250m and its fixed costs in the
+  > crisis. N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your sentences are
+  checked only for being there.
+acceptance:
+  - "Value and reversal: G about 0.040, fixed costs about 0.0175 a year, capacity about USD 27.6m; net about +0.001 a year at USD 25m and -0.045 at USD 250m"
+  - "Founder: capacity about USD 12.5m, net about -0.009 a year at USD 250m"
+  - "In the crisis the fixed costs alone, about 0.070 a year, exceed the edge: capacity 0"
+  - "`capacity` matches the firm's model on trades it has never seen; the verdict and `report.md` follow from the evidence"
+hints:
+  - "Costs come in two kinds: those paid per unit traded whatever the size, and impact, whose rate grows with the size of each order. Write the year's cost as a function of the portfolio's size, and ask where it meets the gross edge."
+  - "Impact on one trade is |trade| x Y x daily_vol x sqrt(|trade| x A / ADV) of the portfolio, which is sqrt(A) times |trade|^1.5 x Y x daily_vol / sqrt(ADV): sum that over each date's trades, average over dates and multiply by 12 to get k. The fixed part is the same sum without the square root."
+  - "Merge the nonzero trades with the liquidity table on (date, company_id), count the distinct dates first, and divide the sums by that count. For the crisis, a copy of the liquidity table with `spread_bps` times 5 and `adv_usd_m` times 0.4. Reuse the Apply challenge's way of turning the engine's trades into a table dated by decision date."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.slippage
+    prompt: "What should Naledi tell the investment committee?"
+    options:
+      - "That the value-and-reversal portfolio earns 4% a year and should go into the sleeve"
+      - "That neither strategy fits the USD 250m sleeve: the value-and-reversal portfolio's 4% gross edge is used up at about USD 28m, and at USD 250m it would trail its benchmark by about 4.5% a year; the founder portfolio trades far less but has almost no edge to spend. In a liquidity crisis the first would cost more to trade than it earns at any size"
+      - "That the founder portfolio is better because it trades less"
+      - "That the costs are uncertain, so they should be ignored"
+    answer: 1
+    explain: >-
+      Capacity combines the edge, the turnover and the liquidity of what is traded. A large gross edge in a fast signal
+      and a slow signal with no edge both end with little room. The committee needs the size at which each stops
+      paying, not the gross figure.
+  - id: u2
+    type: mcq
+    concept: qr.net_of_cost
+    prompt: >-
+      A colleague notes that at USD 25m the value-and-reversal portfolio still beats its benchmark after costs, by about
+      0.1% a year, and proposes it for one family's account. What is the better reading?
+    options:
+      - "Agree: any positive net return justifies the strategy"
+      - "The net figure is a gross edge with a t of about 2.4, found after looking at earlier results, minus modelled costs that are themselves an assumption. A margin of 0.1% a year is far inside the uncertainty of every term, and a month of crisis spreads would wipe it out. It is not evidence that the account would gain"
+      - "The colleague is right but should use USD 27m to be safe"
+      - "Net returns at small sizes are always reliable"
+    answer: 1
+    explain: >-
+      A difference between two uncertain numbers is more uncertain than either. Near capacity the net return is a
+      small number made of large ones, and the gross edge itself is exploratory. A cost model narrows the gap between
+      paper and practice; it does not make a backtest a forecast.
+  - id: u3
+    type: mcq
+    concept: qr.cost_models
+    prompt: "Why does the crisis wipe out the value-and-reversal portfolio's capacity entirely, rather than just reducing it?"
+    options:
+      - "Because impact is larger in a crisis"
+      - "Because spreads are paid on every unit traded whatever the size: five times wider spreads raise the fixed costs from about 1.75% to about 7% a year, above the 4% gross edge, so there is no size, however small, at which the strategy covers its costs"
+      - "Because volumes fall to zero"
+      - "Because the square-root law stops holding"
+    answer: 1
+    explain: >-
+      Capacity needs G above F. Impact can always be made small by trading small; the half spread cannot. When the fixed
+      part alone exceeds the edge, no size works. For a reversal strategy that buys what others are selling, the crisis
+      is exactly when it would want to trade.
+debrief: >-
+  Naledi has the sizes. The value-and-reversal portfolio's 4.0% gross edge pays fixed costs of 1.75% a year and impact
+  that grows with the square root of size: its capacity is about USD 27.6m, it would keep about 0.1% a year at USD 25m,
+  and at USD 250m it would trail its benchmark by about 4.5% a year. The founder portfolio trades a ninth as much but
+  has a gross edge of only 0.5%: its capacity is about USD 12.5m. With crisis spreads the first strategy's fixed costs
+  alone, about 7% a year, exceed its edge: no size works. Your `capacity` matched the firm's model on trades it had
+  never seen. Neither strategy goes into the sleeve, and the reason is arithmetic, not opinion.

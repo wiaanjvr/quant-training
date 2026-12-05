@@ -1,0 +1,101 @@
+id: C7.3.master
+title: "Assessment: where on the curve"
+type: research
+brief_mode: open
+npc: tobias
+concepts: [fi.key_rate_duration, fi.curve_shapes, fi.bootstrapping, fi.spot_forward_rates]
+revisits: [fi.modified_duration, fi.bond_pricing, calc.numerical_diff]
+datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+limits: {check_s: 8}
+brief: |
+  Tobias's two dollar portfolios, worth about USD 2 million each on 30 October 2026, are the reason for this
+  lesson: the **bullet**, USD 2,000,000 face of the 2034 Treasury (VHB035), and the **barbell**, USD 1,430,000
+  face of the 2029 Treasury (VHB033) and USD 555,000 of the 2056 Treasury (VHB038).
+
+  > I want every portfolio's exposure to each part of the curve, and the effect of any curve move. Build it how you
+  > like on your curve; I will test it on bonds, curves and moves you have not seen.
+  >
+  > **`key_rate_durations(coupon_rate, coupons_per_year, maturity, settle, quotes, currency)`**: a dict from each of
+  > the seven quotes (`"3M"` to `"30Y"`) to the bond's key-rate duration: bump that quote alone by plus and minus one
+  > basis point, rebuild the whole curve each time, reprice the bond off it, and take
+  > `-(P_up - P_down) / (2 * P * 0.0001)`, with P its price off the curve built from `quotes`.
+  >
+  > **`portfolio_change(holdings, bonds, settle, quotes, currency, shifts)`**: `holdings` maps `bond_id` to face;
+  > `shifts` maps some tenors to changes in their quotes (missing tenors do not move). The proportional change in
+  > the holdings' value, every bond priced off the curve, from the curve built on `quotes` to the curve built on the
+  > shifted quotes.
+  >
+  > Then `FINDINGS` for the two portfolios on 30 October 2026: `"bullet_duration"` and `"barbell_duration"` (the
+  > sums of their key-rate durations, each portfolio's figures weighting its bonds by their value off the curve),
+  > `"bullet_krd_30y"` and `"barbell_krd_30y"`, `"bullet_steepener"` and `"barbell_steepener"` (`portfolio_change`
+  > under my steepener: 1Y and 2Y down 40 bp, 5Y down 20 bp, 30Y up 60 bp, the rest unchanged),
+  > `"since_march_gap"` (the barbell's proportional change minus the bullet's, from the dollar curve of 31 March
+  > 2026 to today's, both portfolios priced off each curve for settlement today) and `"explanation"` (two or three
+  > sentences on why the portfolios behave as they do).
+  >
+  > T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation
+  is checked only for being there.
+acceptance:
+  - "Both portfolios' key-rate durations sum to about 6.44; only the barbell has a 30Y figure (about 4.70)"
+  - "Under the steepener the bullet gains about 0.66% and the barbell loses about 2.09%"
+  - "Since 31 March the two moved within 0.03% of each other"
+  - "On hidden bonds the key-rate durations add up to the sensitivity to a parallel move of every quote"
+hints:
+  - "A key-rate duration is a duration with respect to one quote. What has to happen to the whole curve when one quote moves, and how does the bond's price learn about it?"
+  - "Your Implement already turns a quotes dict into a curve and a bond into a price off it. Copy the dict, add or subtract 0.0001 at one tenor, rebuild, reprice; repeat for each tenor. For a portfolio, value-weight the bonds' figures, or bump the whole portfolio's value directly: the two agree."
+  - "Write one helper that prices a set of holdings off the curve built from any quotes. Then key-rate durations are two calls per quote, portfolio_change is two calls in total, and the gap since March is the two portfolios' value on today's curve over their value on March's, minus one, subtracted. Look at which quotes each portfolio's key-rate durations sit on before you write the explanation."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fi.key_rate_duration
+    prompt: >-
+      Since 31 March the barbell and the bullet lost almost exactly the same, 2.2%. Naledi concludes that the
+      key-rate analysis was a lot of work for nothing. What is wrong with her conclusion?
+    options:
+      - "Nothing: the portfolios are equivalent"
+      - "One move is one draw: since March the 2-year quote rose 8 bp and the 30-year 42, and the barbell's two exposures happened to add up to the bullet's middle; under a steepener the same portfolios differ by almost three points, and the key-rate durations say in advance which moves would separate them"
+      - "The March curve was built wrongly"
+      - "Key-rate durations only matter for euro bonds"
+    answer: 1
+    explain: >-
+      A realised outcome that looks the same does not mean the risks are the same. The key-rate profile describes
+      every possible move, not the one that happened; two portfolios with identical durations and different
+      profiles will part company whenever the curve twists.
+  - id: u2
+    type: mcq
+    concept: fi.key_rate_duration
+    prompt: "Why does the bullet's key-rate durations sum (6.44) differ slightly from its own modified duration (6.41)?"
+    options:
+      - "Because one of them is wrong"
+      - "They answer different questions: the sum is the sensitivity to every quote moving one basis point and the curve being rebuilt, while modified duration moves the bond's own yield; a parallel move of par quotes is not exactly a parallel move of one bond's yield"
+      - "Because the 3M and 6M quotes are ignored"
+      - "Because key-rate durations use continuous compounding"
+    answer: 1
+    explain: >-
+      Shifting every par yield by one basis point shifts zero rates by slightly different amounts at different
+      maturities, and the bond's own yield by an amount close to, but not exactly, one basis point. Both numbers
+      are correct answers to their own question.
+  - id: u3
+    type: mcq
+    concept: fi.curve_shapes
+    prompt: >-
+      A colleague proposes switching the families from bullets to barbells "because barbells are more convex, so they
+      do better whatever happens". What should you say?
+    options:
+      - "Agree: higher convexity always wins"
+      - "The extra convexity is real (a one-point parallel rise costs the barbell 5.9% against the bullet's 6.2%) but it is not free: the barbell carries a large exposure to 30-year yields, and a steepener of the size in Tobias's scenario costs it almost three points more than the bullet; whether to hold it is a view on the curve, not a free improvement"
+      - "Disagree: barbells are always worse"
+      - "It makes no difference because their durations match"
+    answer: 1
+    explain: >-
+      Convexity helps in large parallel moves, and markets usually charge for it through a lower yield. The barbell
+      also concentrates exposure at the long end. Choosing between them is choosing which curve moves the family is
+      exposed to; a clean comparison on one scenario is not evidence that one is better in all of them.
+debrief: >-
+  The two portfolios are the same size and the same duration, and they are different bets. The barbell has 4.70 of
+  its 6.44 years at the 30-year quote and the bullet none; Tobias's steepener costs the barbell 2.09% while the
+  bullet gains 0.66%. Since March they fell together, and your key-rate durations explain why that was a
+  coincidence of the move rather than a property of the portfolios. On hidden bonds your figures added up to the
+  parallel sensitivity, which is the check that a key-rate system is wired correctly.

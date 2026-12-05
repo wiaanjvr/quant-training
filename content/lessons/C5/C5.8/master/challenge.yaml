@@ -1,0 +1,98 @@
+id: C5.8.master
+title: "Assessment: evidence that is not one history"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.rebalancing_simulation, opt.no_trade_region, opt.calendar_threshold]
+revisits: [stat.block_bootstrap, opt.cost_aware_objective, port.weight_drift, se.reproducibility]
+datasets: [v1/finance/fund_prices.csv, v1/environments/regime_change_prices.parquet]
+limits: {check_s: 60, run_s: 60, cpu_s: 150, wall_s: 180}
+brief: |
+  The committee's objection to the Apply's table is fair: it is one three-year history, in which equities rose
+  steadily. Before the firm adopts a policy, Naledi wants the same comparison over many histories the funds could
+  equally have produced, and a short report the committee can read. Base currency USD; the `balanced` model (MWEI
+  0.55, SGBE 0.35, KGLD 0.10), daily NAV returns from `fund_prices.csv`, 10 bp; the simulation rules and measures of the
+  Implement challenge. Her note:
+
+  > **`bootstrap_evidence(returns, targets, policies, cost_bps, n_paths, rng, block=21, delta=4.0)`**: make `n_paths`
+  > histories by C4.5's circular block bootstrap of the returns: for each, draw $\lceil n/\text{block}\rceil$ starting
+  > rows uniformly from all $n$ rows, take `block` consecutive rows from each start (wrapping from the last row to the
+  > first), join them and keep the first $n$; rows stay whole, and each history keeps the original dates, so calendar
+  > rebalances fall on the same days. Draw only from `rng`. Simulate every policy on every history and return a
+  > DataFrame indexed by the policies' names, in the dict's order, with columns `"cost"` and `"tracking_error"` (their
+  > means over the histories), `"te_95"` (the 95th percentile of the histories' tracking errors, `np.percentile`'s
+  > default) and `"loss"` (the mean over the histories of cost + $\tfrac{\delta}{2}\,\text{TE}^2$). Change nothing you are
+  > given.
+  >
+  > Then, for the balanced model with `"monthly"`, `"quarterly"`, `"band 2% to edge"` and `"band 5% to edge"` (the
+  > Apply's definitions), 100 histories and `rng=np.random.default_rng(20261202)`:
+  > - `FINDINGS` with `"monthly_cost"`, `"edge5_te"` and `"edge5_te95"` (from your evidence), `"history_edge5_te"` (the
+  >   5% band's tracking error on the actual history), `"preferred"` (the policy with the lowest mean loss in your
+  >   evidence) and `"advice"` (two or three sentences);
+  > - `report.md`, with sections headed **Question**, **Method**, **Results** and **Limitations** (at least 30 words
+  >   each), stating the monthly policy's mean cost and the 5% band's 95th-percentile tracking error as decimals or
+  >   percentages (not basis points), written from your computed values.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there. Simulating 100 histories under four policies runs your simulator 400 times; keep it
+  quick.
+acceptance:
+  - "The evidence's means and percentiles agree, within sampling error, with what 20,000 histories give, on the funds and on a market the code never saw"
+  - "Monthly costs about 0.027% a year on average; the 5% band to its edge tracks within about 0.58% on average and about 0.74% in the worst twentieth of histories, against 0.47% on the actual history"
+  - "The report has its four sections and states its figures as computed"
+hints:
+  - "Two loops: over histories, and inside each over policies, reusing the Implement's simulator. What must a resampled history keep from the original, so that a monthly policy still rebalances at month ends and the funds still move together?"
+  - "Block starts: `rng.integers(0, n, -(-n // block))`; rows `(starts[:, None] + np.arange(block)).ravel() % n`, the first n of them; the history is `pd.DataFrame(R[rows], index=returns.index, columns=returns.columns)`. Collect each policy's cost and tracking error per history in lists, then take means, `np.percentile(te, 95)` and the mean of cost + delta / 2 x te ** 2."
+  - "The report: write it with an f-string from FINDINGS so the figures cannot disagree. For the limitations, think about what a block bootstrap of three years can and cannot produce: regimes it never saw, costs that change in a crisis, and a criterion that prices drift with a single delta."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.rebalancing_simulation
+    prompt: >-
+      On the actual history the 5% band to its edge tracked within 0.47%; across bootstrap histories its mean is about
+      0.58% and its 95th percentile about 0.74%. What does that say?
+    options:
+      - "That the bootstrap is biased upwards"
+      - "That the actual history was a fairly calm draw for this policy: histories built from the same three years, in other orders, let the portfolio drift further. A policy chosen on one history should be judged on the spread of histories it could have met, and even that spread is bounded by the three years it was resampled from"
+      - "That the band will drift by 0.74% next year"
+      - "That the band should be 7.4%"
+    answer: 1
+    explain: >-
+      Reordering blocks of the same days produces trends and reversals the original did not have, and the band's
+      tracking error responds. The bootstrap describes variability within the regime the data came from; a crisis worse
+      than any in the three years cannot appear in it.
+  - id: u2
+    type: mcq
+    concept: opt.no_trade_region
+    prompt: "Why does trading only to the edge of the band cost so much less than trading back to the target, for nearly the same protection?"
+    options:
+      - "Because edge trades are exempt from costs"
+      - "With proportional costs, every unit traded costs the same, and the protection comes from stopping the drift, not from undoing it: trading to the edge stops it with the smallest trade, while trading to the target pays to undo drift that the client may never have needed undone. That is the no-trade region"
+      - "Because the edge is closer to the target"
+      - "Because it trades less often"
+    answer: 1
+    explain: >-
+      Under proportional costs the optimal policy (Constantinides; Leland) is a no-trade region whose boundary you trade
+      back to. It trades more often than a band traded to the target, in smaller amounts, and its turnover is a fraction.
+      With fixed costs per trade the answer changes, and a jump part-way back becomes optimal.
+  - id: u3
+    type: mcq
+    concept: opt.calendar_threshold
+    prompt: "A committee member reads the evidence as showing that the 5% band will save clients money. What is the accurate statement?"
+    options:
+      - "Agree: it has the lowest loss"
+      - "It shows that, on the firm's cost assumptions and on histories resampled from three years, a 5% band traded to its edge spends less on trading for a modest increase in drift. Its savings are a few basis points a year on these funds; it says nothing about returns, which no rebalancing rule can promise"
+      - "Disagree: monthly rebalancing earns more"
+      - "It shows that rebalancing does not matter"
+    answer: 1
+    explain: >-
+      The evidence is about the costs and risks of a rule, measured on simulated histories. The cost saving is real but
+      small for cheap funds, and the drift it allows is risk the client did not choose. Neither is a forecast of return.
+debrief: >-
+  Over 100 histories resampled from the funds' three years, monthly rebalancing costs about 0.027% a year and holds the
+  balanced model within about 0.25% of its targets; a 5% band traded only to its edge costs under 0.005% and drifts to
+  about 0.58% on average, 0.74% in a bad twentieth of histories. The actual history, at 0.47%, was a calm draw for the
+  band. Priced by the tracking utility, the edge band has the lowest loss, and the report says what the evidence cannot
+  reach: regimes the three years never saw, costs that rise in a crisis, and returns, which no policy promises.

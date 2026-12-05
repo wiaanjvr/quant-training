@@ -1,0 +1,64 @@
+id: C6.2.apply
+title: Camille's table
+type: data
+brief_mode: specified
+npc: camille
+concepts: [risk.max_drawdown, risk.drawdown_distribution]
+revisits: [fin.drawdown, ds.numpy_vectorisation]
+datasets: [v1/environments/bear_market.csv]
+brief: |
+  Camille wants one table she can put in front of any client, for any set of portfolios, and a sentence she can
+  stand behind.
+
+  > **`drawdown_report(values)`**: `values` is a DataFrame of portfolio values indexed by business date, one column per
+  > portfolio; a column may begin with missing values (a later launch) and has none after its first value. Return a
+  > DataFrame with one row per portfolio, indexed by the column names in the same order, and the columns:
+  > - `max_drawdown`: the deepest drawdown, a negative decimal (0.0 if it never falls);
+  > - `peak`, `trough`, `recovery`: the dates of the deepest episode (the first, if two are equally deep), with
+  >   `recovery` NaT if it has not recovered, and all three NaT for a portfolio that never falls;
+  > - `days_under_water`: that episode's time under water, recovery − peak in business days, or last date − peak if it
+  >   is still under water; 0 if it never falls;
+  > - `longest_days`: the longest time under water of **any** episode, counted the same way;
+  > - `current_drawdown`: the drawdown on the last date, and `under_water`: whether it is below zero.
+  >
+  > Dates and durations follow the C6 sheet: running peak from the first value, recovery the first date back at or
+  > above the peak, durations in rows. Do not change `values`.
+  >
+  > Then, for the five model portfolios (`model_values.csv`), give me `FINDINGS`: `"growth_days"` and
+  > `"cautious_days"` (each one's `days_under_water`), `"longest"` (the model with the largest `longest_days`),
+  > `"under_water_now"` (how many of the five are under water on 30 October 2026), `"growth_current"` (Growth's
+  > current drawdown), and `"headline"`, what client reports should lead with: one of `"volatility"`,
+  > `"maximum drawdown"` or `"maximum drawdown with time under water"`.
+  >
+  > C.L.
+acceptance:
+  - "Growth: -18.29% from 2024-01-02, trough 2025-01-14, recovered 2025-09-26, 453 business days"
+  - "Cautious: only -5.63% but 275 business days under water"
+  - "Portfolios that never fall, launch late or never recover are reported correctly"
+  - "FINDINGS reproduce the table"
+hints:
+  - "Each row is the same small analysis on one column: its drawdown series, its episodes, then the deepest and the longest of them. What is the deepest episode's peak when two episodes are equally deep, and what does an unrecovered episode count as its duration?"
+  - "Loop over the columns; for each, drop the missing values, compute `v / v.cummax() - 1`, and find the runs below zero (your Implement code does this). Pick the deepest with the minimum depth (first if tied) and the longest with the maximum duration. Build the rows as dicts and make a DataFrame with `index=values.columns`."
+  - "For a column that never falls, every date is at its peak: max_drawdown 0.0, dates NaT, both durations 0. `current_drawdown` is the last value of the drawdown series; `under_water` is it below zero."
+  - |
+    ```
+    for each column:
+        v = column without missing values;  dd = v / running max - 1
+        episodes = runs of dd < 0 with peak, trough, recovery and duration (ongoing: last - peak)
+        if none: row of zeros and NaT
+        else: deepest = episode with the lowest trough value (first if tied); longest = max duration
+        row: max_drawdown, deepest's dates and duration, longest, dd at the last date, dd at the last date < 0
+    ```
+  - |
+    ```python
+    def drawdown_series(column):
+        v = column.dropna()
+        return v / v.cummax() - 1
+    ```
+debrief: >-
+  The table says what Camille's clients feel. Growth fell 18.29% and needed 453 business days, about 21 months, to get
+  back; Cautious fell only 5.63% and still spent 275 business days under water; all five models are below an earlier
+  peak today, Growth by 6.42%. Leading with maximum drawdown and time under water answers the question clients
+  actually ring about. The honest footnote is that these are one history's figures: a portfolio launched in February,
+  like Income, has a worst fall of nine months, and the next three years can be deeper, which is what the simulated
+  outlook in the assessment puts a scale on.

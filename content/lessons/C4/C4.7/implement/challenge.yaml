@@ -1,0 +1,75 @@
+id: C4.7.implement
+title: The firm's CAPM regression
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [port.beta_estimation, port.alpha]
+revisits: [stat.ols, stat.coefficient_inference, stat.heteroscedasticity, stat.p_values]
+datasets: [v1/finance/fund_prices.csv, v1/market/index.csv, v1/finance/yield_curves.csv]
+brief: |
+  Before Corvid, Naledi wants the firm's own CAPM regression, the one every later report will call. Her
+  specification:
+
+  > **`daily_risk_free(curves, currency)`**: `curves` is `yield_curves.csv` as read with `date` parsed. Return a
+  > Series indexed by date (sorted): the `3M` yield of `currency` on each date divided by 252, the firm's daily
+  > risk-free return for a return dated that same day.
+  >
+  > **`capm(asset_returns, market_returns, risk_free)`**: three Series of daily simple returns indexed by date. They
+  > may cover different dates and may contain NaN; use only the dates on which all three have a value. Regress the
+  > asset's excess returns on the market's excess returns, with an intercept, by least squares, and return a dict:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"alpha"` | the intercept times 252 (Jensen's alpha, a year) |
+  > | `"alpha_se"` | White's (HC0) standard error of the intercept, times 252 |
+  > | `"alpha_t"` | the intercept over its White standard error |
+  > | `"alpha_p"` | the two-sided p-value of `alpha_t` on a t distribution with n - 2 degrees of freedom, accurate (and above zero) even when it is tiny |
+  > | `"beta"` | the slope |
+  > | `"beta_se"` | White's standard error of the slope |
+  > | `"beta_se_classical"` | the classical standard error of the slope, with the residual variance RSS / (n - 2) |
+  > | `"r2"` | R-squared of the excess-return regression |
+  > | `"n"` | the number of days used, an int |
+  >
+  > White's covariance matrix is $(\mathbf{X}^\top\mathbf{X})^{-1}\big(\sum_t \hat e_t^2\,\mathbf{x}_t\mathbf{x}_t^\top\big)(\mathbf{X}^\top\mathbf{X})^{-1}$,
+  > with no small-sample factor (B4.8). Do not change anything you are given. N.D.
+
+  Then print the CAPM line for Halberd Active Equity (`HAEF`) and for the Meridian index fund (`MWEF`): daily NAV
+  returns from `fund_prices.csv` against the index's daily returns (`index.csv`), with the USD risk-free rate.
+acceptance:
+  - "`daily_risk_free` divides the 3M yield of the requested currency by 252, dated as in the file"
+  - "`capm` uses only the dates all three series share, and regresses excess returns, not raw returns"
+  - "Halberd: alpha about -0.0064 a year (White standard error 0.0234), beta 1.050, R-squared 0.947"
+  - "White and classical standard errors agree with independent calculations; p-values are two-sided"
+hints:
+  - "Two things change from B4.7's market model: both sides of the regression are excess returns, and the standard errors are White's. What has to happen to the three series before any arithmetic, so that each day's fund return meets that same day's market return and risk-free rate?"
+  - "`pd.concat([asset, market, rf], axis=1).dropna()` keeps the dates all three share. Then `y = asset - rf`, `x = market - rf`, `X = np.column_stack([np.ones(n), x])` and `np.linalg.lstsq`. White's middle matrix is `(X * e[:, None]).T @ (X * e[:, None])`; `stats.t.sf(abs(t), n - 2)` is one tail."
+  - "Fit once and keep three things: the coefficients, the residuals `e = y - X @ coef`, and `inv = np.linalg.inv(X.T @ X)`. White's covariance is `inv @ meat @ inv`, the classical one `e @ e / (n - 2) * inv`; standard errors are the square roots of their diagonals. Multiply the intercept and its standard error by 252; leave beta and its standard errors as they are."
+  - |
+    ```
+    capm(asset, market, rf):
+        data = the three series side by side, rows with any NaN dropped;  n = rows
+        y = asset - rf;  x = market - rf;  X = [1, x]
+        coef = least squares;  e = y - X coef;  inv = (X'X)^-1
+        white = inv (sum of e_t^2 x_t x_t') inv;  classical = (e'e / (n - 2)) inv
+        t = coef[0] / sqrt(white[0, 0]);  p = 2 * upper t tail beyond |t|, n - 2 degrees of freedom
+        return alpha = 252 coef[0], alpha_se = 252 sqrt(white[0, 0]), beta = coef[1], ...
+    ```
+  - |
+    ```python
+    def capm(asset_returns, market_returns, risk_free):
+        data = pd.concat([asset_returns, market_returns, risk_free], axis=1).dropna()
+        y = (data.iloc[:, 0] - data.iloc[:, 2]).to_numpy(float)
+        x = (data.iloc[:, 1] - data.iloc[:, 2]).to_numpy(float)
+        X = np.column_stack([np.ones(len(x)), x])
+        coef = np.linalg.lstsq(X, y, rcond=None)[0]
+        e = y - X @ coef
+        inv = np.linalg.inv(X.T @ X)
+        white = inv @ ((X * e[:, None]).T @ (X * e[:, None])) @ inv
+        ...
+    ```
+debrief: >-
+  The firm's CAPM regression is in place. On Halberd it gives an alpha of -0.64% a year, not B4.7's -0.87%: with a
+  beta of 1.05, the raw intercept charged Halberd (1 - 1.05) times the 4.5% risk-free rate as if it were lost skill.
+  Either way the standard error, 2.3%, swamps it. The index fund's -0.37% is its fee again, now with a White
+  standard error. White's errors matter most for beta, on the days the market moves most; alpha's barely change.
+  Next, the same regression across the sixty shares, against two different benchmarks.

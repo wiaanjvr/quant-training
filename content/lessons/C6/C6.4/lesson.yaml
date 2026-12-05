@@ -1,0 +1,154 @@
+id: C6.4
+title: Monte Carlo VaR
+npc: ingrid
+location: risk
+estimated_minutes: 90
+
+ticket:
+  subject: A note the risk system cannot read
+  summary: >-
+    The Kaltenbach Family Office holds a barrier reverse convertible whose payoff falls off a cliff if one share drops
+    8% in the next month. The risk system can only call it cash or call it shares; Ingrid needs its risk simulated
+    alongside everything else the family owns.
+  dialog:
+    - who: ingrid
+      text: "The Kaltenbachs bought a structured note through another bank. Two million euros, nine per cent coupon, on Fenwick Medical."
+    - who: player
+      text: "With a barrier?"
+    - who: ingrid
+      text: "Seventy-five per cent of the fixing. Fenwick is already eighteen per cent down. Another eight per cent in the month and the family gets the shares instead of their money back."
+    - who: ingrid
+      text: "My system can call it cash, which is absurd, or call it Fenwick shares, which is wrong in a way I cannot measure. So we simulate it."
+    - who: ingrid
+      text: "Every scenario, every holding, correlated. And tell me how many scenarios before the number stops moving."
+
+questions:
+  - id: q1
+    type: predict
+    concept: risk.monte_carlo_var
+    prompt: "The note's payoff per unit of notional for three closing ratios. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      ratio = np.array([0.80, 0.75, 0.70])
+      payoff = 0.09 + np.where(ratio >= 0.75, 1.0, ratio)
+      print(payoff.round(2).tolist())
+    answer: "[1.09, 1.09, 0.79]"
+    explain: >-
+      At 80% and exactly at the barrier, 75%, the note repays its notional plus the 9% coupon. At 70% the investor gets
+      the share's performance, 0.70, plus the coupon. Between 75% and a hair below it the payoff drops by 0.25 of
+      notional: the cliff that no volatility-based formula can describe.
+  - id: q2
+    type: numeric
+    concept: prob.monte_carlo_error
+    prompt: >-
+      With 50,000 scenarios a simulated VaR has a standard error of EUR 20,000. About how many scenarios give a standard
+      error of EUR 10,000?
+    answer: 200000
+    tolerance: 0
+    explain: >-
+      Monte Carlo error falls with the square root of the number of scenarios (B3.8), so halving it takes four times as
+      many: 200,000. Doubling the scenarios cuts the error only by about 29%.
+  - id: q3
+    type: mcq
+    concept: la.cholesky
+    prompt: >-
+      The rows of Z are independent standard normal draws and the covariance is L L' (Cholesky). Why does the
+      simulation use the rows of Z L' as the day's returns?
+    options:
+      - "Because L' makes the draws positive"
+      - "Because each row of Z L' then has covariance L I L' = the covariance matrix: the draws come out correlated exactly as the holdings' returns have been"
+      - "Because Cholesky removes the correlation from the returns"
+      - "Because it is faster than drawing each asset separately, with the same result"
+    answer: 1
+    explain: >-
+      Drawing each holding independently with its own volatility ignores correlation, and for the Kaltenbachs'
+      shares it gives a 99% VaR of about EUR 1.27 million instead of 2.29 million: diversification that does not exist.
+  - id: q4
+    type: mcq
+    concept: risk.simulation_design
+    prompt: >-
+      In the multivariate t simulation, every asset's draw in a scenario is divided by the same random factor. What
+      does sharing it achieve?
+    options:
+      - "Nothing beyond fatter tails for each asset on its own"
+      - "When the shared factor is small, every asset moves a lot in the same scenario: extreme days arrive together, which a normal model with the same correlations cannot produce"
+      - "It removes the correlation between assets"
+      - "It keeps the simulated returns from ever being negative"
+    answer: 1
+    explain: >-
+      A normal model's dependence is the same in every scenario. A shared scale factor creates tail dependence: crises
+      in which everything falls at once, which is what lifted the family's 99% VaR by 12%.
+  - id: q5
+    type: mcq
+    concept: risk.parametric_var
+    prompt: >-
+      Treating the note as EUR 2.07 million of Fenwick shares gives a 95% VaR for the note of about EUR 301,000; the
+      simulation gives about EUR 492,000. Why does the shortcut understate it?
+    options:
+      - "Because the simulation uses too few scenarios"
+      - "Because a 17% chance of breaching the barrier puts the note's 5% worst outcomes beyond the cliff, where it has already lost about a quarter of its value in one step; a linear position loses smoothly and much less over the same moves"
+      - "Because the note's coupon makes it riskier than the shares"
+      - "Because the shortcut uses the wrong volatility"
+    answer: 1
+    explain: >-
+      Non-linear payoffs do not scale with a volatility. Parametric VaR, and the square-root-of-time rule, both assume a
+      loss proportional to the market move; a barrier breaks that assumption exactly where risk is measured.
+  - id: q6
+    type: numeric
+    concept: risk.monte_carlo_var
+    prompt: >-
+      A note breaches if its underlying falls 10% or more in the month, and the underlying's monthly return is normal
+      with mean zero and standard deviation 8%. What is the probability of a breach, as a decimal to three places?
+    answer: 0.106
+    tolerance: 0.0005
+    explain: >-
+      P(R <= -0.10) = Phi(-0.10 / 0.08) = Phi(-1.25) = 0.106. Above 5%, so the 95% VaR of that note alone lies beyond its
+      cliff. A simulation must reproduce this probability: it is the simplest check that the note is in the model at all.
+
+explore:
+  intro: |
+    **The Kaltenbach Family Office, simulated.** The playground draws 21-day returns for the family's 15 shares and
+    Fenwick Medical from the normal model (Cholesky of the daily covariance), values the note at maturity in each
+    scenario, and reads the VaR of the shares, the note and everything together.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Change `seed` to another number and run again."
+      insight: >-
+        Every figure moves, by a few thousand euros at 95% and up to about ten thousand at 99% (with seed 7, the total
+        99% VaR is EUR 2,562,000 against 2,553,000). That is Monte Carlo error, and the order-statistic estimate printed
+        beside each figure says how large to expect it to be.
+    - id: e2
+      prompt: "Set `n = 20_000` and run again."
+      insight: >-
+        The estimated standard error of the 99% figure rises from about EUR 8,900 to EUR 35,000: ten times fewer
+        scenarios, about three times the error. A VaR quoted to the euro from 20,000 scenarios is precise only in its
+        typography.
+    - id: e3
+      prompt: "Set `dist = \"t\"` and run again."
+      insight: >-
+        The 99% VaR of everything rises to about EUR 2.87 million from 2.55 million, while the 95% figure falls from 1.78
+        to 1.69 million, and fewer scenarios breach the barrier (14.1%). Same covariance, different tails: a model
+        choice moves the answer thirty times further than the simulation error does.
+    - id: e4
+      prompt: "Create `independent_var99`: the shares' 1-month 99% VaR if each share's 21-day return were drawn independently, normal with its own variance (no Cholesky)."
+      insight: >-
+        About EUR 1.27 million, against 2.29 million with the correlations. Shares that tend to fall together cannot
+        offset each other, and drawing them independently invents diversification the family does not have.
+
+capability:
+  id: monte_carlo_var
+  name: Monte Carlo VaR
+  description: >-
+    Correlated simulation of a whole portfolio, including structured notes whose payoffs no formula handles, with a
+    choice of normal or fat-tailed dependence and the Monte Carlo error of every figure.
+
+debrief:
+  - who: ingrid
+    text: "Two million five hundred and fifty thousand at ninety-nine per cent, plus or minus about ten thousand from the simulation."
+  - who: ingrid
+    text: "And three hundred thousand more if the tails are fat. That is the number I will be arguing about, not the ten thousand."
+  - who: ingrid
+    text: "The family's adviser has a copy of the note's cliff, in a chart, before the coupon date. They were told about the coupon. Nobody showed them the cliff."

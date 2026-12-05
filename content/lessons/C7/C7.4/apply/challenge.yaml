@@ -1,0 +1,55 @@
+id: C7.4.apply
+title: Every corporate bond, against its own government
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [fi.credit_spread, fi.spread_duration, fi.default_probability]
+revisits: [fin.credit_ratings, fi.spot_forward_rates, fi.modified_duration]
+datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+brief: |
+  Before she answers the adviser, Eleanor wants Fenland in context: every corporate bond on the firm's list,
+  measured the same way against its own government's curve.
+
+  > Bring your Implement's functions and the C7.1 and C7.3 engines.
+  >
+  > **`credit_table(bonds, curves, settle, recovery=0.4)`**: `bonds.csv` and `yield_curves.csv` as read. For each
+  > corporate bond (`kind` other than `government`), in file order, indexed by `bond_id`: `currency`, `rating`,
+  > `z_spread_bp` (the Z-spread over its own currency's government curve on `settle`, in basis points),
+  > `spread_duration`, `spread_dv01` (per 100: spread duration x dirty price x 0.0001), `hazard` (the credit
+  > triangle at `recovery`) and `pd_5y` (the probability of default within five years at that hazard). Prices
+  > are `bonds.csv`'s clean prices plus ACT/ACT accrued.
+  >
+  > **`rating_summary(table)`**: from such a table, a DataFrame indexed by rating, best first (`A`, `BBB`, `BB`, `B`,
+  > only those present), with the columns `bonds` (how many), `median_spread_bp` and `median_hazard`.
+  >
+  > Do not change the tables you are given. E.V.
+
+  Print the summary for 30 October 2026 and Fenland's row.
+acceptance:
+  - "Median Z-spreads of about 126 bp (A), 170 (BBB), 327 (BB) and 471 (B)"
+  - "Fenland Electric (VHB043): 301.7 bp, spread duration 5.43, hazard 0.0503, five-year default probability 22.2%"
+  - "The rand bonds are measured against the rand government curve"
+  - "Recovery changes the hazards, never the spreads"
+hints:
+  - "Each corporate bond needs one curve. Which one, and on which date? Build it once per currency rather than once per bond."
+  - "Build the four government curves for `settle`, then loop over the corporate rows: payments and dirty price from C7.1, the spread and its duration from your Implement. `groupby(\"rating\").agg(...)` with named aggregations, then `reindex`, gives the summary."
+  - "For each corporate bond: times and flows, dirty = clean + accrued, the curve of its currency, z = z_spread(...), duration = spread_duration(..., z), hazard = z / (1 - recovery), pd = 1 - exp(-5 hazard). For the summary keep only the ratings that occur, in the order A, BBB, BB, B."
+  - |
+    ```
+    curves_by_ccy = {ccy: bootstrap_curve(quotes(ccy, settle), ccy) for ccy in currencies}
+    for each corporate bond:
+        times, flows = cash_flows(terms);  dirty = clean + accrued
+        z = z_spread(dirty, times, flows, curves_by_ccy[ccy])
+        D = spread_duration(times, flows, curve, z)
+        row = (ccy, rating, z * 10000, D, D * dirty * 0.0001, z / (1 - R), 1 - exp(-5 z / (1 - R)))
+    ```
+  - |
+    ```python
+    summary = table.groupby("rating").agg(bonds=("z_spread_bp", "size"), median_spread_bp=("z_spread_bp", "median"),
+                                          median_hazard=("hazard", "median"))
+    ```
+debrief: >-
+  The ladder is orderly: A 126, BBB 170, BB 327, B 471 basis points, and Fenland at 302 is an ordinary BB. The
+  implied five-year default probabilities run from about a tenth for A-rated issuers to about a third for B. Those
+  numbers are too high to be forecasts, and the Master will show by how much. One table cell needs a footnote in
+  any client letter: rand spreads are measured against a government the firm itself rates BB.

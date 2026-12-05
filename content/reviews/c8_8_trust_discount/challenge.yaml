@@ -1,0 +1,28 @@
+id: R.c8_8_trust_discount
+title: How fast does the discount close?
+type: review
+brief_mode: specified
+npc: dev
+concepts: [qr.mean_reversion]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  A client of Camille Laurent's holds the property investment trust CPIT, which trades below the value of its assets.
+  An adviser says the discount "always closes". Dev wants a number for how quickly it moves back towards its own
+  average, from the daily NAVs and market prices in `fund_prices.csv`.
+
+  > **`discount_reversion(nav, price)`**: two Series indexed by date (they may cover different dates or be out of
+  > order). On the dates both have, in date order, the discount is price / NAV - 1. Fit the AR(1)
+  > $d_t = c + \phi\, d_{t-1} + \varepsilon_t$ by OLS with an intercept and return a dict with `"mean_discount"`,
+  > `"phi"` and `"half_life"` ($\ln 0.5 / \ln\phi$, in days). Do not change the inputs. D.R.
+
+  Print CPIT's figures.
+acceptance:
+  - "A mean discount of about -0.093, phi about 0.974, a half-life of about 26 days"
+hints:
+  - "A discount that closes towards its own average is an AR(1) with phi below one. What does phi say about how much of today's gap is left tomorrow?"
+  - "Align with `pd.concat([nav, price], axis=1, join='inner').dropna().sort_index()`, compute the discount, and regress it on its previous value with a column of ones."
+  - "`phi = np.linalg.lstsq(np.column_stack([np.ones(n - 1), d[:-1]]), d[1:], rcond=None)[0][1]`; half-life `np.log(0.5) / np.log(phi)`."
+debrief: >-
+  CPIT's discount averages about 9.3% and a deviation from that average halves in about 26 trading days. That answers
+  a narrower question than the adviser's: the discount reverts to its own average, not to zero. A trust can trade at a
+  persistent discount for years; mean reversion is about the wobble around it.

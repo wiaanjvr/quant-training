@@ -1,0 +1,162 @@
+id: C8.3
+title: "Signal development and cross-sectional analysis"
+npc: tobias
+location: quant_lab
+estimated_minutes: 110
+
+ticket:
+  subject: A list of small software companies
+  summary: >-
+    Sorted on the raw family stake, the top fifth beats the bottom by 3.3% a year, but most of the top fifth are small
+    companies and technology is twice as common there as at the bottom. Tobias wants a founder score that compares like
+    with like on each date, and the portfolios it sorts.
+  dialog:
+    - who: tobias
+      text: "I looked at who is in my top fifth. Small companies, and twice as many software companies as at the bottom."
+    - who: player
+      text: "A raw stake compares a software founder with a utility. Families own more of small companies and of technology companies, whatever they are worth."
+    - who: tobias
+      text: "So compare like with like. Each sector against itself, each month against itself, and nothing from a later month in a number dated today."
+    - who: tobias
+      text: "Then sort on it and show me the portfolios. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: qr.cross_sectional_standardisation
+    prompt: "Family stakes in percentage points for two sectors, standardised within each. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      df = pd.DataFrame({"sector": ["Tech", "Tech", "Tech", "Utility", "Utility", "Utility"],
+                         "stake": [10, 20, 30, 2, 4, 6]})
+      g = df.groupby("sector")["stake"]
+      z = (df["stake"] - g.transform("mean")) / g.transform("std")
+      print(z.tolist())
+    answer: "[-1.0, 0.0, 1.0, -1.0, 0.0, 1.0]"
+    explain: >-
+      Each sector is measured against its own mean and its own sample standard deviation (pandas' std uses ddof=1): 10
+      points below a technology mean of 20 is one standard deviation of 10, and 2 points below a utility mean of 4 is one
+      standard deviation of 2. The utility with 6 points scores the same as the technology company with 30: both stand
+      out equally in their own sector, which is the comparison the score is for.
+  - id: q2
+    type: mcq
+    concept: qr.cross_sectional_standardisation
+    prompt: "Why does the firm winsorise the stake on each date separately, rather than once with percentiles over the whole history?"
+    options:
+      - "Because it is faster"
+      - "Because percentiles over the whole history include stakes published years later: the clip applied to a 2021 score would depend on 2026 data, which is look-ahead, and the score for a date would change as new data arrived"
+      - "Because winsorising over the whole history clips nothing"
+      - "Because the stakes are already in percentages"
+    answer: 1
+    explain: >-
+      Any statistic used to build a cross-sectional score must come from data known on the score's date. A pooled
+      percentile is a statistic of the future. Here it changes 1,270 company-months, a small number, which is exactly
+      how this kind of look-ahead survives code review.
+  - id: q3
+    type: mcq
+    concept: qr.quantile_portfolios
+    prompt: "Why form quintiles with `pd.qcut(score.rank(method=\"first\"), 5)` rather than `pd.qcut(score, 5)`?"
+    options:
+      - "It gives larger returns"
+      - "Ranking first breaks ties, so every quintile gets its fifth of the companies even when many share a score; qcut on raw values fails or produces unequal groups when values repeat at the boundaries"
+      - "Ranks are always better than z-scores"
+      - "It sorts the companies alphabetically"
+    answer: 1
+    explain: >-
+      Quantile edges computed on values with ties can coincide, and pandas then refuses (or, told to drop duplicates,
+      returns fewer groups). Ranking with method="first" gives every company a distinct position, so the groups have
+      equal sizes. The order among tied companies is arbitrary but documented, which is what reproducibility needs.
+  - id: q4
+    type: mcq
+    concept: port.size_value
+    prompt: >-
+      On the within-sector score, technology's share of the top fifth falls from 20% to 17%, but 80% of the top fifth are
+      still smaller than the median company. What does that mean for the score's 1.6% a year spread?
+    options:
+      - "That the spread is a pure founder effect, because sectors have been removed"
+      - "That the score still carries a size tilt: within every sector, families own more of small companies. In this simulated market small companies that are cheap tend to rise as prices revert, so part of the spread may be size, not founders, and only a test that holds size fixed can say how much"
+      - "That the spread must be wrong"
+      - "That small companies should be excluded"
+    answer: 1
+    explain: >-
+      Standardising within sector removes the differences between sectors, nothing else. A tilt the score shares with
+      a known factor will show up in its returns whether or not founders matter. C8.4 removes size, value and quality
+      with a cross-sectional regression and asks what is left.
+  - id: q5
+    type: mcq
+    concept: qr.signal_construction
+    prompt: "Which of these belongs in the research plan, before the score is computed?"
+    options:
+      - "Only the hypothesis; the score's details can be tuned once the results are in"
+      - "The universe, the winsorising percentiles, z-score or rank, within sector or not, the minimum sector size, the number of quantiles and the weighting: each is a variation if chosen after seeing results"
+      - "Only the number of quantiles"
+      - "Nothing: signal construction is engineering, not research"
+    answer: 1
+    explain: >-
+      Each construction choice moves the result: here ranks give a spread of 2.0% and z-scores 1.6%, equal weights 1.6%
+      and value weights 4.9%. Chosen after a look, the best of these is a forking path, and the hurdle of C8.1 must
+      count it.
+
+  - id: q6
+    type: mcq
+    concept: sql.window_ranking
+    prompt: >-
+      Five companies in one sector have stakes 0.10, 0.20, 0.20, 0.30 and 0.50. pandas' `rank(pct=True)` gives 0.2, 0.5,
+      0.5, 0.8 and 1.0. What does SQLite's `PERCENT_RANK() OVER (ORDER BY stake)` give?
+    options:
+      - "The same: 0.2, 0.5, 0.5, 0.8, 1.0"
+      - "0.0, 0.25, 0.25, 0.75, 1.0: (rank - 1) / (n - 1), where tied rows share the lowest rank"
+      - "0.2, 0.6, 0.6, 0.8, 1.0"
+      - "1, 2, 2, 4, 5"
+    answer: 1
+    explain: >-
+      PERCENT_RANK uses RANK() (A5.5), which gives tied rows the lowest of their positions, and scales it to run from 0
+      to 1: (1 - 1)/4 = 0, (2 - 1)/4 = 0.25, (4 - 1)/4 = 0.75. CUME_DIST would give 0.2, 0.6, 0.6, 0.8, 1.0, the share at
+      or below each value, which is pandas' rank(method="max", pct=True). A score computed in SQL and checked in pandas
+      can differ for no reason but the convention, so the plan should name one.
+
+explore:
+  datasets: [lessons/C8/founder_panel.parquet]
+  intro: |
+    **One stake, several scores.** `founder_panel.parquet` is the research panel with the founder data in force on each
+    date (point in time). The playground winsorises the stake on each date, z-scores it within sector, and compares the
+    quintile spreads of the raw stake and the score. Nothing here is graded. Each experiment is detected automatically
+    when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `tech_share_top_score`: technology's share of the companies in the top fifth of `score` on their date (percentile rank above 0.8), as the playground does for the raw stake."
+      insight: >-
+        About 0.17, against 0.20 for the raw stake and 0.18 for family companies as a whole: within sector, technology
+        is no longer over-represented. The sector tilt is gone. Look at size before celebrating: it is not.
+    - id: e2
+      prompt: "Replace the z-score with the within-sector percentile rank of `w` (`g.rank(pct=True)`) in a new column, and create `spread_rank`: its quintile spread a year."
+      insight: >-
+        About 0.020 against 0.016 for the z-score. Two reasonable constructions of the same idea give different
+        answers. Neither is wrong; choosing between them after seeing the results is what the plan forbids.
+    - id: e3
+      prompt: "Create `spread_vw`: the score's quintile spread with each quintile weighted by `mcap` (`quintile_spread(fam, \"score\", \"mcap\")`), the first value it returns."
+      insight: >-
+        About 0.049, three times the equal-weighted spread, with a t of only 1.4. Value weights let a few large
+        companies decide each month's result, so the number is larger and noisier. Report both views, and never pick
+        the flattering one afterwards.
+    - id: e4
+      prompt: "Create `pooled_changed`: the number of family company-months whose winsorised stake changes if the 1st and 99th percentiles are computed once over all dates instead of on each date."
+      insight: >-
+        1,270 of 47,199. A small number, and every one of them is look-ahead: a 2021 score clipped with a percentile
+        that depends on stakes published in 2026. Small leaks are the ones that survive review.
+
+capability:
+  id: cross_sectional_signals
+  name: Cross-sectional signal toolkit
+  description: >-
+    The firm can turn any raw measure into a point-in-time, within-sector score (winsorised and z-scored or ranked on
+    each date) and sort the universe on it into quantile portfolios with long-short spreads, equal- and value-weighted.
+
+debrief:
+  - who: tobias
+    text: "Within sector the software companies stop dominating, and the spread halves. So half of what I saw was a sector."
+  - who: tobias
+    text: "And the rest is still mostly small companies. Eleanor will ask whether it is anything more than the tilts we already know we have."
+  - who: eleanor
+    text: "I will. Size, value and quality, held fixed. Then show me what is left, and how sure you are of it."

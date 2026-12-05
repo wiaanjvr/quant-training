@@ -1,0 +1,149 @@
+id: C6.6
+title: Factor exposure and risk attribution
+npc: ingrid
+location: risk
+estimated_minutes: 90
+
+ticket:
+  subject: Where does the risk come from?
+  summary: >-
+    Ingrid's pack says the Reyes-Montoya family's portfolio runs at about 12% a year. Naledi wants to know which holdings
+    that comes from, and how much of it is one big bet on the equity market. Two decompositions answer her, and both must
+    add up exactly.
+  dialog:
+    - who: naledi
+      text: "Twelve per cent, your pack says. Fine. Which holdings is it?"
+    - who: ingrid
+      text: "Not the biggest ones, necessarily. The bond fund is the largest holding and it takes risk away."
+    - who: naledi
+      text: "And how much of the twelve is simply the equity market? If it is most of it, the family has one bet, not nineteen."
+    - who: ingrid
+      text: "Two splits, then: by holding and by factor. Both must add up to the volatility to the last decimal, or I will not show them."
+    - who: ingrid
+      text: "The definitions are in the C6 sheet, section 11. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: risk.risk_decomposition
+    prompt: "Two holdings, half the money each. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      cov = np.array([[0.04, 0.006], [0.006, 0.01]])
+      w = np.array([0.5, 0.5])
+      sigma = np.sqrt(w @ cov @ w)
+      component = w * (cov @ w) / sigma
+      print(round(float(component[0] / sigma), 2))
+    answer: "0.74"
+    explain: >-
+      The portfolio variance is 0.0155. The first holding's covariance with the portfolio is (cov @ w)[0] = 0.023, so its
+      component of variance is 0.5 x 0.023 = 0.0115, and 0.0115 / 0.0155 = 0.74. Half the money, three quarters of the
+      risk: the more volatile holding dominates, and the components (0.0115 and 0.0040) add up to the whole variance.
+  - id: q2
+    type: numeric
+    concept: risk.marginal_contribution
+    prompt: >-
+      Halcyon Data's marginal contribution to the family's volatility is 0.262. To first order, by how much does the
+      portfolio's volatility change if 2% of the portfolio is sold out of Halcyon and held as cash? Give a decimal, negative
+      for a fall.
+    answer: -0.00524
+    tolerance: 0.0001
+    explain: >-
+      The marginal contribution is the change in volatility per unit of weight, so a change of -0.02 in Halcyon's weight
+      moves volatility by about -0.02 x 0.262 = -0.0052, half a percentage point. It is a first-order figure: for a small
+      trade it is close, and for a large one the volatility should be recomputed.
+  - id: q3
+    type: mcq
+    concept: risk.factor_risk_model
+    prompt: >-
+      In the factor model each holding's variance equals its sample variance exactly, yet the family's volatility is 11.60%
+      under the model and 11.70% from the sample covariance. Why?
+    options:
+      - "A rounding error in the regressions"
+      - "OLS residuals are uncorrelated with the factors, so each holding's variance splits exactly into factor and specific parts; but the model sets every covariance between two holdings' specific returns to zero, and the euro shares' shared currency and sector moves are not zero"
+      - "The model uses log returns"
+      - "The model leaves out the intercepts, which carry risk"
+    answer: 1
+    explain: >-
+      The diagonal is exact by construction. The off-diagonal entries are the model's claim: holdings are related only
+      through the factors. Whatever links them beyond the factors (here the euro, and sector ties) is lost, and the
+      portfolio's model volatility differs by that much.
+  - id: q4
+    type: mcq
+    concept: risk.risk_decomposition
+    prompt: "SGBE is 23% of the family's money and its component contribution is -0.33 points. What does the negative sign mean?"
+    options:
+      - "The calculation has failed: a contribution cannot be negative"
+      - "SGBE lost money over the window"
+      - "SGBE's returns move against the rest of the portfolio (its covariance with the portfolio is negative), so holding it lowers the volatility; selling it to buy more of the shares would raise risk twice over"
+      - "SGBE has negative volatility"
+    answer: 2
+    explain: >-
+      A component is the weight times the covariance with the whole portfolio, divided by its volatility. A holding that
+      tends to rise when the portfolio falls has a negative covariance with it: a hedge. Its own volatility is positive; its
+      contribution to the total is not.
+  - id: q5
+    type: mcq
+    concept: port.systematic_idiosyncratic
+    prompt: >-
+      72% of the family's money is in equities, and `EQUITY` is 88% of the model's variance. A colleague says the
+      family is "diversified across 19 holdings". What is the better description?
+    options:
+      - "Correct: 19 holdings is plenty"
+      - "The family has nineteen holdings and one dominant bet: the equity market explains seven eighths of its variance. The holdings' own risks largely average out (15.9% specific), and what is left moves with the market"
+      - "The family has no equity risk, because the bond fund offsets it"
+      - "The specific risk is the dominant risk"
+    answer: 1
+    explain: >-
+      Counting holdings measures weights, not risk (C4.4). The factor split shows where the variance really comes from:
+      the systematic part dominates once a portfolio holds more than a handful of shares, and diversification cannot remove
+      it.
+
+explore:
+  intro: |
+    **The Reyes-Montoya family's risk, taken apart.** The playground values the family's 19 holdings in US dollars,
+    estimates the covariance, fits the three-factor model and prints both decompositions. Change the settings at the top
+    and run again.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/fund_prices.csv, v1/market/regimes.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `use_model = True` to attribute risk with the factor model's covariance instead of the sample one."
+      insight: >-
+        11.60% against 11.70%, and the same three holdings at the top. The model keeps each holding's own variance but
+        discards the specific covariances between holdings, here mainly the euro shares moving together. The two
+        decompositions are each exact against their own matrix.
+    - id: e2
+      prompt: "Set `bump = \"HLD\"` and run: the script adds 0.0001 of weight to Halcyon and recomputes the volatility."
+      insight: >-
+        The volatility rises by 0.0001 times Halcyon's marginal contribution (0.262 with the sample covariance), to the
+        seventh decimal: the bump measures the marginal contribution without any calculus. Try `"SGBE"`: the volatility
+        falls, because the bond fund moves against the portfolio.
+    - id: e3
+      prompt: "Set `days = \"stress\"` to estimate everything on the 163 bear and high-volatility days only."
+      insight: >-
+        Volatility 19.5% and `EQUITY` 95.3% of the model's variance, against 88.1% on all days and 76.7% on the calm ones.
+        In a sell-off the market's share grows: the diversification the calm days showed is what disappears first.
+    - id: e4
+      prompt: "Set `sell = [\"CRA\", \"HLD\"]` to move all of Corran and Halcyon into SGBE."
+      insight: >-
+        With the sample covariance the marginal contributions predict a fall of 3.26 points; recomputing gives 2.92, to
+        8.79%. A first-order estimate is excellent for a small switch and overstates a large one: the marginals change as
+        the weights do.
+
+capability:
+  id: risk_attribution
+  name: Risk attribution
+  description: >-
+    Any portfolio's volatility split exactly by holding (marginal and component contributions) and by factor under a
+    factor risk model with specific risk, so that every report can say where the risk comes from and what a trade does to it.
+
+debrief:
+  - who: naledi
+    text: "Three holdings, under a third of the money, nearly half the risk. And seven eighths of it is the equity market. I can say that to the family."
+  - who: ingrid
+    text: "And Halcyon first if they want less risk, because its marginal is the highest, even though MWEI carries more of the total."
+  - who: ingrid
+    text: "The model is only as good as its factors. Next we look at what none of them see: one holding that is most of the money."

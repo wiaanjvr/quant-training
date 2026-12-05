@@ -1,0 +1,141 @@
+id: B5.2
+title: "Monte Carlo methods"
+npc: ingrid
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: A million paths for one number
+  summary: >-
+    The overnight scenario run needs a million paths to pin down the probability of a one-in-a-hundred loss for the
+    balanced sleeve. Ingrid wants the same precision from a tenth of the computation, with standard errors she can
+    trust. Build antithetic, control-variate and importance-sampling estimators, and prove they are right.
+  dialog:
+    - who: ingrid
+      text: "The overnight run takes four hours, and most of it is spent simulating days on which nothing happens."
+    - who: ingrid
+      text: "A million paths to pin down one probability, about one in a hundred, to one per cent of itself. I want the same precision from a hundred thousand."
+    - who: player
+      text: "More paths only buy precision at the square-root rate. The other lever is making each path count for more."
+    - who: ingrid
+      text: "Then pull it. But every shortcut comes with a standard error, and the standard error has to be honest. A precise wrong number is worse than a slow right one."
+    - who: ingrid
+      text: "Start on something with a known answer, so we can see the tools work. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.monte_carlo_design
+    prompt: >-
+      A loss has probability about 0.01. How many plain Monte Carlo paths give its estimate a standard error of 0.0001?
+    answer: 990000
+    tolerance: 500
+    explain: >-
+      An indicator has variance p(1 - p) = 0.0099, and SE = sqrt(p(1 - p) / n), so n = 0.0099 / 0.0001^2 = 990,000.
+      That is a relative error of 1%: rare events are expensive because the variance per path is almost as large as
+      the probability itself.
+  - id: q2
+    type: mcq
+    concept: stat.variance_reduction
+    prompt: "An antithetic run uses 50,000 standard normals, each with its mirror image, so 100,000 payoffs. Where does the standard error come from?"
+    options:
+      - "The standard deviation of the 100,000 payoffs over sqrt(100,000)"
+      - "The standard deviation of the 50,000 pair averages over sqrt(50,000)"
+      - "The standard deviation of the 100,000 payoffs over sqrt(50,000)"
+      - "Antithetic estimates have no standard error"
+    answer: 1
+    explain: >-
+      The pairs are independent of each other, but the two halves of a pair are not: each payoff is tied to its
+      mirror. Treating the 100,000 values as independent ignores that tie and misstates the error. Average each pair,
+      and the 50,000 averages are independent draws whose spread gives the standard error directly.
+  - id: q3
+    type: numeric
+    concept: stat.variance_reduction
+    prompt: >-
+      A control variate has a correlation of 0.9 with the payoff, and the optimal coefficient is used. By what factor
+      does the number of paths needed for a given standard error fall? Give a decimal to two places.
+    answer: 5.26
+    tolerance: 0.01
+    explain: >-
+      The adjusted values have variance (1 - 0.9^2) Var(Y) = 0.19 Var(Y), and paths needed are proportional to
+      variance, so the factor is 1 / 0.19 = 5.26. The gain grows quickly near a correlation of one: 0.94 gives about 9,
+      0.99 gives 50.
+  - id: q4
+    type: predict
+    concept: stat.correlated_sampling
+    prompt: "A Cholesky factor of a small covariance matrix. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      cov = np.array([[4.0, 2.0], [2.0, 5.0]])
+      L = np.linalg.cholesky(cov)
+      print(round(float(L[1, 0]), 2), round(float(L[1, 1]), 2))
+    answer: "1.0 2.0"
+    explain: >-
+      L is lower-triangular with L L' = cov. Its first entry is sqrt(4) = 2. Then L[1, 0] x 2 = 2 gives L[1, 0] = 1, and
+      1^2 + L[1, 1]^2 = 5 gives L[1, 1] = 2. A row z of independent standard normals becomes z @ L.T, whose covariance is
+      L L' = cov: the second variable is one part the first draw and two parts its own.
+  - id: q5
+    type: mcq
+    concept: stat.importance_sampling
+    prompt: >-
+      An importance sampler draws standard normals shifted by delta towards the loss region. What happens if delta is
+      made much larger than the most likely point of the loss region?
+    options:
+      - "Nothing: any shift gives the same variance, because the weights correct for it"
+      - "The estimate stays unbiased, but most draws land deep in the tail with tiny weights while a rare draw near the boundary carries a huge weight; the variance grows and can exceed plain sampling's"
+      - "The estimate becomes biased upwards"
+      - "The estimate becomes exactly zero"
+    answer: 1
+    explain: >-
+      The weights keep the estimator unbiased for any shift, but its variance depends on the shift. Near the boundary's
+      most likely point the weights are moderate and most draws hit. Far beyond it, the weights become extremely
+      uneven: for the balanced sleeve, twice the right shift keeps only a factor of 2.7 of the gain, and three times is
+      far worse than not shifting. Its standard error is then also unreliable.
+
+explore:
+  intro: |
+    **Making each path count.** The playground prices Camille's upside note three ways at equal cost (plain,
+    antithetic pairs, a control variate) and then estimates the balanced sleeve's 1-in-100 loss probability by plain
+    sampling and by a shifted, weighted sampler, beside the normal model's exact answer.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `rho_anti`: the correlation between `payoff(z)` and `payoff(-z)` over the playground's draws `z`."
+      insight: >-
+        About -0.58. The note's payoff rises with z, so a draw and its mirror move in opposite directions, and their
+        average is much steadier than either: Var(pair) = Var(f)(1 + rho) / 2, a factor of 2.4 better per payoff
+        evaluated. A symmetric payoff would give +1 and no gain at all.
+    - id: e2
+      prompt: "Flip the sign of the control-variate adjustment (add gamma (G - E[G]) instead of subtracting it) and create `wrong_sign_ratio`: the plain payoffs' variance over the wrongly adjusted values' variance."
+      insight: >-
+        About 0.28: the wrong sign makes things nearly four times worse, because it adds the correlated noise back
+        twice over. The estimator is still unbiased, so only the standard error gives the mistake away.
+    - id: e3
+      prompt: "Double the importance-sampling shift (`2 * delta`), rerun, and create `overshoot_ratio`: the plain variance per path, p(1 - p) with the exact p, over the variance per path of the overshooting sampler's weighted values."
+      insight: >-
+        About 2.7, down from about 39 with the right shift. The estimate is still unbiased, but most shifted draws
+        now land far beyond the boundary with tiny weights, and the few that land near it carry huge ones.
+    - id: e4
+      prompt: "Create `tail_share`: the share of the importance sampler's draws (with the original shift) that land in the loss region."
+      insight: >-
+        About a half, against about one in a hundred for plain draws. The shift puts the sampler's effort where the
+        answer is, and the weights, each far below one, put the right amount of probability back.
+
+capability:
+  id: variance_reduced_scenarios
+  name: Variance-reduced scenario engine
+  description: >-
+    Scenario simulations designed to a stated precision: correlated returns from a Cholesky factor, antithetic pairs,
+    control variates and importance sampling for rare losses, each with a standard error that has been checked
+    against known answers.
+
+debrief:
+  - who: ingrid
+    text: "One hundred thousand shifted paths, and a standard error smaller than the million-path run's. The overnight job now finishes before I have had my coffee."
+  - who: ingrid
+    text: "And the stress loss under fat tails: once in about sixteen months, not once in forty years. That is the number the partners need to see."
+  - who: ingrid
+    text: "I also liked that every shortcut had to prove its standard error against a plain run. That habit stays."

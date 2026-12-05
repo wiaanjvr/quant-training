@@ -1,0 +1,70 @@
+id: B5.8.implement
+title: A tail fitted by hand
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [stat.peaks_over_threshold, stat.block_maxima, stat.tail_index]
+revisits: [stat.mle, stat.fisher_information, prob.fat_tails]
+datasets: [v1/market/index.csv]
+brief: |
+  Ingrid wants the tail machinery built by hand and checked against scipy before any figure reaches a client.
+
+  > **`gpd_fit(exceedances)`**: maximum likelihood estimates of the generalised Pareto shape $\xi$ and scale $\sigma_u$
+  > for positive exceedances, maximising
+  > $\log L = -N\log\sigma_u - (1 + 1/\xi)\sum_i \log(1 + \xi y_i/\sigma_u)$ (the negative log-likelihood is $+\infty$
+  > where any $1 + \xi y_i / \sigma_u \le 0$ or $\sigma_u \le 0$). Return a dict: `"xi"`, `"sigma"`, `"se_xi"` and
+  > `"se_sigma"` (square roots of the diagonal of the inverse of the observed information, the Hessian of
+  > $-\log L$ at the estimate) and `"loglik"` (the maximised $\log L$). The estimates must be accurate to a relative
+  > $10^{-6}$ and the standard errors to $10^{-3}$.
+  >
+  > **`pot_var(threshold, xi, sigma, n, n_exceed, q)`** and **`pot_es(threshold, xi, sigma, n, n_exceed, q)`**: the
+  > value at risk and expected shortfall at level `q` from the lesson's formulas, as floats.
+  >
+  > **`gev_fit(maxima)`**: the maximum likelihood fit of a generalised extreme value distribution to block maxima,
+  > with `scipy.stats.genextreme` for the density. Its `fit` is only a starting point (it can stop short of the
+  > maximum): the estimates must be accurate to a relative $10^{-4}$. Return a dict with `"xi"` in the lesson's
+  > convention (positive for a fat tail), `"mu"` and `"sigma"`.
+  >
+  > Inputs may be lists or arrays and must not be changed. I.S.
+
+  Then, for the index's daily losses ($X = -r$, from `index.csv`), print the fit at the 95% threshold
+  (`np.quantile` of the losses, exceedances strictly above it), its 99% and 99.9% value at risk and expected
+  shortfall, and the shape fitted by `gev_fit` to the 36 monthly maximum losses.
+acceptance:
+  - "`gpd_fit` agrees with `scipy.stats.genpareto.fit(y, floc=0)` and its standard errors with an independent calculation"
+  - "`pot_var` and `pot_es` reproduce the formulas, and the value at risk inverts the fitted tail"
+  - "`gev_fit` finds the maximum of the likelihood and reports the shape with the sign of the lesson, not scipy's"
+  - "Index at the 95% threshold: 40 exceedances, xi about 0.195 (standard error about 0.176), sigma about 0.00584; 99% VaR about 0.0280"
+hints:
+  - "Three pieces: a negative log-likelihood you can minimise, a matrix of second derivatives at the minimum, and two closed forms. Where does the likelihood stop being defined, and what should the function return there so that an optimiser stays away?"
+  - "Minimise with `scipy.optimize.minimize(..., method=\"Nelder-Mead\")` from `stats.genpareto.fit(y, floc=0)`'s estimates, with `xatol` and `fatol` around 1e-12. The observed information is the Hessian of the negative log-likelihood: central differences with steps of about 1e-4 of each parameter's size, as in B5.1. For the GEV, scipy's `c` is minus the lesson's xi, and its `fit` needs the same polishing."
+  - "Negative log-likelihood: return `np.inf` unless sigma > 0 and every `1 + xi * y / sigma > 0`; otherwise `n * log(sigma) + (1 + 1 / xi) * sum(log(1 + xi * y / sigma))`. Hessian entry (i, j): `(f(+hi,+hj) - f(+hi,-hj) - f(-hi,+hj) + f(-hi,-hj)) / (4 hi hj)`; standard errors are `sqrt(diag(inv(H)))`. VaR: `u + sigma / xi * ((n / n_exceed * (1 - q)) ** -xi - 1)`; ES: `(VaR + sigma - xi * u) / (1 - xi)`."
+  - |
+    ```
+    gpd_fit(y):
+        nll(xi, sigma) = infinity outside the support, else N log sigma + (1 + 1/xi) sum log(1 + xi y / sigma)
+        start = genpareto.fit(y, floc=0) shape and scale
+        xi, sigma = minimise nll from start with tight tolerances
+        H = central-difference Hessian of nll at (xi, sigma)
+        se = square roots of the diagonal of inverse(H)
+
+    gev_fit(maxima):
+        start = genextreme.fit(maxima)
+        c, mu, sigma = minimise -sum(genextreme.logpdf(maxima, c, mu, sigma)) from start, tight tolerances
+        return xi = -c, mu, sigma
+    ```
+  - |
+    ```python
+    def negloglik(params, y):
+        xi, sigma = params
+        if sigma <= 0 or np.any(1 + xi * y / sigma <= 0):
+            return np.inf
+        return len(y) * np.log(sigma) + (1 + 1 / xi) * np.log1p(xi * y / sigma).sum()
+    ```
+debrief: >-
+  The tail machinery matches scipy and an independent calculation. The index's 40 exceedances over 1.68% give a shape
+  of 0.195 with a standard error of 0.176, a 99% value at risk of 2.80% against an empirical 2.65%, and a 99.9% value
+  at risk of 5.13%. On the monthly maxima, scipy's own fit stops at c = -0.76, a shape of 0.76; polished, your
+  `gev_fit` finds a shape of +0.17 and a log-likelihood 5.9 higher, close to the peaks-over-threshold 0.195. Two
+  silent errors waited there: an optimiser that stops early, and a sign that would turn a fat tail into one with an
+  end point. Next, Ingrid's client's question, and the threshold that decides its answer.

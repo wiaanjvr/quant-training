@@ -1,0 +1,99 @@
+id: C8.1.master
+title: "Assessment: forty tries and a headline"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.preregistration, qr.research_hypothesis, qr.alpha_sources]
+revisits: [stat.multiple_testing, stat.power, stat.null_alternative]
+brief: |
+  The same week, a broker sends Eleanor its own founder research: "Founder CEO, ex-financials: monthly IC 0.022,
+  t = 3.15. Founder-led companies beat the market." Asked for the workings, it sent `broker_trials.csv`: every variation
+  its analysts ran, one row each, with `trial`, `variant`, `months` (the monthly ICs averaged), `mean_ic`, `ic_sd` (the
+  standard deviation of the monthly ICs, `ddof=1`) and `headline` (True for the one in the note). Eleanor's note:
+
+  > How you judge it is up to you; this is what I need.
+  >
+  > **`trial_table(trials, alpha=0.05)`**: `trials` has at least the columns `months`, `mean_ic` and `ic_sd`, one row
+  > per variation, any index. Return a DataFrame with the same index and the columns `t` (the mean IC over its standard
+  > error, $s_{IC}/\sqrt{n}$), `p` (two-sided, from the t distribution with `months` minus 1 degrees of freedom),
+  > `bonferroni` and `holm` (True where the variation is significant at overall level `alpha` after Bonferroni's
+  > correction and after Holm's procedure, B4.5, over all the rows; a p-value equal to its threshold counts as
+  > significant). Do not change what you are given.
+  >
+  > Then `FINDINGS` for the broker's log:
+  >
+  > - `"headline_t"`, `"headline_p"`: the headline variation's t and p;
+  > - `"headline_bonferroni_p"`: its p-value after Bonferroni's correction for every trial (at most 1);
+  > - `"passing_unadjusted"`: how many trials have p below 5%; `"expected_false_passes"`: how many would, on average,
+  >   if no variation had any premium;
+  > - `"survive_holm"`: how many survive Holm's procedure at 5%;
+  > - `"detectable_ic"`: the smallest mean IC that the headline's own sample (its months and IC standard deviation)
+  >   could detect with 80% power, two-sided, at the Bonferroni hurdle for the number of trials (normal distribution,
+  >   as in the Implement challenge);
+  > - `"confirmatory"`: whether the headline counts as a confirmatory test;
+  > - `"verdict"`: `"evidence of a premium"`, `"no reliable evidence"` or `"evidence of no premium"`;
+  > - `"next_step"`: a sentence or two on what would turn the broker's idea into evidence.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations** (at least 30 words
+  > each), stating the headline's t, its Bonferroni p-value and the detectable IC, as your code computed them. E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your sentences are
+  checked only for being there.
+acceptance:
+  - "`trial_table` matches an independent calculation of t, p, Bonferroni and Holm on logs it has never seen, keeping their index"
+  - "The headline: t about 3.15, p about 0.0026, about 0.10 after Bonferroni; two trials pass at 5%, as many as luck alone would give; none survives Holm"
+  - "The detectable IC is about 0.029, and the verdict and the confirmatory flag follow from the evidence"
+  - "`report.md` states the three figures beside its Limitations"
+hints:
+  - "The headline is one of forty. What would forty variations of a signal with no premium at all have produced, and how does the headline compare with that? Then ask the other question: if a premium did exist, could sixty months have found it?"
+  - "Every row's t is its mean IC over its standard error; p is two-sided on months minus 1 degrees of freedom (`stats.t.sf`). Bonferroni compares each p with alpha over the number of rows; Holm sorts the p-values and compares the k-th smallest with alpha over (m - k + 1), stopping at the first that fails. The detectable IC is the Implement challenge's formula with the 40-trial hurdle."
+  - "Build the table on a copy, keyed by the input's index. For Holm, `np.argsort(p)` gives the order; walk it, marking rows significant until the first failure. A result chosen after the search is exploratory whatever its t; evidence needs a test written before the data it is run on."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.preregistration
+    prompt: "What should Eleanor take from the broker's \"t = 3.15\"?"
+    options:
+      - "That founder CEOs outperform: t = 3.15 is well beyond 1.96"
+      - "That the headline is the best of forty variations: two of the forty pass at 5%, which is what forty variations with no premium would produce on average, its p-value is about 0.10 after Bonferroni's correction, and none survives Holm. It is a lead for a hypothesis, not evidence"
+      - "That the broker made an arithmetic error"
+      - "That the other thirty-nine variations prove founders underperform"
+    answer: 1
+    explain: >-
+      The search is part of the evidence. A headline picked from forty tries must be judged against the hurdle for
+      forty, about 3.23, not 1.96, and the count of passes (two) is exactly what chance predicts. Nothing in the log is
+      more than luck would produce. That does not make the broker dishonest; it makes the note exploratory.
+  - id: u2
+    type: mcq
+    concept: stat.power
+    prompt: "A colleague concludes: \"Nothing survives Holm, so founders make no difference.\" What is wrong with that?"
+    options:
+      - "Nothing: no significant result means no effect"
+      - "At the hurdle forty trials require, sixty months of ICs this noisy could reliably detect only a mean IC above about 0.029. A real founder effect smaller than that, which would still matter to a portfolio, would usually be missed. The log is no reliable evidence either way"
+      - "Holm's procedure is too strict to be used"
+      - "The colleague should have used one-sided tests"
+    answer: 1
+    explain: >-
+      A test that cannot see an effect of a given size says nothing about effects of that size. Absence of evidence
+      is evidence of absence only when the test had the power to find what it did not find; here it did not, partly
+      because forty variations raised the hurdle.
+  - id: u3
+    type: mcq
+    concept: qr.research_hypothesis
+    prompt: "What would turn the broker's idea into evidence?"
+    options:
+      - "Running another forty variations to see if the result repeats"
+      - "Choosing the variation with the highest t from a longer history"
+      - "A plan written now, naming this one variation, its mechanism and its failure result, tested once on data the broker never searched (months after the note, or another market), at the hurdle for the number of variations the plan itself allows"
+      - "Asking the broker for a higher t-statistic"
+    answer: 2
+    explain: >-
+      A result found by searching becomes a hypothesis; only a test fixed before new data confirms it. Out-of-sample
+      data is the one thing the search cannot have touched. C8.11 returns to this with walk-forward validation.
+debrief: >-
+  The broker's headline is the best of forty: t = 3.15, p = 0.0026 on its own, 0.10 once the forty are counted, and
+  two passes at 5% where luck alone predicts two. Nothing survives Holm. Your verdict, no reliable evidence, is the
+  honest one in both directions: the sixty months could only have reliably found a mean IC above about 0.029 at the
+  forty-trial hurdle, so a smaller founder effect is neither shown nor ruled out. Your `trial_table` passed on logs it
+  had never seen, including one where Holm finds two results that Bonferroni misses. Eleanor can now answer every
+  research note the same way: how many tries, what hurdle, what power, and was the test written first.

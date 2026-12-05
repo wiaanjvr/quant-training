@@ -1,0 +1,97 @@
+id: C7.P1.part3
+title: "Part 3: Positions and scenarios"
+type: production
+brief_mode: open
+npc: ingrid
+xp: 70
+datasets: [v1/finance/yield_curves.csv]
+limits: {check_s: 20}
+concepts: [deriv.delta_hedging, fi.key_rate_duration, deriv.black_scholes]
+revisits: [fi.bond_pricing, fi.credit_spread, deriv.delta_gamma]
+brief: |
+  The engine values whole positions under scenarios. The starter holds the reference code for parts 1 and 2.
+
+  > A **market** is a dict: `{"settle": "2026-10-30", "currency": "EUR", "quotes": {...seven tenors...},
+  > "spots": {"HLD": 46.14}, "vols": {"HLD": 0.4549}}`, optionally with `"income": {"HLD": 0.0}` (missing means
+  > none). Every instrument in a position is in the market's currency.
+  >
+  > A **position** is a list of instruments:
+  > - `{"type": "share", "underlying": "HLD", "quantity": 1_500_000}`;
+  > - `{"type": "option", "underlying": "HLD", "kind": "put", "strike": 32.0, "expiry": "2028-08-10", "quantity": 1_500_000}`
+  >   (negative when sold), priced by Black-Scholes-Merton at the underlying's spot, volatility and income, with the time
+  >   and rate of `option_rate` to its expiry;
+  > - `{"type": "bond", "coupon": 0.03875, "frequency": 2, "maturity": "2034-04-15", "spread": 0.0, "face": 8_000_000}`
+  >   (negative face when sold), at `bond_price` times face / 100.
+  >
+  > A **scenario** is a dict with any of `"quotes"` (tenor to change in that quote; the curve is rebuilt), `"spot"`
+  > (underlying to proportional change) and `"vol"` (underlying to absolute change). Anything not named does not move.
+  >
+  > **`revalue(position, market, scenario=None)`**: the position's value in the market's currency, after the scenario if
+  > one is given. Do not change the position, the market or the scenario.
+  >
+  > Then `FINDINGS` on 30 October 2026:
+  > - Isobel Penrose's position on the EUR curve (1,500,000 Halcyon shares, 1,500,000 of the 2028 32 puts bought and of the
+  >   2028 50 calls sold; spot 46.14, volatility 0.4549): `"isobel_value"`, `"isobel_crash"` (the change in value when
+  >   Halcyon falls 30% and its volatility rises 0.15 at once) and `"shares_crash"` (the same change for the shares alone);
+  > - the Okafors' hedged Treasuries on the USD curve (8,000,000 face of the 2034 3.875% Treasury, 21,950,000 face of the
+  >   2029 3.625% Treasury maturing 15 April 2029 sold, both at a spread of zero): `"okafor_value"`,
+  >   `"okafor_parallel"` (the change when every quote rises 0.01) and `"okafor_steepener"` (the change under my designed
+  >   steepener: 3M, 6M, 1Y and 2Y down 0.005, 5Y unchanged, 10Y up 0.005, 30Y up 0.0075);
+  > - `"explanation"`: a sentence or two for the risk committee.
+  >
+  > I.S.
+acceptance:
+  - "Isobel's position is worth about EUR 58.6 million; in the crash it loses about EUR 5.8 million, where the shares alone lose about EUR 20.8 million"
+  - "The Okafors' hedged Treasuries barely move in a parallel rise, and lose in the designed steepener"
+  - "Hidden positions, markets and scenarios revalue as the firm's do; nothing you are given is changed"
+hints:
+  - "A position's value is the sum of its instruments' values, each from the market after the scenario. What does each scenario key change: the curve, a spot, a volatility, and which instruments see each?"
+  - "Build a shocked copy of the market first: quotes plus their changes, each spot times one plus its move, each volatility plus its move. Then value each instrument from that copy: shares at the spot, options through option_rate and option_risk, bonds through bond_price."
+  - "revalue: copy and move the market's quotes, spots and vols (dicts, never in place); for each instrument add quantity x spot, quantity x option price, or face / 100 x bond price. FINDINGS: build the two positions and markets, revalue with no scenario, and take differences for the scenarios."
+understanding:
+  - id: u1
+    type: mcq
+    concept: deriv.delta_hedging
+    prompt: "The old engine reported Isobel's crash loss as EUR 20.8 million; the module reports about EUR 5.8 million. Which figure should the committee use, and with what caveat?"
+    options:
+      - "The old one, because it is more conservative"
+      - "The module's: her collar's puts pay as the shares fall, which the old engine could not see; with the caveats that the figure is a full revaluation under one scenario in a Black-Scholes model at one volatility, that the floor holds only if the bank pays, and that it says nothing about how likely a 30% fall is"
+      - "Neither: option positions cannot be stress tested"
+      - "The average of the two"
+    answer: 1
+    explain: >-
+      A conservative number that is wrong misstates the family's risk just as much as an optimistic one. The module's figure
+      is the right number for the stated scenario and model; its caveats are the counterparty, the volatility assumption and
+      the fact that a scenario is not a forecast.
+  - id: u2
+    type: mcq
+    concept: fi.key_rate_duration
+    prompt: "The Okafors' Treasuries are hedged to almost zero sensitivity to a parallel rise. Why does the designed steepener still cost them money?"
+    options:
+      - "Because the module is wrong"
+      - "Because the position is long seven-year bonds and short two-and-a-half-year ones: a steepener lowers the yield of the bond sold and raises it on the bond held, so both legs lose; the hedge removed the level of rates, not the shape, which only key-rate exposures reveal"
+      - "Because a steepener is a parallel move"
+      - "Because hedged positions always lose"
+    answer: 1
+    explain: >-
+      Key-rate durations (C7.3) would have shown it in advance: the position's total sensitivity is near zero while its
+      exposures at two and ten years are large and opposite. A hedge sized to a parallel move leaves the curve.
+  - id: u3
+    type: mcq
+    concept: se.unit_tests
+    prompt: "Why did the scenario have to be designed rather than taken from the firm's yield history?"
+    options:
+      - "Because history is not available"
+      - "Because the firm's curve history moves almost entirely in level, so the largest historical moves would barely test a position hedged to level; a risk committee needs the scenarios a position is exposed to, including ones that have not happened in the sample"
+      - "Because designed scenarios are always worse"
+      - "Because the steepener is a forecast"
+    answer: 1
+    explain: >-
+      History is one sample of what can happen. A scenario chosen to probe a position's known exposures is how a stress test
+      finds what the history missed.
+debrief: >-
+  The module now does what the engine could not: it prices Isobel's collar and sees that her 30% crash costs about EUR 5.8
+  million rather than EUR 20.8 million, and it prices the Okafors' Treasuries off the curve and sees that a hedge to the
+  level of rates still loses in a steepener. Full revaluation answers "what if"; the Greeks and durations explain it; the
+  designed scenario finds what history did not show. Each figure is a model's answer to a stated question, which is all a
+  risk number can be.

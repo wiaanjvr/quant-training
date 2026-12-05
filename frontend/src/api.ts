@@ -122,7 +122,7 @@ export interface Execution {
   status: 'ok' | 'error' | 'timeout' | 'memory' | 'crashed'
   stdout: string; stderr: string; stdout_truncated: boolean
   error: ErrorInfo | null; explanation: Explanation | null
-  variables: VariableInfo[]; figures: string[]; plotly?: PlotlyFigureJson[]; duration_ms: number; sandbox: string
+  variables: VariableInfo[]; figures: string[]; plotly?: PlotlyFigureJson[]; documents?: { name: string; text: string; truncated: boolean }[]; duration_ms: number; sandbox: string
 }
 export interface PlotlyFigureJson { data: unknown[]; layout?: Record<string, unknown> }
 export interface CheckResult {

@@ -1,0 +1,98 @@
+id: C7.4.master
+title: "Assessment: what three points pay for"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [fi.default_probability, fi.credit_spread, fi.spread_duration]
+revisits: [prob.conditional, prob.expectation, fin.credit_ratings, ds.scipy_optimize]
+datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+limits: {check_s: 6}
+brief: |
+  The credit triangle is a shortcut. Eleanor wants the exact answer for the adviser's bond, Fenland Electric's
+  6.125% dollar bond of 2033 (VHB043), and a function the firm can use on any bond.
+
+  > Bring your Implement's functions, C7.3's `bootstrap_curve` and `discount_factor`, and C7.1's `cash_flows` and
+  > `accrued_interest`; a `curve` is what `bootstrap_curve` returns.
+  >
+  > **`implied_hazard(dirty, times, flows, curve, recovery=0.4)`**: the constant hazard rate at which your
+  > `risky_price` from the Implement equals `dirty`, to within 1e-8 a year. It must work for any bond, curve and recovery, from issuers
+  > priced at the government curve to issuers close to failure. How you find it is yours.
+  >
+  > The firm's reference figures for long-run average annual default rates (illustrative, close to published agency
+  > studies): A 0.05%, BBB 0.2%, BB 0.8%, B 3.3%.
+  >
+  > Then `FINDINGS` for Fenland on 30 October 2026, at 40% recovery: `"z_spread_bp"` (over the dollar curve),
+  > `"triangle_hazard"`, `"exact_hazard"`, `"pd_to_maturity"` (the probability of default before its last payment,
+  > at the exact hazard), `"expected_loss_bp"` (the reference default rate for its rating times the loss given
+  > default, in basis points a year), `"premium_bp"` (the Z-spread minus that expected loss), `"spread_pays_mostly_for"`
+  > (`"expected default losses"` or `"risk and liquidity premia"`) and `"explanation"` (a sentence or two for the
+  > adviser).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there.
+acceptance:
+  - "Pricing at your hazard gives back the price, on any bond, curve and recovery"
+  - "A bond priced at the government curve implies a hazard of zero"
+  - "Fenland: triangle about 5.03% a year, exact about 5.05%, about 29% before 2033"
+  - "Expected loss at the historical BB rate is 48 bp a year of a 302 bp spread"
+hints:
+  - "You have a function that turns a hazard into a price. What kind of problem is it to turn a price back into a hazard, and what do you know about how the price moves as the hazard rises?"
+  - "For a bond worth more than its recovery amount, the risky price falls steadily as the hazard rises, from the government price at zero towards the discounted recovery as the hazard grows. `scipy.optimize.brentq` on `risky_price(..., h, recovery) - dirty` between 0 and a large hazard (several hundred per cent a year) brackets every issuer that is still trading."
+  - "Solve for Fenland's exact hazard with your function; the triangle is the spread over (1 - 0.4). The default probability before maturity uses the time of the last payment. Expected loss is 0.008 x 0.6 a year; compare it with the whole spread before choosing what the spread mostly pays for."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fi.default_probability
+    prompt: >-
+      The adviser wants to tell the Prescotts: "the market puts the chance of Fenland defaulting before 2033 at 29%."
+      Is that accurate?
+    options:
+      - "Yes: it is the market's forecast"
+      - "Not as a forecast: 29% is the risk-neutral probability the price implies under a 40% recovery assumption, and it includes payment for risk and illiquidity; long-run BB default rates suggest something nearer 5% over that horizon. What the price does say is that investors demand about three points a year to hold this risk"
+      - "No: the true figure is zero because Fenland is a utility"
+      - "Yes, because the exact hazard agrees with the triangle"
+    answer: 1
+    explain: >-
+      A probability backed out of a price inherits everything the price contains: the expected loss, the premium for
+      bearing it, the premium for illiquidity, and the recovery assumption. It is the right input for pricing and
+      hedging. Quoted to a client as a forecast, it would overstate the danger several times over, and a precise
+      figure from a model is not an accurate statement about the world.
+  - id: u2
+    type: mcq
+    concept: fi.credit_spread
+    prompt: "Why does the exact hazard (5.05%) differ a little from the credit triangle's (5.03%)?"
+    options:
+      - "One of them is computed wrongly"
+      - "The triangle assumes a payment stream that loses (1 - R) of its value per default, spread evenly through time; the exact model loses discrete coupons, recovers 40% of face at the next payment date and discounts on the actual curve, and this bond trades below par. The two agree closely for bonds near par and drift apart for deep discounts and high hazards"
+      - "The exact hazard includes taxes"
+      - "Because the triangle uses annual compounding"
+    answer: 1
+    explain: >-
+      The triangle is a first-order approximation, like duration: exact for an idealised instrument and good enough
+      for a quick reading. For a distressed bond priced far below par, the difference becomes large, which is when an
+      exact solve matters.
+  - id: u3
+    type: mcq
+    concept: fi.credit_spread
+    prompt: >-
+      Yarrow Provisions, rated A, has a Z-spread of 148 bp over the rand government curve, against about 126 bp for A
+      issuers generally. Does that make Yarrow riskier than other A-rated companies?
+    options:
+      - "Yes: a bigger spread always means a riskier issuer"
+      - "Not necessarily: Yarrow's spread is measured over a BB-rated government whose own yields carry a credit and inflation premium, its bonds trade in a smaller market, and medians mix currencies; comparing spreads across currencies compares different benchmarks"
+      - "No: rand spreads are always smaller"
+      - "Yes, because rand bonds pay coupons twice a year"
+    answer: 1
+    explain: >-
+      A spread is relative to its benchmark. Over the rand curve, it measures what Yarrow pays beyond South Africa's
+      own borrowing cost. The firm's ratings also have no sovereign ceiling, which agencies rarely allow. Compare
+      spreads within a currency first.
+debrief: >-
+  Your function reprices every bond it is given, from a company priced at its government's curve to one close to
+  failure. Fenland's three points imply a 5% default intensity and a 29% chance of default before 2033, if the price
+  were only about defaults. It is not: at historical BB rates the expected loss is about 48 basis points a year, and
+  the other 254 pay for risk that arrives in recessions and for a bond that is harder to sell. That is the sentence the
+  adviser needed: the extra yield is real compensation for real risk, not a free three points, and not a forecast of
+  default either.

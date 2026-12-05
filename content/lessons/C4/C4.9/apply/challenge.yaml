@@ -1,0 +1,86 @@
+id: C4.9.apply
+title: Three factors and their worst years
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [port.momentum_factor, port.quality_factor, port.low_vol_factor, port.factor_crowding]
+revisits: [port.long_short_factors, ds.pandas_rolling, stat.economic_significance]
+datasets: [v1/screening/screening.db]
+limits: {run_s: 20, check_s: 30, cpu_s: 200, wall_s: 240}
+brief: |
+  Eleanor wants the three factors built and reported on one page. Your workspace has `screening.py` and the firm's
+  reviewed `pit.py`, which now also holds `momentum`, `volatility`, `profitability` (your Implement functions, reviewed)
+  and `six_portfolios(characteristic, caps, returns)`: the 2x3 sort of C4.8, formed at each month end on size and any
+  characteristic table, value-weighted, earned the following month, returning the columns `SL`, `SM`, `SH`, `BL`, `BM`
+  and `BH` (NaN for an empty portfolio). Her specification:
+
+  > **`style_factors(closes, filings)`**: a DataFrame with exactly the columns `MOM`, `QUAL` and `LOWVOL`, one row for
+  > each month earned from the first month in which any of the three has a value, to October 2026:
+  >
+  > - `MOM` and `QUAL`: $\tfrac12(SH + BH) - \tfrac12(SL + BL)$ on momentum and on profitability;
+  > - `LOWVOL`: $\tfrac12(SL + BL) - \tfrac12(SH + BH)$ on volatility: long the **low**-volatility companies;
+  > - NaN in a month for which a factor's portfolios could not be formed.
+  >
+  > Use month-end closes for momentum, `pit.monthly_returns` for volatility and returns, and `pit.market_cap` for size
+  > and weights.
+  >
+  > **`factor_report(factors)`**: `factors` is any DataFrame of monthly factor returns indexed by date, which may
+  > contain NaN. Return a DataFrame indexed by the factor names in the order of the columns, with exactly these
+  > columns, each computed on that factor's own months (its NaN dropped):
+  >
+  > | Column | Value |
+  > |---|---|
+  > | `mean` | the mean monthly return times 12 |
+  > | `t` | the mean over its Newey-West standard error: 3 lags, Bartlett weights $1 - l/4$, no small-sample factor |
+  > | `worst_month` | the lowest monthly return |
+  > | `worst_12m` | the lowest compounded return over any 12 consecutive months, $\prod (1 + r) - 1$ |
+  > | `max_drawdown` | the deepest fall of the growth of 1 (invested before the first month) from its running peak, as a negative decimal |
+  > | `positive_share` | the share of months with a positive return |
+  >
+  > The Newey-West variance of a mean of $n$ returns with deviations $e_t = r_t - \bar r$ is
+  > $\frac{1}{n^2}\big(\sum_t e_t^2 + 2\sum_{l=1}^{3}(1 - \tfrac{l}{4})\sum_{t>l} e_t e_{t-l}\big)$.
+  >
+  > Do not change anything you are given. E.V.
+
+  **Speed matters.** The checks call your functions about ten times on the full database, so each call should take a
+  second or two. Work one month end at a time with whole-table pandas operations (`sort_values`, `drop_duplicates`,
+  `groupby` aggregations); a Python function applied to each company with `groupby(...).apply` takes minutes.
+
+  Print `factor_report` for your three factors. `factors_monthly.csv`, the firm's factor file, is in the workspace
+  for comparison.
+acceptance:
+  - "57 months from February 2022; QUAL has no value until March 2022"
+  - "MOM about -0.17 a year (t about -6.8), QUAL about 0.016 (t about 0.5), LOWVOL about 0.033 (t about 1.8)"
+  - "QUAL's worst 12 months lost about 9.9%; MOM's deepest drawdown is about -55%"
+  - "No month's factor returns change when later prices or filings are added"
+hints:
+  - "Building the factors is three calls to the same sort and one sign. The report is where the care goes: which months does each measure use, and where does the running peak of a drawdown start?"
+  - "`six_portfolios(momentum(closes.loc[ends]), caps, returns)` gives the six portfolios for momentum; `volatility(returns)` must be reindexed to the month ends of `caps`. For the report, `rolling(12).apply(np.prod, raw=True)` on `1 + r` gives every 12-month compounded return; `np.maximum.accumulate` gives a running peak."
+  - "For each factor in the report: `r = factors[name].dropna()`. The growth is `(1 + r).cumprod()`; prepend the starting 1 before taking the running maximum, so that a first month's loss counts as a drawdown. Newey-West: deviations from the mean, their sum of squares plus twice the Bartlett-weighted sums of lagged products, over n squared."
+  - |
+    ```
+    style_factors(closes, filings):
+        returns, caps = monthly returns, market caps;  ends = month ends of caps
+        signals = momentum of month-end closes, profitability, volatility reindexed to ends
+        for each signal: six = six_portfolios(signal, caps, returns);  hml = half (SH + BH) - half (SL + BL)
+        LOWVOL is minus its hml; stack the three by date
+
+    factor_report(factors):
+        for each column: r = its non-missing months
+        mean = 12 mean(r);  t = mean / Newey-West standard error
+        growth = cumulative product of 1 + r;  peak = running maximum of [1, growth]
+        max_drawdown = min(growth / peak - 1)
+    ```
+  - |
+    ```python
+    def newey_west_t(r, lags=3):
+        e = r - r.mean()
+        long_run = e @ e + 2 * sum((1 - l / (lags + 1)) * (e[l:] @ e[:-l]) for l in range(1, lags + 1))
+        return r.mean() / np.sqrt(long_run / len(r) ** 2)
+    ```
+debrief: >-
+  One page, three factors, and an uncomfortable picture. Momentum lost about 17% a year with a t of -6.8 and fell 55%
+  from its peak: in this universe, prices revert. Quality averaged 1.6% a year with a t of 0.5, swung from a worst year
+  of -9.9% to a best of +12.4%, and paid in barely more than half of all months. Low volatility earned 3.3% a year with
+  the smallest swings of the three. None of these is a forecast. The report makes the average sit beside the worst
+  year, which is the number a client remembers. Eleanor's question about her own strategy is next.

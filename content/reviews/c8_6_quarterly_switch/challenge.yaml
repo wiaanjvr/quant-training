@@ -1,0 +1,30 @@
+id: R.c8_6_quarterly_switch
+title: The quarterly switch
+type: review
+brief_mode: specified
+npc: dev
+concepts: [qr.backtest_engine]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  A client holds Meridian World Equity Income (MWEI) and the government bond fund (SGBE) at 60/40, rebalanced at the
+  close of each quarter end. Dev's spreadsheet charges the same dealing fee every quarter; he suspects the amount traded
+  varies a lot, and wants to know how much.
+
+  > **`rebalance_turnover(navs, targets, dates)`**: `navs` is a DataFrame of daily NAVs (dates by `fund_id`), `targets`
+  > a dict from fund to target weight (summing to one), `dates` a list of rebalance closes in order. The portfolio is
+  > at its targets at the close of `dates[0]`. Until the next date each fund's weight drifts with its NAV, and at each
+  > later date the turnover is $\sum_i |w^{\text{target}}_i - w^{\text{drifted}}_i|$ before it is reset. Return a Series
+  > of turnovers indexed by `dates[1:]`. Do not change `navs`. D.R.
+
+  `starter.py` builds the quarter ends; print the turnovers and the largest.
+acceptance:
+  - "Eleven rebalances; the largest, about 0.112, at the end of March 2024"
+  - "The same function handles three funds rebalanced monthly"
+hints:
+  - "Between two rebalances nothing is traded. What has happened to each weight by the next date, and how do you measure the trade that puts it back?"
+  - "Each weight grows by the fund's NAV ratio over the quarter, `navs.loc[b] / navs.loc[a]`; divide by the total to get the drifted weights. Compounding the daily drift gives the same answer."
+  - "`grown = w * navs.loc[b, w.index] / navs.loc[a, w.index]`; `drifted = grown / grown.sum()`; turnover `(w - drifted).abs().sum()`."
+debrief: >-
+  Dev's fee was charged on a trade that ranged from 0.45% of the portfolio to 11.2% (March 2024, after a quarter in
+  which the equity fund fell 17% and the bond fund rose 4%). A portfolio whose targets never change still trades, and how much depends
+  on how far its holdings drifted apart: exactly what the backtest engine measures against the drifted weights.

@@ -1,0 +1,178 @@
+{
+ "dataset": "research",
+ "version": "v1",
+ "generator": "content/datasets/generators/build_research.py",
+ "source": "../screening/screening.db",
+ "description": "The screening universe exported the way a careless vendor sells it. The clean data is the screening database.",
+ "traps": {
+  "survivorship": {
+   "companies_in_database": 2000,
+   "companies_in_vendor_prices": 1858,
+   "delisted_and_missing": 142,
+   "mean_monthly_return_all_companies": 0.007388,
+   "mean_monthly_return_survivors_only": 0.008607,
+   "mean_monthly_return_delisted_only": -0.018271,
+   "note": "Simple monthly returns averaged over every company-month, each company's own month-end to month-end. Dropping the delisted companies changes the average: any backtest on the vendor file inherits that."
+  },
+  "look_ahead": {
+   "stamped_with": "period_end",
+   "missing_column": "published_on",
+   "publication_lag_days": {
+    "minimum": 1,
+    "median": 43.0,
+    "maximum": 1025
+   },
+   "quarters_restated": 1165,
+   "quarters_whose_net_income_changed": 1149,
+   "note": "Every figure is the final restated version, dated at the end of its quarter: a join on period_end uses it weeks before publication, and restated before the restatement."
+  }
+ },
+ "frequency": "prices are month-end closes in each company's listing currency (each company's month end; dates differ by a few days between companies); fundamentals are quarterly, millions of the reporting currency",
+ "last_date": "2026-10-30",
+ "files": {
+  "vendor_prices.csv": {
+   "rows": 125751,
+   "bytes": 2771392,
+   "sha256": "c1fe336d8b7b523908759b61f2cef9066fe219fca84c9d859b0a365d7faad703"
+  },
+  "vendor_fundamentals.csv": {
+   "rows": 40677,
+   "bytes": 3246676,
+   "sha256": "e88b00768a98e4b44990ea9c8d47824db43d7d95e072086320c0f30f76c8c5b4"
+  },
+  "founders.csv": {
+   "rows": 5687,
+   "bytes": 305498,
+   "sha256": "3e7d1c19d8707ecd16205c85dff219fd26f73997b835b14f06c52c4c58c1436e"
+  }
+ },
+ "founders": {
+  "generator": "content/datasets/generators/build_founders.py",
+  "seed": 20261202,
+  "description": "Invented point-in-time founder data for the 2,000 companies of screening.db: whether the founder is chief executive and the founding family's stake, each row dated by when it became true and when it was published. No dataset records founders; this one is built from characteristics and fate only, and never from a company's future returns. Prices in screening.db were generated without it, so any relationship between founders and returns comes only through what founder data is correlated with.",
+  "columns": {
+   "company_id": "References screening.db companies.",
+   "ticker": "The company's ticker, as in screening.db and the vendor files.",
+   "effective_on": "ISO date the row's state became true: the event (a listing, a founder stepping down) or the year end an annual report describes (31 December).",
+   "published_on": "ISO date the row was published and became known to the firm: the prospectus (listing day), the annual report (the day the company's fourth-quarter filing was first published in screening.db; for FY2020, which has no filing, 31 December 2020 plus the company's median fourth-quarter lag), or the delisting notice (delisted_on).",
+   "source": "prospectus, annual_report or delisting_notice.",
+   "founder_ceo": "1 if the company's founder is its chief executive from effective_on, else 0.",
+   "founder_stake": "The founding family's share of the company's shares from effective_on, a decimal to four places; 0 when the family owns none. A founder-led company's stake is never below 0.01."
+  },
+  "point_in_time_rule": "On a date d, a company's state is the row with the latest effective_on among its rows with published_on <= d (ties: the later published_on). Before its first row is published, the company's founder data is unknown, not zero. Every row repeats both fields, changed or not.",
+  "construction": {
+   "founder_led_at_start": "Each company's founder is chief executive on 31 December 2020 (or on its listing day, for the 122 companies that list later) with probability 1 / (1 + exp(-z)), z = -1.3 + a sector term (Technology 1.3, Healthcare 0.7, Consumer Discretionary 0.3, Industrials 0, Consumer Staples -0.3, Energy and Materials -0.5, Real Estate and Financials -0.9, Utilities -1.5) - 0.6 x the standardised log of its first reported revenue in USD - 0.04 x (years listed - 20) + 1.0 if the company later fails (fate 'failed' in the screening manifest).",
+   "family_stake": "A founder-led company's family starts with (0.12 + 0.25 x Beta(2, 2)) x exp(-0.15 x size - 0.01 x (years listed - 20)); a quarter of the other companies have a family stake drawn uniformly from 0.02 to 0.15; the rest have none. At each year end 2021 to 2025 the family trades on what it can see: log change = -1.0 x log(1 + the calendar year's USD return, clipped to [-0.6, 1.5]) - 0.02 + N(0, 0.08), so it buys after falls and sells into strength; a family whose company lost money over the fiscal year (first-published quarterly net income) sells 10% to 30% instead. Stakes are capped at 0.85.",
+   "founders_stepping_down": "Each founder-led company's founder steps down after an exponential time with rate 0.04 a year from 2021 (or listing). For a company that later fails, with probability 0.7 the founder steps down instead 120 to 360 days before the delisting. A step down is published late: in the annual report of the year it happened, or in the delisting notice if the company delists first; a row not published by 2026-10-30 is not in the file.",
+   "what_is_true_by_construction": [
+    "Founder-led companies are more common among technology and healthcare companies, small ones (by revenue), young ones and ones that later fail.",
+    "The family stake carries the calendar year's return with a minus sign: a high stake partly means a share that fell last year. In this simulated market prices revert towards fundamentals, so that is the built-in reversal and value effect wearing a founder's clothes.",
+    "Nothing about a founder enters any price: screening.db was generated first and is unchanged.",
+    "Disclosure: the seed was fixed first; the stake rule's coefficients (how strongly a family trades against the year's return, and the loss rule) were then revised once after the aggregate ordering of the measured ICs was seen (the traps above the clean result, the clean result above zero, the neutralised result near zero). Other seeds were run only to confirm that ordering is robust. The assignment itself uses only characteristics, fate and returns that had already happened.",
+    "The year-end stake is true on 31 December and known only when the annual report is published, weeks or months later; a step down is known up to a year after it happened."
+   ]
+  },
+  "rows": {
+   "total": 5687,
+   "by_source": {
+    "annual_report": 5563,
+    "prospectus": 122,
+    "delisting_notice": 2
+   },
+   "companies": 2000,
+   "founder_led_at_first_row": 408,
+   "family_stake_at_first_row": 780,
+   "step_downs": 69
+  },
+  "measured": {
+   "note": "Measured by this generator on screening.db, month ends 2021-05-31 to 2026-09-30 (65 formation months), USD price returns over the following month with delisting returns (c4_definitions.md section 10), unless the row says vendor file. 'raw stake' is the founding family's stake among family companies (stake > 0); the IC is the Spearman correlation per date, its t the mean over its standard error; the quintile spread is the equal-weighted top fifth minus bottom fifth, annualised x12. 'founder score' and 'neutralised' follow docs/briefs/c8_definitions.md. A property of this simulated market, not evidence about real founders.",
+   "traps": {
+    "all_companies|dated_by_published_on": {
+     "founder_led_minus_others_annual": -0.0137,
+     "founder_led_minus_others_t": -1.0,
+     "raw_stake_ic_mean": 0.0103,
+     "raw_stake_ic_t": 1.78,
+     "raw_stake_quintile_spread_annual": 0.0334,
+     "raw_stake_quintile_spread_t": 1.7
+    },
+    "survivors_only|dated_by_published_on": {
+     "founder_led_minus_others_annual": 0.0003,
+     "founder_led_minus_others_t": 0.02,
+     "raw_stake_ic_mean": 0.0133,
+     "raw_stake_ic_t": 2.34,
+     "raw_stake_quintile_spread_annual": 0.0489,
+     "raw_stake_quintile_spread_t": 2.49
+    },
+    "all_companies|dated_by_effective_on": {
+     "founder_led_minus_others_annual": -0.0028,
+     "founder_led_minus_others_t": -0.2,
+     "raw_stake_ic_mean": 0.0155,
+     "raw_stake_ic_t": 2.67,
+     "raw_stake_quintile_spread_annual": 0.0477,
+     "raw_stake_quintile_spread_t": 2.3
+    },
+    "survivors_only|dated_by_effective_on": {
+     "founder_led_minus_others_annual": 0.0013,
+     "founder_led_minus_others_t": 0.09,
+     "raw_stake_ic_mean": 0.0181,
+     "raw_stake_ic_t": 3.1,
+     "raw_stake_quintile_spread_annual": 0.0606,
+     "raw_stake_quintile_spread_t": 2.97
+    },
+    "vendor_file|dated_by_effective_on": {
+     "founder_led_minus_others_annual": 0.0007,
+     "founder_led_minus_others_t": 0.05,
+     "raw_stake_ic_mean": 0.0171,
+     "raw_stake_ic_t": 2.88,
+     "raw_stake_quintile_spread_annual": 0.0553,
+     "raw_stake_quintile_spread_t": 2.73
+    }
+   },
+   "clean": {
+    "founder_led_share": 0.1815,
+    "family_company_share": 0.3872,
+    "founder_led_share_technology": 0.4147,
+    "founder_led_share_small": 0.2245,
+    "founder_led_share_big": 0.1385,
+    "raw_stake": {
+     "ic_mean": 0.0103,
+     "ic_t": 1.78,
+     "ic_nw_t": 1.94,
+     "months": 65,
+     "quintile_spread_annual": 0.0334,
+     "quintile_spread_t": 1.7
+    },
+    "founder_score": {
+     "ic_mean": 0.0058,
+     "ic_t": 1.19,
+     "ic_nw_t": 1.29,
+     "months": 65,
+     "quintile_spread_annual": 0.0164,
+     "quintile_spread_t": 1.05
+    },
+    "raw_stake_rank_corr_with_log_mcap": -0.288,
+    "founder_score_top_quintile_monthly_turnover": 0.0281,
+    "founder_score_ic_by_horizon": {
+     "h1": 0.0058,
+     "h3": 0.0035,
+     "h6": -0.0001,
+     "h12": -0.007
+    },
+    "neutralised_size_value_quality": {
+     "ic_mean": 0.0047,
+     "ic_t": 0.73,
+     "ic_nw_t": 0.7,
+     "fama_macbeth_coef_monthly": 0.00049,
+     "fama_macbeth_t": 0.71
+    },
+    "neutralised_size_value_quality_momentum": {
+     "ic_mean": 0.0038,
+     "ic_t": 0.63,
+     "ic_nw_t": 0.62,
+     "fama_macbeth_coef_monthly": 0.00039,
+     "fama_macbeth_t": 0.61
+    }
+   }
+  }
+ }
+}

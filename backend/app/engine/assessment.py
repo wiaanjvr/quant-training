@@ -183,6 +183,7 @@ def execution_payload(result: ExecutionResult, code: str) -> dict:
         "variables": result.variables,
         "figures": result.figures,
         "plotly": result.plotly,
+        "documents": result.documents,
         "duration_ms": result.duration_ms,
         "sandbox": result.sandbox,
     }

@@ -1,0 +1,103 @@
+id: C6.P1.part3
+title: "Part 3: The weekly pack"
+type: data
+brief_mode: open
+npc: ingrid
+xp: 60
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/holdings.csv, v1/market/accounts.csv,
+           v1/market/clients.csv, v1/market/index.csv,
+           v1/environments/bear_prices.parquet, v1/environments/high_volatility_prices.parquet,
+           v1/environments/regime_change_prices.parquet, v1/environments/rate_shock_prices.parquet,
+           v1/environments/liquidity_crisis_prices.parquet]
+limits: {check_s: 9}
+concepts: []
+revisits: [se.assertions, ds.plotly_interactive, ds.chart_design, risk.historical_scenarios, risk.var_backtesting,
+           risk.expected_shortfall, risk.concentration]
+brief: |
+  One command for every client. The starter holds the reference code of parts 1 and 2. Ingrid's specification (the
+  C6 sheet, section 15):
+
+  > **`check_pack(pack)`**: `pack` is a dict from `risk_pack`. Return `None` if it can be published; otherwise raise
+  > `AssertionError` with a message that names the problem: a missing key, a figure that is not a number, an ES below
+  > the VaR, a drawdown outside $[-1, 0]$, contributions that do not add up to 1 (within $10^{-9}$), or a volatility that
+  > is not positive.
+  >
+  > **`pack_all(holdings, accounts, clients, prices, fx_rates, histories)`**: the files as read (`histories` maps the
+  > five library names to their price tables). Return a DataFrame indexed by `client_id`, one row for every client with
+  > holdings, each in its own base currency, with columns `value`, `volatility`, `var_99`, `es_99`, `max_drawdown`,
+  > `hhi`, `worst_scenario` (the library name with the worst replay), `worst_scenario_pnl` and `exceedances` (of the
+  > 1-day 99% historical VaR, 250-day window). Every pack passes `check_pack` before it enters the table.
+  >
+  > **`dashboard(table)`**: a Plotly figure with at least three titled panels (subplots), every axis that carries a
+  > number titled, bars starting at zero.
+  >
+  > Have your code write the weekly note to `report.md`, with sections headed **Summary**, **Exceptions** and
+  > **Limitations** (at least 15 words each): Summary must state the largest 1-day 99% VaR and the median across
+  > clients, as your code computed them.
+  >
+  > Nothing you are given may change. I.S.
+
+  Run the pack for every client and keep it in a variable named `table`; draw the dashboard from it. The whole pack
+  must run quickly: pivot only what each client holds. This part is an independent assessment; the
+  report's prose is checked only for being there.
+acceptance:
+  - "41 clients; the largest 1-day 99% VaR about 3.51% of value (the Lindqvist Estate), the median about 2.68%"
+  - "Every row reproduces the reference for its client, in its own currency; corrupted packs are refused with a reason"
+  - "A dashboard of at least three titled panels with titled axes and bars from zero"
+  - "`report.md` has Summary, Exceptions and Limitations and states the two VaR figures"
+hints:
+  - "Everything in the table is a function you already have, called once per client. What does each client need that the others do not, and what can be prepared once for all of them?"
+  - "Merge holdings with accounts and clients to get each client's rows and base currency, then group by client. Filtering the price tables to the client's tickers before pivoting keeps the whole run fast. `check_pack` is a sequence of `assert condition, message` lines."
+  - "`plotly.subplots.make_subplots(rows=3, cols=1, subplot_titles=(...))`, one `go.Bar` per series with `row=` and `col=`, and `fig.update_yaxes(title_text=..., row=..., col=...)` for each panel. Write the note with f-strings from the table."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.var_backtesting
+    prompt: >-
+      The pack flags eight clients whose 99% VaR was exceeded on more than 10 of 532 days, where 5.3 are expected. A
+      colleague wants all eight moved to a different VaR model on Monday. What is the careful reading?
+    options:
+      - "Agree: more than 10 exceedances proves the model is wrong for them"
+      - "It is a warning to investigate, not a verdict: '>10' is a rule of thumb, not a test; with 41 clients some will exceed it by chance; their exceedances may cluster in the two high-volatility spells, which says the historical window reacts slowly (C6.1, C6.5). Run Kupiec and Christoffersen per client, look at when the failures happened, and change the model for a reason the record supports"
+      - "Ignore it: exceedances are expected"
+      - "Raise every client's VaR by the same amount"
+    answer: 1
+    explain: >-
+      A screen that compares a count with a threshold is useful for directing attention. Turning it into a decision needs
+      the tests, the timing and an allowance for having looked at 41 portfolios.
+  - id: u2
+    type: mcq
+    concept: risk.historical_scenarios
+    prompt: >-
+      The Zielinski Family's worst replay is -75.9% (the long bear). Camille asks whether she should tell the family they
+      could lose three quarters of their money. What should she say?
+    options:
+      - "Yes: the pack has measured it"
+      - "That a synthetic two-year bear market, replayed on their current shares, would have cost them about three quarters: a measure of how exposed an all-equity portfolio is to a long bear, not a forecast or a probability. It is also why the pack shows the replays beside VaR, which on the same holdings says a bad day costs about 3%"
+      - "No: the replay is meaningless because the history never happened"
+      - "Only if the family holds no bonds"
+    answer: 1
+    explain: >-
+      A stress test answers "what if", not "what will". Its value is in the comparison it makes possible: between
+      clients, between portfolios, and between the statistical figures and the scenario losses.
+  - id: u3
+    type: mcq
+    concept: ds.chart_design
+    prompt: >-
+      A colleague wants the VaR panel's axis to start at 2% "so the differences between clients show up". Why does
+      Ingrid refuse?
+    options:
+      - "Because Plotly cannot do it"
+      - "Because a bar's length is read as its size: starting at 2% would make a client with 3% look three times as risky as one with 2.3%. If the differences need a closer look, use dots on an axis that says where it starts, not truncated bars"
+      - "Because percentages must always run to 100"
+      - "Because the panel has no title"
+    answer: 1
+    explain: >-
+      Honest chart design (A3): bars encode magnitude by length from a zero baseline. Zooming is legitimate with marks that
+      encode position, not length, and an axis that is labelled.
+debrief: >-
+  One command now produces the pack Ingrid used to assemble from five spreadsheets: every client in its own currency,
+  each figure checked before it is published, a dashboard the committee can read, and a note that says what the figures
+  leave out. Forty-one portfolios, USD 492 million in shares, a median 1-day 99% VaR of 2.7%, and eight clients whose
+  record deserves a closer look. The pack's figures are only as good as the conventions in the C6 sheet, which is why
+  every one of them is written down, and why the tests exist.

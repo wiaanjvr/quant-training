@@ -1,0 +1,91 @@
+id: C7.7.master
+title: "Assessment: the bank's cheaper put"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [deriv.monte_carlo_pricing, deriv.risk_neutral, deriv.black_scholes]
+revisits: [prob.monte_carlo_error, prob.expectation, calc.integral, se.reproducibility]
+limits: {check_s: 10, memory_mb: 768}
+brief: |
+  The bank has made a second offer: instead of the plain two-year put at 32, an **average-price put**. It pays
+  `max(32 - A, 0)` per share in August 2028, where `A` is the average of Halcyon's closes on 24 equally spaced dates
+  over the two years (every `years / 24`, the last on expiry day, today's price not included). The bank says it is much
+  cheaper. No formula prices it.
+
+  > I want a simulation pricer the firm can use for any payoff that depends on the share's path, and an honest number
+  > for this one. Design it how you like; I will try it on payoffs and inputs you have not seen.
+  >
+  > **`simulate_paths(spot, years, rate, vol, steps, n, rng, income=0.0)`**: `n` risk-neutral price paths of a share
+  > with constant volatility, at `steps` equally spaced times after today, as an array of shape `(n, steps + 1)` whose
+  > first column is `spot`. Draw only from `rng`.
+  >
+  > **`price_payoff(payoff, paths, rate, years)`**: `payoff` takes the whole array of paths and returns one payoff per
+  > path. Return `(price, standard_error)` for the payoff paid at `years`.
+  >
+  > Then `FINDINGS`, with spot 38.07, `years = 731 / 365`, rate 0.025135, vol 0.4860, no income, and paths from
+  > `np.random.default_rng(20261201)`: `"plain_put"` (the ordinary 32 put, Black-Scholes), `"asian_put"` and
+  > `"asian_standard_error"` (the average-price put by your simulation, with a standard error below 0.01),
+  > `"asian_discount"` (one minus the average-price put over the plain put), `"prob_below_floor"` (the risk-neutral
+  > probability that Halcyon closes below 32 on expiry day), `"risk_neutral_is_forecast"` (bool) and `"explanation"`
+  > (a sentence or two for Isobel on why the average-price put is cheaper).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there.
+acceptance:
+  - "The paths start at `spot`, and their final prices average to the forward, S e^{(r - q)T}, within sampling error"
+  - "A plain put priced through your paths agrees with Black-Scholes within a few standard errors"
+  - "The average-price put comes out at about 2.67 against 5.86 for the plain put"
+  - "Every simulated path draws only from the generator it is given"
+hints:
+  - "Risk-neutral valuation does not change when the payoff depends on the path: simulate the whole path under the risk-neutral drift, compute each path's payoff, average, discount, and report how uncertain that average is."
+  - "Each step multiplies the price by exp((r - q - vol^2/2) dt + vol sqrt(dt) Z) with Z from `rng.standard_normal((n, steps))`; `np.cumsum` along the steps gives the log path. The average-price payoff is `np.maximum(32 - paths[:, 1:].mean(axis=1), 0)`."
+  - "simulate_paths: draw an (n, steps) block of normals, build the log increments, cumulative-sum them and prepend a column of zeros before exponentiating. price_payoff: discount `payoff(paths)` by e^{-rT}; the price is its mean and the standard error its sample standard deviation (ddof=1) over sqrt(n). About 200,000 paths give a standard error below 0.01 here."
+understanding:
+  - id: u1
+    type: mcq
+    concept: deriv.risk_neutral
+    prompt: "Your simulation says the risk-neutral probability that Halcyon closes below 32 in August 2028 is about 51%. Isobel asks whether that is the firm's forecast."
+    options:
+      - "Yes: the simulation is the firm's best estimate of the future"
+      - "No: it is the probability under the weights that price options consistently, in which every asset earns the riskless rate; Halcyon's real chance depends on its expected return and on risks the model leaves out, and nobody knows it; the figure says how much work the put is priced to do, not what will happen"
+      - "No, because 51% is too high to be possible"
+      - "Yes, once the standard error is taken into account"
+    answer: 1
+    explain: >-
+      Risk-neutral probabilities are a pricing device. They agree with the real world only if investors demand no reward for
+      risk. A price that implies a coin toss for the floor is a statement about volatility, not a prediction.
+  - id: u2
+    type: mcq
+    concept: deriv.monte_carlo_pricing
+    prompt: "Why is the average-price put less than half the price of the plain put?"
+    options:
+      - "The bank is subsidising it"
+      - "It pays on the average of 24 closes, which moves much less than the final close, so it pays less often and less; it also protects less: if Halcyon collapses in the last months, the average can stay above 32 and the put pays little, exactly when Isobel needs it"
+      - "Because averages are always lower than final prices"
+      - "Because the simulation has a large standard error"
+    answer: 1
+    explain: >-
+      Averaging cuts the volatility of what the payoff depends on, so the option is worth less. Cheaper protection is not a
+      bargain if it protects against the wrong thing: Isobel's wealth in August 2028 depends on the final price, not the
+      average.
+  - id: u3
+    type: mcq
+    concept: prob.monte_carlo_error
+    prompt: "Your price for the average-price put is 2.667 with a standard error of 0.009. How should it be reported?"
+    options:
+      - "As 2.66657, the number the code printed"
+      - "As about 2.67 a share, with a standard error under a cent from the simulation; and with the reminder that the model's volatility, not the simulation, is the larger uncertainty: at 40% or 55% the price moves by far more than a cent"
+      - "As a range from 0 to 5.86"
+      - "It cannot be reported until the standard error is zero"
+    answer: 1
+    explain: >-
+      The standard error measures only the simulation's noise, which more paths reduce. The model's error, a wrong
+      volatility or fat tails, no number of paths removes. Report both, and round to the precision you have.
+debrief: >-
+  Your pricer handles any payoff on any path, and it agrees with Black-Scholes where Black-Scholes applies. The bank's
+  average-price put is worth about 2.67 a share against 5.86 for the plain put: 54% cheaper, because an average moves far
+  less than a final price. That is also its weakness. It protects Isobel against a slow decline, and much less against a
+  collapse late in the two years, which is the risk a founder's family most needs covered. The simulation's error is under
+  a cent; the model's, through its volatility, is many times larger, and the report should say so.

@@ -1,0 +1,63 @@
+id: C6.3.apply
+title: A bad month for the Chen-Whitfield Family
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [risk.var_definition, risk.historical_var, risk.parametric_var, risk.var_scaling]
+revisits: [prob.fat_tails, port.portfolio_variance, risk.volatility_estimation]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/holdings.csv, v1/market/accounts.csv]
+brief: |
+  The partner's question, answered properly: how much could the Chen-Whitfield Family (client `C022`, base currency
+  US dollars) lose in a bad month?
+
+  > **`base_returns(positions, prices, fx_rates, base)`**: `positions` is a DataFrame with columns `ticker`, `quantity`
+  > and `currency` (the listing currency), one row per ticker; `prices` and `fx_rates` are DataFrames shaped like
+  > `prices.csv` and `fx_rates.csv` (US dollars per unit; USD itself is not listed and is always 1); `base` is a
+  > currency code. Return a tuple `(returns, values)`: `returns`, a DataFrame of each holding's daily simple return **in
+  > the base currency**, one column per ticker, from the second date on; and `values`, a Series of each holding's value
+  > in the base currency on the last date, quantity times close times the rate. A price in currency $L$ is worth
+  > $\text{usd\_per\_unit}_L / \text{usd\_per\_unit}_{\text{base}}$ units of the base currency on the same date (C4).
+  > Leave the inputs unchanged.
+  >
+  > Then build the family's positions from `holdings.csv` and `accounts.csv` (add up a ticker held in several
+  > accounts), weight each holding by its share of today's value, hold the weights constant, and give me `FINDINGS`,
+  > every VaR a positive decimal fraction of value, on all 782 daily returns unless stated:
+  > - `"value"`: the family's total in USD on 30 October 2026;
+  > - `"day95_historical"`, `"day95_parametric"`, `"day99_historical"`, `"day99_parametric"`: 1-day VaR (parametric:
+  >   normal, zero mean);
+  > - `"month95_historical"`: 1-month (21-day) 95% historical VaR from overlapping compounded 21-day returns, and
+  >   `"month95_parametric"`: the normal figure, $z\hat\sigma\sqrt{21}$; `"month95_historical_usd"` and
+  >   `"month95_parametric_usd"`: the same in US dollars;
+  > - `"day99_last_year"`: 1-day 99% historical VaR from the last 261 returns only;
+  > - `"reason"`: why the normal figure is the larger at 95% but the smaller at 99%: one of `"fat tails"`,
+  >   `"the mean"` or `"different windows"`.
+  >
+  > I.S.
+acceptance:
+  - "The family is worth about USD 73.35 million in 20 holdings, about 7.6% of it in sterling shares"
+  - "1-day VaR: about 1.49% historical and 1.76% parametric at 95%; 2.68% and 2.49% at 99%"
+  - "1-month 95% VaR: about 6.91% historical (USD 5.07 million) and 8.08% parametric (USD 5.92 million)"
+  - "The last year alone gives a 1-day 99% historical VaR of about 3.02%"
+hints:
+  - "Every holding must be measured in dollars on every day before any return is taken: a sterling share's dollar return includes the pound's move. Then the portfolio is one weighted series, and each VaR is one line from the C6 sheet."
+  - "Pivot prices to dates by tickers and rates to dates by currencies, add a USD column of ones, and for each holding multiply its closes by its currency's rate and divide by the base currency's rate. `pct_change()` without its first row gives the returns; the last row times the quantities gives the values."
+  - "Weights are `values / values.sum()`, matched to the return columns by name. The portfolio is `returns @ weights`. Historical VaR is `-np.quantile(portfolio, 1 - c)`; parametric `stats.norm.ppf(c) * portfolio.std() * sqrt(h)`; the monthly historical figure uses `(1 + portfolio).rolling(21).apply(np.prod, raw=True)` without its empty values, minus one."
+  - |
+    ```
+    in_base = for each holding: closes x usd_per_unit[its currency] / usd_per_unit[base]
+    returns = in_base.pct_change() without the first row
+    values  = in_base on the last date x quantity
+    weights = values / total;  portfolio = returns @ weights
+    ```
+  - |
+    ```python
+    holdings = pd.read_csv("holdings.csv").merge(pd.read_csv("accounts.csv"), on="account_id")
+    positions = (holdings[holdings["client_id"] == "C022"]
+                 .groupby(["ticker", "currency"], as_index=False)["quantity"].sum())
+    ```
+debrief: >-
+  The answer for the partner: in a bad month, one in twenty on three years of history, the family's current holdings
+  would lose about 6.9% (USD 5.07 million) by history and 8.1% (USD 5.92 million) under the normal model. The normal
+  figure is the higher at 95% and the lower at 99% because the returns have fat tails, and the last year alone pushes
+  the 1-day 99% figure from 2.68% to 3.02%: the window moves the answer as much as the method. Ingrid's covering note
+  says both, says which window, and says that neither is the most the family can lose.

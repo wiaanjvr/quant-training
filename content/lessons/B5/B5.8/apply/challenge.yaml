@@ -1,0 +1,79 @@
+id: B5.8.apply
+title: The one-in-fifty-year day
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.peaks_over_threshold, stat.tail_index]
+revisits: [stat.bootstrap_ci, stat.quantiles, prob.fat_tails, se.reproducibility]
+datasets: [v1/market/index.csv]
+limits: {run_s: 40, check_s: 20, cpu_s: 90, wall_s: 120}
+brief: |
+  Ingrid's client wants to know what a one-in-fifty-year day looks like. Her note:
+
+  > I will not give her a single number I cannot defend. Choose the threshold you think the data supports, and give
+  > me the figure, its uncertainty and how much it depends on that choice. How you build it is up to you; this is
+  > what it must do.
+  >
+  > **`tail_loss(losses, threshold, q)`**: fit a generalised Pareto distribution by maximum likelihood to the
+  > exceedances of the losses strictly above `threshold`, and return a dict with `"var"` (the value at risk at level
+  > `q`), `"xi"`, `"sigma"` and `"n_exceed"`. `losses` may be a list, an array or a Series.
+  >
+  > **`tail_loss_interval(losses, threshold, q, n_boot, level, rng)`**: a bootstrap percentile interval `(low,
+  > high)` at `level` for that value at risk: resample the exceedances with replacement (as many as there are), refit,
+  > and recompute, `n_boot` times, drawing only from `rng`.
+  >
+  > Do not change what you are given. Then `FINDINGS`, for the index's daily losses ($X = -r$) and the
+  > one-in-fifty-year level $q = 1 - 1/(50 \times 252)$:
+  >
+  > - `"threshold"` and `"n_exceed"`: your chosen threshold and how many losses exceed it (at least 15);
+  > - `"xi"` and `"loss_50y"`: the shape and the one-in-fifty-year loss at your threshold;
+  > - `"loss_50y_low"` and `"loss_50y_high"`: your 90% bootstrap interval for it, from 500 resamples and
+  >   `np.random.default_rng(20261201)`;
+  > - `"loss_50y_at_90"` and `"loss_50y_at_975"`: the same loss with the threshold at the 90% and the 97.5%
+  >   quantiles of the losses (`np.quantile`), whatever you chose;
+  > - `"normal_50y"`: the one-in-fifty-year loss under a normal with the returns' mean and `ddof=1` standard deviation;
+  > - `"message"`: what you would say to the client, in a sentence or two.
+  >
+  > I.S.
+
+  Your `"message"` is checked only for being there. The checks refit the tail about a thousand times: a fit polished
+  by a tight optimiser takes about 10 milliseconds, and a run may use 90 seconds of processor time, checks included.
+acceptance:
+  - "`tail_loss` recovers a known tail on simulated data and agrees with an independent fit on the index"
+  - "`tail_loss_interval` draws only from `rng`, reproduces with a seed, and matches a long bootstrap within sampling error"
+  - "At the 95% threshold: a one-in-fifty-year loss of about 0.093 with a 90% interval of roughly 0.047 to 0.19; at the 90% and 97.5% thresholds about 0.070 and 0.111; the normal says 0.039"
+  - "`FINDINGS` reproduce at whichever threshold you chose"
+hints:
+  - "The fit is the Implement challenge's; the new work is the uncertainty. Which sources of uncertainty can a bootstrap of the exceedances see, and which can it not (the threshold, the clustering)? The two extra thresholds answer the second question."
+  - "Choose a threshold from the mean excess and the stability of the fitted shape as the threshold moves, with enough exceedances left. The interval is a percentile bootstrap (B4.9) of the whole calculation: resample the exceedances, refit the GPD, recompute the value at risk."
+  - "Exceedances: `losses[losses > threshold] - threshold`. The value at risk uses n, the number of all losses, and the number of exceedances. Bootstrap: `y[rng.integers(0, len(y), len(y))]` is one resample of the exceedances; refit with your `gpd_fit` (tight tolerances) and recompute the VaR; the interval is the (1 - level) / 2 and (1 + level) / 2 quantiles. The normal figure is the mean plus the standard deviation times `stats.norm.ppf(1 / 12_600)`, negated."
+  - |
+    ```
+    tail_loss(losses, u, q):
+        x = losses as floats;  y = x[x > u] - u
+        xi, sigma = GPD maximum likelihood fit of y
+        var = u + sigma / xi * ((len(x) / len(y) * (1 - q)) ** -xi - 1)
+
+    tail_loss_interval(losses, u, q, n_boot, level, rng):
+        y = exceedances;  values = []
+        repeat n_boot times: refit to y[rng.integers(0, len(y), len(y))], recompute var
+        return quantiles of values at (1 - level) / 2 and (1 + level) / 2
+    ```
+  - |
+    ```python
+    def tail_loss_interval(losses, threshold, q, n_boot, level, rng):
+        x = np.asarray(losses, dtype=float)
+        y = x[x > threshold] - threshold
+        values = np.empty(n_boot)
+        for b in range(n_boot):
+            xi, sigma = gpd_fit(y[rng.integers(0, len(y), len(y))])
+            ...
+    ```
+debrief: >-
+  The honest answer to the client is a range. At the 95% threshold, the index's one-in-fifty-year day is a loss of
+  about 9.3%, with a 90% bootstrap interval from about 4.7% to 19%; moving the threshold to the 90% or 97.5%
+  quantile alone moves the figure to 7.0% or 11.1%. The normal model's 3.9% is smaller than a day that has already
+  happened. And the bootstrap's interval is the narrowest the truth can be: it cannot see the threshold choice, the
+  clustering of bad days, or the regimes three years never contained. What Ingrid can tell the client is that a day
+  of 5% to 15% losses is plausible within a lifetime, that the data cannot narrow it, and what a stress scenario of
+  that size would do to her portfolio.

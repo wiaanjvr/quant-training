@@ -94,3 +94,36 @@ def test_screening_rates_agree_with_the_market_file():
     assert all(ours[key] == value for key, value in market.items())
     assert counts["companies"] == 2000 and counts["filings"] == SCREENING["tables"]["filings"]["rows"]
     assert late == 0
+
+
+ENVIRONMENTS = json.loads((V1 / "environments" / "manifest.json").read_text())
+
+
+@pytest.mark.parametrize("name", sorted(ENVIRONMENTS["files"]))
+def test_environment_file_matches_its_manifest(name):
+    digest = hashlib.sha256((V1 / "environments" / name).read_bytes()).hexdigest()
+    assert digest == ENVIRONMENTS["files"][name]["sha256"], f"{name} has changed since the manifest was written"
+
+
+def test_every_environment_passed_its_acceptance_rule():
+    assert set(ENVIRONMENTS["environments"]) == {"calm_bull", "bear", "high_volatility", "regime_change", "rate_shock", "liquidity_crisis"}
+    for name, env in ENVIRONMENTS["environments"].items():
+        assert env["acceptance_rule"] and env["statistics"]["volatility_annualised"] > 0, name
+
+
+RESEARCH = json.loads((V1 / "research" / "manifest.json").read_text())
+
+
+@pytest.mark.parametrize("name", sorted(RESEARCH["files"]))
+def test_research_file_matches_its_manifest(name):
+    digest = hashlib.sha256((V1 / "research" / name).read_bytes()).hexdigest()
+    assert digest == RESEARCH["files"][name]["sha256"], f"{name} has changed since the manifest was written"
+
+
+FOUNDERS_SHA256 = "3e7d1c19d8707ecd16205c85dff219fd26f73997b835b14f06c52c4c58c1436e"
+
+
+def test_founders_file_is_pinned():
+    """Module C8 hard-codes figures measured on founders.csv (build_founders.py); a rebuilt manifest must not hide a change."""
+    assert RESEARCH["files"]["founders.csv"]["sha256"] == FOUNDERS_SHA256
+    assert hashlib.sha256((V1 / "research" / "founders.csv").read_bytes()).hexdigest() == FOUNDERS_SHA256

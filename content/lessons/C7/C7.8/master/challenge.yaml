@@ -1,0 +1,92 @@
+id: C7.8.master
+title: "Assessment: Greeks for any pricer"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [deriv.greeks_numerical, deriv.delta_gamma, deriv.vega_theta_rho]
+revisits: [calc.numerical_diff, calc.taylor, deriv.monte_carlo_pricing, se.reproducibility]
+limits: {check_s: 10}
+brief: |
+  Ingrid Solberg's risk engine will hold Isobel's collar, and later products priced only by a tree or a simulation. It
+  needs Greeks from any pricing function, without a formula, and it needs to know how far to trust them.
+
+  > How you choose your steps is yours, but I will run your code on pricers, spots and maturities you have not seen.
+  >
+  > **`bump_greeks(price, spot, years, rate, vol)`**: `price(spot, years, rate, vol)` is any smooth pricing function.
+  > A dict with `"delta"`, `"gamma"`, `"vega"`, `"theta"` and `"rho"` in the firm's units (per unit of spot,
+  > volatility and rate; theta per year of time passing), by finite differences of `price` alone. Each must be within
+  > one part in 100,000 of the true derivative (gamma within one part in 1,000), for spots from under 1 to over 5,000 and
+  > times to expiry from a week to five years.
+  >
+  > **`simulated_delta(payoff, spot, years, rate, vol, n, rng)`**: `payoff` takes an array of prices at expiry and
+  > returns one payoff per price. The delta of the payoff's risk-neutral Monte Carlo price (no income), as the tuple
+  > `(delta, standard_error)`, by a central difference that uses the same `n` draws from `rng` for both bumped prices.
+  >
+  > Then `FINDINGS` for Isobel's position per share on 30 October 2026 (spot 46.14, `years = 650 / 365`, rate 0.025388,
+  > vol 0.4549; one share, the long 32 put and the short 50 call, Black-Scholes with no income):
+  > `"position_delta"`, `"position_gamma"`, `"position_vega"`, `"position_theta"` (from your `bump_greeks`),
+  > `"crash_full"` (the change in value if Halcyon fell 30% at once, everything else unchanged, by full revaluation),
+  > `"crash_delta_gamma"` (the delta-gamma estimate of that change), `"crash_error"` (estimate less full),
+  > `"call_delta_simulated"` and `"call_delta_standard_error"` (the 50 call's delta by your `simulated_delta` with
+  > 200,000 draws from `np.random.default_rng(20261201)`) and `"explanation"` (a sentence or two for the engine's users).
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is checked
+  only for being there.
+acceptance:
+  - "On Black-Scholes, every bumped Greek matches the formula to the stated accuracy at every scale and maturity"
+  - "Isobel's position has a delta of about 0.2396; a 30% fall costs about 3.71 a share, and delta-gamma says about 3.80"
+  - "The simulated delta of the 50 call lies within a few standard errors of N(d1), with a standard error of about 0.002"
+  - "The simulated delta reproduces exactly from its seed"
+hints:
+  - "A finite difference has two errors pulling in opposite directions (B2.2). What sets the size of each, and how should a step scale when the spot is 0.85 rather than 5,000, or the time to expiry a week rather than five years?"
+  - "Bump the spot by a fraction of itself, about 1e-4 for delta and 1e-3 for gamma, which needs the larger step; bump vol and rate by about 1e-4; bump years by a small fraction of years, so that a week's option is not bumped past expiry. For the simulated delta, draw Z once and value the payoff at (spot + h) e^{...} and (spot - h) e^{...} with the same Z."
+  - "bump_greeks: central differences of price with relative spot steps and a separate, larger step for gamma. simulated_delta: per-path differences (payoff_up - payoff_down) / (2h), discounted; their mean is the delta and their sample standard deviation over sqrt(n) its standard error. FINDINGS: define the position's price function, call bump_greeks, revalue at 0.7 x spot for the crash."
+understanding:
+  - id: u1
+    type: mcq
+    concept: deriv.delta_gamma
+    prompt: "For a 30% fall, delta-gamma estimates Isobel's loss at 3.80 a share against 3.71 by full revaluation. What should the risk engine do for stress tests?"
+    options:
+      - "Use delta-gamma: it is within three per cent"
+      - "Revalue every position fully for any large move: the quadratic happened to be close here, but its error grows with the size of the move and with how sharply the Greeks change, and for positions near a strike or close to expiry it can be badly wrong in either direction"
+      - "Use delta alone, which is simpler"
+      - "Ignore options in stress tests"
+    answer: 1
+    explain: >-
+      A Taylor expansion is local, as C7.2 showed for duration. Greeks are for small moves, hedging and explaining changes;
+      a stress test of a large move reprices. A close estimate on one scenario is not evidence that the shortcut is safe on
+      the next.
+  - id: u2
+    type: mcq
+    concept: deriv.greeks_numerical
+    prompt: "A colleague computes the simulated delta with a fresh random draw for each bumped price, and gets 0.52 one day and 0.66 the next. What is wrong?"
+    options:
+      - "The market moved"
+      - "Without common random numbers, the difference of the two prices is mostly their independent sampling noise, divided by 2h; the same draws for both prices cancel that noise and leave a delta good to a few thousandths"
+      - "Monte Carlo cannot compute Greeks"
+      - "The step is too small and should be the whole spot"
+    answer: 1
+    explain: >-
+      Each simulated price has an error of a few cents; two independent errors do not cancel, and dividing by a small 2h
+      magnifies them. With shared draws, the two prices move together and only the effect of the bump remains.
+  - id: u3
+    type: mcq
+    concept: deriv.vega_theta_rho
+    prompt: "Ingrid's engine reports Isobel's position vega as -8.65. A junior reads it as 'she loses EUR 8.65 a share if volatility rises'. What is the precise statement?"
+    options:
+      - "That is correct"
+      - "Vega is per 1.00 of volatility: a rise of one volatility point, 0.01, costs about 0.0865 a share, EUR 130,000 on her shares, all else equal; and it describes the model's sensitivity, not a forecast of volatility"
+      - "She gains 8.65 a share if volatility rises"
+      - "Vega is per day"
+    answer: 1
+    explain: >-
+      The engine stores plain derivatives; units for display are a separate step. A Greek read in the wrong units is out by
+      a factor of 100 or 365, which is why the firm fixes them once.
+debrief: >-
+  Your bump_greeks scales its steps with the inputs, so it is accurate for a share at 0.85 and an index at 5,000, for a
+  week and for five years; that is what lets Ingrid's engine treat a tree, a simulation and a formula alike. The simulated
+  delta of the 50 call agrees with N(d1) to within a few thousandths, because both prices share their draws. For Isobel's
+  30% crash, delta-gamma was within 0.08 a share of full revaluation: close this time, which the engine will not rely on.
+  Stress tests reprice.

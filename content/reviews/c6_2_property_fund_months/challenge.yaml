@@ -1,0 +1,32 @@
+id: R.c6_2_property_fund_months
+title: Twelve quarters of a property fund
+type: review
+brief_mode: specified
+npc: dev
+concepts: [risk.max_drawdown]
+brief: |
+  A client's property fund reports its value once a quarter, and the client's letter asks how long he has been "below
+  where he started". Dev wants the answer in quarters, by the firm's drawdown rules.
+
+  > **`under_water(values)`**: a list of quarter-end values, oldest first, the first being the value he invested.
+  > Return a dict:
+  > - `"max_drawdown"`: the deepest fall from a running peak, a negative decimal (0.0 if it never falls);
+  > - `"longest"`: the longest time under water of any episode, in quarters: the first quarter back at or above the peak
+  >   minus the peak's quarter, or the last quarter minus the peak's quarter if it has not recovered (0 if it never
+  >   falls);
+  > - `"under_water"`: whether the last value is below its running peak.
+  >
+  > Values: 100.0, 102.4, 104.1, 101.8, 97.6, 95.2, 98.9, 103.0, 104.1, 106.3, 105.0, 104.2.
+acceptance:
+  - "A maximum drawdown of about -0.0855, from 104.1 to 95.2"
+  - "Six quarters under water, from the third value to the ninth"
+  - "Under water again at the end"
+hints:
+  - "Carry the running peak through the values. An episode starts when a value falls below the peak and ends at the first value back at or above it. What happens to an episode that has not ended by the last quarter?"
+  - "Track the index of the latest peak. Each time a value reaches or beats the peak, the episode just ended lasted (this index - the peak's index) quarters if anything happened in between; at the end, the open episode has lasted (last index - peak index)."
+  - "`peak, peak_at, deepest, longest = values[0], 0, 0.0, 0`; for `i, v` in `enumerate(values)`: if `v >= peak`: `longest = max(longest, i - peak_at) if i - peak_at > 1 else longest`, then `peak, peak_at = v, i`; else `deepest = min(deepest, v / peak - 1)`. Afterwards, if the last value is below the peak, compare `len(values) - 1 - peak_at` too."
+debrief: >-
+  The fund fell 8.55% from its peak in the third quarter and needed six quarters, a year and a half, to get back; it is
+  below its latest peak again now, by 2.0%. The client's "below where I started" is a different question: he was below
+  his 100 for only three quarters. A drawdown is measured from the best value he had seen, which is what a client feels
+  when he reads a statement, and the answer to his letter should say which question it answers.

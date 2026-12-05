@@ -1,0 +1,167 @@
+id: C4.7
+title: "The Capital Asset Pricing Model, alpha and beta"
+npc: naledi
+location: portfolio
+estimated_minutes: 90
+
+ticket:
+  subject: Four per cent of what?
+  summary: >-
+    Corvid Dynamic Equity Fund says it has beaten the firm's index by 4.0% a year since it launched. Naledi suspects
+    the fund simply carries more market risk than its benchmark. Build the CAPM regression on excess returns, measure
+    alpha with honest standard errors, and find out how much of the 4% market exposure alone explains.
+  dialog:
+    - who: naledi
+      text: "Corvid's salesman was here this morning. Four per cent a year ahead of our index since launch, and he left the fact sheet on my desk."
+    - who: player
+      text: "Ahead of the index is not the same as adding value."
+    - who: naledi
+      text: "That is my suspicion. Their fund moves about one and a half times as much as the market. In a rising market that alone looks like talent."
+    - who: naledi
+      text: "I want the market's share taken out properly: excess returns, a beta, an alpha with a standard error I can defend. And while you are at it, our risk reports still quote the vendor's betas. I want to know what they actually measure."
+    - who: naledi
+      text: "Start with the regression. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: port.capm
+    prompt: >-
+      The USD 3-month yield is 3.3% and the firm assumes an equity risk premium of 5%. What annual return does the CAPM
+      require of a share with a beta of 1.4? Give a decimal to three places.
+    answer: 0.103
+    tolerance: 0.0005
+    explain: >-
+      The security market line: required return = r_f + beta x ERP = 0.033 + 1.4 x 0.05 = 0.103. Only market risk
+      is priced: a share with the same beta and twice the idiosyncratic volatility requires the same return, because a
+      diversified investor does not bear its idiosyncratic risk.
+  - id: q2
+    type: mcq
+    concept: port.beta_estimation
+    prompt: >-
+      A colleague regresses a fund's raw daily returns on the index's raw daily returns, instead of excess returns.
+      The fund's beta is 1.5 and the risk-free rate averaged 4% a year. How does the intercept, annualised, compare with
+      Jensen's alpha?
+    options:
+      - "They are the same: subtracting the same risk-free rate from both sides changes nothing"
+      - "The raw intercept is about 2% a year lower than Jensen's alpha: it equals alpha + (1 - beta) x r_f, and with beta 1.5 that is alpha minus half the risk-free rate"
+      - "The raw intercept is about 2% a year higher than Jensen's alpha"
+      - "The raw intercept is about 6% a year lower, beta times the risk-free rate"
+    answer: 1
+    explain: >-
+      Write r_p = r_f + a + beta (r_m - r_f) + e and rearrange: r_p = a + (1 - beta) r_f + beta r_m + e. The raw
+      intercept carries (1 - beta) r_f, which is -0.5 x 4% = -2% a year here. The slope barely changes, because the
+      risk-free rate hardly moves from day to day; the intercept is where the mistake lands.
+  - id: q3
+    type: predict
+    concept: port.beta_estimation
+    prompt: "Beta as covariance over variance. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      m = np.array([0.01, -0.02, 0.03, 0.00])
+      p = 2 * m + 0.001
+      c = np.cov(p, m)
+      print(round(c[0, 1] / c[1, 1], 2), round(c[0, 1] / m.var(), 2))
+    answer: "2.0 2.67"
+    explain: >-
+      p is exactly 2m plus a constant, so its beta on m is 2.0, and the first ratio finds it. The second divides a
+      sample covariance (np.cov uses ddof=1, dividing by n - 1 = 3) by a population variance (ndarray.var uses ddof=0,
+      dividing by n = 4), and inflates beta by 4/3. Covariance and variance must use the same divisor; a regression
+      slope never has this problem.
+  - id: q4
+    type: mcq
+    concept: port.alpha
+    prompt: >-
+      Corvid's alpha against the CAPM is -0.1% a year with a White standard error of 3.2% (t = -0.04). What can
+      Naledi fairly say about the manager's skill?
+    options:
+      - "That the manager has no skill: the alpha is zero"
+      - "That the record shows no evidence of skill beyond market exposure, and cannot rule out a true alpha anywhere from about -6% to +6% a year: two and a half years of a fund this volatile say very little about alpha"
+      - "That the manager has negative skill, because the alpha is below zero"
+      - "That the alpha is significant, because the t-statistic is close to zero"
+    answer: 1
+    explain: >-
+      A t-statistic near zero means the estimate sits well inside its own noise. That is absence of evidence, not
+      evidence of absence: the 95% interval runs roughly from -6.3% to +6.1% a year. Alpha's standard error is about
+      the residual volatility over the square root of the years observed, and it shrinks slowly.
+  - id: q5
+    type: numeric
+    concept: port.alpha
+    prompt: >-
+      A fund beat its index by 3.0% a year on average (arithmetic, daily returns annualised). Its beta is 1.3 and the
+      index beat the risk-free rate by 8.0% a year over the same days. What is the fund's alpha? Give a decimal to
+      three places.
+    answer: 0.006
+    tolerance: 0.0005
+    explain: >-
+      Because least-squares residuals average zero, average outperformance = alpha + (beta - 1) x the market's average
+      excess return exactly. So alpha = 0.030 - 0.3 x 0.080 = 0.006: four fifths of the outperformance is the extra 0.3
+      of market exposure in a market that rose.
+  - id: q6
+    type: mcq
+    concept: port.security_market_line
+    prompt: >-
+      For a share listed in US dollars, the vendor's beta is 0.90, but its regression beta on the firm's USD index is
+      0.76. Neither is a typing error. Why can they differ for a share with no currency exposure of its own?
+    options:
+      - "Because the vendor uses log returns"
+      - "Because the USD index also moves with the exchange rates of the non-dollar shares in it; a dollar share shares little of those moves, so they add far more to the index's variance than to its covariance with the share, and the slope falls"
+      - "Because the regression has too few days to estimate beta"
+      - "Because US shares always have lower betas"
+    answer: 1
+    explain: >-
+      Beta is Cov(r_i, r_m) / Var(r_m). Currency moves in the index raise Var(r_m) by much more than they raise the
+      covariance with a dollar share, so the ratio falls. The vendor measures each share against a market factor in its own currency; the
+      firm's regression measures it against a dollar index. A beta is always a beta against something.
+
+explore:
+  intro: |
+    **Corvid against the market.** The playground loads Corvid's daily NAV (`corvid_nav.csv`), the firm's index and the
+    USD 3-month yield, builds daily excess returns with the firm's convention (the yield dated $t$ divided by 252), and
+    fits the CAPM regression. It also builds `table`: for each of the sixty shares, its beta from USD excess returns
+    and its mean excess return, annualised.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/index.csv, v1/finance/yield_curves.csv, v1/market/prices.csv, v1/market/securities.csv, v1/market/fx_rates.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `beta_cov`: Corvid's beta as the covariance of its excess returns with the market's excess returns, divided by the variance of the market's excess returns. Use the same `ddof` for both."
+      insight: >-
+        1.627, the regression slope exactly. Beta is a ratio of a covariance to a variance; the regression is the same
+        calculation with a standard error attached. Mixing ddof=1 in one and ddof=0 in the other would have moved it by
+        a factor of n/(n - 1).
+    - id: e2
+      prompt: "Create `raw_intercept`: the intercept, times 252, of a regression of Corvid's raw daily returns (not excess) on the index's raw daily returns."
+      insight: >-
+        About -0.029 a year, against a Jensen's alpha of -0.001. The difference, -0.0275, is (1 - beta) times the
+        average risk-free rate of 4.4%: a fund with beta above one owes the market model its leverage, financed at the
+        risk-free rate, and a raw regression charges that to alpha.
+    - id: e3
+      prompt: "Fit the empirical security market line: create `sml_slope`, the slope of a regression of `table[\"mean_excess\"]` on `table[\"beta\"]`."
+      insight: >-
+        About 0.02 a year per unit of beta, with a standard error near 0.08. The CAPM predicts a slope equal to the
+        market's average excess return, about 0.01 over these three years. Sixty shares over three years cannot tell
+        the two apart, let alone test the model: the empirical SML needs decades and thousands of shares.
+    - id: e4
+      prompt: "Create `white_ratio`: White's standard error of Corvid's beta divided by the classical one. Then plot the squared residuals against the market's squared excess returns."
+      insight: >-
+        About 1.6. Corvid's residuals are larger on big market days, so the classical formula, which assumes one
+        residual variance for every day, understates how uncertain beta is. The plot shows the fan. Alpha's standard
+        error hardly changes: the intercept is estimated mostly from ordinary days.
+
+capability:
+  id: capm_attribution
+  name: CAPM attribution
+  description: >-
+    Any fund's outperformance split into what its market exposure explains and what is left: Jensen's alpha and beta
+    from excess returns, White standard errors, CAPM required returns along the security market line, and the firm's
+    betas measured against stated benchmarks beside the vendor's.
+
+debrief:
+  - who: naledi
+    text: "Four point nought per cent of outperformance, and four point one of it is beta. Corvid's alpha is minus nought point one, give or take three. I will tell the salesman his fund is a leveraged index fund with a fee."
+  - who: naledi
+    text: "And the risk reports now say which beta they quote. The vendor's measure a share against its home market; ours measure it against the dollar index our clients are measured against. Different questions, both useful."
+  - who: tobias
+    text: "Before anyone celebrates: some managers' alpha survives the market adjustment and still is not skill. I have one in mind. Small, cheap companies."

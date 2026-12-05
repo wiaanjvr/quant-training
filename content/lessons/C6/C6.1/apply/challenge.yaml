@@ -1,0 +1,70 @@
+id: C6.1.apply
+title: What each estimate said, and when it noticed
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [risk.volatility_estimation, risk.ewma, risk.volatility_clustering]
+revisits: [ds.pandas_rolling, port.estimation_window, stat.annualisation, port.log_returns]
+datasets: [v1/market/index.csv, v1/market/regimes.csv]
+brief: |
+  The partners will ask Ingrid why the pack missed the storm. She wants the answer as evidence, not as an apology:
+  what every estimate said before and during the spell that began on Monday 13 October 2025, how long each took to
+  notice, and whether the data justify a reacting estimate at all.
+
+  > **`volatility_panel(levels)`**: `levels` is a Series of index levels indexed by date. Return a DataFrame indexed by
+  > the return dates (every date except the first), with four columns of annualised volatility: `full_history` (the
+  > sample standard deviation of every return up to and including the date, NaN on the first return date),
+  > `rolling_63`, `rolling_21` (C6 sheet: `ddof=1`, NaN until the window fills) and `ewma` (the firm's EWMA,
+  > $\lambda = 0.94$). No value may use a later level, and `levels` must not change.
+  >
+  > **`days_to_reach(panel, start, level)`**: for each column of a panel like the one above, the number of rows from
+  > the date `start` (a date in the panel's index, counted as day 1) to the first date on or after it whose value is at
+  > least `level`; `None` if the column never gets there. Return a dict keyed by column name.
+  >
+  > Then, for `index.csv` with `regimes.csv`, give me `FINDINGS`:
+  > - `"friday_full"` and `"friday_ewma"`: the full-history and EWMA figures on 2025-10-10, and `"friday_full_log"`: the
+  >   full-history figure on that date computed from log returns, $\ln(1 + r)$, instead (C4.1);
+  > - `"storm_full"` and `"storm_ewma"`: the same on 2025-10-24;
+  > - `"spell_volatility"`: the realised volatility (sample, annualised) of the returns dated in the high-volatility
+  >   spell that began on 2025-10-13, up to the last day before the regime changed;
+  > - `"ewma_days"` and `"rolling_63_days"`: `days_to_reach` from 2025-10-13 to 20% for those two columns;
+  > - `"squared_autocorr"`: the lag-1 autocorrelation of the squared returns over the whole record, and
+  >   `"clustering"`: whether it lies outside $\pm 1.96/\sqrt{n}$;
+  > - `"pack"`: what the pack should show from now on, one of `"full history"`, `"EWMA alongside the full history"`
+  >   or `"21-day window only"`.
+  >
+  > I.S.
+acceptance:
+  - "On 10 October 2025 the full history says about 14.6% (about the same from log returns) and EWMA about 12.2%; on 24 October, 15.4% and 25.5%"
+  - "The spell's realised volatility is about 40%; EWMA reaches 20% on day 1, the 63-day window on day 22, the full history never"
+  - "Squared returns have a lag-1 autocorrelation of about 0.40, far outside the band"
+  - "No value uses a later level, and the input is unchanged"
+hints:
+  - "Each column is one estimator applied to the same returns; the only differences are how far back each looks and how it weights what it sees. For the spell, which dates belong to it, and how do you find where it ends?"
+  - "Build the returns with `pct_change()` and drop the first row. `expanding(2).std()` gives the full-history estimate (NaN on the first return date), `rolling(w).std()` the windows, and the EWMA is `returns.pow(2).ewm(alpha=0.06, adjust=False).mean()`. For the spell, line the regimes up with the returns and keep the run of `high_volatility` days that starts on 13 October."
+  - "In `days_to_reach`, take the rows from `start` onwards (`panel.loc[start:]`) and, for each column, find the position of the first value at or above `level`; position 0 is day 1. A run of identical labels can be numbered with `(labels != labels.shift()).cumsum()`."
+  - |
+    ```
+    days_to_reach(panel, start, level):
+        later = panel from start onwards
+        for each column:
+            positions = where later[column] >= level
+            answer[column] = first position + 1, or None if there is none
+    ```
+  - |
+    ```python
+    def volatility_panel(levels):
+        returns = levels.pct_change().iloc[1:]
+        return pd.DataFrame({
+            "full_history": returns.expanding(2).std() * np.sqrt(252),
+            "rolling_63": returns.rolling(63).std() * np.sqrt(252),
+            # ... rolling_21 and ewma the same way
+        })
+    ```
+debrief: >-
+  The evidence is unambiguous and not flattering to anyone's foresight. On the Friday every estimate was calm, and the
+  full history was the highest of them; by the Friday after, EWMA said 25.5% while the full history said 15.4%, in a
+  spell that ran at 40%. EWMA crossed 20% on the first day and the 63-day window took 22 business days; the full
+  history never got there. Squared returns with a lag-1 autocorrelation of 0.40 are why the reacting figure belongs in
+  the pack, beside the long-run one rather than instead of it: one says what the market is doing now, the other what
+  it has done on average, and a client needs both, each with its date.

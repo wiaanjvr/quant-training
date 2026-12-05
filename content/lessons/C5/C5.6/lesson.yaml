@@ -1,0 +1,172 @@
+id: C5.6
+title: Robust optimisation
+npc: naledi
+location: portfolio
+estimated_minutes: 100
+
+ticket:
+  subject: A quarter of the portfolio, every quarter
+  summary: >-
+    Every quarter the firm's optimiser re-estimates the US equity sleeve on the latest year of returns and recommends
+    replacing more than a quarter of it, although nothing much has changed about the companies. Naledi wants weights
+    that are still sensible when the inputs are wrong, and evidence for which remedy delivers them.
+  dialog:
+    - who: naledi
+      text: "Look at this. In June the optimiser wanted LDR, QLN and THB at ten per cent each. In September it sells all three for ABE, BSA and CGP. Next quarter it will want something else."
+    - who: naledi
+      text: "Over two years it has asked us to replace about twenty-seven per cent of the sleeve every three months. The companies did not change that much."
+    - who: player
+      text: "The estimates did. A year of returns barely pins down an expected return, and the optimiser treats every wobble as information."
+    - who: naledi
+      text: "Then make it stop. Shrink the inputs, plan for the worst case, average it, whatever works. But show me which remedy actually holds still, measured on quarters it was not fitted to."
+    - who: naledi
+      text: "Same sleeve, same mandate: twenty-four US shares, ten per cent cap. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.shrinkage
+    prompt: >-
+      A share's historical mean over one year is 40% a year with an annual volatility of 30%, so the standard error of
+      that mean is 30%. The committee's prior is its equilibrium return, 8%, with a prior standard deviation of 2%. What
+      is the posterior mean (B4.11)? Give a decimal to four places.
+    answer: 0.0814
+    tolerance: 0.00005
+    explain: >-
+      The weight on the prior is B = s^2 / (s^2 + tau^2) = 0.09 / (0.09 + 0.0004) = 0.99558, so the posterior is
+      0.99558 x 0.08 + 0.00442 x 0.40 = 0.0814. A year of returns moves the estimate by about a seventh of a point,
+      because a standard error of 30 points says almost nothing about a mean. Taking the 40% at face value, as the
+      optimiser does, is the mistake; ignoring the prior's own uncertainty would be the opposite one.
+  - id: q2
+    type: predict
+    concept: opt.uncertainty_sets
+    prompt: "The worst expected return of a portfolio over an ellipsoidal uncertainty set. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      mu = np.array([0.10, 0.06])
+      se = np.array([0.30, 0.10])
+      w = np.array([0.5, 0.5])
+      kappa = 1.0
+      print(round(float(mu @ w - kappa * np.linalg.norm(se * w)), 3))
+    answer: "-0.078"
+    explain: >-
+      The estimated return is 0.08. The worst case over the ellipsoid of radius one standard error takes
+      kappa x ||se * w|| = sqrt(0.15^2 + 0.05^2) = 0.158 off it, giving -0.078. Most of the penalty comes from the first
+      asset, whose mean is three times as uncertain: a robust optimiser moves weight away from the holdings whose means
+      it can least trust.
+  - id: q3
+    type: predict
+    concept: opt.input_sensitivity
+    prompt: "Turnover between two recommendations that hold different shares. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      old = pd.Series({"ABE": 0.10, "KSC": 0.10, "LDR": 0.10})
+      new = pd.Series({"ABE": 0.10, "CGP": 0.10, "KSC": 0.05})
+      print(round(new.sub(old, fill_value=0).abs().sum(), 2))
+    answer: "0.25"
+    explain: >-
+      With fill_value=0 a share missing from one side counts as zero there: CGP is bought (0.10), KSC halved (0.05) and
+      LDR sold (0.10), 0.25 in all. Plain `new - old` aligns the labels and leaves NaN for CGP and LDR, and `.sum()`
+      skips NaN, so it would report 0.05 and hide the two shares that were swapped, which are exactly the trades that
+      matter.
+  - id: q4
+    type: mcq
+    concept: opt.resampling
+    prompt: "What does resampled efficiency (averaging the optimiser's weights over bootstrap resamples) do, and what does it not do?"
+    options:
+      - "It finds the true expected returns by bootstrapping them"
+      - "It averages the answers the optimiser gives on many datasets the history could equally have produced, so no single noisy estimate decides the weights and every plausible winner gets some weight; it does not remove the noise in the history itself, so the average still moves when the window moves"
+      - "It is the same as using the bootstrap mean of the returns"
+      - "It guarantees a higher Sharpe ratio out of sample"
+    answer: 1
+    explain: >-
+      Each resample is a history as consistent with the data as the one observed; the optimiser's winners differ from
+      resample to resample, and averaging spreads the weight over them. Averaging the inputs first would give back almost
+      the original means and the original corner solution. Nothing in the procedure adds information, so it cannot
+      promise better results, only less dependence on one draw.
+  - id: q5
+    type: mcq
+    concept: la.nearest_psd
+    prompt: >-
+      Ingrid's stress correlation matrix, stitched from pairs measured over different periods, has an eigenvalue of
+      -0.07. What should go into the optimiser?
+    options:
+      - "The matrix as it is: the solver will cope"
+      - "Its absolute values"
+      - "B1.6's repair: clip the eigenvalues at a small floor, rebuild, restore the unit diagonal, and say that the matrix was repaired; an indefinite matrix promises a portfolio with negative variance, so the problem is not even convex"
+      - "The identity matrix"
+    answer: 2
+    explain: >-
+      No set of returns can have an indefinite covariance matrix, so a portfolio could be found with negative
+      'variance', and a quadratic programme with it is not convex: a solver either refuses or returns nonsense. The
+      repair is mechanical and changes entries nobody doubted, which is why it is reported, and why fixing the data
+      (a common window) comes first.
+  - id: q6
+    type: mcq
+    concept: opt.equal_weight
+    prompt: >-
+      Equal weight recommends 1/24 in every share every quarter: zero turnover, the most stable method of all. Why does
+      the committee not simply adopt it?
+    options:
+      - "Because equal weight is never a sensible portfolio"
+      - "Stability is necessary, not sufficient: equal weight is stable because it uses no information at all, neither the risks nor the committee's views. It is the benchmark a method using estimates must beat (C5.3); the question is which method keeps most of what the inputs honestly know while moving as little as equal weight"
+      - "Because equal weight has the highest turnover once drift is counted"
+      - "Because it breaks the 10% cap"
+    answer: 1
+    explain: >-
+      A method that ignores its inputs cannot be hurt by their errors, which makes equal weight the right yardstick and
+      the wrong goal. Its weights do drift between rebalances (C5.8), but its recommendation never changes; the shrunk
+      method is judged by how close to that stability it gets while still using the prior and the covariance.
+
+explore:
+  intro: |
+    **The firm's quarterly optimiser and its remedies.** The playground re-estimates the 24 US shares on the 252
+    returns ending at your `quarter`, solves the long-only, 10%-capped utility problem with $\delta = 4$, and prints the
+    holdings and the turnover from the previous quarter end. Switch on a remedy, or shake the inputs, and see how much
+    the answer moves.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/securities.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `tau = 0.02` (the committee's prior uncertainty) and run, for the quarter 2026-09-30."
+      insight: >-
+        Turnover from the previous quarter falls from 0.64 to 0.10, and the portfolio spreads over 16 shares instead of
+        11. With standard errors of 18 to 45 points, the data get between 0.2% and 1.2% of the weight: the posterior is
+        almost the equilibrium return, which moves only when prices and covariances move.
+    - id: e2
+      prompt: "Back to `tau = None`. Set `perturb = 0.25`: every mean moves a quarter of a standard error, up or down."
+      insight: >-
+        A change far too small to detect in a year of data replaces 9% of the portfolio (turnover 0.18 against the
+        unperturbed answer). That is the sensitivity C5.2 measured, made concrete: the optimiser's corner solution is
+        decided by differences smaller than the noise.
+    - id: e3
+      prompt: "Set `perturb = 0` and `kappa = 3`: plan for means three standard errors wrong, in the worst direction."
+      insight: >-
+        The portfolio spreads to 19 holdings, but the turnover from last quarter is still 0.41. The worst case penalises
+        the shares whose means are least certain; it does not tell the optimiser which of two similar shares is better,
+        so the ranking among them is still noise.
+    - id: e4
+      prompt: "Set `kappa = 0` and `noise_corr = 0.4` and run; then set `repair = True` and run again."
+      insight: >-
+        Noisy correlations of the kind a stitched matrix has give an eigenvalue of -0.07, and the optimisation is not
+        even defined. B1.6's clipping repairs it, and the recommendation hardly changes: the means, not the
+        covariances, are what make this optimiser jump.
+
+capability:
+  id: robust_optimiser
+  name: Robust optimiser
+  description: >-
+    Expected returns shrunk towards equilibrium and covariances towards constant correlation, worst-case optimisation
+    over uncertainty sets, resampled efficiency, and a stability report that measures how much each method's
+    recommendations move from quarter to quarter.
+
+debrief:
+  - who: naledi
+    text: "Nine per cent a quarter instead of twenty-seven, and the shares it keeps are the ones the committee would have argued for anyway."
+  - who: naledi
+    text: "I like that the evidence is turnover on quarters it was not fitted to, not a backtest of returns. A stable portfolio can still be wrong."
+  - who: naledi
+    text: "Next problem: even a good new portfolio costs money to reach. Goldfarb's account is sitting on large gains."

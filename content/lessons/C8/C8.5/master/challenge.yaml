@@ -1,0 +1,106 @@
+id: C8.5.master
+title: "Assessment: ninety-five per cent of nothing"
+type: research
+brief_mode: open
+npc: tobias
+concepts: [qr.stationarity_intro, qr.autocorrelation, qr.rolling_estimation]
+revisits: [stat.spurious_correlation, stat.autocorrelated_errors, port.log_returns, ds.pandas_rolling, qr.look_ahead_bias]
+brief: |
+  The adviser's slide regresses Wyvern Haulage's price on Glenarm Foods' and proposes buying Wyvern whenever it sits
+  below the fitted line. `adviser_pair.csv` has the daily closes the adviser used (`date`, `WYVN`, `GLNM`, both in
+  GBP). Tobias's note:
+
+  > I want the room to see the evidence, not hear my opinion, and I want a tool for the next slide like this one. How
+  > you build it is up to you; this is what it must do.
+  >
+  > **`pair_diagnostics(a, b)`**: two Series of positive prices indexed by date, which may cover different dates or
+  > have gaps; use the dates both have, in date order, and log prices. Return a dict with:
+  > `"r2_levels"` and `"slope_t_levels"` (R-squared and the slope's classical t-statistic of $\ln a$ on $\ln b$, with an
+  > intercept); `"r2_returns"` (R-squared of a's daily log returns on b's, with an intercept, from one common date to
+  > the next); `"residual_autocorrelation"` (the lag-1 sample autocorrelation of the levels regression's residuals, as
+  > in the Implement challenge); `"df_t_a"` and `"df_t_b"` (the Dickey-Fuller t of each log price, the Implement
+  > challenge's regression with a constant); `"eg_t"` (the Engle-Granger t, as in the Apply challenge) and
+  > `"cointegrated"` (True when `eg_t` is below -3.34).
+  >
+  > **`rolling_r2(a, b, window)`**: a Series indexed by date: for each common date from the `window`-th on, the
+  > R-squared of $\ln a$ on $\ln b$ (with an intercept) over the `window` common dates ending on that date. Each value
+  > may use only prices up to its date.
+  >
+  > Neither function may change what it is given.
+  >
+  > Then `FINDINGS` for Wyvern (a) on Glenarm (b): `"r2_levels"`, `"slope_t_levels"`, `"r2_returns"`,
+  > `"residual_autocorrelation"`, `"df_t_wyvern"`, `"df_t_glenarm"`, `"eg_t"`, `"cointegrated"`, `"rolling_r2_min"`
+  > and `"rolling_r2_max"` (the lowest and highest 250-day rolling R-squared), `"trade_supported"` (whether the data
+  > supports the adviser's trade) and `"explanation"` (a sentence or two for the room).
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations**, each at least 30
+  > words, stating as your code computed them the R-squared of levels, the R-squared of returns, the Engle-Granger t,
+  > and the lowest and highest 250-day rolling R-squared. T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation and the
+  report's prose are checked only for being there.
+acceptance:
+  - "Levels: R-squared about 0.950 with a slope t of about 122, residuals with a lag-1 autocorrelation of about 0.974"
+  - "Returns: R-squared about 0.0019; neither log price rejects a unit root; Engle-Granger t about -2.32, not cointegrated"
+  - "The 250-day rolling R-squared ranges from about 0.275 to 0.893, and never uses a later price"
+  - "On pairs it has never seen, including a cointegrated one with misaligned dates, `pair_diagnostics` reaches the verdict its numbers support"
+hints:
+  - "Each number answers a different question: do the levels move together, do the daily moves, does the gap come back, and is the answer the same in every window? Which of them could two unrelated trending prices fake?"
+  - "Everything is OLS with classical standard errors on aligned log prices: one regression in levels, one in returns, a Dickey-Fuller regression with a constant on each log price, and one without a constant on the levels residuals. A rolling R-squared with an intercept is the square of the rolling correlation."
+  - "Align with `pd.concat([a, b], axis=1, join=\"inner\").dropna().sort_index()` and take logs; reuse your `dickey_fuller`, `autocorrelation` and `engle_granger` from the earlier challenges, or write the regressions once in a helper that returns coefficients, standard errors, residuals and R-squared. For the rolling R-squared, `la.rolling(window).corr(lb) ** 2` from the window-th row on."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.spurious_correlation
+    prompt: "What should Tobias tell the room about the adviser's R-squared of 0.95?"
+    options:
+      - "That it is strong evidence of a relationship, because a t-statistic of 122 is overwhelming"
+      - "That it measures only that both prices trended upwards over the same three years: both log prices behave like random walks, their daily returns share almost nothing (R-squared about 0.002), the gap does not come back (Engle-Granger t about -2.3 against -3.34), and the same regression on other 250-day windows gave anything from 0.28 to 0.89. There is no evidence for the trade"
+      - "That the R-squared should be recomputed on prices in US dollars"
+      - "That the relationship is real but the trade needs a tighter stop-loss"
+    answer: 1
+    explain: >-
+      A regression of one random walk on another produces large R-squared and t-statistics by construction, and they
+      grow with the sample. The questions that can tell a relationship from a coincidence are about returns and about
+      whether the gap reverts, and here both say no. The window-to-window swing shows the 0.95 belongs to one window,
+      not to the companies.
+  - id: u2
+    type: mcq
+    concept: qr.stationarity_intro
+    prompt: >-
+      Selworth and Brackley, in the Apply challenge, passed the Engle-Granger test with t = -5.2. A colleague says
+      "so the discount is guaranteed to close". What is wrong with that?
+    options:
+      - "Nothing: a t of -5.2 is far beyond the critical value"
+      - "The test describes one sample. The link is economic (Selworth owns Brackley shares) and can break: a sale of the stake, a change in Selworth's other assets or its gearing would end the cointegration, and a discount that has reverted for three years can widen for longer than a position can be held. Anyone who tests many pairs will also find about one in twenty passing by chance"
+      - "Cointegration only applies to bonds"
+      - "The test should have used daily returns instead of log prices"
+    answer: 1
+    explain: >-
+      A significant test is evidence about the past, not a law about the future. Cointegration is believable when
+      there is a reason for it, as there is for a holding company, and even then it is a property that can stop
+      holding. Lesson C8.9 builds on this: spreads can widen before they converge, if they converge at all.
+  - id: u3
+    type: mcq
+    concept: stat.autocorrelated_errors
+    prompt: >-
+      A colleague suggests keeping the adviser's levels regression but using Newey-West standard errors with 20 lags
+      (B4.8). The slope's t falls from 122 to about 59. Does that rescue the regression?
+    options:
+      - "Yes: a t of 59 is still far beyond 1.96, so the relationship is now properly established"
+      - "No: Newey-West corrects standard errors for autocorrelated errors that are stationary. These residuals are not stationary (lag-1 autocorrelation 0.97, and they fail to revert), so any standard error built on them understates the uncertainty, and the t-statistic still grows with the sample. The fix is to change the question (returns, or a cointegration test), not the standard error"
+      - "No, because 20 lags is too few; with 250 lags it would be valid"
+      - "Yes, provided the residuals are normally distributed"
+    answer: 1
+    explain: >-
+      Newey-West answers "how much less information do autocorrelated observations carry?" and assumes the dependence
+      dies out. A random walk's never does, so no choice of lags makes the levels regression's inference valid. In
+      spurious regression the problem is the model, not the standard error.
+debrief: >-
+  The room has its answer. Wyvern on Glenarm gives an R-squared of 0.950 and a slope t of 122 in levels, and almost
+  nothing in returns: 0.0019. Neither log price rejects a unit root, the residuals have a lag-1 autocorrelation of
+  0.974, and the Engle-Granger t of -2.32 is well short of -3.34: the gap shows no sign of coming back. Over other
+  250-day windows the same regression gave anything from 0.275 to 0.893. Your `pair_diagnostics` reached the right
+  verdict on pairs it had never seen, including a cointegrated one, and your rolling R-squared never used a price
+  from after its date. The habit to keep: before reading any regression of one price on another, ask whether the
+  residuals come back.

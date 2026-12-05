@@ -1,0 +1,160 @@
+id: C4.9
+title: "Momentum, quality and low volatility"
+npc: eleanor
+location: portfolio
+estimated_minutes: 110
+
+ticket:
+  subject: Is quality something we can measure?
+  summary: >-
+    Eleanor's investment philosophy is to own high-quality businesses. She wants to know whether "quality" is a
+    measurable tilt in the firm's equity strategies, what it has paid, and when it has hurt. Build the momentum, quality
+    and low-volatility factors point in time, report how each has behaved, and measure the tilt.
+  dialog:
+    - who: eleanor
+      text: "Every client presentation we give says we own high-quality businesses. I believe it. I have never seen it measured."
+    - who: player
+      text: "Quality can be built as a factor, like size and value: robust profitability minus weak, from the filings as they were published."
+    - who: eleanor
+      text: "Then build it, and the two others the brokers keep selling me: momentum and low volatility. I want to know what each has earned here, and what its worst year looked like."
+    - who: naledi
+      text: "And whether our Quality Equity strategy actually carries the tilt, or just the name."
+    - who: eleanor
+      text: "An honest answer, please, even if it is an uncomfortable one. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: port.momentum_factor
+    prompt: "12-1 momentum on a year of month-end closes. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      closes = pd.Series([50.0, 52, 55, 53, 58, 60, 62, 61, 65, 70, 72, 75, 66])
+      momentum = closes.shift(1) / closes.shift(12) - 1
+      print(round(momentum.iloc[-1], 2), momentum.isna().sum())
+    answer: "0.5 12"
+    explain: >-
+      On the thirteenth month end, momentum compares the close one month ago (75) with the close twelve month ends ago
+      (50): 75 / 50 - 1 = 0.50. The latest month's fall to 66 is skipped on purpose: the most recent month tends to
+      reverse, so 12-1 momentum leaves it out. The first twelve values are NaN, because twelve earlier month ends are
+      needed.
+  - id: q2
+    type: mcq
+    concept: port.quality_factor
+    prompt: "The firm's quality factor ranks companies on trailing-twelve-month return on equity. Which detail makes it a factor the firm could have traded?"
+    options:
+      - "Using the latest annual accounts, whenever they were published"
+      - "Summing the latest known quarter and the three before it, each in the version in force at the month end, and requiring all four: a quarter published late, restated later, or never filed must not enter before the firm could read it"
+      - "Using the highest ROE a company has ever reported"
+      - "Using ROE from the most recent quarter end, even if it was published later"
+    answer: 1
+    explain: >-
+      Point in time applies to every quarter in the sum, not only the latest. A restatement of an older quarter counts
+      from the day it is published; a missing quarter means the company has no trailing figure that month, not a figure
+      made from three quarters.
+  - id: q3
+    type: mcq
+    concept: port.low_vol_factor
+    prompt: "What is the low-volatility anomaly?"
+    options:
+      - "That low-volatility shares have lower returns, as the CAPM predicts"
+      - "That in long histories of real markets, low-volatility and low-beta shares have earned about as much as high-volatility ones, or more, so their risk-adjusted returns were higher: the opposite of what the CAPM's security market line predicts. Explanations include investors who cannot borrow buying high-beta shares instead, and a taste for lottery-like stocks"
+      - "That volatility always falls after a crash"
+      - "That low-volatility shares cannot fall in a bear market"
+    answer: 1
+    explain: >-
+      This is the flat empirical SML of C4.7 seen from the other side. A low-volatility tilt is not a hedge: low-volatility
+      shares still fall in a bear market, only less, and the anomaly can disappear for years when risky shares rally.
+  - id: q4
+    type: numeric
+    concept: port.factor_crowding
+    prompt: >-
+      A factor returns +3%, -10%, +2% and -6% in four consecutive months. Starting from 1, what is its maximum drawdown
+      over the four months? Give a decimal to four places (negative).
+    answer: -0.1371
+    tolerance: 0.00005
+    explain: >-
+      Growth runs 1.03, then 1.03 x 0.90 = 0.927, then x 1.02 = 0.94554, then x 0.94 = 0.88881. The running peak is
+      1.03, reached after the first month, and the deepest point is the last: 0.88881 / 1.03 - 1 = -0.1371. Adding the
+      two losses (-16%) or measuring from the starting value of 1 (-11.1%) both misstate it: a drawdown is measured from
+      the highest value reached so far.
+  - id: q5
+    type: mcq
+    concept: port.factor_crowding
+    prompt: "Why do factor strategies that look smooth in a backtest sometimes crash?"
+    options:
+      - "Because backtests always contain errors"
+      - "Because a factor is a crowded trade as much as a premium: when many investors hold the same long-short positions and have to unwind together (losses, redemptions, margin calls), the short leg is bought back and the long leg sold at the same time. Momentum's real-world crashes came in sharp market rebounds after bear markets, when the losers it was short rose fastest"
+      - "Because factors stop working once a lesson describes them"
+      - "Because long-short portfolios cannot lose more than the risk-free rate"
+    answer: 1
+    explain: >-
+      The more popular a factor, the more of its return depends on everyone else's behaviour. A backtest of an
+      uncrowded past says little about a crowded future, which is one reason the firm reports each factor's worst
+      months and worst years beside its average.
+  - id: q6
+    type: mcq
+    concept: stat.economic_significance
+    prompt: >-
+      The firm's QUAL factor averaged 1.6% a year over 56 months with a t-statistic of 0.5. Which statement is fair?
+    options:
+      - "Quality has been proven worthless"
+      - "The premium is statistically indistinguishable from zero, and economically small next to its swings (its worst 12 months lost 9.9%, its best gained 12.4%) and next to the costs of trading it. That does not prove there is no premium, only that this record cannot show one"
+      - "Quality earned a reliable 1.6% a year"
+      - "The t-statistic is low only because quality has low volatility"
+    answer: 1
+    explain: >-
+      Statistical and economic significance are separate questions (B4.5), and here both answers are weak. A record this
+      short cannot distinguish a small premium from none, so a quality tilt has to be justified by something other than
+      this backtest.
+
+explore:
+  intro: |
+    **Three factors, and how they have behaved.** `factors_monthly.csv` is the firm's factor file: `MKT_RF`, `SMB`,
+    `HML`, `MOM`, `QUAL`, `LOWVOL` and `RF`, monthly, each dated by the month in which it is earned. The playground prints
+    each factor's annualised mean, its t-statistic and its worst month.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `mom_positive_share`: the share of months in which MOM was positive (on its own months, NaN dropped)."
+      insight: >-
+        About 0.18: momentum lost money in 47 of 57 months. In this universe prices revert towards fundamentals at every
+        horizon from one month to two years, so last year's winners have tended to fall back. Real markets have a long
+        record of the opposite, and neither says anything about the other: a factor's sign is a property of a market and
+        a period, not a law.
+    - id: e2
+      prompt: "Regress QUAL on MKT_RF, SMB and HML (with an intercept, on the months all four have). Create `qual_smb`, its loading on SMB, and `qual_alpha`, the intercept times 12."
+      insight: >-
+        A loading of about 0.74 on SMB and an alpha of about 0.028 a year (t about 1.3). In this universe the profitable
+        companies are disproportionately small and expensive, so QUAL overlaps heavily with SMB and against HML. A new
+        factor has to be judged by what it adds to the old ones, not by its own average.
+    - id: e3
+      prompt: "Create `qual_worst_12m`: the worst compounded return of QUAL over any 12 consecutive months (rolling products of 1 + return, minus 1)."
+      insight: >-
+        About -0.099, over the twelve months to April 2026; its best twelve months, to October 2024, gained 12.4%. A
+        factor that averages 1.6% a year can lose ten points in a year and make twelve in another: the swings dwarf the
+        premium.
+    - id: e4
+      prompt: "Create `qual_losing_share`: the share of those rolling 12-month windows in which QUAL lost money."
+      insight: >-
+        About 0.49: in nearly half of all twelve-month windows, an investor in the quality factor was behind. That is the
+        everyday experience of a factor whose premium is small relative to its volatility, and the reason a client told
+        "we own quality" needs to hear how often it does not pay.
+
+capability:
+  id: style_factor_review
+  name: Style factor review
+  description: >-
+    Momentum, quality and low-volatility factors built point in time from the research database, each reported with
+    its premium, Newey-West t-statistic, worst month, worst year and deepest drawdown, and any portfolio's exposure to
+    them measured, including how that exposure has moved.
+
+debrief:
+  - who: eleanor
+    text: "So our Quality Equity strategy really does own quality: a loading of nearly eight tenths, and a t of almost five. That part of the presentation is true."
+  - who: eleanor
+    text: "And quality itself has paid one point six per cent a year with a t of a half, and lost ten per cent in its worst year. I shall stop implying that the tilt is a source of return. It is a preference, and it costs something in the years it does not pay."
+  - who: naledi
+    text: "Momentum lost money in four months out of five here. If a broker shows me a momentum backtest, I will ask which market it came from."

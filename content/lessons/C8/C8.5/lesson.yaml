@@ -1,0 +1,164 @@
+id: C8.5
+title: "Time-series analysis"
+npc: tobias
+location: quant_lab
+estimated_minutes: 100
+
+ticket:
+  subject: Ninety-five per cent of nothing
+  summary: >-
+    An adviser regressed Wyvern Haulage's price on Glenarm Foods', found an R-squared of 0.95 and proposes a trade on
+    the gap. Tobias wants the room to understand why that number means nothing: build the tests that tell a
+    relationship from two prices that merely trended, and the rolling estimates that never peek.
+  dialog:
+    - who: tobias
+      text: "You will have seen the slide. Wyvern on Glenarm, R-squared nought point nine five, a t-statistic over a hundred."
+    - who: player
+      text: "Two share prices regressed on each other. Levels, not returns."
+    - who: tobias
+      text: "Exactly. Two things that both went up for three years. I want the room to understand why that is not evidence, and I want a test, not my opinion."
+    - who: tobias
+      text: "And when a regression of prices does mean something, I want to know that too. Naledi has a holding company that may be one."
+    - who: tobias
+      text: "Start with the tests themselves. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: port.log_returns
+    prompt: "Two daily log returns, and the log return over both days. What does this print? Type the output exactly."
+    code: |
+      import math
+
+      prices = [100.0, 110.0, 121.0]
+      steps = [math.log(b / a) for a, b in zip(prices, prices[1:])]
+      print(round(sum(steps), 4), round(math.log(prices[-1] / prices[0]), 4))
+    answer: "0.1906 0.1906"
+    explain: >-
+      Each day is ln(1.1) = 0.0953, and they add up to ln(1.21) = 0.1906, the log return over both days. Log returns
+      add over time, so a log price is the running sum of its log returns: that is what makes a log price a random
+      walk when the returns are independent, and why differencing a log price gives back the returns.
+  - id: q2
+    type: mcq
+    concept: qr.stationarity_intro
+    prompt: "Which of these series is closest to stationary?"
+    options:
+      - "The firm's index level over three years"
+      - "The index's daily log returns over the same three years"
+      - "The log of the index level"
+      - "The running total of a client's deposits"
+    answer: 1
+    explain: >-
+      A stationary series has a mean and variance that do not depend on the date. Daily log returns fluctuate around
+      a small mean with a roughly constant spread. The level and the log level are running sums of those returns,
+      whose variance grows with time; a running total of deposits only grows. Differencing turns the second kind into
+      the first.
+  - id: q3
+    type: numeric
+    concept: qr.autocorrelation
+    prompt: >-
+      A stationary series follows $x_t = 0.9\,x_{t-1} + \varepsilon_t$ with independent shocks. What is its theoretical
+      autocorrelation at lag 5? Give a decimal to three places.
+    answer: 0.590
+    tolerance: 0.0005
+    explain: >-
+      For an AR(1) with coefficient phi, the autocorrelation at lag k is phi to the power k: 0.9^5 = 0.590. It decays
+      geometrically, so the series forgets its past. A random walk (phi = 1) never forgets: its sample autocorrelations
+      stay close to 1 at every lag, which is what the index's log level shows (0.99 at lag 1, 0.85 at lag 20).
+  - id: q4
+    type: mcq
+    concept: stat.spurious_correlation
+    prompt: >-
+      The adviser's regression of Wyvern's log price on Glenarm's uses 783 days and reports a slope t-statistic of 122.
+      Why does that t-statistic carry no information?
+    options:
+      - "Because a t-statistic above 100 is a sign of a computing error"
+      - "Because both log prices are random walks: the residuals wander too, the classical standard error assumes they do not, and for unrelated walks the t-statistic grows with the number of days rather than settling down"
+      - "Because the regression should have used prices in US dollars"
+      - "Because R-squared, not the t-statistic, is the right measure of a relationship"
+    answer: 1
+    explain: >-
+      The standard error formula assumes stationary errors. With two independent random walks the residuals are
+      themselves non-stationary, so the formula understates the uncertainty more and more as the sample grows: with
+      400 observations about 88% of unrelated pairs look significant at 5%. R-squared is fooled in the same way.
+  - id: q5
+    type: mcq
+    concept: qr.stationarity_intro
+    prompt: >-
+      The Dickey-Fuller regression with a constant gives $t = -2.10$ for a share's log price. What should the firm
+      conclude at 5%?
+    options:
+      - "Reject a unit root, because -2.10 is below the one-sided normal critical value of -1.65"
+      - "It cannot reject a unit root: under the null hypothesis the statistic is skewed to the left and the 5% critical value is -2.86. The log price behaves like a random walk as far as this test can tell, though a slowly reverting series could give the same result"
+      - "The share is stationary, because the statistic is negative"
+      - "The share is cointegrated with the market"
+    answer: 1
+    explain: >-
+      The Dickey-Fuller statistic is an ordinary t-ratio with an extraordinary distribution: when the true coefficient
+      is a unit root, negative values are much commoner than a t distribution allows. Using -1.65 would declare most
+      random walks stationary. And not rejecting is not proving: the test has little power against phi = 0.99.
+  - id: q6
+    type: mcq
+    concept: qr.rolling_estimation
+    prompt: >-
+      A chart shows a 250-day rolling correlation computed with `rolling(250, center=True)` and dated by its window.
+      What is wrong with using it to say what the firm knew on each date?
+    options:
+      - "Nothing: centring only makes the chart smoother"
+      - "Each value dated t uses the 125 days after t: the chart shows what the firm would have known only months later. A trailing window, `rolling(250)`, labelled by its last day, uses data up to t only"
+      - "A rolling correlation must use 252 days, not 250"
+      - "Rolling estimates should always be computed on price levels"
+    answer: 1
+    explain: >-
+      Centring places the window around its date, so half of it lies in the future. For description after the event
+      that can be fine; for any decision, signal or backtest it is look-ahead bias. pandas labels a default rolling
+      window by its last observation, which is the honest convention.
+
+explore:
+  intro: |
+    **Two shares that have nothing to do with each other.** The playground draws two independent random walks with
+    drift, `a` and `b` (log prices relative to their first day), and a series `ar1` that pulls back towards zero
+    ($\phi = 0.9$). `ols_fit(x, y)` returns the slope, its t-statistic and R-squared of `y` on an intercept and `x`;
+    `df_t(y)` is the Dickey-Fuller statistic (5% critical value -2.86); `acf(x, k)` is the sample autocorrelation.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Regress the daily changes instead of the levels: create `r2_changes`, the R-squared of `np.diff(a)` regressed on `np.diff(b)` with `ols_fit`."
+      insight: >-
+        About 0.00005, against 0.15 for the levels, whose slope had t = 11.6. The changes are what the two shares
+        actually do from day to day, and they share nothing. The levels share only the fact that both drifted upwards.
+    - id: e2
+      prompt: "Create `false_alarms`: simulate 500 pairs of independent random walks of 250 standard normal steps each (`np.cumsum(rng.standard_normal(250))`), regress one on the other with `ols_fit`, and record the share whose slope has an absolute t-statistic above 1.96."
+      insight: >-
+        About 0.85. A test built to be wrong 5% of the time is wrong 85% of the time when the errors are random walks.
+        Rerun it with 50 steps and then 1,000: the share rises with the length of the history, because the classical
+        standard error shrinks with n while the real uncertainty does not.
+    - id: e3
+      prompt: "Create `df_walk = df_t(a)` and `df_ar1 = df_t(ar1)`."
+      insight: >-
+        About -0.74 and -6.4. The random walk is nowhere near the -2.86 hurdle; the series that pulls back is far
+        beyond it. Try `ar1` with phi = 0.99 instead of 0.9 and the statistic will usually fail to clear the hurdle
+        too: a slowly reverting series looks like a random walk in a few years of data.
+    - id: e4
+      prompt: "Create `acf_level = acf(a, 1)` and `acf_change = acf(np.diff(a), 1)`."
+      insight: >-
+        About 0.992 and -0.041. The level's autocorrelation says only that today is close to yesterday; the change's
+        says whether yesterday's move tells you anything about today's, and here it does not. Predictability lives in
+        the autocorrelation of returns, never of prices.
+
+capability:
+  id: time_series_diagnostics
+  name: Time-series diagnostics
+  description: >-
+    The firm can now tell a relationship from two prices that merely trended: unit-root and Engle-Granger tests with
+    the right critical values, autocorrelations of returns and of residuals, and rolling estimates dated by the last
+    day they use.
+
+debrief:
+  - who: tobias
+    text: "The room understood it once they saw the returns. Nought point nine five in levels, nought point nought nought two in returns. Two companies that both happened to go up."
+  - who: tobias
+    text: "And the holding company is the opposite case. Its discount wanders and comes back, and the test says so. That is a relationship worth a second look."
+  - who: tobias
+    text: "Lesson C8.9 will trade spreads like that one. Bring the unit-root test with you, and the habit of asking which window a number came from."

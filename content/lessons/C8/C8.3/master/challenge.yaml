@@ -1,0 +1,108 @@
+id: C8.3.master
+title: "Assessment: no founder romance for loss-makers"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.signal_construction, qr.cross_sectional_standardisation, qr.quantile_portfolios]
+revisits: [qr.look_ahead_bias, ds.winsorisation, ds.pandas_groupby, port.long_short_factors]
+datasets: [v1/research/founders.csv, lessons/C8/research_panel.parquet]
+limits: {run_s: 20, check_s: 40, cpu_s: 150, wall_s: 200}
+brief: |
+  Eleanor will look at a founder signal only if it ignores loss-making companies: "a founder who is losing money is
+  not a reason to own anything". Your workspace has the raw inputs, not the founder panel: `research_panel.parquet`
+  (the point-in-time universe and returns), `founders.csv`, and `quarterly_income.parquet` (every filing and
+  restatement in the research database: `filing_id`, `company_id`, `fiscal_year`, `fiscal_quarter`, `period_end`,
+  `published_on`, `net_income_m`). `pit.py` has `founder_state` and `signals.py` has `founder_score` from earlier
+  challenges; use them or not. Eleanor's note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`founder_signal(panel, founders, income)`**: on each `date` of `panel` (which has at least `date`, `company_id`
+  > and `sector`), the founder score of section 3 of the firm's definitions (winsorise the stake at the date's 1st and
+  > 99th percentiles, z-score within sector with `ddof=1`, at least five companies per sector) computed **only among
+  > family companies that are profitable on that date**: the founder row in force (published by the date), a stake
+  > above zero, and a **latest known quarter** with `net_income_m` above zero. The latest known quarter is C4.8's: among
+  > filings published on or before the date, the quarter with the latest `period_end`, in its version published last
+  > (`filing_id` orders filings published the same day); a missing figure is not a profit. Return a DataFrame with
+  > `date`, `company_id` and `score`, one row per scored company, sorted by `date` and `company_id`, with a fresh index.
+  > Do not change what you are given.
+  >
+  > Then `FINDINGS`, on the panel's 65 months:
+  >
+  > - `"excluded_share"`: the share of family company-months (stake above zero, point in time) left out as not profitable;
+  > - `"ic_mean"`, `"ic_nw_t"`: the mean monthly Spearman IC of your signal with `next_return`, and its Newey-West
+  >   t-statistic (the IC regressed on a constant, 3 lags, Bartlett weights $1 - l/4$, no small-sample factor);
+  > - `"spread"`, `"spread_t"`: its equal-weighted quintile spread (C8.3's sort: the mean monthly spread times 12 and
+  >   its classical t);
+  > - `"plain_ic"`: the mean IC of the plain founder score, all family companies, over the same months;
+  > - `"clears_plan_hurdle"`: whether `ic_nw_t` clears the plan's hurdle of 2.64;
+  > - `"explanation"`: a few sentences for me.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations** (30 words each at
+  > least), stating the IC, its t-statistic and the excluded share, as your code computed them. E.V.
+
+  The checks run your signal through the look-ahead auditor, cutting the panel by `date` and both the founder rows and
+  the filings by `published_on`, so they call it several times: keep it to a second or two (work one date at a time
+  with whole-table operations, or use as-of joins). This is an independent assessment. Hints stop at level 3 and there
+  is no solution to reveal. Your sentences are checked only for being there.
+acceptance:
+  - "The signal matches the definition on every date, and on hand-built inputs with restatements and late filings"
+  - "No score for a date changes when later prices, founder rows or filings are added"
+  - "About 7.5% of family company-months are left out; the IC is about 0.0098 with a Newey-West t of about 2.25, against about 0.0058 for the plain score"
+  - "The result does not clear the plan's hurdle; `report.md` states the three figures beside its Limitations"
+hints:
+  - "Three facts must be known on each date before a company can be scored: its founder row, its stake, and its latest quarter's profit. Each has a publication date. In which order do the filters and the standardisation happen, and why does it matter for the percentiles and the sector means?"
+  - "`founder_state(panel, founders)` gives the founder columns point in time. For the latest known quarter, C4.8's recipe works one date at a time: filings published by the date, the last version of each (company, period_end) by (published_on, filing_id), then the latest period_end per company. Filter to profitable family companies first, then apply the score of section 3 to what is left."
+  - "Merge the latest quarter's `net_income_m` onto the panel rows by date and company; keep rows with a positive stake and income above zero (NaN fails that test); then winsorise per date and z-score per date and sector among those rows only. For the Newey-West t, centre the ICs, add the weighted lag products for lags 1 to 3 to the variance, and divide the mean by the square root of that over n."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.signal_construction
+    prompt: >-
+      Leaving out loss-makers raised the IC from about 0.006 to about 0.010 and the Newey-West t to about 2.25. What
+      should Eleanor make of that?
+    options:
+      - "That the profit filter is a discovery and the signal is now significant"
+      - "That it is one more variation chosen after the plain score's result was seen: it still does not clear the plan's hurdle of 2.64, and in this market loss-makers include the failing companies whose collapse any filter on profits avoids. It is a hypothesis to put in the next plan, and to test against the quality factor, not a result"
+      - "That loss-making companies should never be held"
+      - "That the plain score was wrong"
+    answer: 1
+    explain: >-
+      Every filter is a fork. A filter added after seeing that the plain score was weak, which happens to raise the
+      t-statistic, is exactly the pattern C8.1 warned about. And a profit filter is a quality tilt in disguise:
+      whether founders add anything beyond quality is C8.4's question.
+  - id: u2
+    type: mcq
+    concept: qr.look_ahead_bias
+    prompt: >-
+      A colleague builds the same filter with each company's fiscal-year net income from the final restated filings,
+      matched to the year. What has gone wrong?
+    options:
+      - "Nothing: restated figures are more accurate"
+      - "Two clocks are ignored: a year's income is known only when its last quarter is published, and restatements arrive months or years later. On many dates the filter would exclude or keep a company on figures nobody had, which is why the checks cut the filings by their publication date"
+      - "Fiscal years are too long"
+      - "The colleague should use revenue instead"
+    answer: 1
+    explain: >-
+      A more accurate number is not a better input if it was not available. The filter must use, on each date, the
+      latest quarter known that day in the version in force, which is what the auditor tests by cutting the filings.
+  - id: u3
+    type: mcq
+    concept: qr.cross_sectional_standardisation
+    prompt: "Why must the loss-makers be removed before the stake is winsorised and z-scored, not after?"
+    options:
+      - "It makes no difference"
+      - "Because the percentiles, sector means and standard deviations describe the companies that are compared: computed with the loss-makers included, a profitable company's score would depend on companies the signal does not hold, and dropping them afterwards would leave scores that no longer centre on zero within each sector"
+      - "Because loss-makers have no stakes"
+      - "Because pandas cannot filter after a groupby"
+    answer: 1
+    explain: >-
+      A z-score is relative to a reference group. The plan defines that group as the profitable family companies of
+      the sector on the date; standardising over a different group answers a different question, and silently.
+debrief: >-
+  Eleanor's signal is built from raw inputs, point in time: founder rows and filings enter on the day they were
+  published, the latest known quarter decides who is profitable, and the score is computed among the companies that
+  remain. Leaving out the 7.5% of family company-months that were not profitable raises the IC from 0.006 to 0.010,
+  with a Newey-West t of 2.25 and a quintile spread of 3.1% a year. It does not clear the plan's hurdle, and it is a
+  variation chosen after the plain score was seen. Your function passed the auditor with three dated inputs cut at
+  each probe, and the hand-built restatements. Whether this is founders or simply quality is the next question.

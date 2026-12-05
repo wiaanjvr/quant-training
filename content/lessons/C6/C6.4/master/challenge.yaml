@@ -1,0 +1,98 @@
+id: C6.4.master
+title: "Assessment: a simulated VaR with its error on the label"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [risk.monte_carlo_var, risk.simulation_design]
+revisits: [prob.monte_carlo_error, la.cholesky, se.reproducibility]
+limits: {run_s: 20, check_s: 15, cpu_s: 120, wall_s: 150}
+brief: |
+  The Kaltenbach simulation becomes a firm-wide tool, and Ingrid wants two things from it that the last version did not
+  give: a choice of tail model, and an honest statement of its own precision.
+
+  > How you build it is yours. I will judge it by its answers on portfolios where I know the truth, and by whether the
+  > precision it claims is the precision it has.
+  >
+  > **`mc_var(values, cov, note, horizon, confidence, n, rng, dist="normal")`**: the same inputs as `simulate_pnl`
+  > (values and a labelled daily covariance by name, the note dict, the note maturing at the horizon), a confidence, a
+  > number of scenarios and a `numpy.random.Generator`. `dist` is `"normal"` (the firm's normal model) or `"t"`: the C6
+  > sheet's multivariate Student $t$ with 5 degrees of freedom and the same covariance, one $\chi^2_5$ draw per scenario
+  > shared by every asset. Return a dict: `"var"`, the VaR of everything (shares and note) as a positive amount, and
+  > `"se"`, your estimate of that figure's Monte Carlo standard error. Draw only from `rng`. It will be called dozens of
+  > times in a row, so a call with 20,000 scenarios must take well under a tenth of a second.
+  >
+  > Then, for the Kaltenbach family at 21 days and 99%, with 200,000 to 2,000,000 scenarios for each model (above about
+  > a million, simulate in batches: the sandbox has 768 MB), give me
+  > `FINDINGS`: `"normal_var99"` and `"normal_se99"`, `"t_var99"` and `"t_se99"`; `"paths_for_10000"`, the number of
+  > scenarios your normal-model standard error says would bring it to EUR 10,000; and `"dominant"`, which moves the 99%
+  > VaR more: `"simulation error"` or `"model choice"`.
+  >
+  > And have your code write `report.md` with sections headed **Method**, **Results** and **Limitations** (at least
+  > 15 words each). Results must state the normal and $t$ 99% VaR as your code computed them; Limitations must say what
+  > the simulation leaves out.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. The report's prose is
+  checked only for being there; its figures are checked against your analysis.
+acceptance:
+  - "Kaltenbach at 99%: about EUR 2.55 million under the normal model and 2.86 million under the t model, within simulation error"
+  - "The reported standard error matches the actual spread of the VaR from run to run (about EUR 17,000 at 95% with 20,000 scenarios)"
+  - "Reproducible from the generator; no global random state; portfolios you have not seen give the true figures"
+  - "About 180,000 scenarios for a standard error of EUR 10,000 at 99%; model choice moves the answer far more than simulation error"
+hints:
+  - "Two separate questions: does the simulation draw from the right model (the t's shared scale factor is what makes extremes arrive together), and how far would its VaR move if you ran it again with another seed? The second can be answered from the one sample you have."
+  - "For the t model, multiply each scenario's correlated normal draws by sqrt(3/5) / sqrt(W/5) with one W = rng.chisquare(5) per scenario, so the covariance is unchanged. For the standard error of a quantile, the C6.4 Understand tab gives sqrt(a(1 - a)/n) / f(q); without f, take the quantiles at a plus and minus sqrt(a(1 - a)/n): they are about two standard errors apart."
+  - "`s = np.sqrt(a * (1 - a) / n)`; `se = (np.quantile(pnl, a + s) - np.quantile(pnl, a - s)) / 2`. Splitting the scenarios into 20 batches and taking the standard deviation of the batch VaRs over sqrt(20) also works. Scenarios for a target: n x (se / 10,000) squared."
+understanding:
+  - id: u1
+    type: mcq
+    concept: prob.monte_carlo_error
+    prompt: >-
+      Your report gives the family's 99% VaR as about EUR 2.55 million with a standard error under EUR 10,000: precise to
+      about 0.4%. Is the family's risk known that precisely?
+    options:
+      - "Yes: with enough scenarios the VaR is exact"
+      - "No: the standard error measures only simulation noise inside the model; the choice of tail model moves the figure by about EUR 300,000, the covariance is estimated from three years, and the note's issuer and liquidity are outside the model altogether"
+      - "No, because the standard error formula is only an approximation"
+      - "Yes, provided the seed is recorded"
+    answer: 1
+    explain: >-
+      More scenarios buy precision about the model's answer, never accuracy about the world. The figure deserves its
+      model on the label, and the model error deserves a sentence of its own.
+  - id: u2
+    type: mcq
+    concept: risk.simulation_design
+    prompt: >-
+      Under the t model the 99% VaR rises by about 12% but the 95% VaR falls by about 5%. What does that tell Ingrid?
+    options:
+      - "That the t model is wrong at 95%"
+      - "That the two models put the same variance in different places: the t puts more of it in joint extremes and more in quiet scenarios, so the answer depends on how deep into the tail the question goes, and a single confidence level hides that"
+      - "That simulation error is larger at 95%"
+      - "That the t model has a lower volatility"
+    answer: 1
+    explain: >-
+      Same covariance, different shape. Reporting both levels, or Expected Shortfall, shows a decision-maker where the
+      models disagree; one number at one level hides it.
+  - id: u3
+    type: mcq
+    concept: risk.monte_carlo_var
+    prompt: >-
+      A colleague suggests running the simulation until the VaR "stops changing" in the third significant figure, then
+      reporting it as the family's risk. What is missing?
+    options:
+      - "Nothing: three significant figures is the firm's standard"
+      - "A stable number is a converged model answer, not a validated one; the firm still needs the cross-checks (the shares against the parametric formula, the breach rate against its probability), the model's assumptions on the label, and, over time, a backtest of how often losses actually exceeded it"
+      - "A larger number of scenarios"
+      - "A different seed"
+    answer: 1
+    explain: >-
+      Convergence proves the arithmetic, cross-checks prove the wiring, and only a backtest (C6.5) tests the model
+      against what actually happened.
+debrief: >-
+  Your simulation gave the true figures on portfolios it had never seen, under both tail models, and the precision it
+  claimed was the precision it had: its standard errors matched the run-to-run spread. For the family, the 99% VaR is
+  about EUR 2.55 million under the normal model and 2.86 million under the t, each known to within about EUR 10,000 to
+  20,000 of simulation error. The report puts the two kinds of uncertainty side by side, and the comparison is the
+  point: the model choice is worth thirty times the simulation error, which is why Ingrid argues about tails and not
+  about scenario counts.

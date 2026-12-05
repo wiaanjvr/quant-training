@@ -1,0 +1,70 @@
+id: C8.8.implement
+title: Two momentums and a half-life
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv]
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [qr.time_series_momentum, qr.mean_reversion]
+revisits: [port.momentum_factor, qr.autocorrelation, qr.backtest_engine]
+brief: |
+  Before Naledi lays out the evidence, Tobias wants the tools that will produce it, tested on the sixty shares. His
+  specification:
+
+  > **`momentum_scores(monthly, lookback=6, skip=1)`**: `monthly` is a DataFrame of month-end closes (rows month ends in
+  > order, columns assets). At each month end $t$ (row $k$), each asset's score is its close `skip` rows earlier over
+  > its close `lookback` rows earlier, minus one: $P_{k-\text{skip}} / P_{k-\text{lookback}} - 1$. Return a DataFrame
+  > shaped like `monthly`, NaN where the history is too short. A score dated $t$ may use closes up to $t$ only.
+  >
+  > **`xs_momentum(scores, monthly, n=12)`**: cross-sectional momentum. At each month end with every score present
+  > (except the last month end), rank the scores with `rank(method="first")` across the assets; the month's return is
+  > the mean return over the **next** month of the top `n` minus that of the bottom `n` (equal weights). Return a Series
+  > indexed by the month end at which each return is **earned** (the next month end), in order.
+  >
+  > **`ts_momentum(scores, monthly)`**: time-series momentum, on the same months: each asset's weight is the sign of its
+  > own score divided by the number of assets (long if positive, short if negative), and the month's return is the
+  > weighted next-month return. Same index as `xs_momentum`.
+  >
+  > **`ar1_half_life(x)`**: fit $x_t = c + \phi\,x_{t-1} + \varepsilon_t$ by OLS with an intercept on a sequence `x` in
+  > time order. Return a dict with `"phi"` and `"half_life"`: $\ln 0.5 / \ln\phi$ when $0 < \phi < 1$, `inf` when
+  > $\phi \ge 1$ (a deviation never halves), `nan` when $\phi \le 0$.
+  >
+  > None of them may change what it is given. T.H.
+
+  Then convert the sixty shares' closes to US dollars with the same day's rate, keep the last close of each month, and
+  print the annual mean (times 12) and t-statistic (mean over sd / sqrt(n), `ddof=1`) of 6-1 cross-sectional and
+  time-series momentum.
+acceptance:
+  - "Cross-sectional 6-1: about 0.165 a year, t about 2.02, 29 months earned from 2024-06-28"
+  - "Time-series 6-1: about 0.017 a year, t about 0.37, over the same months"
+  - "Scores never use a later close; `ar1_half_life` gives inf for a series that never reverts and nan for one that flips sign"
+hints:
+  - "Write the timeline of one month end: which close the score ends at, which it starts at, and which month's return the portfolio formed on it earns. Skipping a month means the score stops before the month end itself."
+  - "`monthly.shift(skip) / monthly.shift(lookback) - 1` gives every score at once: `shift(k)` moves a value k rows later, so row t sees the close k rows before it. Next month's return seen from row t is `monthly.pct_change().shift(-1)` on that row. The AR(1) is a regression of x[1:] on a column of ones and x[:-1]."
+  - "Loop over the rows of `scores` except the last; skip a row with any NaN; `rank = s.rank(method='first')`, then `r[rank > len(s) - n].mean() - r[rank <= n].mean()` with r the next-month returns of that row, stored under the next row's date. For time-series momentum, `(np.sign(s) / len(s) * r).sum()`."
+  - |
+    ```
+    momentum_scores(monthly, L, S):  monthly shifted by S / monthly shifted by L - 1
+
+    xs_momentum(scores, monthly, n):
+        next = month-to-month returns, moved one row earlier
+        for each row k but the last:
+            s = scores row k;  skip if any missing
+            rank s (method first);  r = next row k
+            out[date of row k + 1] = mean r of the top n - mean r of the bottom n
+
+    ar1_half_life(x):  phi = slope of x[1:] on [1, x[:-1]];  ln 0.5 / ln phi, inf or nan at the edges
+    ```
+  - |
+    ```python
+    def ar1_half_life(x):
+        x = np.array(x, dtype=float)
+        X = np.column_stack([np.ones(len(x) - 1), x[:-1]])
+        phi = float(np.linalg.lstsq(X, x[1:], rcond=None)[0][1])
+        ...
+    ```
+debrief: >-
+  The tools work, and the first numbers are already a warning. On the sixty shares, 6-1 cross-sectional momentum earned
+  16.5% a year with a t of 2.02 over 29 months; time-series momentum, which adds a bet on the market's direction,
+  earned 1.7% with a t of 0.37. The sixty shares were simulated with no momentum mechanism, so the Master challenge
+  will ask whether 16.5% survives other lookbacks and other histories of the same market. The half-life tool turns an
+  AR(1) coefficient into time: Naledi's Apply challenge uses it on the screening universe, which was built to revert.

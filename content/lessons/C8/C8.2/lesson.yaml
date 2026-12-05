@@ -1,0 +1,169 @@
+id: C8.2
+title: "Building a research dataset: survivorship and look-ahead bias"
+npc: tobias
+location: quant_lab
+estimated_minutes: 110
+
+ticket:
+  subject: The first test looks spectacular
+  summary: >-
+    Tobias ran the founder test early, on the vendor's file of today's companies, with the founder data dated by when
+    each fact became true. It looks spectacular. Eleanor wants to know which companies were missing and what nobody
+    could have known on the day. Build the point-in-time dataset and measure each trap.
+  dialog:
+    - who: tobias
+      text: "I could not resist. Family stake against next month's return, every month since 2021: t of nearly three. The top fifth beats the bottom by five and a half per cent a year."
+    - who: eleanor
+      text: "On which companies?"
+    - who: tobias
+      text: "The vendor's file. Every listed company."
+    - who: player
+      text: "Every company listed today. The ones that failed are not in it, and the founder data was joined on the day each fact became true, not the day it was published."
+    - who: tobias
+      text: "Then build it properly, and tell me how much of my five and a half per cent was the data's doing. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: qr.survivorship_bias
+    prompt: >-
+      A third of the companies that later failed were founder-led at the start, against a fifth of those that
+      survived. Why does that make the vendor's file of today's companies especially flattering for a founder signal?
+    options:
+      - "It does not: removing companies affects every signal equally"
+      - "Because the deleted companies are not a random sample: failures are concentrated among founder-led companies, so dropping them removes the founder signal's worst months more than anyone else's"
+      - "Because founder-led companies have higher prices"
+      - "Because the vendor's prices are in local currency"
+    answer: 1
+    explain: >-
+      Survivorship bias raises every average a little, because the dead have the worst returns. It distorts a signal
+      when the signal is correlated with dying. Here founder-led companies fail more often, so the survivor-only file
+      removes losers from exactly the group the test is about.
+  - id: q2
+    type: mcq
+    concept: qr.look_ahead_bias
+    prompt: >-
+      Dunholme Systems' FY2023 annual report, published on 14 March 2024, shows the founder as chief executive and the
+      family's stake at 31 December 2023. The founder stepped down on 2 May 2024; that appears in the FY2024 annual
+      report, published on 3 March 2025. What should a backtest use for Dunholme on 28 June 2024?
+    options:
+      - "Founder not chief executive, because she stepped down on 2 May"
+      - "Founder chief executive, with the stake at 31 December 2023: that is the latest row published by 28 June 2024"
+      - "Nothing: the 2024 data is incomplete"
+      - "The stake at 31 December 2024, the most accurate figure"
+    answer: 1
+    explain: >-
+      On 28 June 2024 the step down had happened but had not been published; the firm could not have known it. Using it
+      would be look-ahead. The point-in-time state is the latest row published on or before the date, which is the
+      FY2023 report.
+  - id: q3
+    type: predict
+    concept: ds.pandas_merge
+    prompt: "An as-of join of two published stakes onto three month ends. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      panel = pd.DataFrame({"date": pd.to_datetime(["2024-01-31", "2024-03-29", "2024-04-30"]), "company_id": 7})
+      rows = pd.DataFrame({"company_id": 7,
+                           "effective_on": pd.to_datetime(["2022-12-31", "2023-12-31"]),
+                           "published_on": pd.to_datetime(["2023-03-06", "2024-04-02"]),
+                           "founder_stake": [0.20, 0.26]})
+      joined = pd.merge_asof(panel, rows.sort_values("published_on"), left_on="date", right_on="published_on", by="company_id")
+      print(joined["founder_stake"].tolist())
+    answer: "[0.2, 0.2, 0.26]"
+    explain: >-
+      For each month end, merge_asof takes the last row published on or before it. The stake at 31 December 2023 was
+      published on 2 April 2024, so January and March still use the FY2022 report's 0.20, and April uses 0.26. Joined
+      on effective_on instead, January and March would show 0.26, two and three months before anyone could read it.
+  - id: q4
+    type: numeric
+    concept: stat.population_sample
+    prompt: >-
+      The research manifest averages every company-month's return: 0.7388% for all companies, 0.8607% for survivors
+      only. How much does dropping the delisted companies add to the average return, annualised by multiplying the
+      monthly difference by 12? Give a decimal to four places.
+    answer: 0.0146
+    tolerance: 0.0002
+    explain: >-
+      (0.008607 - 0.007388) x 12 = 0.0146: about 1.5 percentage points a year, from deleting 142 of 2,000 companies. The
+      survivors are a sample chosen by the outcome, so their average answers a different question from the
+      population's: what you would have earned had you known in advance who would survive.
+  - id: q5
+    type: mcq
+    concept: qr.point_in_time_universe
+    prompt: >-
+      Kestle Robotics listed on 14 January 2022, and its prospectus, published that day, includes four quarters of 2021
+      accounts. Can a backtest hold Kestle in June 2021, or use those 2021 quarters before January 2022?
+    options:
+      - "Yes to both: the figures describe 2021"
+      - "No to both: Kestle was not listed in June 2021, so it is not in the universe, and the 2021 quarters were published on 14 January 2022, so nothing may use them before then"
+      - "It may hold Kestle but not use the figures"
+      - "It may use the figures but not hold Kestle"
+    answer: 1
+    explain: >-
+      A point-in-time universe is the companies listed on each date, and a point-in-time fact is one published by that
+      date. Back-filled histories are a common way for both rules to be broken at once: the history exists in today's
+      database, and nobody could have traded on it.
+  - id: q6
+    type: mcq
+    concept: sql.point_in_time
+    prompt: "Which SQL condition picks, for each panel row, the founder row in force on the panel's date?"
+    options:
+      - "`f.effective_on = (SELECT MAX(g.effective_on) FROM founders g WHERE g.company_id = p.company_id AND g.effective_on <= p.date)`"
+      - "`f.published_on = (SELECT MAX(g.published_on) FROM founders g WHERE g.company_id = p.company_id AND g.published_on <= p.date)`, with the latest effective_on among rows published that day"
+      - "`f.published_on <= p.date` alone"
+      - "`f.effective_on <= p.date AND f.published_on <= p.date` alone"
+    answer: 1
+    explain: >-
+      The first is year-end dating: it picks the latest fact that was true, published or not. The third and fourth
+      return every qualifying row, not one, so each panel row fans out. The second keeps the latest published row, and
+      among rows published on the same day the one that became true last, which is the point-in-time state.
+
+explore:
+  intro: |
+    **The same statistic, four datasets.** `research_panel.parquet` has one row per company and formation month end,
+    from 31 May 2021 to 30 September 2026: `mcap`, `bm`, `roe`, `mom` as the firm knew them, `next_return` (the USD
+    return over the following month, delisting returns included) and `survivor`. `founders.csv` is the founder data. The
+    playground joins them point in time and computes the plan's statistic: the mean monthly Spearman IC between the
+    family's stake and `next_return`, among family companies. `vendor_fundamentals.csv` and `screening.db` are there
+    for the third experiment. Nothing here is graded. Each experiment is detected automatically when you run code that
+    completes it.
+  datasets: [v1/research/founders.csv, v1/research/vendor_fundamentals.csv, v1/screening/screening.db, lessons/C8/research_panel.parquet]
+  experiments:
+    - id: e1
+      prompt: "Date the founder rows by `effective_on` instead (change `on=`): create `ic_effective`, the mean IC on every company."
+      insight: >-
+        About 0.016, against 0.010 point in time. The difference comes from January to March each year, when the
+        year-end stake is used before the annual report publishes it, and from founders whose step down is counted
+        months before anyone was told.
+    - id: e2
+      prompt: "Back to `published_on`, but keep only the survivors (`panel[\"survivor\"]`): create `ic_survivors`."
+      insight: >-
+        About 0.013. Dropping 142 companies, 5,329 company-months, raises the IC by about 0.003, because the
+        deleted companies were not a random sample of family companies.
+    - id: e3
+      prompt: "The vendor's fundamentals are stamped at `period_end`. Read `vendor_fundamentals.csv` and, from `screening.db`, each quarter's first publication (`SELECT c.ticker, f.fiscal_year, f.fiscal_quarter, MIN(f.published_on) ... GROUP BY ...`); create `vendor_early_days`: the median number of days by which the vendor's date precedes that first publication."
+      insight: >-
+        42 days. Every figure in the vendor's file is used six weeks before anyone could read it, and in its final
+        restated version, which may not have existed for years. A backtest that joins on period_end inherits both.
+    - id: e4
+      prompt: "Create `step_down_lag`: the median number of days from `effective_on` to `published_on` over the rows where a founder stops being chief executive (`founder_ceo` 0 after a row with 1, for the same company)."
+      insight: >-
+        235 days. A founder's departure reaches the firm the better part of a year after it happened. Year-end dating
+        moves every one of those companies out of the founder-led group months early.
+
+capability:
+  id: point_in_time_research_data
+  name: Point-in-time research dataset
+  description: >-
+    The firm's research data is now point in time: every company listed on each date, delisted ones and their
+    delisting returns included, with founder facts joined on the day they were published, and a look-ahead audit that
+    any new join must pass.
+
+debrief:
+  - who: tobias
+    text: "Nought point nought one eight became nought point nought one zero. Half my t-statistic was the vendor and the calendar."
+  - who: eleanor
+    text: "And what is left is below the hurdle we wrote down. That is not a failure of the data. It is the first honest number we have."
+  - who: tobias
+    text: "Then let us at least compare like with like. A raw stake mostly picks out small technology companies."

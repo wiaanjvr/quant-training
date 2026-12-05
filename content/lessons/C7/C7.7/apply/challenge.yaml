@@ -1,0 +1,66 @@
+id: C7.7.apply
+title: An independent price for each leg
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.black_scholes, deriv.risk_neutral]
+revisits: [deriv.option_payoffs, fi.spot_forward_rates, fi.bootstrapping, prob.common_distributions]
+datasets: [v1/market/prices.csv, v1/finance/yield_curves.csv]
+limits: {check_s: 8}
+brief: |
+  Eleanor wants the firm's own value for each leg of the bank's collar on Monday 10 August 2026, from data the firm
+  holds and nothing dated later. `prices.csv` is the firm's daily closes (`date,ticker,close,volume`),
+  `yield_curves.csv` its government curves, and `bank_quotes.csv` the bank's sheet (`strike,call,put`).
+
+  > Bring C7.3's `bootstrap_curve` and `discount_factor`, and your Implement's `black_scholes`.
+  >
+  > **`historical_vol(prices, ticker, date, window=252)`**: the sample standard deviation (`ddof=1`) of the last
+  > `window` daily log returns of `ticker` up to and including `date`, `log_return = ln(close_t / close_{t-1})`,
+  > times `sqrt(252)`. Nothing after `date` may affect it.
+  >
+  > **`zero_rate(curves, currency, date, years)`**: the continuously compounded zero rate at `years`, `-ln P(years) /
+  > years`, off the curve bootstrapped from `currency`'s quotes on `date`.
+  >
+  > **`leg_values(prices, curves, ticker, currency, date, expiry, legs)`**: `legs` is a list of `(kind, strike)`
+  > pairs. A list of Black-Scholes values per share, in the same order, on `date`: the ticker's close that day, its
+  > historical volatility, no income, `years` the calendar days from `date` to `expiry` over 365, and the zero rate
+  > at `years`.
+  >
+  > Then `FINDINGS` for the bank's 32 put and 48 call on Isobel's 1,500,000 shares, expiring 10 August 2028:
+  > `"vol"`, `"rate"`, `"put"` and `"call"` (your values per share), `"transfer"` (EUR: what the 48 calls she sells are
+  > worth beyond the 32 puts she buys, at your values, on all her shares) and `"bank_transfer"` (the same at the bank's
+  > prices).
+  >
+  > E.V.
+
+  Print each leg's value next to the bank's, and the two transfers.
+acceptance:
+  - "Halcyon's historical volatility on 10 August 2026 is about 48.60% and the two-year EUR zero rate about 2.5135%"
+  - "The 32 put is worth about 5.86 and the 48 call about 7.85 against the bank's 6.68 and 7.37"
+  - "At the firm's values Isobel gives away about EUR 2.99 million; at the bank's own, about EUR 1.04 million"
+  - "Nothing dated after the valuation date changes any figure"
+hints:
+  - "Three inputs come from data, one from the contract: the share's close, its volatility, the rate to expiry, and the time. Which rows of each file may a valuation on 10 August see?"
+  - "Filter the ticker's closes to dates on or before `date`, take `np.log(close).diff()`, keep the last `window` and multiply their `std(ddof=1)` by sqrt(252). For the rate, build the curve from that day's quotes for the currency and take `-np.log(discount_factor(curve, years)) / years`."
+  - "historical_vol: filter, sort by date, log returns, last window, sample std times sqrt(252). zero_rate: a dict of tenor to yield for that currency and date, then bootstrap and discount. leg_values: the close on the date, the vol, the time and the rate, then black_scholes for each (kind, strike) with no income. FINDINGS: transfer = shares x (call - put)."
+  - |
+    ```
+    closes = prices for ticker, date <= valuation date, sorted
+    vol = std(ddof=1) of last 252 diff(log closes) * sqrt(252)
+    quotes = {tenor: yield} for currency on date;  curve = bootstrap_curve(quotes, currency)
+    rate = -log(discount_factor(curve, years)) / years,  years = (expiry - date).days / 365
+    values = [black_scholes(kind, close, strike, years, rate, vol) for kind, strike in legs]
+    ```
+  - |
+    ```python
+    def historical_vol(prices, ticker, date, window=252):
+        rows = prices[(prices["ticker"] == ticker) & (prices["date"] <= date)].sort_values("date")
+        log_returns = np.log(rows["close"]).diff().dropna()
+        return float(log_returns.iloc[-window:].std(ddof=1) * np.sqrt(252))
+    ```
+debrief: >-
+  On the firm's own numbers the collar is not close to zero cost: the 48 call Isobel sells is worth 7.85 a share, the 32
+  put she buys 5.86, so she hands over about EUR 2.99 million of value, against EUR 1.04 million on the bank's own prices.
+  Every input was dated on or before 10 August, so nothing in the valuation knew what came next. The difference between
+  the two views is mostly volatility: the bank prices its put at a higher volatility than its call, which C7.9 will show
+  is how option markets price every strike.

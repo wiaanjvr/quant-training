@@ -1,0 +1,79 @@
+id: C4.7.apply
+title: Which beta, against what?
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [port.beta_estimation, port.security_market_line]
+revisits: [port.capm, stat.ols, port.systematic_idiosyncratic]
+datasets: [v1/market/prices.csv, v1/market/securities.csv, v1/market/fx_rates.csv, v1/market/fundamentals.csv, v1/market/index.csv, v1/finance/yield_curves.csv]
+brief: |
+  Naledi's risk reports quote the vendor's betas from `securities.csv`, and B4.7 showed that the firm's regressions
+  disagree with them. The market manifest explains why: the vendor measures each share against a market factor in the
+  share's own currency, and `index.csv` is a US dollar index. Naledi wants both of the cleaner questions answered,
+  share by share, and the CAPM's required return for dollar clients. Her note:
+
+  > **`constant_currency_returns(prices, securities, fx_rates, fundamentals)`**: the files as read (`date` parsed).
+  > Return a Series of daily returns indexed by date, from the second date: on each date $t$, the sum over the sixty
+  > shares of $w_{i,t-1}\, r^{L}_{i,t}$, where $r^{L}$ is the share's simple return in its listing currency and
+  > $w_{i,t-1}$ its weight in the index at the previous close: its FY2025 `shares_m` times its close times its
+  > currency's `usd_per_unit` on $t-1$ (1 for USD), over the same sum for all sixty. (Applied to dollar returns, these
+  > weights reproduce `index.csv`'s return.)
+  >
+  > **`beta_table(prices, securities, fx_rates, fundamentals, index_levels, risk_free)`**: `index_levels` is the
+  > index's daily level as a Series indexed by date; `risk_free` the daily USD risk-free return (the 3M yield over
+  > 252, as your `daily_risk_free`). Return a DataFrame indexed by `ticker` in alphabetical order with exactly these
+  > columns:
+  >
+  > | Column | Value |
+  > |---|---|
+  > | `currency` | the listing currency |
+  > | `vendor_beta` | the `beta` column of `securities.csv` |
+  > | `beta_usd` | the OLS slope, with an intercept, of the share's daily **USD** excess return (close times `usd_per_unit` on the same date; minus the same day's risk-free return) on the index's daily excess return |
+  > | `beta_cc` | the OLS slope, with an intercept, of the share's daily **local-currency** return on the constant-currency return; no risk-free rate, since this index mixes currencies |
+  > | `required_return` | the CAPM required return for a dollar investor: the last USD 3M yield (the last `risk_free` times 252) plus `beta_usd` times an equity risk premium of 0.05 |
+  >
+  > Use, for each regression, the dates on which both series have a value. Do not change anything you are given.
+  > N.D.
+
+  Print the mean absolute gap between each of the firm's betas and the vendor's, and the average of the three betas
+  by currency.
+acceptance:
+  - "`constant_currency_returns` lags the weights by one day; the same weights on dollar returns give the index's return"
+  - "`beta_cc` is closer to the vendor's beta than B4.7's local-on-dollar beta (a mean absolute gap of about 0.10, against 0.18)"
+  - "`beta_usd` is about 0.76 on average for the dollar shares, below the vendor's 0.90, and above it for the rand shares"
+  - "`required_return` runs from about 0.049 to 0.103"
+hints:
+  - "Two different questions need two different pairs of series. Which return of the share goes with which index, and why does only one of the two regressions subtract a risk-free rate?"
+  - "`prices.pivot(index=\"date\", columns=\"ticker\", values=\"close\")` gives one column per share. `fx_rates.pivot(...)` with a `USD` column of ones lets you pick each share's currency column, in the order of the price columns, and multiply. Weights at the previous close are `.shift(1)` of the dollar market values divided by their row sums."
+  - "Constant-currency: dollar market value = FY2025 shares x close x usd_per_unit; weights = that over its row total, shifted down one row; multiply by local returns (`pct_change`) and sum across each row, from the second date. Betas: for each ticker, `pd.concat([y, x], axis=1).dropna()` then `stats.linregress(x, y).slope`, or covariance over variance with one ddof."
+  - |
+    ```
+    constant_currency_returns(...):
+        local = closes pivoted;  usd = local x each share's usd_per_unit on the same date
+        value = usd x FY2025 shares;  weights = value / row total, shifted by one day
+        return (weights x local daily returns) summed across shares, from the second date
+
+    beta_table(...):
+        rf = risk_free;  market_excess = index returns - rf
+        for each ticker, alphabetically:
+            beta_usd = slope of (usd return - rf) on market_excess
+            beta_cc = slope of local return on constant-currency return
+        required = 252 x last rf + 0.05 x beta_usd
+    ```
+  - |
+    ```python
+    def constant_currency_returns(prices, securities, fx_rates, fundamentals):
+        local = prices.pivot(index="date", columns="ticker", values="close").sort_index()
+        rates = fx_rates.pivot(index="date", columns="currency", values="usd_per_unit").assign(USD=1.0)
+        currency = securities.set_index("ticker")["currency"].reindex(local.columns)
+        usd = local * rates.reindex(local.index)[currency].to_numpy()
+        ...
+    ```
+debrief: >-
+  Two betas per share, each the answer to a stated question. Against the constant-currency index the firm's betas sit
+  closer to the vendor's (a mean absolute gap of 0.10, against 0.18 for local returns on the dollar index), and rank
+  the shares in much the same order; they still differ, because the vendor's factor is not any index the firm can
+  observe. For a dollar client the relevant number is `beta_usd`: dollar shares come out lower than the vendor says,
+  because the dollar index also carries currency moves they do not share, and rand shares higher, because a dollar
+  investor in them carries the rand too. The required returns on the security market line now come with their
+  assumption written beside them: an equity risk premium of 5%.

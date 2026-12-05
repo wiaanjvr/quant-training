@@ -1,0 +1,72 @@
+id: C8.8.apply
+title: A market that reverts
+datasets: [lessons/C8/research_panel.parquet]
+type: research
+brief_mode: open
+npc: naledi
+limits: {check_s: 5}
+concepts: [qr.mean_reversion, qr.time_series_momentum]
+revisits: [port.momentum_factor, qr.autocorrelation, qr.quantile_portfolios, qr.net_of_cost, qr.backtest_engine]
+brief: |
+  Naledi starts with the screening universe, where the firm's factor work lives. Your workspace has
+  `research_panel.parquet` (`mom` is the 12-1 return of C4.9) and `engine.py` (the reviewed `backtest`). Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`reversal_scores(panel, returns)`**: `panel` has at least `date` and `company_id`, in any row order, and no
+  > `next_return`; `returns` is the monthly returns table, rows dated by the month in which each return was earned,
+  > columns `company_id`. For each company on the panel on date $t$ that has a return over the month ending $t$ (the
+  > row of `returns` dated $t$), the score is **minus** that return: last month's losers score highest. Return exactly
+  > the columns `date`, `company_id` and `reversal`, sorted by date and company_id. The checks cut both inputs at
+  > several dates.
+  >
+  > Do not change what you are given. A **quintile spread** here is C8.3's: on each date, quintiles of the signal by
+  > `pd.qcut` on `rank(method="first")` in company order, the equal-weighted mean `next_return` of quintile 5 minus
+  > quintile 1, dated by `return_date`; its annual figure is 12 times the mean and its t the mean over sd / sqrt(n)
+  > (`ddof=1`). Then `FINDINGS`:
+  >
+  > - `"mom_spread"`, `"mom_t"`: the quintile spread of `mom`, over the months it exists;
+  > - `"rev_spread"`, `"rev_t"`: the quintile spread of your reversal score;
+  > - `"rev_turnover"`: run the reversal as a portfolio through the engine (each month $+1/n$ on each company in
+  >   quintile 5 and $-1/n$ on each in quintile 1, $n$ the number in that quintile, monthly, gross): its mean monthly
+  >   turnover over the months it holds positions; `"rev_break_even_bps"`: its annual spread over 12 times that
+  >   turnover, in bps;
+  > - `"cheapness_phi"`, `"cheapness_half_life"`: how fast cheapness corrects. Take $\ln(\text{bm})$ where `bm` is above
+  >   zero, minus the company's own mean of it; pair each value with the same company's value on the previous formation
+  >   date (consecutive dates only); fit one pooled OLS of the value on an intercept and the previous value. $\phi$ is the
+  >   slope and the half-life $\ln 0.5 / \ln\phi$ months;
+  > - `"momentum_works_here"`: whether the momentum spread is positive and significant at 5%;
+  > - `"explanation"`: what this says, and what it does not. N.D.
+
+  Your explanation is checked only for being there.
+acceptance:
+  - "12-1 momentum: about -0.155 a year, t about -4.96, over 57 months"
+  - "Reversal (last month's losers minus winners): about +0.087 a year, t about 3.90, turning over about 3.28 a month: break-even about 22 bps per unit traded"
+  - "Cheapness: phi about 0.954, a half-life of about 14.7 months"
+hints:
+  - "This market was built so that prices are pulled back towards fair value. What does that predict for buying recent winners, for buying recent losers, and for how long a company stays cheap?"
+  - "Last month's return at t is `returns.loc[t]`: stack the table into (date, company_id, return) and merge it on the panel. The quintile spreads are C8.3's `qcut` on ranks within each date. For the half-life, demean ln(bm) by company with `groupby('company_id').transform('mean')`, find each row's previous formation date, and merge the previous value on."
+  - "Sort by (date, company_id) before ranking. For the reversal portfolio, weights `+1 / count` on quintile 5 and `-1 / count` on quintile 1 per date, pivoted to dates by companies; the engine's `turnover` after its first target. For consecutive dates, number the formation dates 0, 1, 2, ... and keep pairs whose numbers differ by one."
+  - |
+    ```
+    reversal_scores(panel, returns):
+        last = returns stacked to (date, company_id, last)
+        d = panel's (date, company_id) inner-joined with last, sorted
+        return date, company_id, reversal = -last
+
+    spread(frame, column):  per date qcut(rank(method="first"), 5); mean next_return of 5 minus 1, by return_date
+    cheapness: dev = ln bm - company mean;  pairs on consecutive dates;  phi = slope of dev on [1, previous dev]
+    ```
+  - |
+    ```python
+    def reversal_scores(panel, returns):
+        last = returns.stack().rename("last").rename_axis(["date", "company_id"]).reset_index()
+        d = panel[["date", "company_id"]].merge(last, on=["date", "company_id"], how="inner")
+        ...
+    ```
+debrief: >-
+  The screening universe behaves exactly as it was built to. Buying past winners (12-1 momentum) lost 15.5% a year
+  against past losers, t -4.96, and lost half its value; last month's losers beat its winners by 8.7% a year, t 3.90.
+  A company's cheapness halves in about 15 months (phi 0.954). The reversal is not free money even here: it turns over
+  3.3 of its value a month, so above about 22 bps per unit traded it loses. None of this is evidence about real markets, where
+  published results on momentum differ by period and market; it is what a reverting market does to a trend-following rule.

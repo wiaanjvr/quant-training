@@ -1,0 +1,66 @@
+id: C8.9.implement
+title: Two lines, one company
+datasets: [v1/market/fx_rates.csv]
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [qr.pairs_cointegration, qr.spread_trading]
+revisits: [qr.stationarity_intro, qr.mean_reversion, stat.ols]
+brief: |
+  Halvard Ostrand is one company with two listings: Halvard Ostrand plc in London (HOPL, in GBP) and Halvard Ostrand NV
+  in Amsterdam (HONV, in EUR). Under the equalisation agreement one NV share carries exactly the rights of **two** plc
+  shares, so in a common currency two HOPL shares should cost what one HONV share costs. They do not: London has
+  traded at a discount for years. `dual_listing.csv` has both daily closes (`date`, `HOPL`, `HONV`); `fx_rates.csv` has
+  US dollars per unit of each currency. Tobias's specification:
+
+  > **`parity_discount(hopl, honv, gbp_usd, eur_usd, ratio=2.0)`**: four Series indexed by date, which may cover
+  > different dates or be out of order. On the dates all four have, in date order, the London line's log discount to
+  > parity in US dollars: $d_t = \ln(\text{ratio} \times P^{\text{HOPL}}_t \times \text{GBP}_t) - \ln(P^{\text{HONV}}_t \times \text{EUR}_t)$.
+  > Return it as a Series indexed by date.
+  >
+  > **`stationarity(discount)`**: the Dickey-Fuller regression with a constant (C8.5),
+  > $\Delta d_t = a + \gamma\, d_{t-1} + e_t$, by OLS. Return a dict: `"df_t"` (the classical t of $\hat\gamma$, residual
+  > variance RSS / (m - 2) with m changes), `"phi"` ($1 + \hat\gamma$), `"half_life"` ($\ln 0.5 / \ln\phi$; `inf` when
+  > $\phi \ge 1$, `nan` when $\phi \le 0$) and `"mean"` (the mean of the discount).
+  >
+  > **`zscores(discount, window=126)`**: for each date from the `window`-th on, the discount minus the mean of the last
+  > `window` values (that date's included), over their sample standard deviation (`ddof=1`), dated by that date. A
+  > value dated $t$ may use the discount up to $t$ only.
+  >
+  > None of them may change what it is given. T.H.
+
+  Then print the mean discount, the Dickey-Fuller t beside the 5% critical value of -2.86, phi and the half-life, and
+  the lowest and highest 126-day z-score with their dates.
+acceptance:
+  - "A mean discount of about -0.073 (London about 7% below parity) over 783 days"
+  - "Dickey-Fuller t about -3.14, below -2.86: the discount reverts; phi about 0.975, a half-life of about 27 days"
+  - "126-day z-scores from about -3.35 (2026-08-20) to 2.61 (2024-06-14), never using a later price"
+hints:
+  - "Parity is a contract, not an estimate. Which number would make two London shares and one Amsterdam share comparable, and why must they be in the same currency first?"
+  - "Convert each price with its own currency's same-day rate, multiply the London price by the ratio, and take the difference of logs. Because the ratio is fixed by contract, the discount itself is the spread to test: an ordinary Dickey-Fuller test with a constant, not an Engle-Granger test with an estimated slope. The z-score is pandas' `rolling(window)` mean and standard deviation."
+  - "`pd.concat([hopl, honv, gbp_usd, eur_usd], axis=1, join='inner').dropna().sort_index()` aligns all four. In `stationarity`, regress `np.diff(d)` on a column of ones and `d[:-1]`; the t of the slope uses `inv(X.T @ X)[1, 1]`. In `zscores`, `(d - d.rolling(window).mean()) / d.rolling(window).std()` from the window-th row."
+  - |
+    ```
+    parity_discount(hopl, honv, gbp, eur, ratio):
+        align the four on common dates, in order
+        return ln(ratio * hopl * gbp) - ln(honv * eur)
+
+    stationarity(d):
+        dy = differences of d;  X = [1, d without its last value]
+        coef = least squares;  s2 = RSS / (m - 2);  se = sqrt(s2 * inverse(X'X)[1, 1])
+        phi = 1 + coef[1];  half-life from phi, with the edge cases
+    ```
+  - |
+    ```python
+    def zscores(discount, window=126):
+        mean = discount.rolling(window).mean()
+        sd = discount.rolling(window).std()
+        ...
+    ```
+debrief: >-
+  Halvard Ostrand's London line has traded at an average of 7.3% below parity, and the discount comes back: a
+  Dickey-Fuller t of -3.14 against -2.86, phi 0.975 a day, a half-life of about 27 trading days. Because parity is fixed
+  by contract the spread needs no estimated hedge ratio, so the ordinary Dickey-Fuller value is the right hurdle;
+  Engle-Granger's stricter -3.34 is for spreads whose slope was fitted to make them look stationary. The trailing
+  z-score is the trading rule's raw material, and it never looks past its date. It comes back to the mean, not to
+  parity: the 7% is not the trade.

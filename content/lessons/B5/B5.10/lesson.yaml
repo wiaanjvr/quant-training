@@ -1,0 +1,151 @@
+id: B5.10
+title: "Survival analysis"
+npc: tobias
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: How long do companies last?
+  summary: >-
+    Eleanor wants to know how long listed companies typically survive before delisting, and which characteristics
+    shorten that life, from a database in which most companies are still listed. Estimate survival with censoring
+    and delayed entry, compare groups with the log-rank test, and weigh characteristics with a Cox model.
+  dialog:
+    - who: tobias
+      text: "Eleanor has asked how long a listed company typically lasts, and what shortens the odds. The screening database has two thousand of them."
+    - who: player
+      text: "And most of them are still listed, so we do not know when they will go."
+    - who: tobias
+      text: "Exactly. Drop them and you only count the failures; pretend they failed on the last day and you count failures that have not happened."
+    - who: tobias
+      text: "There is a second trap. The database begins in 2021. A company listed in 1962 is in it only because it survived. Watch for that one."
+    - who: tobias
+      text: "The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: stat.censoring
+    prompt: "A Kaplan-Meier estimate from five companies. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      years = np.array([2, 3, 3, 5, 8])
+      delisted = np.array([1, 1, 0, 1, 0])        # 0: still listed at the end (censored)
+      survival = 1.0
+      for t in np.unique(years[delisted == 1]):
+          survival *= 1 - ((years == t) & (delisted == 1)).sum() / (years >= t).sum()
+      print(round(survival, 2))
+    answer: "0.3"
+    explain: >-
+      At 2 years, 1 of 5 at risk is delisted: 0.8. At 3, 1 of the 4 at risk is delisted (the company censored at 3 is
+      still at risk then): 0.8 x 3/4 = 0.6. At 5, 1 of 2: 0.3. The company censored at 8 never counts as an event,
+      but it counts in every risk set while it was watched.
+  - id: q2
+    type: numeric
+    concept: stat.censoring
+    prompt: >-
+      At the first event time 5 companies are at risk and 1 is delisted, so the Kaplan-Meier estimate is 0.8. What is
+      its Greenwood standard error? Give a decimal to three places.
+    answer: 0.179
+    tolerance: 0.0005
+    explain: >-
+      Greenwood: Var = S^2 x d / (n (n - d)) = 0.64 x 1 / 20 = 0.032, and the square root is 0.179. With five
+      companies that is the binomial standard error sqrt(0.8 x 0.2 / 5); censoring later on makes the two differ.
+  - id: q3
+    type: mcq
+    concept: stat.censoring
+    prompt: "An analyst estimates delisting by treating every company still listed on the last day as if it were delisted that day. What happens?"
+    options:
+      - "Nothing important: most companies are still listed, so it hardly matters"
+      - "Survival is badly understated: every censored company is recorded as an event, so the estimate falls to zero at the end of the data, as though every company delisted on 30 October 2026"
+      - "Survival is overstated"
+      - "Only the standard errors change"
+    answer: 1
+    explain: >-
+      Censored means 'at least this long', not 'this long'. Counting censorings as events invents failures that have
+      not happened. Dropping the censored companies is just as wrong: it keeps only the ones that delisted. The
+      Kaplan-Meier estimator uses each company for exactly as long as it was watched.
+  - id: q4
+    type: mcq
+    concept: stat.survival_function
+    prompt: >-
+      On the age scale, ignoring that the database starts in 2021 gives a fifty-year survival of 0.91; counting each
+      company from the age at which the database first sees it gives 0.55. Why is the first figure wrong?
+    options:
+      - "Because of rounding in the ages"
+      - "Because a company listed decades before 2021 is in the database only because it survived to 2021. Counting it at risk from its listing credits it with decades in which it could not have been seen to fail, while the companies that did fail then are missing altogether"
+      - "Because the second figure uses more companies"
+      - "Because the hazard is not constant"
+    answer: 1
+    explain: >-
+      This is survivorship bias (B4.2) in survival-analysis form: left truncation. Risk sets must contain only the
+      companies that were being watched at each age. One condition, entry < t, fixes it.
+  - id: q5
+    type: mcq
+    concept: stat.survival_function
+    prompt: >-
+      Companies that were loss-making at the landmark had 30 delistings where 8 were expected (log-rank p about
+      6 x 10^-16). What may Eleanor conclude?
+    options:
+      - "That losses cause delisting, so the firm should sell every loss-maker"
+      - "That loss-makers were delisted far more often over the next three years; the association is overwhelming, but delisting includes takeovers as well as failures, and losses can be a symptom of whatever ends a company's listing rather than its cause"
+      - "That nothing, because the groups are of different sizes"
+      - "That the result is significant, so the effect is large for every loss-maker"
+    answer: 1
+    explain: >-
+      A test establishes that the groups differ, not why. Delisting is a mixture of events with different
+      meanings for an investor, and a significant difference says nothing about which kind drove it.
+  - id: q6
+    type: numeric
+    concept: stat.cox_model
+    prompt: "A Cox model gives the loss flag a coefficient of 1.57. What is the hazard ratio of a loss-maker against a profitable company? Give a decimal to two places."
+    answer: 4.81
+    tolerance: 0.005
+    explain: >-
+      The hazard ratio is e^1.57 = 4.81: at any moment, a loss-maker still listed is about 4.8 times as likely to be
+      delisted as a profitable one, under the proportional hazards assumption. It is a ratio of rates, not of
+      probabilities over a period.
+
+explore:
+  intro: |
+    **Two thousand lives.** The playground reads the companies from `screening.db`, measures each company's age
+    (years since listing) at delisting or at the database's last day, and the age at which the database first sees
+    it. A small `kaplan_meier` with an optional `entry` is ready to use.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/screening/screening.db]
+  experiments:
+    - id: e1
+      prompt: "Create `naive_50`: the Kaplan-Meier survival to age 50, ignoring when the database starts (no `entry`)."
+      insight: >-
+        0.912: nine companies in ten would survive fifty years. Hold that thought.
+    - id: e2
+      prompt: "Create `delayed_50`: the same with `entry=entry_age`."
+      insight: >-
+        0.548. The naive figure counted decades of life in which the database could never have seen a company fail:
+        the companies that did fail before 2021 are simply not in it.
+    - id: e3
+      prompt: "Create `at_risk_naive` and `at_risk_delayed`: how many companies each version counts as at risk at age 10."
+      insight: >-
+        1,752 against 187. Almost every company 'at risk' at age 10 in the naive count was in fact watched only
+        decades later, when it was already old.
+    - id: e4
+      prompt: "Follow every company listed on 30 June 2023 to the last day, in years, and create `tech_vs_utilities_p`: the p-value of `scipy.stats.logrank` comparing Technology with Utilities (`stats.CensoredData(uncensored=..., right=...)` for each group)."
+      insight: >-
+        About 0.57: 18 of 230 technology companies and 10 of 160 utilities delisted, a difference well within
+        chance. A sector label says little here; what a company reported does, as the challenges show.
+
+capability:
+  id: survival_analysis
+  name: Survival analysis
+  description: >-
+    Time-to-event questions answered with censoring and delayed entry handled correctly: Kaplan-Meier curves with
+    Greenwood errors, log-rank comparisons of point-in-time groups, and Cox proportional hazards models fitted by
+    partial likelihood, with the limits of what a hazard ratio means stated.
+
+debrief:
+  - who: tobias
+    text: "About half of listed companies reach fifty years, not nine in ten. The database's start date was hiding the difference."
+  - who: eleanor
+    text: "And a company reporting a loss is several times as likely to leave the list within three years. I want that on every screen, with the caveat that a takeover is not a failure."

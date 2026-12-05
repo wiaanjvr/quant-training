@@ -1,0 +1,92 @@
+id: C5.5.master
+title: "Assessment: from views to a portfolio the mandate allows"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [opt.black_litterman, opt.implied_returns, opt.view_confidence]
+revisits: [stat.prior_posterior, stat.shrinkage, port.capm, la.inverse, opt.input_sensitivity]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/market/fundamentals.csv]
+limits: {check_s: 10, run_s: 15}
+brief: |
+  The committee will not hold short positions, so Eleanor wants the whole route from market weights and views to a
+  long-only portfolio, as one tested function. She has also revised her views (`views_revised.csv`, laid out like
+  `views.csv`). Base currency USD; the sixty shares, covariance and market weights as before; ERP 5%; $\tau = 0.05$;
+  the firm's confidence rule for $\boldsymbol\Omega$. Her note:
+
+  > **`bl_portfolio(cov, w_mkt, views, erp=0.05, tau=0.05, cap=1.0)`**: `views` a DataFrame like `views.csv`, possibly
+  > with no rows; confidences in (0, 1], including exactly 1. Return a dict:
+  > - `"delta"` and `"prior"`: the market's risk aversion and implied excess returns (a Series indexed like `w_mkt`);
+  > - `"posterior"`: the Black-Litterman posterior mean (a Series);
+  > - `"unconstrained"`: $(\delta\boldsymbol\Sigma)^{-1}\boldsymbol\mu_{\text{BL}}$ (a Series);
+  > - `"long_only"`: the weights that maximise $\boldsymbol\mu_{\text{BL}}^\top\mathbf{w} - \tfrac{\delta}{2}\mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}$
+  >   (C5.1, the same $\delta$), fully invested, every weight between 0 and `cap` (a Series), within 1e-6 of every
+  >   constraint and with a utility no more than 1e-7 below the best.
+  >
+  > Change nothing you are given.
+  >
+  > Then `FINDINGS` for the revised views with `cap=0.15`: `"sbt_tilt"` (SBT's unconstrained weight minus its market
+  > weight), `"elb_posterior"` (ELB's posterior excess return), `"bws_long_only"` and `"qln_long_only"` (their long-only
+  > weights), `"long_only_holdings"` (how many shares have a long-only weight above 0.0001, a hundredth of a per cent; solvers
+  > leave zeros of up to about 1e-5 with sixty assets), and `"advice"`: two or three
+  > sentences for the committee, including what the portfolio depends on.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "With no views the posterior is the prior and both portfolios are the market's (when the cap allows it); views held with full confidence are met exactly"
+  - "Revised views: SBT's unconstrained weight falls by about 1.7 points even though Eleanor expects it to beat ELB, because equilibrium already expects more"
+  - "Long-only with a 15% cap: BWS goes to zero rather than short, QLN holds about 11.2%, and about 43 shares are held"
+hints:
+  - "Three stages chained: reverse optimisation, the posterior, then an optimiser. Which of them must survive a zero Omega, which must survive an empty table of views, and which needs a solver rather than a formula?"
+  - "With no views, skip the update: the posterior is pi. For the long-only stage, cvxpy: maximise `mu @ w - delta / 2 * cp.quad_form(w, S)` with `cp.sum(w) == 1`, `w >= 0`, `w <= cap`; with sixty assets ask for `solver=cp.CLARABEL` and check the answer."
+  - "SBT's relative view is 3% against ELB, but pi_SBT - pi_ELB is about 4%: Q - P pi is negative, so the view lowers SBT relative to ELB. Count holdings with `(w > 1e-4).sum()`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.black_litterman
+    prompt: "Eleanor believes SBT will beat ELB by 3% a year, yet the portfolio moves 1.7 points from SBT to ELB. Is the model wrong?"
+    options:
+      - "Yes: a bullish view must raise the weight"
+      - "No: the market already implies that SBT beats ELB by about 4% (SBT's beta is much higher), so a 3% view is less bullish than equilibrium. Black-Litterman moves weights by the difference between a view and what prices already imply, which is the right question for an investor who wants to act only where she differs from the market"
+      - "Yes: relative views should not change weights"
+      - "No, because confidence was below one"
+    answer: 1
+    explain: >-
+      Q - P pi drives every tilt. Stating views relative to equilibrium, not to zero, is the discipline the model imposes,
+      and it can reveal that an opinion is already in the price.
+  - id: u2
+    type: mcq
+    concept: opt.view_confidence
+    prompt: "A trustee asks whether a 60% confidence means there is a 60% chance that QLN beats BWS by 3%. What should Eleanor say?"
+    options:
+      - "Yes, exactly"
+      - "No: it is the share of the way the posterior moves from equilibrium towards the view for that view on its own, a setting of how much the view should count, chosen by judgement. It is not a probability that the view comes true, and no back test has measured it"
+      - "It is the probability that BWS loses money"
+      - "It is the view's standard error"
+    answer: 1
+    explain: >-
+      Under the firm's rule a confidence c makes a single view's posterior move c of the way towards it. That is a
+      weighting, honestly labelled as Eleanor's; calibrating it against her past views would be the way to earn it.
+  - id: u3
+    type: mcq
+    concept: opt.input_sensitivity
+    prompt: "In the long-only portfolio QLN holds 11.2% against a market weight of 0.13%. What does that weight depend on?"
+    options:
+      - "Only on Eleanor's view"
+      - "On the view and its confidence, but also on the market weights, the 5% risk premium, three years of covariance (which sets how much QLN diversifies the rest) and the 15% cap; change any of them and the weight moves. A large position in a very small company also raises liquidity questions the model does not see"
+      - "Only on the covariance matrix"
+      - "On nothing: it is the optimal weight"
+    answer: 1
+    explain: >-
+      Black-Litterman makes the views' influence proportional, but the final weight is still an optimiser's output, as
+      sensitive to its inputs as C5.2 showed. Eighty-fold its market weight in a company with a 0.13% weight deserves a
+      question about how easily the position could be traded.
+debrief: >-
+  Your pipeline held up with no views, with views held as certainties, and on small universes with binding caps, and
+  it hands back the market portfolio when there is nothing to say. Eleanor's revised views tilt where they point and
+  nowhere else; one of them turns out to be less bullish than the market, which moves weight the opposite way to its
+  wording. Under the mandate the short positions become zeros: BWS goes, QLN rises to 11%, and 43 shares are held. The
+  posterior is only as good as the market weights, the premium, the covariance and the confidences, and the last of
+  those are judgements nobody has yet calibrated.

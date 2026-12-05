@@ -1,0 +1,56 @@
+id: C8.3.implement
+title: The founder score, like with like
+datasets: [lessons/C8/founder_panel.parquet]
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [qr.signal_construction, qr.cross_sectional_standardisation]
+revisits: [ds.winsorisation, ds.pandas_groupby, qr.look_ahead_bias]
+brief: |
+  Your workspace has `founder_panel.parquet`: the research panel (`date`, `company_id`, `ticker`, `sector`, `mcap`,
+  `bm`, `roe`, `mom`, `next_return`, `return_date`, `survivor`) with `founder_ceo` and `founder_stake` in force on each
+  date, point in time. Tobias's specification, which is the firm's definition (c8_definitions.md section 3):
+
+  > **`founder_score(panel)`**: `panel` has at least `date`, `company_id`, `sector` and `founder_stake`, in any order.
+  > On each date separately:
+  >
+  > 1. keep the **family companies**: a `founder_stake` above zero (NaN is not a family company);
+  > 2. **winsorise** the stake at that date's 1st and 99th percentiles across the family companies (pandas `quantile`,
+  >    its default linear interpolation, then `clip`);
+  > 3. **z-score within sector**: subtract the mean and divide by the sample standard deviation (`ddof=1`) of the
+  >    winsorised stakes of the company's sector on that date. A sector with fewer than 5 family companies on a date
+  >    gets no score.
+  >
+  > Return a DataFrame with the columns `date`, `company_id` and `score`, one row per scored company, sorted by `date`
+  > and then `company_id`, with a fresh index. Do not change what you are given. T.H.
+
+  Then print, for 28 June 2024, how many companies are scored and the ticker of the company with the highest score.
+acceptance:
+  - "730 family companies are scored on 28 June 2024; the highest score is Amblecote Industries' (`AMBI`), about 3.40"
+  - "Every statistic is computed on one date at a time: a score for a date never changes when later months are added"
+  - "A sector with four family companies on a date is not scored; zero and missing stakes are not family companies"
+hints:
+  - "Every number in the score is a comparison among companies on the same date: which `groupby` keys does each step need, the clipping and the z-score?"
+  - "`transform` returns a result aligned with the original rows: `groupby(\"date\")[\"founder_stake\"].transform(lambda x: x.clip(x.quantile(0.01), x.quantile(0.99)))` winsorises per date; `groupby([\"date\", \"sector\"])` with `transform(\"mean\")`, `transform(\"std\")` and `transform(\"count\")` gives each row its sector's statistics."
+  - "Filter the family companies into a copy first. Compute the winsorised stake, then the sector mean, standard deviation and count; the score is (w - mean) / std where the count is at least 5. Drop the rows without a score, keep the three columns, sort and reset the index."
+  - |
+    ```
+    founder_score(panel):
+        fam = copy of the rows with stake > 0
+        w = stake clipped to [1st, 99th percentile] within each date
+        mean, sd, count = statistics of w within each (date, sector)
+        score = (w - mean) / sd, only where count >= 5
+        return date, company_id, score for the scored rows, sorted by date and company_id
+    ```
+  - |
+    ```python
+    fam = panel[panel["founder_stake"] > 0].copy()
+    fam["w"] = fam.groupby("date")["founder_stake"].transform(lambda x: x.clip(x.quantile(0.01), x.quantile(0.99)))
+    g = fam.groupby(["date", "sector"])["w"]
+    ```
+debrief: >-
+  The firm's founder score exists, and it is a function of the date: on 28 June 2024 it scores 730 family companies,
+  each against its own sector that month, with Amblecote Industries' 49% family stake the most unusual in its sector. Your function
+  passed the auditor, which cut the panel at probe dates and found no score that moved, and the edge cases: a sector too
+  small to compare, and stakes that are zero or unknown. Next, the portfolios it sorts, and how much of the raw
+  stake's spread the score keeps.

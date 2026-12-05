@@ -1,0 +1,55 @@
+id: C6.P1.part1
+title: "Part 1: The engine"
+type: data
+brief_mode: open
+npc: ingrid
+xp: 50
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/holdings.csv, v1/market/accounts.csv,
+           v1/environments/high_volatility_prices.parquet, v1/market/index.csv]
+limits: {check_s: 8}
+concepts: []
+revisits: [risk.ewma, risk.max_drawdown, risk.historical_var, risk.expected_shortfall, risk.risk_decomposition,
+           risk.concentration, risk.currency_exposure, se.unit_tests]
+brief: |
+  The pack's first layer: one client's weekly figures, by the C6 sheet's section 15, whatever the client, the base
+  currency or the price history. Ingrid's specification:
+
+  > **`portfolio_returns(positions, prices, fx_rates, base)`**: `positions` with `ticker`, `quantity` and `currency` (a
+  > ticker may appear on several rows); `prices` a long table with at least `date`, `ticker` and `close` (it may carry
+  > other columns); `fx_rates` as `fx_rates.csv`. Return `(returns, weights, value)`: the constant-weight portfolio's
+  > daily return in the base currency (a Series by date), the weights by ticker, and the total value on the last date.
+  >
+  > **`ewma_volatility(returns, lam=0.94)`**: the firm's EWMA volatility, annualised, a Series on the returns' dates.
+  >
+  > **`historical_var(returns, confidence)`**, **`expected_shortfall(returns, confidence)`**: positive fractions.
+  >
+  > **`max_drawdown(returns)`**: the deepest fall of the growth of 1 that starts at 1, a negative fraction (0.0 if none).
+  >
+  > **`risk_pack(positions, prices, fx_rates, base)`**: a dict with exactly the section 15 keys: `"value"`,
+  > `"returns_used"`, `"volatility"`, `"ewma_volatility"` (the last date's), `"var_99"`, `"es_99"`, `"var_95_month"`,
+  > `"max_drawdown"`, `"hhi"`, `"top5_share"`, `"currency_exposure"` (a dict) and `"contributions"` (a Series: each
+  > ticker's share of the portfolio's variance).
+  >
+  > **Tests**: at least three `test_` functions of your own. I will run them against your engine and against four faulty
+  > versions: an EWMA with pandas' default `adjust=True`, a drawdown that forgets the starting value of 1, an expected
+  > shortfall that returns the VaR, and a `portfolio_returns` that matches quantities to prices by position instead of
+  > by ticker. Your tests must pass on yours and catch each of them.
+  >
+  > Nothing you are given may change. I.S.
+
+  Then print the pack for the Abiodun Family (client `C030`, base currency US dollars). This part is an independent
+  assessment.
+acceptance:
+  - "The Abiodun Family: about USD 3.94 million, volatility about 15.2%, 1-day 99% VaR about 2.34% and ES about 3.34%"
+  - "1-month 95% VaR about 7.46%; maximum drawdown about -18.2%; about 30% in sterling shares"
+  - "Other clients, other base currencies and other price histories give the reference figures"
+  - "Your tests pass on your engine and catch all four faulty versions"
+hints:
+  - "Every figure in the pack is one you have computed before in this module; the work is making them agree with each other on any input. What must be the same for all of them: which dates, which currency, which weights?"
+  - "Build one table of each holding's base-currency return first (closes times the base price of its currency on the same date) and derive everything from it: the portfolio is that table times the weights, the contributions come from its covariance. Pivot `prices` and ignore the columns you do not need."
+  - "For the tests, build tiny cases by hand: two returns for the EWMA, a first-day loss for the drawdown, a symmetric set of returns for ES against VaR, and two tickers given in reverse order for `portfolio_returns`."
+debrief: >-
+  The engine produces the same figures from raw custodian rows for any client, in any base currency, on any price
+  history, and your tests would stop the four mistakes that most often slip into a risk pack. For the Abiodun Family:
+  USD 3.94 million, 15.2% volatility, a 1-day 99% VaR of 2.3% and ES of 3.3%, a worst fall of 18% in three years, and
+  about 30% of the money in sterling.

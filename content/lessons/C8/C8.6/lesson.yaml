@@ -1,0 +1,162 @@
+id: C8.6
+title: "Backtesting"
+npc: tobias
+location: quant_lab
+estimated_minutes: 120
+
+ticket:
+  subject: What would it actually have earned?
+  summary: >-
+    Naledi wants to know what a portfolio that had followed the founder signal would have earned. That means simulating
+    every decision with only what was known on the day: build the firm's backtest engine, test its timing, and run the
+    founder portfolio through it.
+  dialog:
+    - who: naledi
+      text: "An IC of nought point nought nought six. I cannot hold an IC. What would a portfolio have earned?"
+    - who: tobias
+      text: "That is a backtest, and backtests are where good ideas go to be flattered. Most of the flattery is plumbing."
+    - who: player
+      text: "Then the engine only moves forward. Each target earns from the day after it was decided, weights drift between trades, and costs come out when the trade happens."
+    - who: tobias
+      text: "And it comes with tests that catch an engine cheating on its dates. Build it first; Naledi's portfolio runs on it afterwards."
+    - who: naledi
+      text: "Against a benchmark built the same way, please. A number on its own tells me nothing."
+
+questions:
+  - id: q1
+    type: predict
+    concept: qr.rebalance_timing
+    prompt: "A target of 100% in one share is decided at Monday's close. What does this print? Type the output exactly."
+    code: |
+      returns = [0.02, -0.01, 0.03]   # the share's returns on Monday, Tuesday and Wednesday
+      decided_on = 0                   # Monday's row
+      lag = 1
+      growth = 1.0
+      for r in returns[decided_on + lag:]:
+          growth *= 1 + r
+      print(round(growth - 1, 4))
+    answer: "0.0197"
+    explain: >-
+      Monday's 2% is how Monday's close was reached, so a target decided at that close earns Tuesday and Wednesday:
+      0.99 x 1.03 - 1 = 0.0197. Starting the loop at the decision row would add Monday's 2% that nobody could have
+      captured, which is look-ahead bias in its simplest form.
+  - id: q2
+    type: numeric
+    concept: port.weight_drift
+    prompt: >-
+      A portfolio holds two shares at 50% each. Over the day A rises 10% and B is unchanged; there are no costs. At the
+      close it is rebalanced back to 50/50. What is the turnover, the sum of the absolute trades as a share of the
+      portfolio? Give four decimal places.
+    answer: 0.0476
+    tolerance: 0.0001
+    explain: >-
+      The portfolio grew to 1.05; A is 0.55/1.05 = 0.5238 of it and B 0.4762. Selling A back to 0.5 and buying B up to
+      0.5 trades 0.0238 each way: 0.0476 in all. A portfolio whose names never change still trades, because drift has
+      to be traded back, and an engine that resets weights to target for free hides that cost.
+  - id: q3
+    type: mcq
+    concept: qr.rebalance_timing
+    prompt: "A score uses the filings published by the close on 31 March and is traded at that close. Which return does the position earn first?"
+    options:
+      - "March's, because the score is dated 31 March"
+      - "April's: the return from the close on 31 March to the close on 30 April, the month in which the position is held"
+      - "May's, because filings take a month to digest"
+      - "The first quarter's, because the filings describe it"
+    answer: 1
+    explain: >-
+      The position exists from the close on 31 March, so it earns what happens after that close. In the panel this is
+      `next_return`, dated by `return_date`. Earning March's return would credit the portfolio with a move that
+      happened before it was built.
+  - id: q4
+    type: mcq
+    concept: qr.point_in_time_universe
+    prompt: >-
+      Run on the companies listed on each date, the founder portfolio compounds at 9.7% a year. Run on today's survivors
+      only, it shows 12.7%. Which is the backtest, and why?
+    options:
+      - "The survivors' figure, because the firm can only buy companies that exist"
+      - "The 9.7%: on each date the firm could have bought any company then listed, including those that later failed, and their last month earned its delisting return. A universe of today's survivors removes the failures in advance"
+      - "Either: the difference is noise"
+      - "Neither, because the founder data is published once a year"
+    answer: 1
+    explain: >-
+      A backtest asks what a rule would have held on each date, which needs the universe as it was on that date (C8.2).
+      Survivors are known only at the end; using them is look-ahead about which companies would fail, and it flatters
+      both the portfolio and the benchmark.
+  - id: q5
+    type: mcq
+    concept: qr.backtest_metrics
+    prompt: >-
+      The founder portfolio has a Sharpe ratio of 0.50 against the benchmark's 0.46, and an active return of 0.51% a
+      year with t = 0.45 over 65 months. What can Naledi fairly say?
+    options:
+      - "The founder portfolio beat the benchmark and should be launched"
+      - "Over these 65 months it earned about what the benchmark earned: the active return is a fraction of its own standard error, and the two Sharpe ratios are much closer together than the standard error of either, about 0.43"
+      - "The founder signal has been proved worthless"
+      - "The Sharpe ratio is the only number that matters"
+    answer: 1
+    explain: >-
+      A difference has to be judged against its uncertainty. A t of 0.45 says the active return is well within what
+      chance produces, which is neither proof of an edge nor proof of its absence. The backtest is also one path: it
+      describes what happened, not what will.
+  - id: q6
+    type: mcq
+    concept: se.unit_tests
+    prompt: "Which test would catch an engine that lets a target earn the return of the day it was decided?"
+    options:
+      - "Check that the Sharpe ratio is positive"
+      - "Decide a 100% target on a row's own date and assert that the portfolio's return on that row is zero (all cash) and its return on the next row equals the asset's"
+      - "Check that the weights sum to one"
+      - "Run the engine twice and compare the results"
+    answer: 1
+    explain: >-
+      A test pins a rule down on a case worked out by hand. The faulty engine still produces weights that sum to one and
+      reproducible numbers; only a test about which row earns what can tell it from the right one.
+
+explore:
+  datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv]
+  intro: |
+    **Timing, the cheapest way to fool yourself.** The playground converts the sixty shares to US dollars and runs a
+    one-day momentum rule (hold the fifteen shares that rose most today, equally weighted) through `quick_backtest`, a
+    vectorised shortcut: weights decided on a row earn the return `lag` rows later, rebalanced every day for free.
+    `sharpe(daily)` annualises a raw Sharpe ratio. Nothing here is graded. Each experiment is detected automatically
+    when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `sharpe_peek`: the Sharpe ratio of the same rule with `lag=0`, so that each day's weights earn that same day's return."
+      insight: >-
+        About 27, against 0.74 when the weights are held from the close. The rule buys what rose today, so earning today's
+        return is guaranteed: look-ahead turns a modest rule into an impossible one. Any backtest with a Sharpe ratio
+        like that has a timing error until proved otherwise.
+    - id: e2
+      prompt: "Create `sharpe_lag2`: the Sharpe ratio with `lag=2`, as if orders were filled at the next day's close."
+      insight: >-
+        About 0.65. A day's delay costs this fast rule a little; for a monthly signal it would barely matter. How fast a
+        signal decays decides how much execution lag costs (C8.4's decay, seen from the trading desk).
+    - id: e3
+      prompt: "Create `turnover_daily`, the mean of `weights.diff().abs().sum(axis=1)` after the first row, and `cost_drag`, that turnover times 10 bps times 252."
+      insight: >-
+        About 1.47 a day and 0.37 a year: at 10 bps per unit traded, costs would take about 37% a year from a rule whose
+        gross return is about 13%. The quick backtest charges nothing, so it cannot see this; the engine in the Implement
+        challenge does.
+    - id: e4
+      prompt: "Create `sharpe_2025`: the honest rule's Sharpe ratio on the dates from 2025-01-01 only."
+      insight: >-
+        About 1.04, against 0.74 over the whole history. The same rule looks better or worse depending on where the
+        window starts; with three years of data, a Sharpe ratio has a standard error of about 0.6. One window is one draw.
+
+capability:
+  id: backtest_engine
+  name: Backtest engine
+  description: >-
+    The firm simulates any strategy the same way: decision-dated targets that earn from the next row, weights that drift
+    between trades, turnover against the drifted weights, costs when trades take effect, and metrics beside a benchmark
+    built the same way. Tests pin down its timing.
+
+debrief:
+  - who: naledi
+    text: "Nine point seven per cent against nine point two, and a t of nought point four five. So it earned what the market did, give or take noise."
+  - who: tobias
+    text: "Which is the honest answer, and it came from an engine that cannot see tomorrow. The flattering ones all could."
+  - who: naledi
+    text: "Before costs, too. I want to know what trading it would have cost."

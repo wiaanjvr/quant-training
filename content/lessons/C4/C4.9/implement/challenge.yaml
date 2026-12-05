@@ -1,0 +1,65 @@
+id: C4.9.implement
+title: Three signals, each as it was known
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [port.momentum_factor, port.quality_factor, port.low_vol_factor]
+revisits: [ds.pandas_rolling, port.long_short_factors]
+datasets: [v1/screening/screening.db]
+limits: {run_s: 20, check_s: 30, cpu_s: 200, wall_s: 240}
+brief: |
+  Before any factor, the three signals. Your workspace has `screening.py` (`load()`, `month_ends()`) and `pit.py`
+  from C4.8 (`monthly_returns`, `latest_quarters`, `market_cap`, `book_to_market`). Eleanor's specification, written
+  with Tobias:
+
+  > **`momentum(month_end_closes)`**: `month_end_closes` holds USD closes on month ends only (one row per month end,
+  > one column per `company_id`). Return a DataFrame of the same shape: at the month end $t_k$, the close at $t_{k-1}$
+  > over the close at $t_{k-12}$, minus one. NaN where either close is missing, including the first twelve month ends.
+  >
+  > **`volatility(returns)`**: `returns` is a table of monthly returns as `pit.monthly_returns` gives it. Return a
+  > DataFrame of the same shape: at each month end, the sample standard deviation (`ddof=1`) of the company's 12
+  > monthly returns ending at that month end; NaN unless all 12 exist.
+  >
+  > **`profitability(closes, filings)`**: a DataFrame indexed by every month end, with the same columns as `closes`.
+  > For each company with a close on the month end: its trailing-twelve-month return on equity, the sum of
+  > `net_income_m` over its latest known quarter and the three quarters before it, over the latest known quarter's
+  > `total_equity_m`. Every quarter enters in the version in force on the month end (published last on or before it).
+  > NaN unless all four consecutive quarters are known, each with a net income, and the equity is positive.
+  >
+  > Do not change anything you are given. E.V.
+
+  **Speed matters.** The checks call your functions about ten times on the full database, so each call should take a
+  second or two. Work one month end at a time with whole-table pandas operations (`sort_values`, `drop_duplicates`,
+  `groupby` aggregations); a Python function applied to each company with `groupby(...).apply` takes minutes.
+
+  Then print, for 31 October 2025, how many companies have each signal.
+acceptance:
+  - "Momentum skips the latest month: on a month end it never uses that month end's close"
+  - "A restatement of an older quarter changes the trailing sum from the day it is published, not before"
+  - "A company with a quarter missing among its latest four has no profitability that month"
+  - "No signal's value for a month end changes when later prices or filings are added"
+hints:
+  - "Momentum and volatility are each one line of pandas once the shape is right. Profitability is a point-in-time question four times over: which quarters are known on the date, which version of each, and are the latest four consecutive?"
+  - "`shift(1)` and `shift(12)` on the month-end table line up the two closes; `rolling(12, min_periods=12).std()` gives the sample standard deviation over complete windows. For profitability, keep the last version of each (company, quarter) published on or before the date, sort by `period_end`, and take each company's last four rows with `groupby(...).tail(4)`."
+  - "Four quarters are consecutive when they are four rows whose first and last `period_end` are three quarters apart (between 270 and 276 days). Count the non-null net incomes with `count()` and require four; the latest equity is each company's last row. Loop over `month_ends(closes)` and keep only the companies with a close that day."
+  - |
+    ```
+    profitability(closes, filings):
+        for each month end:
+            versions = filings published on or before it, last version of each (company, period_end)
+            last_four = each company's four latest quarters
+            complete = four rows, four net incomes, first and last period_end three quarters apart
+            roe = sum of net income where complete / latest equity, where equity > 0
+            row = roe for the companies with a close that day
+    ```
+  - |
+    ```python
+    def momentum(month_end_closes):
+        return month_end_closes.shift(1) / month_end_closes.shift(12) - 1
+    ```
+debrief: >-
+  Three signals the factors can trust. Momentum compares the close a month ago with the close a year ago and never
+  peeks at the month end it is dated. Volatility needs a full year of returns. Profitability is the hard one: four
+  quarters, each in its version in force, all present and consecutive, so that a quarter never filed leaves a company
+  without a figure rather than with three quarters' worth, and a loss restated into an old quarter counts from the day
+  it was published. Next, the factors themselves, and how they have behaved.

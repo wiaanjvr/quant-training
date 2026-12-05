@@ -1,0 +1,26 @@
+id: R.c6_8_bond_book
+title: A bond book in one line
+type: review
+brief_mode: specified
+npc: dev
+concepts: [risk.rate_sensitivity, risk.credit_exposure]
+brief: |
+  A euro family's adviser wants one line for the quarterly letter: what a basis point costs the family's bonds, and
+  what they expect to lose to defaults in a year. Dev has the custodian's bond list in a DataFrame with columns `face`
+  (in the bond's currency), `dirty` (price per 100 of face, accrued included), `duration` (modified), `rating` and
+  `eur_per_unit` (the euro price of one unit of the bond's currency today).
+
+  > **`bond_book(bonds, pd_table, recovery=0.40)`**: `pd_table` maps a rating to its one-year default probability.
+  > Return a dict in euros: `"dv01"`, the sum of duration x dirty value x 0.0001, and `"expected_loss"`, the sum of
+  > PD x (dirty value - recovery x face).
+acceptance:
+  - "DV01 adds up across bonds once every value is in euros"
+  - "Recovery is a share of face, not of the price"
+hints:
+  - "Each bond's value in euros is face x dirty / 100 x eur_per_unit. What does one basis point do to it, and what is lost if the issuer defaults?"
+  - "`value = bonds[\"face\"] * bonds[\"dirty\"] / 100 * bonds[\"eur_per_unit\"]`; `dv01 = (bonds[\"duration\"] * value * 1e-4).sum()`."
+  - "`pd = bonds[\"rating\"].map(pd_table)`; `expected_loss = (pd * (value - recovery * bonds[\"face\"] * bonds[\"eur_per_unit\"])).sum()`."
+debrief: >-
+  Two numbers that move for different reasons: the DV01 with interest rates, the expected loss with the issuers'
+  credit. Neither is a worst case. The expected loss is an average that defaults rarely deliver: most years nothing
+  happens, and in a bad year a single default costs the family 60% of a bond.

@@ -1,0 +1,71 @@
+id: B5.1.implement
+title: Three likelihoods, maximised and checked
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [stat.likelihood, stat.mle, stat.fisher_information]
+revisits: [ds.scipy_optimize, prob.common_distributions, stat.estimators, calc.gradient]
+datasets: [v1/market/index.csv, v1/market/prices.csv]
+limits: {run_s: 10, check_s: 6}
+brief: |
+  Ingrid wants the firm's fitting code written from the likelihoods up, so that every number in her report can be
+  traced to a formula or a maximisation she can inspect. Her note:
+
+  > **`normal_fit(x)`**: the normal's maximum likelihood estimates. Return a dict with `"mu"`, `"sigma"` (the MLE,
+  > dividing by n), `"loglik"` (the maximised log-likelihood), and `"se_mu"` and `"se_sigma"`, the standard errors from
+  > the observed information, $\hat\sigma / \sqrt{n}$ and $\hat\sigma / \sqrt{2n}$.
+  >
+  > **`exponential_fit(waits)`**: the exponential's maximum likelihood estimate from positive waiting times. Return a
+  > dict with `"rate"`, `"loglik"` and `"rate_se"`.
+  >
+  > **`t_fit(x)`**: the Student t's maximum likelihood estimates by numerical optimisation, with the degrees of freedom
+  > between 1 and 1000 and a positive scale. Return a dict with `"df"`, `"loc"`, `"scale"` and `"loglik"`. I will
+  > compare the log-likelihood you reach with the true maximum, on data of any scale.
+  >
+  > **`hessian_se(negloglik, theta)`**: `negloglik` is a function of a 1-D parameter array and `theta` a point, usually
+  > its minimum. Return a NumPy array of standard errors: the square roots of the diagonal of the inverse of the
+  > Hessian of `negloglik` at `theta`, taken by central differences.
+  >
+  > Inputs may be lists or arrays and must not be changed. I.S.
+
+  Then print, for the index's daily simple returns (`index.csv`, column `level`), the normal fit, the t fit, and the
+  t's standard errors in the order (df, loc, scale).
+acceptance:
+  - "`normal_fit` agrees with `scipy.stats.norm.fit`, and its sigma divides by n"
+  - "`exponential_fit([2, 5, 3, 10])` gives a rate of 0.2 with a standard error of 0.1"
+  - "`t_fit` reaches the index's maximum log-likelihood of about 2515.455, at about 3.69 degrees of freedom, and keeps df within its bounds"
+  - "`hessian_se` gives the closed-form standard errors for the normal, inverts the whole Hessian, and gives about (0.51, 0.00031, 0.00033) for the index's t"
+hints:
+  - "Each fit is the same recipe: write the log-likelihood, then find where it peaks. Two of the three peaks can be found with a pencil; the third needs an optimiser. A standard error is a statement about how sharp that peak is."
+  - "Normal: `x.mean()` and `x.std()` (ddof=0). Exponential: the rate is one over the mean wait. Each log-likelihood is a sum of `logpdf` values. For the t, minimise `-stats.t.logpdf(x, df, loc, scale).sum()` with `scipy.optimize.minimize`, keeping df within its bounds and the scale positive. The Hessian's (i, j) entry is a second difference in parameters i and j."
+  - "For the t, optimise over (log df, loc, log scale) with `L-BFGS-B` and a bound of (0, log 1000) on log df, or with Nelder-Mead and tight tolerances. Start from log 5, the median and the log of the standard deviation, so that the start scales with the data. For `hessian_se`, take a step h_i of about 1e-4 times each parameter's size, fill H[i, j] with (f(++) - f(+-) - f(-+) + f(--)) / (4 h_i h_j), invert H, and take the square roots of its diagonal."
+  - |
+    ```
+    t_fit(x):
+        negloglik(p) = - sum of t log-densities at df = exp(p0), loc = p1, scale = exp(p2)
+        p = minimise negloglik from (log 5, median(x), log sd(x)), with 0 <= p0 <= log 1000
+        give back df, loc, scale and the log-likelihood there
+
+    hessian_se(f, theta):
+        h = 1e-4 * |theta| (never zero)
+        for every pair i, j:
+            H[i, j] = (f(theta + h_i e_i + h_j e_j) - f(theta + h_i e_i - h_j e_j)
+                       - f(theta - h_i e_i + h_j e_j) + f(theta - h_i e_i - h_j e_j)) / (4 h_i h_j)
+        give back square roots of the diagonal of the inverse of H
+    ```
+  - |
+    ```python
+    def t_fit(x):
+        x = np.asarray(x, dtype=float)
+        negloglik = lambda p: -stats.t.logpdf(x, np.exp(p[0]), p[1], np.exp(p[2])).sum()
+        res = optimize.minimize(negloglik, [np.log(5.0), np.median(x), np.log(x.std())], method="L-BFGS-B",
+                                bounds=[(0.0, np.log(1000.0)), (None, None), (None, None)])
+        ...
+    ```
+debrief: >-
+  Three likelihoods, each agreeing with an independent route to its answer. The index's t peaks at 3.69 degrees of
+  freedom with a log-likelihood of 2515.46, 58 above the normal's, and the curvature at that peak says the degrees of
+  freedom are known to about half of one. Two details carry the professional weight. The normal's MLE divides by n,
+  which is why `np.std` defaults to ddof=0, and why the firm's ddof=1 figures are not maximum likelihood estimates.
+  And the standard errors come from the inverse of the whole Hessian: the degrees of freedom and the scale trade off
+  against each other, and ignoring that understates the uncertainty by a quarter.

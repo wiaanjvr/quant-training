@@ -1,0 +1,77 @@
+id: C5.8.implement
+title: Simulating a rebalancing policy
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [opt.calendar_threshold, opt.no_trade_region, opt.rebalancing_simulation]
+revisits: [port.weight_drift, ds.pandas_resample, opt.cost_aware_objective]
+datasets: [v1/finance/fund_prices.csv, v1/environments/bear_prices.parquet]
+limits: {check_s: 30, run_s: 20, cpu_s: 90, wall_s: 120}
+brief: |
+  Naledi wants every rebalancing policy the firm might adopt simulated the same way, by the firm's reference rules
+  (C4's definitions sheet, section 8), so that policies can be compared on equal terms. Base currency USD; weights are
+  decimals; returns are daily simple returns, gross of the firm's fee.
+
+  > **`simulate_policy(returns, targets, policy, cost_bps)`**: `returns` is a DataFrame of daily returns (one row per
+  > date, oldest first; one column per asset); `targets` a Series of target weights by asset, summing to one (an asset
+  > it leaves out has target zero); `policy` a dict, either `{"kind": "calendar", "every": "M"}` (`"M"`, `"Q"` or `"Y"`:
+  > the last date in each month, quarter or year of the index) or `{"kind": "band", "band": 0.05, "to": "target"}`
+  > (`"to"` is `"target"` or `"edge"`); `cost_bps` the cost per unit of turnover in basis points. The rules:
+  > - the portfolio is bought at its targets at the close **before** the first return. That purchase is a trade:
+  >   turnover 1 on the first row;
+  > - each row: gross $= \sum_i w_i r_i$ with the weights held that morning; net = gross − turnover × `cost_bps` /
+  >   10,000; then every weight becomes $w_i(1 + r_i)/(1 + \text{net})$. Costs are paid from cash, not from the holdings,
+  >   so after a trade the weights sum to slightly more than one until the next trade sets them back to targets that sum
+  >   to one;
+  > - a decision taken at the close of a date takes effect on the next row, where its turnover is
+  >   $\sum_i |w^{\text{new}}_i - w_i|$ against the weights at that close. A decision on the last date has no effect;
+  > - **calendar**: at the close of the last date of each period, trade back to the targets;
+  > - **band**: at every close, measure each asset's weight as $\hat w_i = w_i / \sum_j w_j$; if any is more than `band`
+  >   from its target, trade at that close, back to the targets (`"target"`), or only to the edge of the band (`"edge"`):
+  >   $\mathbf{t} + (\hat{\mathbf{w}} - \mathbf{t})\,\text{band}/\max_i|\hat w_i - t_i|$.
+  >
+  > Return a DataFrame indexed like `returns` with columns `"gross"`, `"net"` and `"turnover"`.
+  >
+  > **`policy_measures(simulation, returns, targets)`**: a dict with `"cost"` (the mean of gross − net from the second
+  > row, ×252: the annual cost, the opening purchase left out), `"tracking_error"` (the sample standard deviation,
+  > `ddof=1`, over every row, of gross minus $\sum_i t_i r_i$, the targets rebalanced daily at no cost, ×$\sqrt{252}$),
+  > `"trades"` (rows from the second with positive turnover) and `"turnover"` (the turnover from the second row, summed,
+  > per year of rows / 252).
+  >
+  > Change nothing you are given. N.D.
+
+  Then print the measures for the `balanced` model (MWEI 0.55, SGBE 0.35, KGLD 0.10; daily NAV returns from
+  `fund_prices.csv`, 2023-11-02 to 2026-10-30) at 10 bp, for monthly calendar rebalancing and for a 5% band traded to
+  its edge.
+acceptance:
+  - "Every row's gross, net and turnover match the firm's reference for calendar and band policies, to the edge or to target"
+  - "No day's figures change when later returns are added"
+  - "Balanced at 10 bp: monthly costs about 2.8 bp a year with a tracking error of about 0.23%; the 5% band to its edge costs about 0.08 bp with about 0.47%"
+hints:
+  - "One loop over the rows carries the weights forward. On each row, what happens first: the trade decided the evening before, the day's return, or the check against the band?"
+  - "Keep a `pending` trade. On each row: if a trade is pending, its turnover is the sum of |new - w| and w becomes new; then gross = w @ r, net = gross - turnover x cost, w = w x (1 + r) / (1 + net); then decide at this close (calendar: is this date a period's last date; band: compare w / w.sum() with the targets). The opening purchase is the pending trade before row 0, from weights of zero."
+  - "Period ends: `pd.Series(index, index=index).groupby(index.to_period(\"M\")).max()` gives the last date of each month in the index (\"Q\" and \"Y\" likewise). Edge: `t + (share - t) * band / abs(share - t).max()`."
+  - |
+    ```
+    simulate_policy(returns, targets, policy, cost_bps):
+        t = targets aligned to the columns, missing as 0 ; w = zeros ; pending = t
+        for each row i:
+            turnover_i = sum |pending - w| if a trade is pending, else 0 ; if pending: w = pending
+            gross_i = w . r_i ; net_i = gross_i - turnover_i x cost_bps / 10000
+            w = w x (1 + r_i) / (1 + net_i)
+            pending = the policy's decision at this close (None if no trade), unless i is the last row
+        return DataFrame(gross, net, turnover) on returns' index
+    ```
+  - |
+    ```python
+    share = w / w.sum()
+    deviation = np.abs(share - t).max()
+    if deviation > policy["band"]:
+        pending = t.copy() if policy["to"] == "target" else t + (share - t) * policy["band"] / deviation
+    ```
+debrief: >-
+  A simulator that reproduces the firm's reference row by row, so any policy can now be costed on the same rules. On
+  the balanced model, monthly rebalancing pays about 2.8 bp a year to keep the tracking error near 0.23%, while a 5% band
+  traded only to its edge pays 0.08 bp and lets it drift to about 0.47%: trading to the edge of a no-trade region buys
+  the same protection against large drifts for a fraction of the turnover. Neither figure is a return; they are the
+  price and the risk of a rule.

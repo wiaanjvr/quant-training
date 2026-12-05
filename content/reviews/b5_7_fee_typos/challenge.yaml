@@ -1,0 +1,27 @@
+id: R.b5_7_fee_typos
+title: The custodian's average fee
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.robust_estimators, stat.breakdown_point]
+brief: |
+  Dev is checking what the custodian really charges per trade. Twenty fees were keyed in by hand, in GBP, and two
+  have slipped a decimal point. He wants an average that the typos cannot move, without hunting them down first.
+
+  > **`huber_fee(fees, k=1.345)`**: the Huber M-estimate of location with the scale fixed at the MAD,
+  > $1.4826 \times \operatorname{median}|x_i - \operatorname{median}(x)|$: the value $\hat\mu$ that solves
+  > $\sum_i \max(-k, \min(k, (x_i - \hat\mu)/s)) = 0$, accurate to within $10^{-10} s$. A float.
+  >
+  > The fees: 12.40, 11.95, 13.10, 12.75, 1240.00, 12.20, 11.80, 12.95, 13.40, 12.10, 12.60, 125.50, 12.85, 12.30,
+  > 11.70, 13.05, 12.45, 12.90, 12.15, 12.55. Print the mean, the median and `huber_fee`. D.R.
+acceptance:
+  - "A mean of GBP 79.535 against a median of GBP 12.575 and a Huber estimate of about GBP 12.61"
+hints:
+  - "Each fee pulls the estimate towards itself. How does Huber's loss cap that pull, and what does that make each step of the calculation?"
+  - "Iteratively reweighted least squares: start at the median, weight each fee by min(1, k s / |fee - mu|), take the weighted mean, and repeat until it stops moving. s is the MAD, computed once."
+  - "`s = 1.4826 * np.median(np.abs(x - np.median(x)))`; inside the loop `w = np.minimum(1.0, k * s / np.maximum(np.abs(x - mu), 1e-300))` and `mu = np.sum(w * x) / np.sum(w)`; stop when the change is below `1e-12 * s`."
+debrief: >-
+  The two typos drag the mean to GBP 79.535, six times what any trade costs. The median says GBP 12.575 and the Huber
+  estimate GBP 12.61: it uses the size of the eighteen ordinary fees, and caps the two typos' pull at k scale units
+  each. Two bad values in twenty are a tenth of the data, well inside the 50% that the MAD-scaled estimate can
+  absorb. Dev still needs to fix the typos; the robust figure means he can quote the fee today.

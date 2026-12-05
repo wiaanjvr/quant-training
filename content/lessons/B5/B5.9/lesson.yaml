@@ -1,0 +1,144 @@
+id: B5.9
+title: "Copulas"
+npc: ingrid
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Loosely related, until they are not
+  summary: >-
+    In calm markets the firm's financials and property sleeves look only loosely related; in every crisis they have
+    fallen together, and a single correlation cannot say both. Separate the marginals from the dependence, measure
+    the tail dependence, and simulate joint crashes with a copula that can produce them.
+  dialog:
+    - who: ingrid
+      text: "Our model says the financials and property sleeves are correlated at about point four six. On a calm day that is too high; in a crisis it is far too low."
+    - who: player
+      text: "One number for two different behaviours."
+    - who: ingrid
+      text: "Exactly. Every bad week we have had, they fell together. I want a model of the dependence that knows the difference between an ordinary day and a bad one."
+    - who: ingrid
+      text: "The equity and credit sleeves are the real worry, but we have no daily credit series. Banks and landlords will show the same thing."
+    - who: ingrid
+      text: "The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.copulas
+    prompt: "Kendall's tau between two sleeves is 0.5. What correlation parameter should a Gaussian or t copula use? Give a decimal to four places."
+    answer: 0.7071
+    tolerance: 0.00005
+    explain: >-
+      For elliptical copulas rho = sin(pi tau / 2) = sin(pi / 4) = 0.7071. Rank correlations do not change when the
+      marginals are transformed, which is why they, and not Pearson's correlation, are the right way to estimate a
+      copula's dependence separately from the marginals.
+  - id: q2
+    type: predict
+    concept: stat.copulas
+    prompt: "Pseudo-observations from three returns. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      returns = pd.Series([0.03, -0.01, 0.02])
+      u = returns.rank() / (len(returns) + 1)
+      print(list(u))
+    answer: "[0.75, 0.25, 0.5]"
+    explain: >-
+      The ranks are 3, 1 and 2, and dividing by n + 1 = 4 gives 0.75, 0.25 and 0.5. Dividing by n + 1 rather than n
+      keeps every value strictly inside (0, 1), so that the inverse cdfs a copula needs are finite.
+  - id: q3
+    type: mcq
+    concept: stat.tail_dependence
+    prompt: "A Gaussian copula with correlation 0.9 is used for two sleeves. What is its lower tail dependence?"
+    options:
+      - "0.9, the correlation"
+      - "Zero: for any correlation below 1, the chance that one sleeve is in its extreme tail given that the other is falls to zero as the tail gets more extreme"
+      - "0.5"
+      - "It depends on the marginals"
+    answer: 1
+    explain: >-
+      Tail dependence is a property of the copula alone. A Gaussian copula's joint extremes become relatively rarer
+      the further out you go, however high the correlation. A t copula keeps a positive limit, which is why it is
+      used where joint crashes matter.
+  - id: q4
+    type: numeric
+    concept: stat.tail_dependence
+    prompt: "A t copula has correlation 0.5 and 4 degrees of freedom. What is its lower tail dependence? Give a decimal to three places."
+    answer: 0.253
+    tolerance: 0.0005
+    explain: >-
+      lambda = 2 t_5(-sqrt(5 x 0.5 / 1.5)) = 2 t_5(-1.291) = 0.253. In the far tail, about one time in four, a crash in
+      one sleeve comes with a crash in the other. Fewer degrees of freedom or a higher correlation raise it.
+  - id: q5
+    type: mcq
+    concept: stat.copula_simulation
+    prompt: "A t copula is simulated by dividing each column of correlated normals by its own sqrt(W / nu), with a separate chi-square W per column. What is wrong?"
+    options:
+      - "Nothing: each column is still exactly t distributed"
+      - "Each marginal is right, but the dependence is not a t copula: the shared divisor is what makes extremes arrive together, and with separate divisors the simulated joint crashes fall by a factor of about six for the sleeves at the 1% level"
+      - "The marginals are wrong"
+      - "It is slower but otherwise identical"
+    answer: 1
+    explain: >-
+      A multivariate t is a multivariate normal scaled by one random factor per draw. That common factor makes a
+      day extreme in every coordinate at once. Scaling the columns independently produces t marginals with much
+      weaker tail dependence, a bug no marginal check will catch.
+  - id: q6
+    type: mcq
+    concept: stat.copulas
+    prompt: >-
+      The t copula fits the sleeves far better than the Gaussian (log-likelihood higher by 12.8). A colleague concludes
+      that the firm can now forecast joint crashes. What is the right reading?
+    options:
+      - "Correct: the better fit means joint crashes are now predictable"
+      - "The t copula describes how often, over three years, the sleeves were extreme together; it says nothing about when the next crisis comes, and its single dependence structure blends calm and crisis periods that really behave differently"
+      - "The Gaussian copula should be preferred because it is simpler"
+      - "The fit is meaningless because copulas ignore the marginals"
+    answer: 1
+    explain: >-
+      A better-fitting description of the past is not a forecast. The t copula produces joint extremes at roughly the
+      right rate on average, which is what a risk model needs; it cannot tell a calm month from the start of a crisis.
+
+explore:
+  intro: |
+    **Two sleeves.** The playground builds the financials and property sleeves (equal-weighted averages of each
+    sector's six daily simple returns, in their listing currencies), their pseudo-observations, Kendall's tau and
+    the copula correlation it implies, and the regime of every day from `regimes.csv`.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/securities.csv, v1/market/regimes.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `crisis_corr`: the Pearson correlation of the two sleeves on the days whose regime is `high_volatility`. Compare it with the calm days'."
+      insight: >-
+        0.74 in high-volatility spells, 0.25 on calm days, 0.46 over everything. The single figure describes no day
+        the market actually had.
+    - id: e2
+      prompt: "Create `joint_days`: the number of days on which both sleeves' pseudo-observations are at or below 0.05."
+      insight: >-
+        12 days, every one of them in a bear or high-volatility spell. Independence would predict about 2.
+    - id: e3
+      prompt: "Create `gauss_days`: how many such days a Gaussian copula with correlation `rho` predicts over the 782 days (`stats.multivariate_normal(...).cdf` at the 5% normal quantile, or a simulation)."
+      insight: >-
+        About 6.8, barely half the 12 that happened. A t copula with 4.1 degrees of freedom predicts 10.5. Matching
+        the rank correlation is not enough: the Gaussian copula puts too little probability in the joint tail.
+    - id: e4
+      prompt: "Simulate 400,000 days of a t copula (nu = 4.1, correlation `rho`) twice: with one chi-square draw per row shared by both columns, and with a separate draw per column. Create `shared_joint` and `separate_joint`: the share of days with both uniforms at or below 0.01."
+      insight: >-
+        About 0.0022 against 0.0003. Both versions have exactly t marginals; only the shared divisor produces the
+        dependence of a t copula. Separate divisors are a silent bug that no check of the marginals catches.
+
+capability:
+  id: copula_dependence
+  name: Copula dependence model
+  description: >-
+    Dependence between the firm's sleeves modelled apart from their marginals: rank-based copula correlations, Student
+    t copulas fitted by maximum likelihood, tail dependence measured and compared with the Gaussian's zero, and joint
+    crash scenarios simulated with a shared-divisor t copula.
+
+debrief:
+  - who: ingrid
+    text: "Twelve joint bad days, and the Gaussian model expected seven. The t copula expects ten and a half. That gap was hiding in our stress tests."
+  - who: ingrid
+    text: "It still cannot tell me when the next crisis starts. But it no longer pretends that the sleeves part company when it does."

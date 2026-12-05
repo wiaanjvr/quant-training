@@ -1,0 +1,64 @@
+id: C6.9.implement
+title: The stress tester's five tools
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [risk.historical_scenarios, risk.hypothetical_scenarios, risk.sensitivity_analysis, risk.reverse_stress]
+revisits: [la.nearest_psd, port.correlation_instability, risk.factor_risk_model]
+datasets: [v1/market/prices.csv, v1/market/index.csv, v1/market/holdings.csv, v1/market/accounts.csv,
+           v1/environments/bear_prices.parquet, v1/environments/regime_change_prices.parquet]
+brief: |
+  Ingrid wants the stress tests built from five tools, written once to the C6 sheet's section 14:
+
+  > **`window_moves(prices, start, end)`**: `prices` is a long DataFrame with `date`, `ticker` and `close` (rows in any
+  > order). Return a Series by ticker of each share's move over the window, its close on `end` over its close on
+  > `start`, minus one.
+  >
+  > **`replay(values, moves, currencies, fx_moves)`**: `values` is a Series of today's holdings in the base currency;
+  > `moves` a Series of local moves by holding (a holding it does not name is held unchanged); `currencies` each
+  > holding's currency; `fx_moves` a Series of each currency's move against the base (a currency it does not name, the
+  > base itself, does not move). Return a Series of P&L by holding, in `values`' order:
+  > $V_i\big((1 + m_i)(1 + x_i) - 1\big)$.
+  >
+  > **`share_betas(local_returns, market)`**: a Series of each column's OLS slope, with an intercept, on `market`, on
+  > the dates both have.
+  >
+  > **`reverse_stress(sensitivities, cov, loss)`**: `sensitivities` a Series of P&L per unit move of each factor, `cov`
+  > the covariance of the factor moves over the horizon (labelled), `loss` a positive amount. Return a dict:
+  > `"moves"`, the most likely factor moves that lose exactly `loss` under a linear P&L, as a Series by factor;
+  > `"distance"`, their distance from no change in standard deviations; `"probability"`, the one-sided normal
+  > probability of a move at least that far, $\Phi(-k)$.
+  >
+  > **`repair_correlation(C, floor=1e-6)`**: B1.6's repair: raise every eigenvalue below `floor` to `floor`, rebuild,
+  > and rescale to a unit diagonal. Return the same kind of object it was given (a labelled DataFrame for a DataFrame).
+  >
+  > Nothing may change its inputs. I.S.
+acceptance:
+  - "`window_moves` on the bear history from 2023-11-08 to 2026-02-10 gives each share's fall; the index fell 67.7% over it"
+  - "A dollar share up 10% while its currency falls 10% against the base loses 1% of its value"
+  - "`reverse_stress` returns moves whose linear P&L is exactly minus the loss, and no other such move is closer"
+  - "A correlation matrix with a negative eigenvalue comes back with a unit diagonal and no eigenvalue below the floor"
+hints:
+  - "Three of the tools are a line or two each. For the reverse stress, which direction in factor space loses fastest per standard deviation, and how far along it must you go?"
+  - "Moves: pivot the prices to dates by tickers and divide the `end` row by the `start` row. Replay: `values * ((1 + m) * (1 + x) - 1)` with `m = moves.reindex(values.index).fillna(0)` and `x` the currencies mapped through `fx_moves`, filled with 0. Betas: `cov(r, m) / var(m)` on common dates."
+  - "Reverse stress: `S s` points along the most likely loss; scale it so that s' x = -loss: x = -loss S s / (s' S s); k = loss / sqrt(s' S s); probability `scipy.stats.norm.sf(k)`. Repair: `np.linalg.eigh`, `np.maximum(values, floor)`, rebuild, divide by the outer product of the square roots of the diagonal."
+  - |
+    ```
+    reverse_stress(s, S, L):
+        q = s' S s                      (the variance of the linear P&L)
+        x = -L / q x (S s)              (a Series by factor)
+        k = L / sqrt(q);  p = normal upper tail at k
+    ```
+  - |
+    ```python
+    def replay(values, moves, currencies, fx_moves):
+        m = moves.reindex(values.index).fillna(0.0)
+        x = currencies.reindex(values.index).map(fx_moves).fillna(0.0)
+        return values * ((1 + m) * (1 + x) - 1)
+    ```
+debrief: >-
+  Five tools make every stress test the firm runs. A replay is a P&L that compounds two moves per holding; a
+  sensitivity is a beta, a DV01 or a currency exposure; and the reverse stress is one line of linear algebra with a
+  geometric meaning: the most likely way to lose a given amount lies along the covariance times the sensitivities, and
+  its distance in standard deviations is the loss over the P&L's own standard deviation. The repair is B1.6's, because a
+  crisis correlation matrix set by hand is often not a correlation matrix at all.

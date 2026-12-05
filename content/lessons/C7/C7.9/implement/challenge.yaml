@@ -1,0 +1,56 @@
+id: C7.9.implement
+title: A volatility solver with a guard, and its tests
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.implied_vol]
+revisits: [ds.scipy_optimize, se.unit_tests, deriv.black_scholes, deriv.vega_theta_rho]
+brief: |
+  Eleanor wants one implied-volatility function for the whole firm, and tests that would catch it if anyone broke it.
+
+  > Arguments as in C7.7's `black_scholes(kind, spot, strike, years, rate, vol, income=0.0)`, which you bring.
+  >
+  > **`no_arbitrage_bounds(kind, spot, strike, years, rate, income=0.0)`**: the tuple `(low, high)`. A call lies between
+  > `max(S e^{-qT} - K e^{-rT}, 0)` and `S e^{-qT}`; a put between `max(K e^{-rT} - S e^{-qT}, 0)` and `K e^{-rT}`.
+  >
+  > **`implied_vol(price, kind, spot, strike, years, rate, income=0.0)`**: the volatility at which `black_scholes` gives
+  > `price`, to within 1e-8 in price, found by a bracketing root finder between 1e-6 and 5. A price on or outside the
+  > bounds has no implied volatility: raise `ValueError`.
+  >
+  > **Tests.** Write at least three `test_` functions for `implied_vol`. Together they must pass on a correct
+  > `implied_vol` and fail on each of: one that gets puts wrong, one that returns a number instead of refusing a price
+  > outside the bounds, and one that stops searching too early (a volatility good only to about 1e-3). Your tests may
+  > call `black_scholes` and `no_arbitrage_bounds`, and `pytest.raises`.
+  >
+  > E.V.
+
+  Solve today's 90% index put, 68.37 points (index 1,139.57, strike 1,026, `years = 364 / 365`, rate 0.033952), and
+  print its implied volatility.
+acceptance:
+  - "Today's 90% index put implies a volatility of about 30.55%"
+  - "Pricing at the returned volatility gives back the quoted price to within 1e-8"
+  - "A price on or outside the no-arbitrage bounds raises ValueError"
+  - "Your tests pass on the firm's implied_vol and catch each of the three faults"
+hints:
+  - "The price rises steadily with volatility, so there is at most one answer. When is there none, and how does a bracketing solver behave when the target lies outside what the bracket can reach?"
+  - "`scipy.optimize.brentq(lambda v: black_scholes(...) - price, 1e-6, 5.0, xtol=1e-12)` finds the root once you have checked `low < price < high`. A test is a function that asserts: price at a known volatility, solve, and assert the volatility comes back; `with pytest.raises(ValueError):` for a price above the bound."
+  - "Bounds: discount the strike at the rate and the spot at the income. implied_vol: compute the bounds, raise if the price is not strictly inside, then brentq. Tests: a round trip for a call and for a put at several strikes with a tight tolerance (1e-7 on the volatility), and a price above the upper bound wrapped in pytest.raises."
+  - |
+    ```
+    def implied_vol(price, kind, S, K, T, r, q):
+        low, high = no_arbitrage_bounds(kind, S, K, T, r, q)
+        if not low < price < high: raise ValueError(...)
+        return brentq(lambda v: black_scholes(kind, S, K, T, r, v, q) - price, 1e-6, 5.0, xtol=1e-12)
+    def test_round_trip_put(): price at vol 0.37, assert abs(implied_vol(...) - 0.37) < 1e-7
+    ```
+  - |
+    ```python
+    def test_refuses_a_price_above_the_share():
+        with pytest.raises(ValueError):
+            implied_vol(1200.0, "call", 1139.57, 1140.0, 364 / 365, 0.033952)
+    ```
+debrief: >-
+  One solver for the firm, and tests that would notice if anyone changed it for the worse: a put handled as a call, a
+  price outside the bounds answered instead of refused, a search stopped early. A bracketing solver with a guard is
+  slower than Newton by a few microseconds and never wanders off; the guard is what turns a typo on a dealer's sheet into
+  an error message instead of a volatility.

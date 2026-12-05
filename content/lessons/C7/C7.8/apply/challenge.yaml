@@ -1,0 +1,59 @@
+id: C7.8.apply
+title: Where Isobel's gain went
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.delta_gamma, deriv.vega_theta_rho]
+revisits: [calc.taylor, calc.gradient, deriv.black_scholes]
+datasets: [v1/market/prices.csv, v1/finance/yield_curves.csv]
+limits: {check_s: 8}
+brief: |
+  Isobel's collar is marked at the firm's values: Black-Scholes with no income, Halcyon's historical volatility and the
+  EUR zero rate to expiry on the valuation date, exactly as in C7.7's Apply. Eleanor wants her change in value since
+  10 August explained term by term.
+
+  > Bring C7.7's `historical_vol` and `zero_rate` (with C7.3's curve) and your Implement's `greeks`.
+  >
+  > **`collar_marks(prices, curves, date, expiry, put_strike, call_strike)`**: Halcyon (`HLD`, EUR) on `date`, per
+  > share of a position of one share, one long put and one short call expiring on `expiry`. A dict with `"spot"`
+  > (that day's close), `"years"` (calendar days to expiry over 365), `"rate"`, `"vol"`, `"value"` (share plus put
+  > minus call) and the position's `"delta"`, `"gamma"`, `"vega"`, `"theta"` and `"rho"`.
+  >
+  > **`attribution(start, end, shares)`**: two such dicts. A dict in EUR on `shares` shares, each term from the
+  > Greeks at `start` (B2.3's Taylor expansion): `"delta"` (delta x change in spot), `"gamma"` (half gamma x the change
+  > in spot squared), `"vega"` (vega x change in volatility), `"theta"` (theta x the years that passed, start's years
+  > less end's), `"rho"` (rho x change in rate), `"actual"` (the change in value), `"residual"` (actual less the five
+  > terms) and `"shares_alone"` (the change in the share price alone).
+  >
+  > Do not change the tables you are given. E.V.
+
+  Print the attribution from 10 August to 30 October 2026 for Isobel's 1,500,000 shares, the 32 put and the 50 call
+  expiring on 10 August 2028.
+acceptance:
+  - "On 10 August the position's delta is about 0.2402 a share; on 30 October about 0.2396"
+  - "The shares alone gained EUR 12,105,000; the position about EUR 3,700,543"
+  - "The delta term is about EUR 2.91 million; theta and vega added to the gain; the residual is about EUR 0.36 million"
+  - "The terms and the residual add up to the actual change exactly"
+hints:
+  - "A change in value is a function of several inputs changing at once. Which multivariable expansion splits it into one term per input, and where are its derivatives evaluated?"
+  - "Marks: the close on the date, the volatility and zero rate as in C7.7, Black-Scholes for the put and the call, and Greeks of share + put - call. Attribution: the change in each input between the two marks times the start's Greek, with gamma's term a half times the squared change in spot, all times the shares."
+  - "collar_marks returns the inputs, the value and the five Greeks. attribution computes dS, dvol, drate and the years that passed, the five Taylor terms per share, the actual change in value per share, then multiplies everything by the shares; the residual is whatever the terms leave out."
+  - |
+    ```
+    dS = end.spot - start.spot;  dvol = end.vol - start.vol;  drate = end.rate - start.rate
+    dt = start.years - end.years                       # time that passed
+    terms = delta dS, 0.5 gamma dS^2, vega dvol, theta dt, rho drate     (start's Greeks)
+    actual = end.value - start.value;  residual = actual - sum(terms);  all times shares
+    ```
+  - |
+    ```python
+    def attribution(start, end, shares):
+        d_spot = end["spot"] - start["spot"]
+        terms = {"delta": start["delta"] * d_spot, "gamma": 0.5 * start["gamma"] * d_spot**2, ...}
+    ```
+debrief: >-
+  The answer to Isobel, in her own euros: her shares gained EUR 12.1 million and her position EUR 3.7 million. Her delta of
+  about a quarter of a share explains EUR 2.9 million; 81 days of time passing added EUR 0.4 million, because the call she
+  sold decays faster than the put she bought; a calmer Halcyon added EUR 0.2 million; the short gamma cost EUR 0.15 million.
+  The residual, EUR 0.36 million, is what a quadratic cannot capture over a 21% move. Nobody took her money: she sold her
+  upside on 10 August, and the Greeks show exactly how much of it the rally used.

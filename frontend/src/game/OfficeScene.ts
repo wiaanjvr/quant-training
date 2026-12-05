@@ -889,6 +889,14 @@ export class OfficeScene extends Phaser.Scene {
     }
     this.built = built
     for (const [roomId, light] of this.roomLights) light.setVisible(open.has(roomId))
+    // Colleagues who work in a room that is still sealed are not there yet.
+    for (const spot of NPC_SPOTS) {
+      const npc = this.npcs.get(spot.id)
+      if (!npc || !spot.room) continue
+      const present = open.has(spot.room)
+      npc.container.setVisible(present)
+      npc.marker?.setVisible(present)
+    }
     if (!initial) {
       for (const roomId of open) {
         if (this.openRooms.has(roomId)) continue

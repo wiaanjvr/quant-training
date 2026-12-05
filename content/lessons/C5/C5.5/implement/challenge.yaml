@@ -1,0 +1,66 @@
+id: C5.5.implement
+title: Equilibrium, posterior and weights
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [opt.implied_returns, opt.black_litterman, opt.view_confidence]
+revisits: [port.capm, la.inverse, stat.prior_posterior]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/market/fundamentals.csv]
+brief: |
+  Eleanor wants the Black-Litterman machinery as functions before any view goes near it. Base currency USD. Series and
+  DataFrames are labelled by ticker; match them by label, never by position. Solve linear systems with
+  `np.linalg.solve`. Her note:
+
+  > **`market_weights(usd_closes, shares)`**: `usd_closes` a Series of USD closes on the as-of date, `shares` a Series of
+  > shares in issue (any order, possibly with extra tickers). Market-capitalisation weights summing to one, indexed like
+  > `usd_closes`.
+  >
+  > **`equilibrium(cov, w_mkt, erp=0.05)`**: a tuple `(delta, pi)`: the risk aversion $\delta = \text{ERP}/\sigma_m^2$ with
+  > $\sigma_m^2 = \mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}$, and the implied excess returns
+  > $\boldsymbol\pi = \delta\boldsymbol\Sigma\mathbf{w}_{\text{mkt}}$ as a Series indexed like `w_mkt`.
+  >
+  > **`posterior(pi, cov, P, Q, omega, tau=0.05)`**: `P` a DataFrame with one row per view and one column per ticker (its
+  > columns may be in any order), `Q` a Series or array of the views' returns, `omega` the views' covariance matrix (an
+  > array). The posterior mean
+  > $\boldsymbol\pi + \tau\boldsymbol\Sigma\mathbf{P}^\top(\mathbf{P}\tau\boldsymbol\Sigma\mathbf{P}^\top + \boldsymbol\Omega)^{-1}(\mathbf{Q} - \mathbf{P}\boldsymbol\pi)$,
+  > a Series indexed like `pi`. It must work when $\boldsymbol\Omega$ is all zeros (views held with full confidence).
+  >
+  > **`bl_weights(mu, cov, delta)`**: the unconstrained weights $(\delta\boldsymbol\Sigma)^{-1}\boldsymbol\mu$, a Series indexed
+  > like `mu` (they need not sum to one; the rest is cash).
+  >
+  > Change nothing you are given. E.V.
+
+  Then print $\delta$ and the implied excess returns of SBT and PNF for the sixty shares: closes converted to USD with
+  the same day's `usd_per_unit` (USD is 1), covariance 252 times the sample covariance of the daily USD returns
+  (2023-11-02 to 2026-10-30), market weights from the closes of 2026-10-30 and the FY2025 `shares_m` in
+  `fundamentals.csv`.
+acceptance:
+  - "Market weights match the index's: PNF about 18.3%, SBT about 14.5%"
+  - "delta about 1.91; SBT's implied excess return about 6.9%, equal to 5% times its beta against the market"
+  - "The posterior agrees with the precision form when Omega is invertible and holds the views exactly when Omega is zero"
+  - "With the posterior equal to pi, the weights are exactly the market's"
+hints:
+  - "Each function is one line of algebra. The only traps are labels and the one matrix that may be singular: which form of the posterior never inverts Omega?"
+  - "Align with `.reindex(...)` or `.loc[...]` first: `S = cov.loc[pi.index, pi.index]`, `P = P[pi.index]`. The posterior needs one k-by-k solve: `np.linalg.solve(P tau S P' + Omega, Q - P pi)`, where k is the number of views."
+  - "market_weights: caps = usd_closes * shares.reindex(usd_closes.index), divided by their sum. equilibrium: delta = erp / (w @ S @ w), pi = delta * S @ w. bl_weights: `np.linalg.solve(delta * S, mu)`."
+  - |
+    ```
+    posterior(pi, cov, P, Q, omega, tau):
+        S = cov aligned to pi ; Pm = P's columns in pi's order, as an array
+        middle = solve(Pm (tau S) Pm' + omega, Q - Pm pi)
+        return pi + (tau S) Pm' middle, labelled like pi
+    ```
+  - |
+    ```python
+    def equilibrium(cov, w_mkt, erp=0.05):
+        S = cov.loc[w_mkt.index, w_mkt.index].to_numpy()
+        w = w_mkt.to_numpy()
+        delta = erp / (w @ S @ w)
+        ...
+    ```
+debrief: >-
+  The machinery in four functions. Reverse optimisation turns the market's weights into expected returns that are
+  smooth and plausible, 1.6% to 7.2% over cash, because they come from prices and covariances; and they are the CAPM
+  line, 5% times each share's beta against the market. The posterior in its update form never inverts Omega, which is
+  what lets a view be held with full confidence. And the weights close the loop: feed pi back in and you get the market
+  portfolio exactly, which is the test that everything else is wired correctly.

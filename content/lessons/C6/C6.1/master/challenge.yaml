@@ -1,0 +1,102 @@
+id: C6.1.master
+title: "Assessment: a forecast that reacts, and is honest"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [risk.volatility_estimation, risk.ewma, risk.volatility_clustering]
+revisits: [port.estimation_window, prob.standard_deviation, stat.annualisation]
+datasets: [v1/market/index.csv, v1/environments/high_volatility_market.csv]
+limits: {check_s: 8}
+brief: |
+  From Monday the risk pack carries a volatility forecast for the equity sleeve, and Ingrid wants it designed by you
+  and judged by what it does:
+
+  > How you build it is yours: a window, an exponential weighting, anything you can defend. I will run it on markets I
+  > have invented, where I know the true volatility, and on markets that never happened.
+  >
+  > **`vol_forecast(returns)`**: `returns` is a Series of daily simple returns indexed by date (at least 100 of them,
+  > no missing values). Return a Series on the same index: on each date, your forecast of the **next** day's volatility,
+  > annualised, using only returns up to and including that date. It may be NaN on at most the first 21 dates. It
+  > must:
+  > - **react**: when a market's volatility jumps from 10% to 30% a year, it must pass 20% within 15 trading days on a
+  >   typical path, and when volatility falls back from 30% to 10% it must come below 15% within 40 trading days;
+  > - **be honest in a calm market**: over a long stretch of a stable market, the next day's squared return divided by
+  >   your forecast's daily variance (forecast squared, over 252) must average between 0.85 and 1.25. A forecast that
+  >   is jumpy, or in the wrong units, fails this;
+  > - change nothing it is given.
+  >
+  > Then, for the index (`index.csv`), give me `FINDINGS`: `"friday"`, `"storm"` and `"january"`, your forecasts dated
+  > 2025-10-10, 2025-10-24 and 2026-01-30, and `"method"`, a sentence or two on what you built and why.
+  >
+  > And have your code write `report.md` for the pack, with sections headed **Method**, **Results** and
+  > **Limitations** (at least 15 words each). Results must state the Friday and storm forecasts as your code computed
+  > them (written from the computed values); Limitations must say what the forecast cannot do.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. The report's prose and
+  `"method"` are checked only for being there; the report's figures are checked against your forecast.
+acceptance:
+  - "On simulated markets, the forecast passes 20% within 15 days of a jump to 30% volatility, and falls below 15% within 40 days of a fall back to 10%"
+  - "In a calm, stable market the next day's squared return over the forecast daily variance averages between 0.85 and 1.25"
+  - "No forecast changes when later returns are added; at most the first 21 are NaN; the input is unchanged"
+  - "FINDINGS and `report.md` carry your forecasts for 10 October 2025, 24 October 2025 and 30 January 2026"
+hints:
+  - "Two requirements pull against each other. Reacting fast means leaning on the last few days; being honest in a calm market means not leaning on so few days that the estimate is mostly noise. How many days' worth of information does each candidate estimator effectively use?"
+  - "The firm's EWMA with lambda = 0.94 (a half-life of about 11 days) meets every requirement, and so does a 21-day rolling window. Too slow: lambda = 0.97, a 63-day or longer window, the full history. Too noisy: a window of 10 days or fewer. Test yours yourself on simulated returns: draw normal daily returns at 10% then 30% a year (divide by sqrt(252)), and count the days until the forecast passes 20%."
+  - "Return `np.sqrt(252 * returns.pow(2).ewm(alpha=0.06, adjust=False).mean())`, or a 21-day rolling standard deviation times sqrt(252). For the calm test, compute `returns.shift(-1) ** 2 / (forecast ** 2 / 252)` on a long simulated series at 15% and average it after the first 60 days. Write the report with f-strings from the computed values."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.volatility_estimation
+    prompt: >-
+      Your forecast on Friday 10 October 2025 was about 12%. On the Monday the market began a spell that ran at 40%. A
+      partner says the model failed. What is the right reply?
+    options:
+      - "He is right: a good volatility model should have forecast the spell"
+      - "A forecast built from past returns can only describe the market it has seen, and nothing before 13 October carried news of the spell; the model's job is to react quickly once the market changes, which it did within days. Anticipating breaks is what stress tests and scenarios are for, not a volatility estimate"
+      - "The model would have seen it coming with a longer window"
+      - "The forecast was wrong because it used simple returns instead of log returns"
+    answer: 1
+    explain: >-
+      EWMA reacts; it does not foresee. A model that "predicted" the spell on the Friday would have had to use the
+      spell's own returns, which is the look-ahead the checks forbid. Judging a forecast by whether it saw a regime change
+      coming mistakes a measurement for a prophecy.
+  - id: u2
+    type: mcq
+    concept: risk.ewma
+    prompt: >-
+      Two weeks into the spell your forecast says about 25%. A client asks what volatility to expect over the next
+      year. What should the firm say?
+    options:
+      - "25%: it is the most up-to-date estimate"
+      - "That 25% describes today's market and forecasts the next few days; volatility tends to drift back towards its long-run level, so for a year the long-run figure (about 16.6% over the whole record) is the better central estimate, with today's level shown as what a stressed year could look like, each labelled with its window and date"
+      - "The full-history figure only, because the forecast is too volatile to show clients"
+      - "Nothing until the spell has ended"
+    answer: 1
+    explain: >-
+      A one-day forecast carried unchanged to a year assumes today's conditions persist for 252 days. Clustering makes
+      volatility persistent over days and weeks, not forever; the honest annual answer blends the two and says so.
+  - id: u3
+    type: mcq
+    concept: risk.volatility_clustering
+    prompt: >-
+      A 5-day rolling window reacts fastest of all, yet it fails the calm-market test with an average ratio of about 2.
+      Why?
+    options:
+      - "Because five days is not annualised correctly"
+      - "Its estimate rests on four degrees of freedom, so it is often far below the true volatility by chance; dividing tomorrow's squared return by such an underestimate gives very large ratios, and the average lands near 2: it reacts to noise as much as to news"
+      - "Because the calm market had no clustering"
+      - "Because rolling windows use ddof=1"
+    answer: 1
+    explain: >-
+      For normal returns, the expected ratio for a w-day window is (w - 1)/(w - 3): 2.0 for five days, about 1.11 for
+      21. Speed and noise trade against each other; the calm test is how the firm stops a forecast buying speed with
+      noise.
+debrief: >-
+  Your forecast passed on markets where the true volatility was known: it noticed a tripling of volatility within the
+  fortnight, let go of a storm within two months, and on a calm market its daily variance matched what actually came,
+  on average. The same rules reject the two failures the firm actually had: the full history never reacts, and a very
+  short window reacts to noise. On the index it said about 12% on the Friday, as every honest estimate did, and about
+  25% two weeks into the spell. The report says what a forecast cannot do: it describes the market it has seen, so it
+  sits beside stress tests in the pack, not in place of them.

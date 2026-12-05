@@ -1,0 +1,84 @@
+id: C8.6.implement
+title: An engine that only knows the past
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/finance/yield_curves.csv, v1/environments/liquidity_crisis_prices.parquet]
+type: programming_puzzle
+brief_mode: specified
+npc: tobias
+concepts: [qr.backtest_engine, qr.rebalance_timing, qr.backtest_metrics]
+revisits: [port.weight_drift, port.twr, port.sharpe, fin.drawdown, se.unit_tests]
+brief: |
+  Before anyone answers Naledi, Tobias wants the firm's own backtest engine: one loop over the dates, in order, that
+  can only ever use what has happened. Every later study (costs, momentum, walk-forward) will run on it. His
+  specification, which is the firm's (c8_definitions.md section 9):
+
+  > **`backtest(weights, returns, cost_bps=0.0, lag=1, risk_free=None, periods_per_year=252)`**
+  >
+  > - `returns`: a DataFrame of simple returns, gross of costs, rows = dates in order, columns = assets. A missing
+  >   return counts as zero.
+  > - `weights`: a DataFrame of **target** weights, rows = **decision dates**, columns = some or all of the assets (a
+  >   missing weight is zero). Decision dates may be every row, only rebalance dates, or dates with no row at all (a
+  >   Saturday).
+  > - **Timing.** A target decided on date $d$ takes effect on the first row dated **after** $d$ (`lag=1`), or `lag - 1`
+  >   rows after that, and earns that row's return. If several decisions take effect on one row, the last one wins. A
+  >   decision whose row would fall after the last row is ignored.
+  > - **Drift.** Between trades the weights drift: $w_i \leftarrow w_i (1 + r_i) / (1 + \text{net})$, using that row's
+  >   net return (all zeros if $1 + \text{net} \le 0$).
+  > - **Trades.** On a row where a target takes effect, the trade is the target minus the drifted weights, and the
+  >   turnover is the sum of the absolute trades (buying a fully invested portfolio from cash is turnover 1.0).
+  > - **Cash and costs.** Weight not invested is cash earning `risk_free` (a Series of per-period rates indexed by date,
+  >   zero where missing or when `None`). gross = $\mathbf{w}^\top\mathbf{r} + (1 - \sum_i w_i)\,r_f$ and net = gross
+  >   minus turnover × `cost_bps` / 10,000, on the row where the trade takes effect.
+  > - **Return** a dict: `"gross"`, `"net"` and `"turnover"` (Series indexed like `returns`); `"held"` (the weights that
+  >   earn each row's return) and `"trades"` (zero on rows without a trade), DataFrames indexed like `returns` with its
+  >   columns; and, on `net` over **every** row: `"annual_return"` (compound,
+  >   $\big(\prod (1 + \text{net})\big)^{p/n} - 1$ with $p$ = `periods_per_year`), `"volatility"` (`ddof=1`, times
+  >   $\sqrt p$), `"sharpe"` (the mean of net minus $r_f$ over its standard deviation, `ddof=1`, times $\sqrt p$),
+  >   `"max_drawdown"` (the most negative fall from a running peak of growth, A1.4) and `"average_turnover"` (the mean
+  >   turnover per row).
+  > - Do not change `weights`, `returns` or `risk_free`.
+  >
+  > **Tests.** At least two `test_` functions of your own that pin the engine down on a case small enough to work out by
+  > hand. I will run them on a correct engine and on engines with faults: one that lets a target earn the return of
+  > the day it was decided, and one whose weights never drift. T.H.
+
+  Your workspace has the sixty shares (`prices.csv`, `fx_rates.csv`, `securities.csv`) and `yield_curves.csv`. Convert
+  the closes to US dollars with the same day's rate, take daily simple returns, and print the metrics of the sixty
+  shares equally weighted, rebalanced at the last business day of each month, at 10 bps, with the USD 3M yield / 252 of
+  the same date as `risk_free`.
+acceptance:
+  - "`backtest` matches the firm's reference engine row by row: daily and monthly rebalancing, costs, cash, lag 2, decisions on weekends, clashing decisions"
+  - "The sixty shares equally weighted, monthly, 10 bps: compound about 0.0876 a year, volatility 0.1598, Sharpe 0.322, maximum drawdown -0.2311"
+  - "Your tests pass on a correct engine and catch one that trades on the decision day's return and one whose weights never drift"
+hints:
+  - "Write down, for one target, three dates: the day it was decided, the first row it can earn, and the rows over which its weights drift until the next target. Everything in the engine follows from getting those three right."
+  - "Turn the decision dates into row numbers once, before the loop: `returns.index.searchsorted(dates, side=\"right\")` gives the first row dated after each decision; add `lag - 1`. Then loop over rows in order with NumPy arrays: trade if a target takes effect, record the held weights, earn the row's return, then drift."
+  - "Inside the loop, in this order: if a target takes effect on row t, trade = target - w, turnover = sum(|trade|), w = target; held[t] = w; gross = w @ r[t] + (1 - sum(w)) * rf[t]; net = gross - turnover * cost_bps / 1e4; then w = w * (1 + r[t]) / (1 + net). The metrics come from `net` after the loop; the Sharpe ratio subtracts rf before taking the mean and standard deviation."
+  - |
+    ```
+    backtest(weights, returns, cost_bps, lag, risk_free, periods_per_year):
+        r = returns with NaN as 0, as an array;  targets = weights aligned to returns' columns, NaN as 0
+        row of each target = searchsorted(decision date, side right) + lag - 1;  keep rows < n, later decisions win
+        w = zeros
+        for t in 0 .. n-1:
+            if a target takes effect at t: trades[t] = target - w;  turnover[t] = sum |trades[t]|;  w = target
+            held[t] = w;  gross[t] = w . r[t] + (1 - sum w) rf[t];  net[t] = gross[t] - turnover[t] cost
+            w = w (1 + r[t]) / (1 + net[t])   (zeros if 1 + net[t] <= 0)
+        metrics from net over every row
+    ```
+  - |
+    ```python
+    def test_target_earns_the_next_row():
+        dates = pd.to_datetime(["2026-01-05", "2026-01-06", "2026-01-07"])
+        returns = pd.DataFrame({"A": [0.10, 0.00, 0.05], "B": [0.00, 0.10, -0.05]}, index=dates)
+        weights = pd.DataFrame({"A": [0.5], "B": [0.5]}, index=dates[:1])  # decided at the first close
+        result = backtest(weights, returns)
+        assert result["gross"].iloc[0] == 0.0
+        ...
+    ```
+debrief: >-
+  The firm has an engine whose loop cannot see tomorrow. A target decided at a close earns from the next row, weights
+  drift between trades, turnover is measured against the drifted weights, and costs are charged when a trade takes
+  effect. On the sixty shares, equally weighted and rebalanced monthly at 10 bps, it gives a compound 8.8% a year with a
+  Sharpe ratio of 0.32 and a worst fall of 23%; daily rebalancing would have traded three and a half times as much to
+  stand still. Your tests are the reason the next study can trust the timing: an engine that earns the decision day's
+  return looks better, and is wrong.

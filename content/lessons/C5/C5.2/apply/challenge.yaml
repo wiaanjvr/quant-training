@@ -1,0 +1,69 @@
+id: C5.2.apply
+title: How right would Tobias have to be?
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.input_sensitivity, opt.max_sharpe]
+revisits: [port.estimation_error, port.sharpe, opt.mvo_formulation]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Tobias believes Halberd Active Equity (HAEF) earns its 1.4% fee, so the committee's assumption of no alpha is too
+  low. The long-only maximum-Sharpe portfolio of MWEI, HAEF, SGBE and KGLD holds no HAEF on the committee's numbers.
+  Naledi wants to know how much higher HAEF's expected return would have to be before the portfolio changes, and
+  whether anyone could ever know. Base currency USD; `capital_market_assumptions.csv`; the three-year covariance (252
+  times the sample covariance of daily NAV returns in `fund_prices.csv`); `rf = 0.03303`, the latest USD 3M yield.
+  Method is yours. Her note:
+
+  > **`weight_path(mu, cov, rf, asset, shifts, cap=1.0)`**: for each shift in the list (decimals: 0.005 is half a
+  > point), add it to `asset`'s expected return alone and compute the long-only, capped maximum-Sharpe portfolio. Return a
+  > DataFrame indexed by the shifts in the order given, with one column per asset in `mu`'s order and a final column
+  > `"sharpe"`: the portfolio's ex-ante Sharpe ratio on the shifted assumptions. Each row feasible to 1e-6 and within
+  > 0.001% of the best Sharpe ratio. Change nothing you are given.
+  >
+  > Then `FINDINGS`, a fund counting as held when its weight is above 1e-6:
+  > - `"mwei_weight"` and `"sharpe"`: MWEI's weight and the Sharpe ratio on the committee's numbers;
+  > - `"haef_enters"`: the smallest rise in HAEF's expected return at which HAEF is held;
+  > - `"mwei_leaves"`: the smallest rise at which MWEI is no longer held;
+  > - `"sharpe_gain"`: at that rise, the new portfolio's Sharpe ratio minus that of the committee's portfolio, both on
+  >   the raised assumptions;
+  > - `"in_standard_errors"`: `"mwei_leaves"` divided by 0.0234, the White standard error of HAEF's annual alpha (C4.7);
+  > - `"advice"`: two or three sentences for the committee, including what the weights depend on.
+  >
+  > The two rises to within a thousandth of a point (1e-5). N.D.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "Each row of the path is a feasible, optimal long-only portfolio on its own shifted assumptions"
+  - "MWEI 26.7%, Sharpe 0.411; HAEF enters at about +1.20 points and MWEI leaves at about +1.64"
+  - "The new portfolio beats the old by only about 0.013 of Sharpe ratio, and the swap happens within 0.7 of one standard error"
+hints:
+  - "Where can a break-even be found? Each held or unheld fund is a constraint that is either active or not, and the answer changes exactly where one of them switches. How would you find that point to a thousandth of a point with a solver you trust?"
+  - "Reuse your maximum-Sharpe solver from the Implement challenge for every row. For the break-evens, bisect on the shift: keep an interval whose lower end gives the original held set and whose upper end gives a different one, and halve it until it is narrower than 1e-6. A solver accurate to 1e-8 decides 'held' reliably at 1e-6."
+  - "The Sharpe gain compares two portfolios on the same raised assumptions: the committee's original weights (which hold no HAEF, so their ratio does not change) and the re-optimised ones. Divide the rise at which MWEI leaves by 0.0234."
+  - |
+    ```
+    break_even(mu, cov, rf, asset, test, lo, hi):
+        # test(weights) is True on the original side, False after the change
+        while hi - lo > 1e-7:
+            mid = (lo + hi) / 2
+            w = max_sharpe(mu with asset raised by mid)
+            if test(w): lo = mid  else: hi = mid
+        return (lo + hi) / 2
+    ```
+  - |
+    ```python
+    def weight_path(mu, cov, rf, asset, shifts, cap=1.0):
+        rows = []
+        for shift in shifts:
+            m = mu.copy()
+            m[asset] += shift
+            w = max_sharpe_weights(m, cov, rf, cap)
+            ...
+    ```
+debrief: >-
+  Nothing happens until HAEF is assumed to earn 1.20 points more than the committee thinks; by 1.64 points MWEI has gone
+  and HAEF holds a quarter of the portfolio. Across the swap the best Sharpe ratio rises by about 0.013, and the old
+  portfolio, which holds no HAEF, keeps its 0.411: the two portfolios are nearly equally good, and the optimiser's
+  choice between them turns on an assumption that C4.7 could measure only to within 2.3 points. The swap happens inside
+  0.7 of a standard error. That is the honest answer to Tobias: the data could never tell us whether he is right by
+  enough to matter, so the choice of equity fund should be made on cost and conviction, not on the optimiser's say.

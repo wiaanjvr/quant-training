@@ -1,0 +1,71 @@
+id: C8.6.apply
+title: The founder portfolio, decision by decision
+datasets: [lessons/C8/signal_panel.parquet]
+type: research
+brief_mode: open
+npc: naledi
+concepts: [qr.backtest_engine, qr.backtest_metrics]
+revisits: [qr.point_in_time_universe, qr.look_ahead_bias, port.sharpe, fin.drawdown]
+brief: |
+  Naledi Dube wants the founder signal as a portfolio. Your workspace has `signal_panel.parquet` (the research panel
+  with the founder `score` of C8.3; `next_return` is earned over the month ending `return_date`), `factors_monthly.csv`
+  (its `RF` column is the monthly risk-free rate, dated by the month earned) and `engine.py`, whose `backtest` is the
+  reviewed engine from the Implement challenge. Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`founder_targets(panel)`**: `panel` has at least `date`, `company_id` and `score`, in any row order, and no
+  > `next_return`. On each date, among the rows with a score, in (`date`, `company_id`) order, put companies into
+  > quintiles with `pd.qcut(score.rank(method="first"), 5, labels=False) + 1`, and hold quintile 5 with equal weights.
+  > Return a DataFrame with exactly the columns `date`, `company_id` and `weight`, one row per holding, sorted by date
+  > and then company_id. The checks cut the panel at several dates (the look-ahead auditor), so a date's holdings may
+  > depend only on that date's rows.
+  >
+  > **`benchmark_targets(panel)`**: every company in the panel on each date, equally weighted, in the same format.
+  >
+  > Neither may change the panel. Then backtest both, monthly and gross of costs: returns pivoted by `return_date`
+  > (dates by companies), targets pivoted by formation `date`, `periods_per_year=12`, `risk_free` the `RF` column.
+  > Report `FINDINGS`:
+  >
+  > - `"annual_return"`, `"volatility"`, `"sharpe"`, `"max_drawdown"`, `"average_turnover"`: the founder portfolio's,
+  >   as the engine computes them;
+  > - `"benchmark_annual_return"`, `"benchmark_sharpe"`;
+  > - `"active_return"` and `"active_t"`: the monthly net return minus the benchmark's, its mean times 12 and its
+  >   t-statistic (mean over sd / sqrt(n), `ddof=1`);
+  > - `"evidence_of_edge"`: whether the active return is significant at 5%, two-sided;
+  > - `"explanation"`: a sentence or two for me. N.D.
+
+  Your explanation is checked only for being there.
+acceptance:
+  - "About 145 holdings a month; the auditor finds no holding that depends on a later month"
+  - "Founder portfolio: compound about 0.0969 a year, volatility 0.1305, Sharpe 0.495, maximum drawdown -0.1096, average turnover 0.138 a month"
+  - "Benchmark: about 0.0916 a year, Sharpe 0.460; active return about 0.0051 a year with t about 0.45"
+hints:
+  - "A portfolio is only as honest as its dates. Which rows may decide the holdings on a formation date, and which return does that decision earn?"
+  - "Build both target sets in long format with a groupby on date (rank, qcut, count), pivot them to dates by companies for the engine, and pivot `next_return` by `return_date` for the returns. The engine maps each formation date to the next month's row by itself."
+  - "Sort by date and company_id before ranking. For the weights, `1 / groupby('date')['company_id'].transform('count')` on the holdings. Pass `panel.drop(columns=['next_return', 'return_date'])` to your target functions, as the checks do, so that nothing in them can touch a future return."
+  - |
+    ```
+    founder_targets(panel):
+        rows with a score, sorted by (date, company_id)
+        quintile = per date: qcut(rank(method="first"), 5) + 1
+        top = rows in quintile 5;  weight = 1 / count of top rows that date
+        return date, company_id, weight, index reset
+
+    returns = pivot of next_return: rows return_date, columns company_id
+    founder = backtest(pivot of founder targets, returns, risk_free=RF, periods_per_year=12)
+    active = founder net - benchmark net
+    ```
+  - |
+    ```python
+    def founder_targets(panel):
+        d = panel.loc[panel["score"].notna(), ["date", "company_id", "score"]].sort_values(["date", "company_id"])
+        quintile = d.groupby("date")["score"].transform(lambda s: pd.qcut(s.rank(method="first"), 5, labels=False) + 1)
+        ...
+    ```
+debrief: >-
+  Naledi has her answer. Held decision by decision, the founder portfolio compounded at 9.7% a year from June 2021 to
+  October 2026 against 9.2% for every listed company equally weighted, with Sharpe ratios of 0.50 and 0.46 and worst
+  falls of 11.0% and 11.9%. The active return, 0.51% a year, has a t of 0.45: no evidence of an edge, and none against
+  one. It turned over about 14% of the portfolio a month, gross of costs. The look-ahead auditor found nothing in your
+  holdings that depended on a later month, which is the only reason any of these numbers deserve to be read.

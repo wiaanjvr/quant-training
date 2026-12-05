@@ -73,6 +73,8 @@ const R = roomById('research')
 const B = roomById('boardroom')
 const D = roomById('data_eng')
 const M = roomById('markets')
+const P = roomById('portfolio')
+const K = roomById('risk')
 
 export const FURNITURE: Furniture[] = [
   // ---- Quant Corner (the converted storeroom) ----
@@ -124,6 +126,10 @@ export const FURNITURE: Furniture[] = [
   { kind: 'monitor', x: Q.x + 352, y: Q.y + 312, capability: 'funding_planner' },
   { kind: 'rules_board', x: Q.x + 120, y: Q.y + 44, capability: 'factor_lens' },
   { kind: 'lectern', x: Q.x + 250, y: Q.y + 338, solid: true, capability: 'manager_review' },
+  { kind: 'whiteboard', x: Q.x + 210, y: Q.y + 44, capability: 'factor_model' },
+  { kind: 'rack', x: Q.x + 40, y: Q.y + 150, solid: true, capability: 'factor_research_platform' },
+  { kind: 'papers', x: Q.x + 140, y: Q.y + 146, capability: 'backtest_audit' },
+  { kind: 'printer', x: Q.x + 140, y: Q.y + 334, solid: true, capability: 'tail_model' },
 
   // ---- Financial Markets Room (opens when the first markets work arrives) ----
   { kind: 'rug', x: M.x + 208, y: M.y + 236, w: 280, h: 120, tint: 0x2b2617, room: 'markets' },
@@ -140,6 +146,35 @@ export const FURNITURE: Furniture[] = [
   { kind: 'plant', x: M.x + 36, y: M.y + 332, solid: true, room: 'markets' },
   { kind: 'lectern', x: M.x + 340, y: M.y + 316, solid: true, room: 'markets', capability: 'client_briefing_book' },
   { kind: 'screener', x: M.x + 230, y: M.y + 330, solid: true, room: 'markets', capability: 'equity_screening_engine' },
+  { kind: 'console', x: M.x + 92, y: M.y + 300, room: 'markets', capability: 'rates_options_module' },
+  { kind: 'rules_board', x: M.x + 80, y: M.y + 46, room: 'markets', capability: 'founder_hedge' },
+
+  // ---- Portfolio Management (Naledi; opens with Portfolio Theory) ----
+  { kind: 'rug', x: P.x + 208, y: P.y + 236, w: 280, h: 120, tint: 0x2a2236, room: 'portfolio' },
+  { kind: 'desk_wide', x: P.x + 208, y: P.y + 190, solid: true, room: 'portfolio' },
+  { kind: 'monitor_dual', x: P.x + 190, y: P.y + 168, room: 'portfolio' },
+  { kind: 'lamp', x: P.x + 120, y: P.y + 160, room: 'portfolio' },
+  { kind: 'bookshelf', x: P.x + 46, y: P.y + 72, w: 60, solid: true, room: 'portfolio' },
+  { kind: 'plant', x: P.x + 384, y: P.y + 180, solid: true, room: 'portfolio' },
+  { kind: 'desk', x: P.x + 96, y: P.y + 320, solid: true, room: 'portfolio' },
+  { kind: 'monitor', x: P.x + 96, y: P.y + 298, room: 'portfolio', capability: 'portfolio_analytics' },
+  { kind: 'whiteboard', x: P.x + 232, y: P.y + 44, room: 'portfolio', capability: 'factor_analysis' },
+  { kind: 'rules_board', x: P.x + 340, y: P.y + 44, room: 'portfolio', capability: 'return_analysis' },
+  { kind: 'console', x: P.x + 236, y: P.y + 168, room: 'portfolio', capability: 'rebalancing_engine' },
+  { kind: 'printer', x: P.x + 370, y: P.y + 268, solid: true, room: 'portfolio', capability: 'attribution_system' },
+  { kind: 'screener', x: P.x + 250, y: P.y + 334, solid: true, room: 'portfolio', capability: 'portfolio_optimiser' },
+
+  // ---- Risk Management (Ingrid; opens with Risk Management) ----
+  { kind: 'rug', x: K.x + 208, y: K.y + 236, w: 280, h: 120, tint: 0x36201d, room: 'risk' },
+  { kind: 'desk_wide', x: K.x + 208, y: K.y + 190, solid: true, room: 'risk' },
+  { kind: 'monitor_dual', x: K.x + 208, y: K.y + 168, room: 'risk', capability: 'risk_dashboard' },
+  { kind: 'monitor', x: K.x + 208, y: K.y + 168, room: 'risk', until: 'risk_dashboard' },
+  { kind: 'lamp', x: K.x + 300, y: K.y + 160, room: 'risk' },
+  { kind: 'cabinet', x: K.x + 40, y: K.y + 236, solid: true, room: 'risk' },
+  { kind: 'plant', x: K.x + 384, y: K.y + 330, solid: true, room: 'risk' },
+  { kind: 'rack', x: K.x + 356, y: K.y + 120, solid: true, room: 'risk', capability: 'risk_engine' },
+  { kind: 'lectern', x: K.x + 110, y: K.y + 330, solid: true, room: 'risk', capability: 'risk_review' },
+  { kind: 'ticker', x: K.x + 180, y: K.y + 46, w: 220, room: 'risk' },
 
   // ---- Investment Research ----
   { kind: 'rug', x: R.x + 208, y: R.y + 236, w: 270, h: 120, tint: 0x1b2a3d },
@@ -175,12 +210,14 @@ export const FURNITURE: Furniture[] = [
   { kind: 'plant', x: B.x + 36, y: B.y + 330, solid: true },
 ]
 
-export interface NpcSpot { id: string; x: number; y: number; facing: 'down' | 'up' | 'left' | 'right' }
+export interface NpcSpot { id: string; x: number; y: number; facing: 'down' | 'up' | 'left' | 'right'; room?: string }
 
 export const NPC_SPOTS: NpcSpot[] = [
   { id: 'dev', x: Q.x + 80, y: ATRIUM_Y + 122, facing: 'down' },
   { id: 'tobias', x: R.x + 208, y: R.y + 160, facing: 'down' },
   { id: 'eleanor', x: B.x + 208, y: B.y + 120, facing: 'down' },
+  { id: 'naledi', x: P.x + 208, y: P.y + 158, facing: 'down', room: 'portfolio' },
+  { id: 'ingrid', x: K.x + 208, y: K.y + 158, facing: 'down', room: 'risk' },
 ]
 
 export const PLAYER_START = { x: Q.x + 208, y: Q.y + 250 }
@@ -216,6 +253,21 @@ export const FIXED_INTERACTABLES: Interactable[] = [
   { kind: 'capability', id: 'retirement_simulator', capability: 'retirement_simulator', x: Q.x + 312, y: Q.y + 350, radius: 40, label: 'Run the retirement simulator' },
   { kind: 'capability', id: 'funding_planner', capability: 'funding_planner', x: Q.x + 352, y: Q.y + 350, radius: 40, label: 'Open the funding planner' },
   { kind: 'capability', id: 'manager_review', capability: 'manager_review', x: Q.x + 250, y: Q.y + 352, radius: 42, label: 'Read the manager reviews' },
+  { kind: 'capability', id: 'portfolio_analytics', capability: 'portfolio_analytics', x: P.x + 96, y: P.y + 340, radius: 44, label: 'Open the portfolio analytics' },
+  { kind: 'capability', id: 'factor_analysis', capability: 'factor_analysis', x: P.x + 232, y: P.y + 84, radius: 50, label: 'Study the factor analysis' },
+  { kind: 'capability', id: 'return_analysis', capability: 'return_analysis', x: P.x + 340, y: P.y + 84, radius: 46, label: 'Read the return analysis' },
+  { kind: 'capability', id: 'rebalancing_engine', capability: 'rebalancing_engine', x: P.x + 250, y: P.y + 214, radius: 36, label: 'Inspect the rebalancing engine' },
+  { kind: 'capability', id: 'attribution_system', capability: 'attribution_system', x: P.x + 360, y: P.y + 286, radius: 46, label: 'Read the attribution report' },
+  { kind: 'capability', id: 'portfolio_optimiser', capability: 'portfolio_optimiser', x: P.x + 250, y: P.y + 350, radius: 50, label: 'Run the portfolio optimiser' },
+  { kind: 'capability', id: 'risk_dashboard', capability: 'risk_dashboard', x: K.x + 208, y: K.y + 214, radius: 50, label: 'Watch the risk dashboard' },
+  { kind: 'capability', id: 'risk_engine', capability: 'risk_engine', x: K.x + 340, y: K.y + 140, radius: 50, label: 'Inspect the risk engine' },
+  { kind: 'capability', id: 'risk_review', capability: 'risk_review', x: K.x + 110, y: K.y + 346, radius: 44, label: "Read Ingrid's review" },
+  { kind: 'capability', id: 'factor_model', capability: 'factor_model', x: Q.x + 210, y: Q.y + 84, radius: 44, label: 'Study the factor model' },
+  { kind: 'capability', id: 'factor_research_platform', capability: 'factor_research_platform', x: Q.x + 56, y: Q.y + 168, radius: 44, label: 'Inspect the factor research platform' },
+  { kind: 'capability', id: 'backtest_audit', capability: 'backtest_audit', x: Q.x + 140, y: Q.y + 166, radius: 36, label: 'Read the backtest audit' },
+  { kind: 'capability', id: 'tail_model', capability: 'tail_model', x: Q.x + 140, y: Q.y + 352, radius: 40, label: 'Read the tail model' },
+  { kind: 'capability', id: 'rates_options_module', capability: 'rates_options_module', x: M.x + 92, y: M.y + 316, radius: 40, label: 'Inspect the rates and options module' },
+  { kind: 'capability', id: 'founder_hedge', capability: 'founder_hedge', x: M.x + 80, y: M.y + 86, radius: 46, label: 'Read the founder hedge' },
 ]
 
 export interface CharacterLook { skin: number; hair: number; suit: number; accent: number }
@@ -225,4 +277,6 @@ export const LOOKS: Record<string, CharacterLook> = {
   dev: { skin: 0xb07a52, hair: 0x15110e, suit: 0x2d4a45, accent: 0x4fa89a },
   tobias: { skin: 0xe2b594, hair: 0x9a9a98, suit: 0x27344a, accent: 0x6c9bd2 },
   eleanor: { skin: 0xe6c2a4, hair: 0xd9d4c8, suit: 0x3a2a30, accent: 0xc9a45c },
+  naledi: { skin: 0x8a5a3c, hair: 0x120d0b, suit: 0x2e2840, accent: 0xb58bd6 },
+  ingrid: { skin: 0xf0cdb4, hair: 0xd8c28a, suit: 0x2b3038, accent: 0xd97b66 },
 }

@@ -1,0 +1,64 @@
+id: C5.8.apply
+title: The evidence on the firm's history
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.calendar_threshold, opt.no_trade_region, opt.rebalancing_simulation]
+revisits: [port.weight_drift, opt.cost_aware_objective, port.twr]
+datasets: [v1/finance/fund_prices.csv, v1/environments/high_volatility_prices.parquet]
+limits: {check_s: 30, run_s: 30, cpu_s: 90, wall_s: 120}
+brief: |
+  Naledi wants the firm-wide policy chosen on evidence, starting with the four model portfolios that have three years
+  of history: `cautious` (MWEI 0.30, SGBE 0.60, KGLD 0.10), `balanced` (0.55, 0.35, 0.10), `growth` (0.85, 0.10,
+  0.05) and `flagship` (MWEI 0.40, HAEF 0.15, SGBE 0.35, KGLD 0.10). Base currency USD; daily NAV returns from
+  `fund_prices.csv`, 2023-11-02 to 2026-10-30 (net of the funds' charges, gross of the firm's fee); the firm's dealing
+  cost for these funds is 10 bp per unit of turnover. The simulation rules are the Implement challenge's, and so are the
+  measures. How you build it is yours. Her note:
+
+  > **`policy_table(returns, targets, policies, cost_bps, delta=4.0)`**: `policies` is a dict from a name to a policy
+  > in the Implement's format. Return a DataFrame indexed by the policies' names, in the dict's order, with columns
+  > `"cost"`, `"tracking_error"`, `"trades"`, `"turnover"` and `"loss"`, where loss is the annual cost plus
+  > $\tfrac{\delta}{2}\,\text{TE}^2$: C5.7's tracking utility, the price of drift in the same units as the cost.
+  >
+  > Then `FINDINGS`, for these seven policies: `"monthly"`, `"quarterly"` and `"annual"` (calendar); `"band 2% to
+  > target"`, `"band 5% to target"`, `"band 2% to edge"` and `"band 5% to edge"` (0.02 and 0.05):
+  > - `"balanced_monthly_cost"` and `"balanced_monthly_te"`: the balanced model's cost and tracking error under the
+  >   firm's current practice, monthly;
+  > - `"balanced_preferred"`: the name of the policy with the lowest loss for the balanced model;
+  > - `"edge5_worst_te"`: the largest tracking error of `"band 5% to edge"` across the four models;
+  > - `"growth_band_trades"`: how many trades `"band 5% to target"` made for the growth model;
+  > - `"firm_preferred"`: the name of the policy with the lowest loss averaged over the four models;
+  > - `"advice"`: two or three sentences for the committee, including what this evidence cannot show.
+  >
+  > N.D.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "Every entry of the table matches the firm's reference simulation, on the funds and on a market the code never saw"
+  - "Balanced, monthly: about 2.8 bp a year and a tracking error of about 0.23%; a 5% band to its edge has the lowest loss"
+  - "The 5% band never triggered for the growth model in three years; its tracking error to the edge is at most about 0.49% across the models"
+hints:
+  - "Each row of the table is one simulation and its measures. What does the loss add to the cost, and why is it the right comparison when one policy is cheaper and the other tracks better?"
+  - "Reuse your Implement functions: for each named policy, simulate, measure, and add loss = cost + delta / 2 x tracking_error^2. Build the rows in the dict's order: `pd.DataFrame(rows, index=list(policies))`."
+  - "For the findings, loop over the four models, each with its own returns (`nav[list(targets.index)].pct_change().iloc[1:]`); stack the tables or keep them in a dict. The firm-wide choice is the `idxmin` of the loss averaged across the models."
+  - |
+    ```
+    policy_table(returns, targets, policies, cost_bps, delta):
+        rows = []
+        for each name, policy:
+            sim = simulate_policy(returns, targets, policy, cost_bps)
+            m = policy_measures(sim, returns, targets)
+            rows.append(m plus loss = m["cost"] + delta / 2 x m["tracking_error"]^2)
+        return DataFrame(rows, index = policy names, columns cost, tracking_error, trades, turnover, loss)
+    ```
+  - |
+    ```python
+    tables = {name: policy_table(nav[list(t.index)].pct_change().iloc[1:], t, POLICIES, 10) for name, t in MODELS.items()}
+    average_loss = sum(table["loss"] for table in tables.values()) / len(tables)
+    ```
+debrief: >-
+  On three years of the firm's own history, monthly rebalancing of the balanced model costs about 2.8 bp a year to hold
+  its tracking error near 0.23%; a 5% band traded only to its edge costs 0.08 bp and lets it drift to about 0.47%. With
+  the drift priced by C5.7's tracking utility, the wide band traded to its edge has the lowest loss for every model, and
+  the growth model's 5% band never triggered at all. That is evidence about one three-year history in which equities
+  rose steadily; it says nothing about how far a portfolio could drift in a different decade.

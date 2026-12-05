@@ -1,0 +1,97 @@
+id: C4.P1.part3
+title: "Part 3: The pack"
+type: data
+brief_mode: open
+npc: naledi
+xp: 60
+datasets: [v1/finance/fund_prices.csv, v1/market/fx_rates.csv, v1/finance/yield_curves.csv, v1/market/index.csv]
+limits: {check_s: 8}
+concepts: [port.sharpe, port.contribution, port.information_ratio]
+revisits: [fin.fx_return, ds.subplots, stat.bootstrap_ci, port.twr]
+brief: |
+  One command for every report. The starter holds the reference solution to parts 1 and 2. Naledi's specification:
+
+  > **`analytics_pack(model, base, nav, fx_rates, curves, index_levels, rng)`**: `model` is one of the five model
+  > portfolios in the briefing, `base` a client's currency, `nav` the funds' dollar NAVs (one column per fund, indexed
+  > by date), `fx_rates` and `curves` the files as read, `index_levels` the index's daily levels (a Series), `rng` a
+  > `numpy.random.Generator`. The model is invested at the close of its launch date, earns from the next business day,
+  > and rebalances at the close of the last date of each calendar month in `nav`. Everything is in the base currency:
+  > the funds' returns, the risk-free rate (the base currency's 3M yield over 252) and the index's return. Return a
+  > dict with exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"total_return"` | the compound return over the whole record |
+  > | `"annual_return"` | $(1 + R)^{252/n} - 1$, with $n$ the number of daily returns |
+  > | `"volatility"` | the sample standard deviation of daily returns, times $\sqrt{252}$ |
+  > | `"sharpe"`, `"sharpe_low"`, `"sharpe_high"` | the Sharpe ratio and its 90% interval: blocks of 21 days, 2,000 resamples, drawn from `rng` |
+  > | `"sortino"` | the Sortino ratio |
+  > | `"tracking_error"`, `"information_ratio"` | against the index, in the base currency |
+  > | `"max_drawdown"` | the deepest fall from a running peak |
+  > | `"contributions"` | a dict from fund to its contribution to the compound return |
+  >
+  > **`pack_chart(model, base, nav, fx_rates, curves, index_levels)`**: return a matplotlib figure with four titled
+  > panels in a grid: the growth of 1 against the index's, the drawdown, the rolling 63-day volatility (annualised) and
+  > the contributions. A panel may carry a twin axis.
+  >
+  > Nothing you are given may change. N.D.
+
+  Then print the pack for the flagship in dollars and the cautious model in rand (the Kruger family), each with
+  `np.random.default_rng(20261201)`, and draw the flagship's chart. This part is an independent assessment.
+acceptance:
+  - "The flagship in dollars: 0.148 compound (0.0455 a year), volatility 0.085, Sharpe about 0.03 with an interval of roughly -0.9 to 0.9"
+  - "The cautious model in rand: 0.088 compound, volatility about 0.142, Sharpe about -0.29 against the rand risk-free rate"
+  - "The income model, launched on 2 February 2026, is measured from its first day only"
+  - "A figure with four titled panels"
+hints:
+  - "The pack is the two earlier layers wired together. Before writing any of it, list the three series every figure needs, all in the base currency: the model's returns, the risk-free return and the index's return."
+  - "`base_returns(index_levels.to_frame(\"index\"), fx_rates, base)` puts the index in the base currency. The risk-free rate is the base currency's `3M` rows of `curves`, divided by 252. Select the NAVs from the launch date onwards, so that the first return is the day after launch."
+  - "One helper that returns (model returns, holdings' returns, targets, risk-free, index) serves both functions. `plt.subplots(2, 2)` gives four axes; give each a `set_title`. `contributions(...).to_dict()` gives the dict."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.sharpe
+    prompt: >-
+      The flagship's Sharpe ratio in dollars is about 0.03 (90% interval about -0.9 to 0.9); the balanced model's in
+      euros is about 0.19 (about -0.7 to 1.1). A client asks which model has been "better on a risk-adjusted basis". What
+      should Naledi say?
+    options:
+      - "The balanced model, because 0.19 is higher than 0.03"
+      - "That three years cannot tell them apart: each interval is about 1.8 wide and they overlap almost entirely, so the difference is well within what chance produces. And the two are measured in different currencies against different risk-free rates, so they are not even the same comparison"
+      - "The flagship, because its interval is narrower"
+      - "Neither, because both Sharpe ratios are below 1"
+    answer: 1
+    explain: >-
+      A Sharpe ratio's standard error is roughly one over the square root of the years: about 0.57 here. Ranking two
+      estimates that close on three years of data is ranking noise. The interval is the honest part of the number.
+  - id: u2
+    type: mcq
+    concept: fin.fx_return
+    prompt: >-
+      The cautious model returned about 15.8% in dollars and 8.8% in rand over the same three years, and its volatility
+      was about 4.5% in dollars and 14.2% in rand. Why?
+    options:
+      - "A calculation error: a portfolio has one return"
+      - "The rand strengthened against the dollar, so each dollar of return was worth fewer rand, and the rand's own swings add volatility that the dollar investor never sees. For a rand client, an unhedged dollar portfolio is a dollar portfolio plus a currency position, and the currency position dominates its risk"
+      - "The rand risk-free rate is higher"
+      - "The funds charge more in rand"
+    answer: 1
+    explain: >-
+      Returns compound across currencies: (1 + r_usd)(1 + r_fx) - 1. A cautious portfolio's own volatility is small,
+      so the rand's volatility of about 15% a year swamps it. Whether to hedge is a client decision the pack should make
+      visible, not hide.
+  - id: u3
+    type: mcq
+    concept: port.information_ratio
+    prompt: >-
+      The cautious model's information ratio against the index is about -0.005 in rand. A colleague writes in the report
+      that "the model tracks its benchmark closely". What is wrong with that?
+    options:
+      - "Nothing: an information ratio near zero means close tracking"
+      - "An information ratio near zero means the average active return is near zero relative to the tracking error, not that tracking error is small: here it is about 13% a year. The index is a share index and the model is mostly bonds, so the comparison measures the asset mix, not the management. The pack's figures are right; the benchmark is the wrong one to judge this model by"
+      - "The information ratio should be computed in dollars"
+      - "The information ratio is always negative for cautious portfolios"
+    answer: 1
+    explain: >-
+      Tracking error and information ratio answer "how far from the benchmark, and was it worth it?" Both depend on the
+      benchmark being the right yardstick. A clean number against the wrong benchmark is not a correct number.

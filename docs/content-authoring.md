@@ -277,13 +277,21 @@ Player code can import modules that sit in the workspace, but the workspace come
 ### Datasets
 
 `datasets: [v1/universe.csv]` copies files from `content/datasets/` into the workspace by base name.
-For Explore, declare them under `explore.datasets` in `lesson.yaml`.
+For Explore, declare them under `explore.datasets` in `lesson.yaml`. `validate_content.py` fails on a path
+that does not exist (the run itself would skip it silently).
+
+A lesson file that several stages share and that is larger than about 300 KB goes once in
+`content/datasets/lessons/<module>/` and is declared with `datasets:` by every stage that needs it, instead of a
+copy under each `files/` folder. Its generator stays in `generators/lesson_files/`.
 
 | File | Contents |
 |---|---|
 | `v1/universe.csv` | 60 fictional companies as a custodian exports them: fundamentals with deliberate defects (see `v1/manifest.json`) |
 | `v1/market/*` | Clean and as-exported market data: securities, daily prices with market regimes, annual fundamentals, clients, accounts, holdings, transactions (see `v1/market/manifest.json`) |
 | `v1/firm.db` | The same market data as a SQLite database, for SQL challenges |
+| `v1/environments/*` | Alternative histories of the v1 market (same 60 companies, calendar and starting closes): `calm_bull`, `bear`, `high_volatility`, `regime_change`, `rate_shock` (with 2Y and 10Y yields), `liquidity_crisis` (volume collapse, spreads widen). Each is `<name>_prices.parquet` (date, ticker, close, volume, spread_bps) and `<name>_market.csv` (date, regime, index in USD). For checks that re-run a solution on markets it never saw. See `v1/environments/manifest.json` |
+| `v1/screening/screening.db` | 2,000 fictional companies: month-end closes (each company's own month end), every quarterly filing with its publication date and every restatement, delistings, four currencies (CAP01) |
+| `v1/research/*` | The screening universe as a careless vendor sells it: `vendor_prices.csv` without the 142 delisted companies (survivorship bias) and `vendor_fundamentals.csv` stamped at period end with the final restated figures (look-ahead bias). `manifest.json` measures both traps |
 | `v1/finance/*` | Income statements, balance sheets (FY2020 opening to FY2025) and cash flow statements for the 60 companies, tied exactly to `fundamentals.csv`; daily government yield curves and policy-rate decisions for USD, GBP, EUR and ZAR; monthly CPI and unemployment, quarterly GDP; daily gold and Brent; six funds with NAVs and market prices; 64 bonds with clean prices. Read `v1/finance/manifest.json` (conventions, identities, planted stories) before using any of it. |
 
 ### SQL challenges
@@ -427,11 +435,52 @@ returns it. The brief names the variable and every key. Judge the content in fur
 must reproduce from the player's own computation and from yours, and a choice must follow from the evidence.
 Free text is checked for presence and length only; say so in the brief, and never claim to have assessed it.
 
+### Research work: look-ahead, backtests and reports
+
+Strategy, factor and risk lessons are assessed on method, never on performance. A check never awards marks for
+a higher return, a better Sharpe ratio or a tighter fit.
+
+- **Look-ahead.** `s.expect_no_lookahead("signal", prices, 20)` calls the player's function on the full
+  history and on the history cut off at several dates, and fails if any date's value changes when later rows are
+  added. It works for any signal that returns a Series or DataFrame indexed by date (or pass `date_column=` for
+  long tables). Every further dated argument is cut too; name others with `cut={0: "published_on"}`. Probe
+  dates are the dates the output reports. Use it on every signal, factor and feature the player computes from a
+  time series.
+- **Reference backtest.** `from qcheck import backtest, walk_forward_splits`. `backtest(weights, returns,
+  cost_bps, lag=1, risk_free=None)` is the firm's reference: target weights indexed by decision date (daily or
+  only on rebalance dates) earn the first return dated after the decision; holdings drift between rebalances;
+  costs are basis points on one-way turnover (target minus drifted weights) when the new weights take effect;
+  leftover weight is cash earning `risk_free`. It returns gross and net series, turnover, the held weights and
+  metrics (the Sharpe ratio is on excess returns when `risk_free` is given). `docs/briefs/c4_definitions.md`
+  section 8 has the details. Compare the player's figures with it on the same data, including on out-of-sample
+  windows and on environments the player never saw. `walk_forward_splits(dates, train, test, step, expanding)`
+  gives the same windows the brief describes.
+- **Net or gross.** Every return series in a brief is labelled net or gross of fees and costs. A fund's NAV
+  return is already net of its charge: never subtract the charge again.
+- **Reports.** A research deliverable is a Markdown file the player's code writes (`report.md`) together with a
+  `FINDINGS` dictionary. The run returns the file and the workstation shows it in a Report tab.
+  `s.report(["Hypothesis", "Method", "Results", "Limitations"], min_words=30)` checks the sections exist (a
+  heading containing the name; a heading that is exactly the name, or a sub-heading, wins over a title that
+  merely contains it), and `s.expect_figures_reported({"Sharpe ratio": value, ...})` checks that each figure
+  appears in the text to the precision shown, as a decimal, a percentage, with thousands separators or in
+  scientific notation (`1.2e-05`, `1.2 × 10^-5`; `figure_appears` underneath).
+- **Processor time.** A run, its checks included, may use 10 seconds of processor time (`Limits.cpu_s`) unless the
+  challenge raises it with `limits:` (the screening-database challenges allow 120 to 200). A check that re-runs a
+  solution on several environments multiplies its cost; raise the limit only for work that is slow by nature, and
+  say in the brief how long a reasonable solution takes; an overrun now reports
+  `TimeLimitExceeded` instead of a bare exit status.
+  The brief must name the file, the sections and the figures. Every strategy or research report has a
+  Limitations section. Prose is checked for presence and length only, and the game never claims to have
+  assessed it.
+
 ### Libraries
 
 Player code can import: `numpy`, `pandas`, `scipy`, `matplotlib`, `seaborn`, `plotly`, `polars`, `pyarrow`,
-`pydantic`, `pytest`, and the standard library (including `sqlite3`, `dataclasses`, `asyncio`, `cProfile`,
-`tracemalloc`). Nothing else is installed.
+`pydantic`, `pytest`, `cvxpy` (from Milestone 4; solvers Clarabel, OSQP, SCS and SciPy; dual values are
+available on constraints), and the standard library (including `sqlite3`, `dataclasses`, `asyncio`, `cProfile`,
+`tracemalloc`). Nothing else is installed. Check an optimiser's answer against a closed form or an
+independent formulation (minimum variance is proportional to $\boldsymbol\Sigma^{-1}\mathbf{1}$), never
+against cvxpy itself.
 
 ## Review drills
 

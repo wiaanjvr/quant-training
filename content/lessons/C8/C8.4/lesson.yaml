@@ -1,0 +1,150 @@
+id: C8.4
+title: "Signal evaluation and factor research"
+npc: eleanor
+location: quant_lab
+estimated_minutes: 120
+
+ticket:
+  subject: Anything more than what we already own?
+  summary: >-
+    Eleanor's founder signal, the founder score among profitable family companies, shows a monthly IC of about 0.01
+    with a t of 2.25. Before anyone calls it a discovery, she wants it evaluated properly and asked one question: is it
+    anything more than the quality, value and size tilts the firm already knows it has?
+  dialog:
+    - who: tobias
+      text: "Nought point nought one, t of two and a quarter. The best number the founder work has produced."
+    - who: eleanor
+      text: "It is the best number of several we have tried, and it lives among small, cheap, profitable companies. We already know how to own those."
+    - who: player
+      text: "Then hold them fixed. Neutralise the signal against size, value and quality, run the cross-sectional regressions with all of them, and build it as a factor to test against the library."
+    - who: eleanor
+      text: "And tell me how long it lasts, and how sure we can be of whatever is left. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: qr.information_coefficient
+    prompt: "Why does the firm measure a signal's information coefficient with Spearman's rather than Pearson's correlation?"
+    options:
+      - "Because Spearman's is always larger"
+      - "Because it correlates ranks: a few companies with enormous returns in a month (a takeover, a collapse) cannot dominate it, and a signal is judged on how well it orders companies rather than on a straight-line fit"
+      - "Because Pearson's correlation needs normal data to be computed"
+      - "Because Spearman's correlation has no sampling error"
+    answer: 1
+    explain: >-
+      B4.6: Spearman's correlation is Pearson's applied to ranks. Monthly returns across companies have fat tails, and a
+      signal is used to rank, so the rank correlation is both more robust and closer to how the signal will be used.
+  - id: q2
+    type: numeric
+    concept: qr.information_coefficient
+    prompt: >-
+      A signal's monthly ICs over 65 months have a mean of 0.0098 and a standard deviation of 0.0393. What is the
+      classical t-statistic of the mean IC? Give two decimal places.
+    answer: 2.01
+    tolerance: 0.01
+    explain: >-
+      t = mean / (sd / sqrt(n)) = 0.0098 / (0.0393 / 8.062) = 0.0098 / 0.004875 = 2.01. The ICIR, mean over standard
+      deviation, is 0.25 a month; the t is the ICIR times the square root of the number of months, which is why a modest
+      ICIR needs a long record.
+  - id: q3
+    type: mcq
+    concept: stat.autocorrelated_errors
+    prompt: "The family stake is published once a year. Why does the firm prefer a Newey-West t for the mean IC?"
+    options:
+      - "Because it is always larger"
+      - "Because a signal that barely changes from month to month produces ICs that can be correlated with their neighbours; the classical standard error assumes independent months and can understate the uncertainty. Newey-West allows for the correlation"
+      - "Because ICs are not normally distributed"
+      - "Because the IC is a correlation, not a mean"
+    answer: 1
+    explain: >-
+      B4.8: when observations share information, each carries less than it seems. Here the ICs' lag-one autocorrelation
+      is small (about 0.08) and the correction modest, but the rule is to use the robust figure whenever the signal is
+      slow, because that is when it matters.
+  - id: q4
+    type: mcq
+    concept: qr.fama_macbeth
+    prompt: "In a Fama-MacBeth regression of next month's returns on the signal, size, value and quality, what does the signal's average coefficient measure?"
+    options:
+      - "The signal's correlation with returns"
+      - "The return per unit of signal with size, value and quality held fixed, averaged over months; its standard error comes from how much that monthly coefficient varies across months"
+      - "The share of returns the signal explains"
+      - "The signal's alpha against the market"
+    answer: 1
+    explain: >-
+      Each month's cross-sectional regression is a partial effect (B4.7). Averaging over months and using the
+      month-to-month variation for the standard error is Fama and MacBeth's idea: it is robust to the strong correlation
+      between companies within a month, which a single pooled regression would ignore.
+  - id: q5
+    type: mcq
+    concept: qr.factor_spanning
+    prompt: "A new factor regressed on the firm's factor library has an intercept indistinguishable from zero. What does that mean?"
+    options:
+      - "That the new factor earns nothing"
+      - "That the library spans it: a portfolio of existing factors delivered the same average return, so the new factor adds nothing an investor could not already get, even if its own average return is positive"
+      - "That the regression has failed"
+      - "That the factors are uncorrelated"
+    answer: 1
+    explain: >-
+      A new factor can earn a premium and still be redundant. The spanning test asks whether its mean return is explained
+      by its exposures to factors the firm already has; the intercept is what is left. With a wide interval around it,
+      the honest statement is that the record cannot show it is new.
+  - id: q6
+    type: mcq
+    concept: qr.signal_decay
+    prompt: "Eleanor's signal has an IC of about 0.010 at one month, 0.003 at six and -0.006 at twelve. What does that suggest?"
+    options:
+      - "That it should be traded every day"
+      - "That whatever it captures plays out over a few months and then partly reverses: consistent with a reversal story (families buy after falls, and the correction runs its course) rather than a lasting founder premium"
+      - "That the twelve-month IC proves founders destroy value"
+      - "That decay is a sign of look-ahead"
+    answer: 1
+    explain: >-
+      Decay tells you the horizon over which a signal's information is used up, and the shape is evidence about its
+      mechanism. A premium for owner-operators would not be expected to flip sign at a year; a reversal would.
+
+explore:
+  datasets: [lessons/C8/signal_panel.parquet]
+  intro: |
+    **Evaluating one signal several ways.** `signal_panel.parquet` is the research panel with the founder data in force
+    and two signals: `score` (the founder score of C8.3) and `signal` (Eleanor's: the same score among profitable family
+    companies). `factors_monthly.csv` is the firm's factor library. The playground computes the monthly ICs and their
+    summary. Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `ic_score`: the mean monthly IC of the plain founder `score`, for comparison with `signal`."
+      insight: >-
+        About 0.0058, against 0.0098. Leaving out loss-makers raised the IC by two thirds. A filter on profits is a
+        quality tilt: the question for this lesson is whether the remaining IC is founders or quality.
+    - id: e2
+      prompt: "Create `ic_6`: the mean IC of `signal` at a six-month horizon, using `ic_at(panel, \"signal\", 6)`."
+      insight: >-
+        About 0.003: most of the information is used within three months, and at twelve months the IC turns negative.
+        A short-lived signal fits a reversal better than a lasting premium for owner-operators.
+    - id: e3
+      prompt: "Neutralise `signal` against size alone (`np.log(mcap)`, z-scored on each date) and create `ic_size_neutral`, the mean IC of the residual."
+      insight: >-
+        About 0.0035, against 0.0098: the signal's correlation with size is about -0.34, so most of what it ranks is how
+        small a company is. With value and quality held fixed as well (on the 56 months that have them) the IC is about
+        0.004, with a t of 0.7.
+    - id: e4
+      prompt: "Create `corr_value`: the mean over dates of the Spearman correlation between `signal` and `bm`, and `corr_quality` for `roe`."
+      insight: >-
+        Both are small on their own (about 0.08 and -0.04), and still neutralising against them matters: correlation
+        with each control separately understates what the controls explain together, and in this market value earns a
+        large premium, so even a small value tilt carries return.
+
+capability:
+  id: signal_evaluation
+  name: Signal evaluation
+  description: >-
+    The firm evaluates any signal the same way: information coefficients with robust t-statistics, decay, turnover,
+    Fama-MacBeth regressions and neutralisation against size, value and quality, and a spanning test of the signal built
+    as a factor against the firm's library.
+
+debrief:
+  - who: eleanor
+    text: "So the founder signal is mostly a small, cheap, profitable company in a founder's clothes. Held fixed, the rest is a t of nought point seven."
+  - who: tobias
+    text: "Which is not proof that founders do not matter. It is proof that sixty-five months of this data cannot tell them from what we already own."
+  - who: eleanor
+    text: "That is a sentence I can say to clients. Write it down, with the interval."

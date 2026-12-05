@@ -1,0 +1,111 @@
+id: C8.8.master
+title: "Assessment: does momentum travel?"
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/market/index.csv, v1/environments/bear_prices.parquet, v1/environments/calm_bull_prices.parquet, v1/environments/high_volatility_prices.parquet, v1/environments/regime_change_prices.parquet, v1/environments/rate_shock_prices.parquet, v1/environments/liquidity_crisis_prices.parquet, v1/environments/regime_change_market.csv]
+type: research
+brief_mode: open
+npc: eleanor
+limits: {check_s: 5}
+concepts: [qr.momentum_crashes, qr.time_series_momentum]
+revisits: [port.momentum_factor, qr.backtest_metrics, qr.look_ahead_bias, qr.autocorrelation]
+brief: |
+  On the sixty shares, 6-1 momentum earned 16.5% a year. Eleanor distrusts it, and asks two questions: would it have
+  worked in a different history of the same market, and when is it most exposed to a crash? Your workspace has the
+  sixty shares (`prices.csv`, `fx_rates.csv`, `securities.csv`), the firm's index (`index.csv`, `level`, in US
+  dollars), the six alternative histories in `v1/environments` (`<name>_prices.parquet`: `date`, `ticker`, `close` in
+  the listing currency; convert with the same `fx_rates.csv`), and `regime_change_market.csv` (that history's index).
+  Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`momentum_spread(prices, lookback=6, skip=1, n=12)`**: `prices` are daily closes in US dollars (rows dates,
+  > columns tickers). Keep the last close of each month; at each month end with every score present, score each share
+  > $P_{k-\text{skip}} / P_{k-\text{lookback}} - 1$ on the month-end closes; hold the top `n` minus the bottom `n` by
+  > `rank(method="first")`, equal weights, over the next month. Return the monthly spread returns in a Series indexed
+  > by the month end at which each is earned.
+  >
+  > **`beta_gap(prices, market, lookback=6, skip=1, n=12, window=126)`**: `market` is a Series of index levels on the
+  > same dates. At each month end with every score present and at least `window` daily returns before it, each share's
+  > **beta** is the sample covariance of its daily simple returns with the market's over the `window` days ending that
+  > day, over the sample variance of the market's. Return a Series indexed by those month ends: the mean beta of the
+  > top `n` minus that of the bottom `n`. The checks cut both inputs at several dates.
+  >
+  > Neither may change what it is given. Then `FINDINGS`:
+  >
+  > - `"annual"`, `"t"`: 12 times the mean of the sixty shares' 6-1 spread and its t (`ddof=1`); `"max_drawdown"`: of
+  >   the growth of one unit invested in the spread; `"worst_month"`;
+  > - `"env_annual_min"`, `"env_annual_max"`, `"env_negative"`: the same rule's annual figure on each of the six
+  >   environments, the lowest, the highest and how many are below zero;
+  > - `"beta_gap_corr"`: on the sixty shares, the correlation between each month end's beta gap and the index's return
+  >   over the six month ends up to that date ($L_t / L_{t-6} - 1$ on month-end levels); `"beta_gap_after_falls"`: the
+  >   mean beta gap at the month ends where that return was negative;
+  > - `"evidence_of_momentum"`: whether this is evidence of a momentum premium in this market;
+  > - `"explanation"`: for the investment committee.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Evidence** and **Limitations** (30 words each at
+  > least), stating the annual figure on the sixty shares, the lowest and highest on the environments, and the beta
+  > gap's correlation. E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your sentences are
+  checked only for being there.
+acceptance:
+  - "Sixty shares: about 0.165 a year, t 2.02, worst month -0.050, maximum drawdown -0.070, over 29 months"
+  - "Six other histories: from about -0.081 to +0.164 a year, negative in four"
+  - "The beta gap correlates about 0.66 with the market's past six months and averages about -0.07 after falls; no beta uses a later price"
+  - "The verdict follows from the evidence; `report.md` states the four figures beside its Limitations"
+hints:
+  - "A t of 2 on one history asks two questions: how many versions were tried, and what the same rule does on histories that share everything with this one except the path. Then ask what the portfolio is exposed to on the day a fall turns into a rebound."
+  - "The spread is the Implement challenge's cross-sectional momentum on month-end closes taken from daily prices. For the betas, pandas' `rolling(window).cov(market_returns)` on the daily returns, divided by `market_returns.rolling(window).var()`, gives every share's trailing beta on every day; read them at the month ends."
+  - "Convert each environment with the same exchange rates, run the same function on it and keep 12 times the mean. Month-end index levels by year and month, then `level / level.shift(6) - 1` at the beta gap's dates; `np.corrcoef` for the correlation."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.time_series_momentum
+    prompt: "What should Eleanor tell the investment committee about momentum on the sixty shares?"
+    options:
+      - "That it earned 16.5% a year with a t of 2.0, so it is a significant premium the firm should harvest"
+      - "That the 16.5% comes from one path of 29 months, from one of three lookbacks tried (3-1 lost money, 12-1 had a t of 0.85), and that the same rule on six other histories of the same market, built with no momentum mechanism, ranged from a loss of 8% to a gain of 16% and lost in four. The record is consistent with luck"
+      - "That momentum does not exist"
+      - "That the environments prove momentum fails"
+    answer: 1
+    explain: >-
+      A result that disappears when the lookback or the history changes is a property of the sample, not the market.
+      The environments share the companies and their risks; they differ only in the path, which is exactly what a real
+      premium should survive.
+  - id: u2
+    type: mcq
+    concept: qr.momentum_crashes
+    prompt: >-
+      After the market has fallen, the winners' average beta is below the losers'. Why does that matter, even though no
+      crash happened in these 29 months?
+    options:
+      - "It does not matter: betas are noisy"
+      - "It means a winners-minus-losers portfolio is short the market after a fall, so a sharp rebound, when the beaten-down high-beta losers recover fastest, hits it all at once. The exposure is visible before the crash; its absence from one short record says nothing about whether the rebound will come"
+      - "It shows that momentum is a hedge against crashes"
+      - "It means the betas were estimated with look-ahead"
+    answer: 1
+    explain: >-
+      Crash risk is a property of the position, readable in advance; the crash itself is an event that a short sample may
+      or may not contain. Judging a strategy's tail by the worst month of a short record mistakes luck for safety.
+  - id: u3
+    type: mcq
+    concept: port.momentum_factor
+    prompt: >-
+      In the screening universe 12-1 momentum lost 15.5% a year with a t of -5.0; on the sixty shares 6-1 momentum gained
+      16.5% with a t of 2.0. What do the two results together show?
+    options:
+      - "That momentum works in large companies and fails in small ones"
+      - "That each market does what it was built to do: the screening universe reverts towards fundamentals by construction, so momentum must lose there, and the sixty shares have no mechanism either way, so a gain there is noise. Neither is evidence about real markets, and a firm that looked at only one would draw the wrong conclusion with confidence"
+      - "That the two markets must contain errors"
+      - "That the average of the two, about zero, is the true momentum premium"
+    answer: 1
+    explain: >-
+      A strong t in one dataset is a statement about that dataset's process. Knowing how the data were made, as the
+      manifests say, is what lets the firm read these results correctly; with real data nobody hands over the manifest,
+      which is why out-of-sample and cross-market tests matter.
+debrief: >-
+  Eleanor has both answers. On the sixty shares 6-1 momentum earned 16.5% a year (t 2.02) over 29 months, worst month
+  -5.0%, maximum drawdown -7.0%. On six other histories of the same market, built with no momentum, the same rule ranged
+  from -8.1% to +16.4% a year and lost in four: the firm's result is one draw. And the exposure that causes crashes was
+  there all along: the winners' beta minus the losers' moved with the market's past six months (correlation 0.66) and
+  was negative after falls. Your functions matched the firm's on markets you had never seen, and your betas never used
+  a later price. Momentum stays out of the model portfolios on evidence, not principle.

@@ -1,0 +1,155 @@
+id: C6.5
+title: Expected Shortfall and tail risk
+npc: ingrid
+location: risk
+estimated_minutes: 95
+
+ticket:
+  subject: Four months in twelve, and how bad they were
+  summary: >-
+    Replayed through a market that turned, the firm's monthly VaR said one month in twenty and delivered four in twelve,
+    and nobody had asked how deep those months went. Ingrid wants the measure that answers that, and a test that would
+    have caught the model.
+  dialog:
+    - who: ingrid
+      text: "I ran our monthly VaR through the regime-change history. Six per cent, one month in twenty, it said."
+    - who: player
+      text: "And?"
+    - who: ingrid
+      text: "Four months in twelve went through it. Fifteen per cent, thirteen, eleven, fourteen. VaR told us where the cliff edge was and nothing about the drop."
+    - who: ingrid
+      text: "I want the average of the drop, a test that says when a model has failed, and an explanation for the partners of why VaR can make two safe positions look dangerous together."
+    - who: ingrid
+      text: "Our definitions are in the C6 sheet. Expected Shortfall, Kupiec, Christoffersen. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: risk.expected_shortfall
+    prompt: "Eleven returns, and the C6 sheet's sample rule at 75% confidence. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      r = np.array([-0.05, -0.03, -0.02, 0.00, 0.01, 0.01, 0.02, 0.02, 0.03, 0.04, 0.05])
+      q = np.quantile(r, 0.25)
+      print(round(float(-r[r <= q].mean()), 4))
+    answer: "0.0333"
+    explain: >-
+      The 25% quantile sits at position 2.5 of the sorted returns, halfway between -0.02 and 0.00: -0.01, so VaR is 1%.
+      The returns at or below it are -0.05, -0.03 and -0.02, whose average loss, 3.33%, is the Expected Shortfall. VaR
+      marks the edge of the tail; ES is the average depth of what lies beyond it.
+  - id: q2
+    type: numeric
+    concept: risk.var_backtesting
+    prompt: >-
+      A 95% monthly VaR is exceeded in 3 of 12 months. Under a correct model, what is the probability of 3 or more
+      exceedances (the one-sided p-value for "too many")? Give a decimal to three places.
+    answer: 0.020
+    tolerance: 0.0005
+    explain: >-
+      X is binomial with n = 12 and p = 0.05; P(X >= 3) = 1 - P(X <= 2) = 1 - (0.540 + 0.341 + 0.099) = 0.020,
+      `scipy.stats.binom.sf(2, 12, 0.05)`. Three in twelve would already reject at 5%; four gives 0.0022. Using sf(3, ...)
+      computes P(X >= 4) and is the usual slip.
+  - id: q3
+    type: mcq
+    concept: risk.coherence
+    prompt: >-
+      Two independent notes each lose 60% with probability 0.04 and otherwise gain their coupon. Each one's 95% VaR is a
+      gain, yet the pair's 95% VaR is a loss of EUR 550,000. What has gone wrong?
+    options:
+      - "A calculation error: risks cannot grow when positions are combined"
+      - "Nothing is wrong with the arithmetic: VaR looks only at the quantile, each note's loss hides beyond its 5% threshold, and together the chance of at least one loss (7.8%) crosses it. VaR is not subadditive; Expected Shortfall, which averages the whole tail, is"
+      - "The notes are correlated"
+      - "95% is too low a confidence for notes"
+    answer: 1
+    explain: >-
+      A coherent measure never rewards splitting a portfolio. VaR can: report the notes separately and each looks
+      riskless. ES gives each EUR 470,000 and the pair EUR 570,800, less than the sum.
+  - id: q4
+    type: mcq
+    concept: risk.expected_shortfall
+    prompt: "The index's 1-day 99% VaR is 2.65% and its ES 3.72%. Which sentence is right?"
+    options:
+      - "On the worst 1% of days, the index lost 3.72% on average; 2.65% is where those days begin"
+      - "The index loses 3.72% on 1% of days"
+      - "ES is VaR plus a safety margin of 40%"
+      - "The index can never lose more than 3.72% in a day"
+    answer: 0
+    explain: >-
+      ES is a conditional expectation: the average loss given that the loss is in the worst 1%. It is still not a worst
+      case; the worst day in the record lost more than either.
+  - id: q5
+    type: mcq
+    concept: stat.p_values
+    prompt: >-
+      The index's 95% historical VaR has 30 exceedances in 532 days and a Kupiec p-value of 0.51. A colleague writes "the
+      model is validated". What is wrong with that?
+    options:
+      - "Nothing: p = 0.51 is far above 0.05"
+      - "Failing to reject is not acceptance: the count is consistent with 5%, but 7 of the 30 came the day after another, and Christoffersen's test rejects independence at p = 0.0007; a backtest of a few hundred days also has little power against a modestly wrong model"
+      - "The test should have used 99%"
+      - "Kupiec's test is only valid for monthly data"
+    answer: 1
+    explain: >-
+      A test answers its own question. Kupiec asks about the rate; it is blind to when the exceedances happen. Clustered
+      exceedances mean the model is too slow in exactly the spells when clients lose most.
+  - id: q6
+    type: numeric
+    concept: risk.expected_shortfall
+    prompt: >-
+      Daily returns are normal with mean zero and standard deviation 1%. What is the 1-day 99% Expected Shortfall, as a
+      decimal to four places?
+    answer: 0.0267
+    tolerance: 0.0001
+    explain: >-
+      ES = sigma x phi(z) / alpha = 0.01 x phi(2.326) / 0.01 = 0.0267, against a VaR of 0.0233. For a normal the ratio is
+      fixed, 1.15 at 99%; in fat-tailed data it is larger, 1.40 for the index.
+
+explore:
+  intro: |
+    **Backtesting the index, and two notes.** The playground backtests a 95% daily VaR of the universe index over its
+    last 532 days, counting exceedances, Kupiec's p-value and exceedances that came the day after another; then it
+    computes the 95% VaR of one structured note and of two independent ones together.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `confidence = 0.99` and run again."
+      insight: >-
+        8 exceedances in 532 days, 1.5% against a promised 1%: Kupiec p = 0.28, not enough evidence to reject. At 99%
+        a backtest has very few events to count, which is why a few hundred days can rarely prove a 99% model wrong
+        unless it is badly wrong.
+    - id: e2
+      prompt: "Back at 95%, set `model = \"ewma\"` and run again."
+      insight: >-
+        22 exceedances (4.1%), Kupiec p = 0.35, and only 2 the day after another, against 7 for the historical model.
+        Both get the count about right; the EWMA model spreads its failures out, because it raises its VaR as soon as
+        volatility rises. (At 99% the EWMA model has 11 exceedances and fails Kupiec, p = 0.03: its normal tails are
+        too thin. No model wins on every test.)
+    - id: e3
+      prompt: "Create `es_99`: the index's 1-day 99% Expected Shortfall over all 782 returns, by the C6 sheet's rule."
+      insight: >-
+        0.0372: the 8 worst days lost 3.72% on average, 40% more than the 2.65% VaR. A normal model would put ES only 15%
+        above VaR. Fat tails live beyond the VaR point, where VaR does not look.
+    - id: e4
+      prompt: "Set `p_default = 0.06` and run again."
+      insight: >-
+        Now each note's 95% VaR is a loss of EUR 600,000, and the pair's, 550,000, is less than the sum. VaR fails
+        subadditivity only when a rare loss hides beyond the threshold alone and crosses it in combination: exactly the
+        kind of risk a limit set in VaR can be gamed with.
+
+capability:
+  id: tail_risk_backtest
+  name: Tail risk and VaR backtesting
+  description: >-
+    Expected Shortfall beside every VaR, the case for coherent risk measures, and exceedance tests (exact binomial,
+    Kupiec and Christoffersen) that say when a VaR model has failed.
+
+debrief:
+  - who: ingrid
+    text: "Thirteen point four per cent on average in the months that went through a nine point six per cent VaR. That is the sentence the partners needed."
+  - who: ingrid
+    text: "Counted from the month the market turned, the binomial test would have flagged the model after the second bad month, not the fourth."
+  - who: ingrid
+    text: "From now on the pack shows ES beside VaR, and every model's exceedance record beside both."

@@ -1,0 +1,69 @@
+id: B5.2.implement
+title: Three estimators with honest standard errors
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [stat.monte_carlo_design, stat.variance_reduction]
+revisits: [prob.monte_carlo_error, prob.lln, se.unit_tests, se.reproducibility]
+limits: {check_s: 6}
+brief: |
+  Before any shortcut goes near the overnight run, Ingrid wants it tested on a problem with a known answer: Camille's
+  upside note, which pays a client $\max(G - 1, 0)$ on a one-year growth factor $G = e^{0.05 + 0.18 Z}$, $Z$ standard
+  normal, and is worth exactly 0.11333.
+
+  > Each function below takes `payoff`, a function of a NumPy array of standard normals that returns the payoffs
+  > element by element, and `rng`, a `np.random.Generator`, last. Draw every standard normal from `rng`.
+  >
+  > **`plain_estimate(payoff, n, rng)`**: the average payoff of n standard normals. Return `(estimate, se)`, with the
+  > standard error from the sample standard deviation (ddof=1).
+  >
+  > **`antithetic_estimate(payoff, n_pairs, rng)`**: draw n_pairs standard normals $z$ and average `payoff(z)` with
+  > `payoff(-z)`. Return `(estimate, se)`, the standard error correct for these pairs.
+  >
+  > **`control_variate_estimate(payoff, control, control_mean, n, rng)`**: `control` is a function of the same draws
+  > whose mean `control_mean` is known exactly. Estimate the optimal coefficient $\gamma$ from the draws, adjust each
+  > payoff by $-\gamma(G - \mathbb{E}[G])$, and return `(estimate, se, gamma)`.
+  >
+  > **Tests**: at least two `test_` functions of your own that pin the estimators down on cases you can work out
+  > exactly. I will run them against your functions and against faulty versions: one that takes the antithetic
+  > standard error over all 2n payoffs as if they were independent, and one that adds the control-variate adjustment
+  > instead of subtracting it. I.S.
+
+  Then price the note three ways at equal cost (200,000 plain payoffs, 100,000 antithetic pairs, 200,000 draws with
+  the growth factor $G$ as the control, whose mean is $e^{0.05 + 0.18^2/2}$) and print each estimate, its standard
+  error, and its variance ratio against plain sampling.
+acceptance:
+  - "Every estimate lands within a few standard errors of 0.11333, and every standard error agrees with the exact one at that sample size"
+  - "At equal cost the antithetic pairs cut the variance by a factor of about 2.4 and the control variate by about 8"
+  - "A downside payoff gets a negative gamma; a payoff exactly linear in the control is priced exactly"
+  - "Your tests pass on correct estimators and catch both faulty versions"
+hints:
+  - "Each estimator is an average of something independent from draw to draw: a payoff, a pair's average, or an adjusted payoff. Its standard error is the spread of those things over the square root of how many there are. For the tests: in which cases is the right answer exact, so that a faulty version cannot hide behind sampling noise?"
+  - "`rng.standard_normal(n)` draws the normals. Pair averages are `(payoff(z) + payoff(-z)) / 2`. The coefficient is `np.cov(y, g)[0, 1] / np.var(g, ddof=1)`. A payoff linear in z, such as `2 + 3 z`, makes every antithetic pair average exactly 2; a payoff exactly `3 + 2 G` makes the control-variate estimate exactly `3 + 2 E[G]`."
+  - "`plain_estimate`: `values = payoff(rng.standard_normal(n))`, then the mean and `values.std(ddof=1) / np.sqrt(n)`. `antithetic_estimate`: the same over the `n_pairs` pair averages. `control_variate_estimate`: `y, g = payoff(z), control(z)`; gamma as above; `adjusted = y - gamma * (g - control_mean)`; its mean and standard error, and gamma. Tests: assert the linear payoff's antithetic estimate is 2 with a standard error of 0, and the exact relationship's control-variate estimate is 3 + 2 E[G] with gamma 2."
+  - |
+    ```
+    antithetic_estimate(payoff, n_pairs, rng):
+        z = n_pairs standard normals from rng
+        averages = (payoff(z) + payoff(-z)) / 2
+        give back mean of averages, sd(averages, ddof=1) / sqrt(n_pairs)
+
+    test_linear_payoff():
+        estimate, se = antithetic_estimate(z -> 2 + 3 z, 1000, a seeded rng)
+        assert estimate is 2 and se is 0, to rounding error
+    ```
+  - |
+    ```python
+    def control_variate_estimate(payoff, control, control_mean, n, rng):
+        z = rng.standard_normal(n)
+        y, g = payoff(z), control(z)
+        gamma = np.cov(y, g)[0, 1] / np.var(g, ddof=1)
+        adjusted = y - gamma * (g - control_mean)
+        ...
+    ```
+debrief: >-
+  Three estimators of the same number, each landing within its own standard error of the exact 0.11333. At equal cost
+  the antithetic pairs are worth 2.4 times as many plain paths and the control variate 8 times, because the growth
+  factor carries 94% of the payoff's correlation. Your tests are the part that will outlast the note: they pin each
+  estimator to a case where the answer is exact, which is the only place a wrong standard error cannot hide behind
+  sampling noise.

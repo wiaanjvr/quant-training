@@ -1,0 +1,98 @@
+id: C5.7.master
+title: "Assessment: the plan on a crisis day"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.tax_aware, opt.cost_aware_objective, opt.turnover_constraint]
+revisits: [fin.liquidity, fin.bid_ask_spread, fin.trading_costs, opt.bounds_constraints, opt.linear_constraints]
+datasets: [v1/market/prices.csv]
+limits: {check_s: 40, run_s: 40, cpu_s: 120, wall_s: 150}
+brief: |
+  The Chen-Whitfield Family's discretionary account (USD 24.0 million, 36 lots) is next. Ingrid wants to know what its
+  plan looks like if the rebalance has to happen on a day like the liquidity crisis's bear phase: spreads at
+  `crisis_spread_bps` and volumes at `crisis_volume` in `cost_model.csv`. The desk never trades more of a share in a day
+  than 20% of its daily volume (C1.3), and today one of the family's holdings is far above the 10% cap. Base currency
+  USD; the 24 USD-listed shares; the committee's target; the firm's tax rule at 20%; $\delta = 4$, $H = 1$. Naledi's
+  note:
+
+  > **`liquidity_plan(lots, prices, target, cov, delta, costs, tax_rate, max_trade, cap=1.0, horizon=1.0)`**: as the
+  > Apply challenge's `tax_aware_plan`, with two more rules. `max_trade` is a Series giving, for every ticker in `cov`,
+  > the most that may be bought or sold of that share today, in the account's currency. `cap` is either one number for
+  > every share or a Series of caps by ticker. Return the same dict (`"weights"`, `"sales"`, `"tax"`, `"cost"`); every
+  > rule met to within 0.0002 of the account (the trade limits to within 0.0002 × $V$), and an objective no more than
+  > 5e-6 below the best plan's. If no plan meets every rule, raise `ValueError` with a message that begins
+  > `"infeasible"`. Change nothing you are given.
+  >
+  > Then `FINDINGS` for the Chen-Whitfields (`lots_chen_whitfield.csv`, the last close in `prices.csv`), with each
+  > day's limit 20% of that day's volume times today's price:
+  > - `"normal_turnover"` and `"normal_tax"`: the plan at normal spreads and normal volumes, `cap=0.10`;
+  > - `"crisis_feasible"`: whether a plan exists at crisis spreads and crisis volumes with `cap=0.10`;
+  > - `"days_to_cap"`: at the crisis limit, how many days of selling it takes to bring every share down to the cap;
+  > - `"crisis_turnover"`, `"crisis_tax"` and `"crisis_tracking"`: the first crisis day's plan, with every share's cap
+  >   raised, where it cannot be met today, to the lowest weight that share can reach today, and 0.10 otherwise;
+  > - `"advice"`: two or three sentences for Ingrid and the family.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Plans are feasible and optimal with trade limits and per-share caps, and a mandate that cannot be met in a day raises ValueError"
+  - "A normal day: turnover about 0.52, tax about USD 33,400"
+  - "A crisis day cannot restore the cap: ALD needs two days; the first day's plan turns over about 0.37 and leaves the tracking utility about -1.06%"
+hints:
+  - "A trade limit caps how far each weight can move today, in either direction. Which constraint on the buy and sale variables says that, and what does the problem look like when a share must fall further than its limit allows?"
+  - "In weights, the limit is max_trade / V: buy_i <= limit_i and the sum of share i's lot sales <= limit_i. A per-share cap is the vector `cap.reindex(index)` in place of a number. When the solver reports the problem infeasible, raise. The day-one caps are max(0.10, w0_i - limit_i / V)."
+  - "days_to_cap: for each share above the cap, ceil((w0_i - 0.10) x V / limit_i) at the crisis limit; the largest of them. Compare the normal and crisis plans on turnover, tax and the tracking utility left: the crisis plan trades less and pays more per trade, and the tax barely changes because the cap forces the same sale."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fin.liquidity
+    prompt: >-
+      On a crisis day the plan cannot bring ALD under the 10% cap: selling the excess would take 104% of what the desk
+      will trade in a day. What should the firm do?
+    options:
+      - "Sell the whole excess today, whatever the participation"
+      - "Treat the mandate breach as a plan over two days: sell what the desk's 20% participation allows today, report the remaining breach and its timetable to the family, and finish tomorrow; selling a whole day's volume and more into a thin market would cost far more than proportional spreads suggest"
+      - "Ignore the cap until the crisis is over"
+      - "Raise the cap permanently to 10.2%"
+    answer: 1
+    explain: >-
+      A participation limit exists because impact grows faster than the trade (C1.3's square root). The model's costs
+      are proportional, so they understate what forcing the sale would cost. The breach is real but temporary and
+      explained; a permanent change to the mandate would be the trustees' decision, not the desk's.
+  - id: u2
+    type: mcq
+    concept: opt.cost_aware_objective
+    prompt: >-
+      The crisis plan pays about the same tax as the normal plan but trades far less and leaves more of the tracking gap
+      open. Why?
+    options:
+      - "Because tax is higher in a crisis"
+      - "Because the tax is mostly the price of the forced sale of ALD, which both plans make; what the crisis removes is the optional trading towards the target, which wider spreads and lower volume limits make dearer and smaller. The plan postpones what it can postpone"
+      - "Because the optimiser failed"
+      - "Because the crisis lowers prices, and with them the gains"
+    answer: 1
+    explain: >-
+      The cap's sale is not optional and carries most of the tax in both plans. Everything else is a trade-off between
+      the tracking gain and its cost: wider spreads widen every no-trade zone, and the participation limits stop the
+      largest moves outright.
+  - id: u3
+    type: mcq
+    concept: opt.tax_aware
+    prompt: "The plan's figures come from a cost table, a tax rule and the committee's target. What should the note to the family say?"
+    options:
+      - "That the plan is optimal, so the family should accept it"
+      - "That the plan is the best trade-off under stated assumptions: proportional costs from the desk's spread table (no market impact), the firm's simplified tax rule (losses earn no credit), a one-year horizon and the committee's target, which is itself a model's answer. Change any of them and the plan changes; the cap restoration is the only part the mandate requires"
+      - "That the crisis will cost the family 1.06%"
+      - "That the tax figure is exact"
+    answer: 1
+    explain: >-
+      An optimiser's plan is exactly as good as its inputs. Naming them, and saying which parts of the plan are required
+      by the mandate and which are judgements, is what lets the family and Ingrid question the right things.
+debrief: >-
+  On a normal day the Chen-Whitfields' plan turns over 0.52 and pays about USD 33,400 of tax. On a crisis day no plan
+  can restore the 10% cap: ALD's excess is 104% of what the desk will sell in a day, so it takes two days, and the
+  honest output says so. The first day's plan sells what it can of ALD and trades less elsewhere, at two to three times
+  the cost per trade: it pays about the same tax, because the forced sale carries it, and leaves the tracking utility at
+  -1.06% instead of -0.78%. Every figure rests on proportional costs, the firm's simplified tax rule and the committee's target.

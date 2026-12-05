@@ -1,0 +1,113 @@
+id: C6.6.master
+title: "Assessment: the attribution engine and Naledi's switch"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [risk.factor_risk_model, risk.risk_decomposition, risk.marginal_contribution]
+revisits: [port.factor_models, port.beta_estimation, la.matrix_multiplication]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/fund_prices.csv,
+           v1/environments/rate_shock_prices.parquet, v1/environments/rate_shock_market.csv]
+limits: {check_s: 8}
+brief: |
+  Every client's risk report will now say where its risk comes from, and Naledi has a trade she wants judged before
+  the Reyes-Montoya family (base currency US dollars) sees it. Ingrid wants the engine:
+
+  > How you build it is yours. I will run it on other books, with other factors, on markets that never happened, and
+  > compare every number with my own.
+  >
+  > **`risk_report(weights, returns, factors)`**: `weights` a Series by holding (any order, some may be negative, a
+  > holding without a weight weighs nothing); `returns` a DataFrame of daily returns in the base currency (dates by
+  > holdings); `factors` a DataFrame of daily factor returns, with whatever factors I give you. Everything is measured
+  > on the dates where every holding and every factor has a value, annualised ×252, by the C6 sheet's section 11.
+  > Return a dict:
+  > - `"volatility"`: from the sample covariance; `"model_volatility"`: from the factor model;
+  > - `"holdings"`: a DataFrame indexed like `returns`' columns with columns `marginal`, `component` and `share`,
+  >   from the sample covariance;
+  > - `"factors"`: a Series of the model's components, the factors in order and then `"specific"`;
+  > - `"exposures"`: a Series of the portfolio's loading on each factor.
+  >
+  > **`switch(weights, returns, sell, buy, amount)`**: move `amount` of weight from holding `sell` to holding `buy` (which
+  > may not be held yet). Using the sample covariance of `returns` on the dates where every holding has a return, return
+  > a dict: `"predicted"`, the first-order change in volatility from the marginal contributions, and `"actual"`, the
+  > recomputed volatility minus the old one.
+  >
+  > Change nothing you are given.
+  >
+  > Naledi proposes to move **all** of Corran Apparel (CRA) and Halcyon Data (HLD) into SGBE. For the family, with C4's
+  > factors `EQUITY`, `BOND` and `GOLD`, give me `FINDINGS`: `"predicted_change"` and `"actual_change"` (the whole
+  > switch, both sales together), `"new_volatility"`, `"new_market_share"` (the share of the model's variance from `EQUITY`
+  > after the switch), and `"first_to_sell"`: the holding whose sale into SGBE, a little at a time, cuts volatility the
+  > most.
+  >
+  > And have your code write the note for Naledi to `report.md`, with sections headed **Method**, **Results** and
+  > **Limitations** (at least 15 words each). Results must state the volatility before and after the switch as your code
+  > computed them; Limitations must say what the attribution does not capture.
+  >
+  > I.S.
+
+  `reyes_montoya_positions.csv` and `asset_factors_daily.csv` are the files you used in the last challenge. This is an
+  independent assessment. Hints stop at level 3 and there is no solution to reveal. The report's prose is checked only
+  for being there; its figures are checked against your analysis.
+acceptance:
+  - "The family's attribution reproduces the last challenge: 11.70% sample, 11.60% model, `EQUITY` 88.1% of the model's variance"
+  - "Other books (with a short hedge), other factors and a market that never happened give the reference figures"
+  - "Naledi's switch: predicted about -3.26 points, actually -2.92, to about 8.79%; `EQUITY` about 89.9% of the model's variance afterwards"
+  - "`report.md` has Method, Results and Limitations and states the volatility before and after"
+hints:
+  - "Two different covariance matrices sit behind the report, and each split must add up to its own volatility. Which dates does everything use, and what does a weight of zero for a holding you are asked to buy mean for the marginal contribution?"
+  - "Join returns and factors on common dates first; the sample covariance and the regressions both use those rows. The switch is a change vector: minus the amount at `sell`, plus it at `buy`; predicted = marginal contributions times that vector, summed; actual = sqrt(w' S w) after minus before."
+  - "The holding to sell first is the one whose marginal contribution exceeds SGBE's by the most. Write the report with f-strings from the computed dict, so that no figure can disagree with the analysis."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.marginal_contribution
+    prompt: >-
+      MWEI carries the largest share of the family's risk, 19.7%. Naledi suggests selling MWEI first to bring the risk
+      down. What does the attribution say?
+    options:
+      - "Agree: the largest contributor is always the first to sell"
+      - "Per dollar sold, Halcyon cuts the most: its marginal contribution (0.262) is the highest, MWEI's (0.150) is lower. MWEI's component is large because its weight is large; it is also the cheapest and most diversified way to hold the market, so selling it first would cut less risk and remove the family's best equity holding"
+      - "Sell SGBE first, because it is the largest holding"
+      - "Nothing can be said without a factor model"
+    answer: 1
+    explain: >-
+      Component contributions describe where risk sits; marginal contributions describe what a trade does. The question
+      "what should I sell to reduce risk?" is a marginal question, and the answer differs from "what carries the most
+      risk?" whenever weights differ.
+  - id: u2
+    type: mcq
+    concept: risk.risk_decomposition
+    prompt: >-
+      After the switch the family's volatility is about 8.8% a year. The family asks whether that means their portfolio
+      "can now only move about 9% in a year". What is the honest reply?
+    options:
+      - "Yes: volatility is the most it can move"
+      - "No: 8.8% is the standard deviation of the new weights over three years that held one bear market, measured on all days; on the bear and high-volatility days alone the same weights ran at about 14.5%, two thirds above their average, losses beyond two standard deviations happen, and the equity market is still about nine tenths of the risk. The switch lowered the risk; it did not cap it"
+      - "Yes, because the bond fund now hedges the shares"
+      - "No: the switch increased the risk"
+    answer: 1
+    explain: >-
+      A volatility is a spread over a window, not a bound, and it is estimated on the past. The attribution says the risk is
+      lower and still mostly the market; it cannot say what the next sell-off will cost.
+  - id: u3
+    type: mcq
+    concept: risk.factor_risk_model
+    prompt: >-
+      The model's volatility, 11.60%, is within a tenth of a point of the sample's, 11.70%. A colleague concludes the
+      factor model is validated and can replace the sample covariance for every client. What is wrong with that?
+    options:
+      - "Nothing: the figures agree"
+      - "The agreement is partly by construction (each holding's variance is reproduced exactly) and measured on the very data the model was fitted to; it says nothing about another window, and the model ignores whatever its three factors do not name, such as currency, which for a sterling client holding dollar shares would be a large part of the risk"
+      - "The factor model is always worse than the sample covariance"
+      - "The two should agree exactly, so the model is wrong"
+    answer: 1
+    explain: >-
+      A clean in-sample fit is not a validated model. A risk model earns trust by forecasting risk out of sample, and by
+      naming the factors that matter for each client: an asset-class model sees no currency risk at all.
+debrief: >-
+  The engine reproduced the reference on the family's book, on a hedged book, and on a market that never happened with
+  factors it had never seen. For Naledi: moving Corran and Halcyon into SGBE cuts the family's volatility from 11.7% to
+  about 8.8%, 2.9 points, against the 3.3 the marginal contributions predicted, because a sixth of the portfolio is not a
+  small trade. The equity market's share rises to about 90%: the switch removed specific risk faster than market risk.
+  If the family wants to go step by step, Halcyon comes first. The note says what the attribution cannot see: risks the
+  factors do not name, a window that holds one bear market, and the difference between a volatility and a loss.

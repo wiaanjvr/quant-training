@@ -1,0 +1,142 @@
+id: C5.5
+title: Black-Litterman
+npc: eleanor
+location: portfolio
+estimated_minutes: 100
+
+ticket:
+  subject: Six views, tilted by conviction
+  summary: >-
+    Eleanor has strong fundamental views on six companies and none on the other fifty-four. She wants them blended
+    with what the market already implies, so that each view tilts the portfolio in proportion to her confidence in it
+    and nothing else moves.
+  dialog:
+    - who: eleanor
+      text: "I have read the accounts of six of our companies more carefully than anyone should. I have opinions."
+    - who: eleanor
+      text: "What I do not want is an optimiser that takes six opinions and rebuilds the whole portfolio around them, the way it did with Halberd."
+    - who: player
+      text: "Then start from what the market already implies, and let each view move it by as much as you are sure of it."
+    - who: eleanor
+      text: "Black and Litterman. Tobias swears by it and has never shown me why. Show me, and show me that a view I hold at half strength moves things half as far."
+    - who: eleanor
+      text: "The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: opt.implied_returns
+    prompt: >-
+      The market portfolio has a volatility of 16% a year and the firm assumes an equity risk premium of 5%. What risk
+      aversion makes the market portfolio optimal? Give a decimal to two places.
+    answer: 1.95
+    tolerance: 0.005
+    explain: >-
+      delta = ERP / sigma_m^2 = 0.05 / 0.0256 = 1.95. It is C5.1's delta: at this risk aversion the market portfolio is
+      the utility optimum, and the implied excess returns are delta Sigma w_mkt. With the firm's own market (16.2%
+      volatility) it is 1.91.
+  - id: q2
+    type: predict
+    concept: opt.view_confidence
+    prompt: "One asset, one absolute view held with confidence 0.5. What does this print? Type the output exactly."
+    code: |
+      tau, variance = 0.05, 0.04
+      pi, q, c = 0.04, 0.06, 0.5
+      prior_var = tau * variance
+      omega = (1 - c) / c * prior_var
+      mu = pi + prior_var / (prior_var + omega) * (q - pi)
+      print(round(mu, 4))
+    answer: "0.05"
+    explain: >-
+      With Omega = ((1 - c) / c) tau sigma^2, the weight on the view is tau sigma^2 / (tau sigma^2 + Omega) = c, so the
+      posterior moves c of the way from 0.04 to 0.06: half way, 0.05. That is what Idzorek's confidence means, and it is
+      why tau cancels.
+  - id: q3
+    type: mcq
+    concept: port.capm
+    prompt: "Why is reverse optimisation the same as C4.7's CAPM line?"
+    options:
+      - "It is not: reverse optimisation uses historical means"
+      - "pi_i = delta (Sigma w_mkt)_i = ERP (Sigma w_mkt)_i / sigma_m^2 = ERP x beta_i, with beta_i each share's covariance with the market over the market's variance: exactly E[r_i] - r_f = beta_i ERP"
+      - "Because both use the vendor beta"
+      - "Because both assume the market has no risk"
+    answer: 1
+    explain: >-
+      (Sigma w)_i is share i's covariance with the market portfolio, so dividing by the market variance gives its beta
+      against that portfolio. The beta here is against the constant-weight market of the sixty in USD, not the vendor's
+      model loading and not a regression on index.csv.
+  - id: q4
+    type: mcq
+    concept: opt.black_litterman
+    prompt: "Eleanor's views name six companies. Which weights change in the unconstrained Black-Litterman portfolio, and which expected returns?"
+    options:
+      - "Every weight and every expected return"
+      - "Only the six companies' weights change, by a combination of the rows of P, while every expected return moves through the shares' correlations with the six. Holding the other fifty-four at market weight is exactly what their unchanged implied returns justify"
+      - "Only the six companies' expected returns, and every weight"
+      - "Nothing, unless the views are held with full confidence"
+    answer: 1
+    explain: >-
+      w_BL - w_mkt = P' (tau / delta)(P tau Sigma P' + Omega)^-1 (Q - P pi): the tilt lives in the span of the view
+      portfolios. A correlated share's expected return rises or falls with the views, but in exactly the proportion that
+      leaves its weight where the market had it.
+  - id: q5
+    type: mcq
+    concept: opt.black_litterman
+    prompt: >-
+      Equilibrium expects BWS to beat QLN by 1.7% a year. Eleanor's view is that QLN will beat BWS by 3%. What does the
+      model read from that?
+    options:
+      - "A 3% tilt towards QLN"
+      - "A swing of 4.7 points against equilibrium: a view is measured against what the market already implies, not against zero, so even a modest-sounding view can be a large departure. Its effect is that swing, shrunk by the confidence"
+      - "Nothing, because relative views cancel"
+      - "A view on BWS only"
+    answer: 1
+    explain: >-
+      Q - P pi is what drives the tilt. A view that agrees with equilibrium changes nothing however confidently it is
+      held, and one that sounds bullish can be bearish relative to what the market already expects.
+
+explore:
+  intro: |
+    **Reverse optimisation and one view.** The playground computes the market weights, delta and the implied excess
+    returns of the sixty shares in USD, then applies one view (QLN beats BWS by 3% a year) with your `confidence` and
+    `tau`, and shows how the two shares' expected returns and weights move.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/market/fundamentals.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `confidence = 1.0` and run."
+      insight: >-
+        The view is held exactly: QLN's posterior excess return is now exactly 3 points above BWS's (6.88% against
+        3.88%), and 21.6 points of weight move from BWS to QLN. The precision form of the posterior would have divided
+        by zero here; the update form does not.
+    - id: e2
+      prompt: "Set `confidence = 0.2`."
+      insight: >-
+        4.3 points move instead of 21.6: one fifth, exactly, because for a single view the tilt is the confidence times
+        the full-confidence tilt. And the largest change in any other share's weight is still zero to the last digit.
+    - id: e3
+      prompt: "Back to `confidence = 0.6`: set `tau = 0.5`."
+      insight: >-
+        Nothing changes. Omega is built proportional to tau, so tau cancels from the posterior mean and the weights; it
+        matters only for the posterior's own uncertainty.
+    - id: e4
+      prompt: "Create `beta_eq_sbt`: Sable Therapeutics' beta against the market, (Sigma w_mkt) for SBT over the market variance."
+      insight: >-
+        About 1.38, and SBT's implied excess return is 5% times that, 6.9%: reverse optimisation is the CAPM line.
+        SBT is also 14.5% of the market, so whatever Eleanor thinks of it will move a large position.
+
+capability:
+  id: black_litterman_views
+  name: Black-Litterman views
+  description: >-
+    Equilibrium returns implied by the market portfolio, blended with a portfolio manager's views in proportion to her
+    confidence, and turned into weights that move only where the views point.
+
+debrief:
+  - who: eleanor
+    text: "Half the conviction, half the tilt, and the other fifty-four untouched. That is what I asked for."
+  - who: eleanor
+    text: "It also told me something I did not want to hear: my view on Sable and Elmstead was less bullish than the market already is."
+  - who: eleanor
+    text: "Naledi will put all of this into one mandate one day. For now, I have a committee to convince."

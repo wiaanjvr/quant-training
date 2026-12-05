@@ -1,0 +1,52 @@
+id: C6.B1.part1
+title: "Part 1: Three markets"
+type: boss
+brief_mode: open
+npc: ingrid
+xp: 50
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/regimes.csv, v1/finance/fund_prices.csv,
+           lessons/C6/bond_returns.csv]
+limits: {check_s: 8}
+concepts: []
+revisits: [risk.monte_carlo_var, risk.expected_shortfall, risk.marginal_contribution, port.correlation_instability,
+           se.reproducibility, risk.coherence]
+brief: |
+  The figures, three ways. The method is in the briefing; the C6 sheet's sections 3, 4, 7, 8 and 16 fix the details.
+
+  > **`family_returns(positions, prices, nav, bond_returns, fx_rates, base)`**: the files as read (`bond_returns`
+  > indexed by date). Return `(returns, values)`: each holding's daily return in the base currency (a DataFrame, one
+  > column per holding, on the dates every holding has one) and its value there today (bonds at `custodian_value`).
+  >
+  > **`condition_figures(returns, weights, confidence=0.99)`**: one condition's days. Return a dict: `"volatility"`
+  > (annual), `"var_hist"`, `"es_hist"`, `"var_param"` (1-day, normal, zero mean), `"avg_correlation"` (the mean of the
+  > off-diagonal correlations) and `"top_marginal"` (the holding with the highest marginal contribution).
+  >
+  > **`crisis_covariance(stressed_returns)`**: the daily covariance with the stressed days' volatilities and their
+  > correlations moved halfway to one, labelled by holding.
+  >
+  > **`mc_var(weights, cov, confidence, n, rng, dist="t", nu=5)`**: 1-day VaR and ES of the portfolio by simulation,
+  > `dist` `"normal"` or `"t"` (section 8's multivariate $t$ with the same covariance, one $\chi^2_\nu$ per scenario), as
+  > a dict `{"var", "es"}` of positive fractions. Draw only from `rng`.
+  >
+  > Change nothing you are given.
+  >
+  > Then give me `FINDINGS` for the trust in rand: `"value"`; `"calm_volatility"`, `"calm_var"` (historical);
+  > `"stressed_volatility"`, `"stressed_var"`, `"stressed_es"` (historical), `"stressed_var_param"`;
+  > `"crisis_volatility"`, `"crisis_var_param"`; `"crisis_var_t"` and `"crisis_es_t"` (200,000 scenarios,
+  > `np.random.default_rng(20261201)`); and `"stressed_top_marginal"`.
+  >
+  > I.S.
+acceptance:
+  - "ZAR 275.1 million; volatility about 10.0% calm, 16.5% stressed and 24.7% in the crisis covariance"
+  - "1-day 99% VaR about 1.43% calm and 2.19% stressed (ES 2.69%); 3.62% parametric and about 4.05% under the t in the crisis"
+  - "Simulated figures within their sampling error of the closed form; the same seed gives the same figures"
+  - "Other families, base currencies and covariances give the reference figures"
+hints:
+  - "Each condition is the same calculation on a different set of days; the crisis is a covariance, not a set of days. Which figures can a covariance give, and which need the days themselves?"
+  - "Build one DataFrame of rand returns and select rows by regime. The crisis matrix is 0.5 x the stressed correlation + 0.5, rescaled by the stressed standard deviations. The t draws are normal draws through the Cholesky factor, times sqrt((nu - 2) / nu), divided by sqrt(chi-square / nu) with one chi-square per row."
+  - "A linear portfolio under the multivariate t is a scaled univariate t, so `scipy.stats.t.ppf(0.99, 5)` gives a check on your simulation. Keep each random figure on its own `default_rng(20261201)`."
+debrief: >-
+  Three conditions, three answers. On calm days the trust's 1-day 99% VaR is 1.4%; on stressed days 2.2%, with ES 2.7%;
+  under the crisis covariance 3.6% under the normal model and about 4.0% under the fat-tailed t, which also puts ES at
+  5.3%. The same holdings, the same weights: the condition chose the figure. On the stressed days Lindisfarne Retail has
+  the highest marginal contribution, a dollar share whose rand value moves with both its market and the currency.

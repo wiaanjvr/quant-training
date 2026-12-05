@@ -1,0 +1,159 @@
+id: B5.8
+title: "Extreme value theory"
+npc: ingrid
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: What does a one-in-fifty-year loss look like?
+  summary: >-
+    A client has asked Ingrid what a one-in-fifty-year loss looks like, and the firm holds three years of daily
+    data. Model the tail itself, by block maxima and by peaks over threshold, fit it by maximum likelihood, and say
+    honestly how much three years can support.
+  dialog:
+    - who: ingrid
+      text: "A client wants to know what a one-in-fifty-year day looks like for her portfolio. Fair question. We have three years of data."
+    - who: player
+      text: "So the answer lies well beyond the worst day we have seen."
+    - who: ingrid
+      text: "Which is why the normal model's answer is smaller than a day that already happened. I want the tail modelled properly, with its uncertainty."
+    - who: ingrid
+      text: "And if the honest answer is a range so wide it is barely an answer, I want that said plainly. Better that than a precise number we cannot defend."
+    - who: ingrid
+      text: "The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.tail_index
+    prompt: >-
+      `stats.genextreme.fit` returns a shape c = -0.25 for a series of monthly maximum losses. What is the tail's
+      shape xi in the usual convention, and so how many moments of whole-number order (first, second, ...) does the
+      loss distribution have? Give the number of moments.
+    answer: 3
+    tolerance: 0
+    explain: >-
+      scipy's genextreme uses c = -xi, so xi = 0.25: a fat tail. A distribution with shape xi has finite moments only
+      of order below 1/xi = 4, so the mean, the variance and the third moment exist and the fourth (kurtosis) does
+      not. genpareto, by contrast, uses c = xi: the two scipy distributions disagree in sign.
+  - id: q2
+    type: predict
+    concept: stat.peaks_over_threshold
+    prompt: "A generalised Pareto tail. What does this print? Type the output exactly."
+    code: |
+      from scipy import stats
+
+      excess = stats.genpareto(0.5, 0, 1)        # xi = 0.5, sigma = 1
+      print(round(excess.sf(2.0), 4))
+    answer: "0.25"
+    explain: >-
+      The GPD survival function is (1 + xi y / sigma)^(-1/xi) = (1 + 0.5 x 2)^(-2) = 2^(-2) = 0.25. With xi = 0.5 the
+      tail falls like a power of y, not exponentially: doubling a large excess divides its probability by only
+      about four.
+  - id: q3
+    type: numeric
+    concept: stat.peaks_over_threshold
+    prompt: >-
+      Of 1,000 daily losses, 50 exceed the threshold u = 0.02. The GPD fitted to the exceedances has xi = 0.2 and
+      sigma = 0.006. What is the 99.9% value at risk? Give a decimal to four places.
+    answer: 0.0556
+    tolerance: 0.00005
+    explain: >-
+      (n / N_u)(1 - q) = 20 x 0.001 = 0.02; 0.02^(-0.2) = 2.187; so VaR = 0.02 + (0.006 / 0.2)(2.187 - 1) = 0.02 +
+      0.03 x 1.187 = 0.0556. The threshold carries the data's weight (5% of days exceed it) and the GPD carries the
+      shape beyond it.
+  - id: q4
+    type: mcq
+    concept: stat.peaks_over_threshold
+    prompt: "Raising the threshold from the 90% to the 97.5% quantile of the index's losses will mostly..."
+    options:
+      - "Make the estimate more accurate, because the GPD only holds far in the tail"
+      - "Reduce the bias of the GPD approximation but leave only 20 exceedances instead of 79, so the shape's standard error roughly triples"
+      - "Leave the estimates unchanged, because the shape does not depend on the threshold"
+      - "Make the shape estimate smaller"
+    answer: 1
+    explain: >-
+      Threshold choice is a bias-variance trade-off, like a bandwidth. Higher thresholds make the limit theorem's
+      approximation better and the sample smaller; on three years, standard errors of 0.09, 0.18 and 0.27 at the
+      90%, 95% and 97.5% thresholds show how fast precision runs out.
+  - id: q5
+    type: mcq
+    concept: stat.tail_index
+    prompt: >-
+      At the 95% threshold the index's shape is 0.195 with a standard error of 0.176. What can Ingrid fairly tell the
+      client about the tail?
+    options:
+      - "That the tail is a Student t with five degrees of freedom"
+      - "That the data is consistent with anything from a thin tail to a very fat one, so the one-in-fifty-year loss can only be given as a wide range, and its centre depends on the threshold chosen"
+      - "That the tail is thin, because the shape is not significantly different from zero"
+      - "That extreme value theory does not apply to returns"
+    answer: 1
+    explain: >-
+      An approximate 95% interval for the shape runs from about -0.15 to 0.54. Not rejecting xi = 0 does not show the
+      tail is thin; with 40 exceedances the test has little power. The honest report is the range, and the plain
+      statement that three years cannot pin it down.
+  - id: q6
+    type: mcq
+    concept: stat.block_maxima
+    prompt: >-
+      Called with its defaults, `stats.genextreme.fit` on the index's 36 monthly maximum losses returns c = -0.76,
+      which gives a fifty-year monthly return level of 168%. What does that say?
+    options:
+      - "That a long-only portfolio could lose 168% in a day once in fifty years"
+      - "That the fit has failed: a long-only portfolio cannot lose more than 100%. scipy's optimiser stopped short of the maximum; polished, the log-likelihood rises by 5.9, the shape falls to 0.17 and the return level to about 9.7%"
+      - "That the index is far riskier than its daily data suggests"
+      - "That the GEV must be fitted with c = 0.76 instead"
+    answer: 1
+    explain: >-
+      An answer that breaks a hard constraint is telling you about the fit, not about the market. scipy's default
+      optimiser stopped early on these 36 points; minimising the negative log-likelihood from its estimate with tight
+      tolerances finds a log L 5.9 higher. Compare log-likelihoods before believing any estimate, and remember that
+      even the proper fit rests on 36 points: its shape has a standard error of 0.13. A c of +0.76 would be a thin
+      tail with an end point, the opposite error.
+
+explore:
+  intro: |
+    **The tail of the index.** The playground computes the index's daily losses, keeps the exceedances over the
+    95% quantile, fits a generalised Pareto distribution with `stats.genpareto.fit` (location fixed at 0), and turns
+    the fit into a one-in-fifty-year daily loss.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `q` to 0.975, rerun, and create `xi_975`: the fitted shape at that threshold. Try 0.90 too."
+      insight: >-
+        0.31 at 97.5% (20 exceedances), 0.19 at 95% (40) and -0.01 at 90% (79). The one-in-fifty-year loss moves from
+        7.0% to 11.1% with the threshold: on three years, a choice you could defend either way changes the answer
+        by more than half.
+    - id: e2
+      prompt: "Take each month's largest daily loss (`losses.groupby(losses.index.to_period(\"M\")).max()`), fit `stats.genextreme`, and create `scipy_c`: the shape it reports."
+      insight: >-
+        About -0.76. scipy's genextreme uses c = -xi, so this claims a very fat tail, xi = 0.76, and a fifty-year return
+        level of a 168% loss in a day: impossible for a long-only portfolio. scipy's default optimiser has stopped
+        early. Minimise the negative log-likelihood from its estimate with tight tolerances and log L rises by 5.9, to
+        xi = 0.17 and a return level near 9.7%. Check a fit before you believe it.
+    - id: e3
+      prompt: "Create `normal_50y`: the one-in-fifty-year daily loss under a normal fitted to the returns (mean and `ddof=1` standard deviation)."
+      insight: >-
+        3.9%, less than the 5.72% the index lost on 26 November 2025, a day that has already happened. The normal's
+        tail falls too fast to say anything about rare losses.
+    - id: e4
+      prompt: "Create `worst_drawdown`: the index's largest fall from a running peak (level over its running maximum, minus one)."
+      insight: >-
+        -22.4%, built from many bad days in a row, none of them close to a one-in-fifty-year day. A client asking about
+        a one-in-fifty-year loss may mean a year or a drawdown, not a day: the time scale is part of the question.
+
+capability:
+  id: tail_estimates
+  name: Tail estimates
+  description: >-
+    Daily tail risk beyond the data by peaks over threshold and block maxima, fitted by maximum likelihood with
+    standard errors, value at risk and expected shortfall from the fitted tail, threshold sensitivity laid out, and
+    an honest range where a single number cannot be defended.
+
+debrief:
+  - who: ingrid
+    text: "Somewhere between five and nineteen per cent in a day, and three years cannot narrow it. That is what I will tell her, with the reasons."
+  - who: ingrid
+    text: "And sixty shares with sixty different tails turned out to be one tail and a lot of noise. That alone was worth the week."

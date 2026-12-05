@@ -1,0 +1,65 @@
+id: C5.5.apply
+title: Eleanor's four views
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [opt.view_confidence, opt.black_litterman, opt.implied_returns]
+revisits: [stat.prior_posterior, stat.shrinkage, port.capm]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/market/fundamentals.csv]
+brief: |
+  Eleanor's views are in `views.csv`, one row per view: `view` (a name), `long`, `short` (empty for an absolute view),
+  `q` (an annual **excess** return over cash for an absolute view, an annual outperformance for a relative one) and
+  `confidence` (between 0 and 1). They cover six companies: BWS and QLN (Brightwater's receivables and capitalised
+  development against a cleaner software peer), TMH (an inventory build), HLD (losses funded by new shares), and SBT
+  against ELB. Base currency USD; the sixty shares, the covariance, the market weights, $\delta$ and $\boldsymbol\pi$ as in
+  the Implement challenge (ERP 5%), $\tau = 0.05$, and confidences mapped to view variances by the firm's rule,
+  $\Omega_{kk} = \frac{1 - c_k}{c_k}\,\mathbf{p}_k^\top\tau\boldsymbol\Sigma\mathbf{p}_k$ with $\boldsymbol\Omega$ diagonal. How
+  you build it is yours. Her note:
+
+  > **`view_matrices(views, cov, tau=0.05)`**: `views` a DataFrame laid out like `views.csv`. Return `(P, Q, omega)`:
+  > `P` a DataFrame indexed by the views' names with one column per ticker of `cov` (in `cov`'s order), +1 on `long`,
+  > -1 on `short`, 0 elsewhere; `Q` a Series of `q` indexed by view name; `omega` a diagonal DataFrame indexed by view
+  > name both ways. A confidence that is not in (0, 1] raises `ValueError`. Change nothing you are given.
+  >
+  > Then `FINDINGS` for my four views: `"bws_posterior"` (BWS's posterior excess return), `"bws_tilt"`, `"tmh_tilt"`
+  > and `"sbt_tilt"` (each share's unconstrained Black-Litterman weight minus its market weight),
+  > `"other_weights_unchanged"` (whether every share in no view keeps its market weight, to 1e-9), `"cash"` (one minus
+  > the sum of the Black-Litterman weights), and `"advice"`: two or three sentences on what the portfolio now
+  > expresses and what it rests on.
+  >
+  > E.V.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "P, Q and Omega follow the firm's rules for any views, tickers and confidences, with full confidence giving a zero variance"
+  - "BWS's expected excess return falls from 6.1% to about 4.0%; BWS loses about 12.7 points of weight, TMH about 10.5, and SBT gains about 3.6"
+  - "Every other share keeps its market weight; about 14.5% is left in cash"
+hints:
+  - "Each view is a portfolio of expected returns with a stated level and a stated confidence. Which matrix holds the portfolios, which vector the levels, and how does a confidence become a variance under the firm's rule?"
+  - "Build P row by row from `long` and `short` (an empty `short` reads as NaN with `pd.read_csv`); then Omega's diagonal is ((1 - c) / c) times p' (tau Sigma) p for each row. Feed P, Q and Omega to your `posterior` and `bl_weights` from the Implement challenge."
+  - "The tilt is w_BL - w_mkt. Shares in no view are the columns of P that are zero in every row; compare their weights with the market's. Cash is 1 - w_BL.sum(). Relative views leave the sum unchanged (their rows add up to zero), so the cash comes from the two absolute views, both below equilibrium."
+  - |
+    ```
+    view_matrices(views, cov, tau):
+        P = zeros, one row per view, one column per ticker of cov
+        for each view k: P[k, long] = 1 ; if short is given: P[k, short] = -1
+        Q = the q column
+        check every confidence is in (0, 1]
+        omega diagonal = (1 - c) / c * diag(P (tau S) P')
+    ```
+  - |
+    ```python
+    def view_matrices(views, cov, tau=0.05):
+        names = list(views["view"])
+        P = pd.DataFrame(0.0, index=names, columns=cov.columns)
+        for name, long, short in zip(names, views["long"], views["short"]):
+            P.loc[name, long] = 1.0
+            ...
+    ```
+debrief: >-
+  Four views, blended in proportion to Eleanor's confidence: BWS's expected excess return falls from 6.1% to 4.0%,
+  and the weights move only where the views point, 12.7 points from BWS to QLN, 10.5 out of TMH, 4.0 out of HLD and 3.6
+  from ELB to SBT, while the other fifty-four shares keep their market weights to the last digit. The two absolute
+  views, on TMH and HLD, are below equilibrium, so 14.5% of the unconstrained portfolio sits in cash (relative views
+  never change the total), and several small companies go short: a direction, not yet a portfolio the firm can hold. Every number rests on the market weights, the
+  5% premium, three years of covariance and four confidences that are judgements.

@@ -1,0 +1,30 @@
+id: R.b5_2_currency_shock
+title: A move nobody has seen
+type: review
+brief_mode: specified
+npc: naledi
+concepts: [stat.importance_sampling]
+brief: |
+  Naledi's currency overlay assumes daily moves in the rand are normal. She wants the model's probability that a day's
+  move, in standard deviations, exceeds a threshold far in the tail, and a plain simulation of a million days sees only
+  three or four such days.
+
+  > **`tail_beyond(threshold, n, rng)`**: the probability that a standard normal exceeds `threshold` (a positive
+  > number of standard deviations), by importance sampling: draw n normals centred on `threshold` instead of zero, from
+  > `rng`, and weight each draw by the ratio of the standard normal density to the shifted one. Return
+  > `(estimate, se)`. N.D.
+
+  Print the estimate for 4.5 standard deviations from 100,000 draws.
+acceptance:
+  - "4.5 standard deviations: about 3.4e-6, with a standard error about 140 times smaller"
+  - "The estimate lands within a few standard errors of `stats.norm.sf(threshold)`"
+hints:
+  - "Plain draws almost never land beyond 4.5. If the draws were centred there, about half would; what weight undoes the shift?"
+  - "For a draw z from N(t, 1), the ratio of the N(0, 1) density to the N(t, 1) density is exp(-t z + t^2 / 2). Average the indicator times the weight."
+  - "`z = rng.standard_normal(n) + threshold`; `values = (z > threshold) * np.exp(-threshold * z + threshold**2 / 2)`; return the mean and `values.std(ddof=1) / np.sqrt(n)`."
+debrief: >-
+  About 3.4 in a million, pinned down by 100,000 draws to under 1% of itself, where a million plain draws would
+  see three or four such days and miss by about half. The weights did the work: each tail draw counts for
+  e^(-4.5 z + 10.125), a tiny number, so the estimate stays unbiased while half the draws land where the answer is.
+  The number is the normal model's, though: a t with four degrees of freedom, scaled to the same volatility, makes a
+  4.5-standard-deviation day about 460 times more common.

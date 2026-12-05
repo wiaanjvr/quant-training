@@ -1,0 +1,35 @@
+id: R.c4_3_correlation_stress
+title: What if everything moved together?
+type: review
+brief_mode: specified
+npc: dev
+concepts: [port.portfolio_variance, port.correlation_instability]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Ingrid's quarterly stress pack asks one blunt question of the flagship model (MWEI 0.40, HAEF 0.15, SGBE 0.35, KGLD
+  0.10): what would its volatility be if every fund kept its own volatility but every pair of funds correlated at the
+  same stressed level? Dev has been doing it on a calculator.
+
+  > **`stressed_volatility(returns, weights, rho)`**: `returns` is a DataFrame of daily fund returns, `weights` a Series
+  > by fund. Keep each fund's annualised volatility (sample standard deviation x sqrt(252)), replace every correlation
+  > between two different funds by `rho` (the diagonal stays 1), and return the portfolio's annualised volatility.
+  > `rho=None` means "use the measured correlations". D.R.
+
+  Print the flagship's figure with the measured correlations and with every correlation at 0.6, from the funds' daily
+  NAV returns.
+acceptance:
+  - "With the measured correlations, the flagship runs at about 0.086"
+  - "With every correlation at 0.6, the bond fund's protection disappears and the figure rises to about 0.107"
+  - "With rho = 1, the figure is the weighted sum of the volatilities, about 0.124"
+hints:
+  - "A covariance matrix is the volatilities and the correlations put together. Which matrix do you build from the volatilities, and where does the correlation go?"
+  - "Sigma = D C D, with D the diagonal matrix of volatilities and C the correlation matrix. `np.outer(vols, vols) * corr` does the same without building D."
+  - "`vols = returns.std() * np.sqrt(252)`; `corr = returns.corr()` or a matrix of `rho` with ones on the diagonal; `cov = np.outer(vols, vols) * corr`; then sqrt(w @ cov @ w), with the weights in the same order as the columns."
+debrief: >-
+  About 8.6% with the measured correlations, 10.7% with every pair at 0.6, and 12.4% with every pair at one. Much of
+  the rise comes from one kind of entry: the bond fund's correlation with the equity funds moving from about -0.45 to
+  +0.6. That is the shape of the risk in a
+  balanced portfolio. Its calm volatility depends on bonds and equities pulling in opposite directions, and a period
+  in which they fall together, as they can when inflation and rates rise, removes the protection the average
+  hides. The stressed figure is a scenario, not a forecast; its value is in showing how much depends on one
+  correlation.

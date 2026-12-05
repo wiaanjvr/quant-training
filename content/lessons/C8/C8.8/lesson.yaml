@@ -1,0 +1,150 @@
+id: C8.8
+title: "Momentum and mean reversion strategies"
+npc: eleanor
+location: quant_lab
+estimated_minutes: 115
+
+ticket:
+  subject: Lay out the evidence on momentum
+  summary: >-
+    Eleanor distrusts momentum on principle; Naledi wants the evidence laid out instead. Build momentum and reversal
+    signals and a half-life, test them on the screening universe and on the sixty shares, and find when a momentum
+    portfolio is most exposed to a crash.
+  dialog:
+    - who: eleanor
+      text: "Buying what has already gone up. Every instinct I have says it is the opposite of investing."
+    - who: naledi
+      text: "Instinct is not evidence. Half the literature says it works. I want to see what our own markets say."
+    - who: player
+      text: "Two markets, two kinds of momentum, and the opposite effect, reversal, with how fast it plays out. And the question of what the portfolio is exposed to when it goes wrong."
+    - who: eleanor
+      text: "And if the two markets disagree, I want to know why before anyone tells me which one to believe. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: port.momentum_factor
+    prompt: "Thirteen month-end closes, oldest first. What does this print? Type the output exactly."
+    code: |
+      closes = [50.0, 52.0, 51.0, 55.0, 58.0, 60.0, 57.0, 59.0, 62.0, 64.0, 63.0, 66.0, 70.0]
+      score = closes[-2] / closes[0] - 1   # twelve months back, skipping the latest month
+      print(round(score, 4))
+    answer: "0.32"
+    explain: >-
+      The 12-1 score runs from twelve month ends ago (50) to one month end ago (66): 66 / 50 - 1 = 0.32. The latest month's
+      move to 70 is left out on purpose, because over one month returns tend to reverse, and that short-term reversal
+      would contaminate the slower trend the score is meant to capture.
+  - id: q2
+    type: mcq
+    concept: qr.time_series_momentum
+    prompt: "How does time-series momentum differ from cross-sectional momentum?"
+    options:
+      - "They are the same thing with different names"
+      - "Cross-sectional momentum ranks assets against each other and holds winners against losers, so its net market exposure is about zero; time-series momentum asks each asset about its own past and goes long or short accordingly, so after a rising market it is net long and after a falling one net short: it adds a bet on the market's direction"
+      - "Time-series momentum uses daily data and cross-sectional momentum monthly data"
+      - "Cross-sectional momentum only works on bonds"
+    answer: 1
+    explain: >-
+      The two answer different questions: is this share doing better than the others, or is this share going up? On the
+      sixty shares the cross-sectional 6-1 portfolio earned 16.5% a year and the time-series one 1.7%: the extra
+      market-timing bet changed the result completely.
+  - id: q3
+    type: numeric
+    concept: qr.mean_reversion
+    prompt: >-
+      A company's cheapness against its own average follows an AR(1) with $\phi = 0.954$ a month. What is the half-life
+      of a deviation, in months? Give one decimal place.
+    answer: 14.7
+    tolerance: 0.1
+    explain: >-
+      ln(0.5) / ln(0.954) = -0.6931 / -0.0471 = 14.7 months. After that time half of a typical deviation is gone, after
+      twice that three quarters. A coefficient that looks close to one can still mean a correction measured in a year or
+      so; at 0.99 the half-life would be nearly six years.
+  - id: q4
+    type: mcq
+    concept: qr.autocorrelation
+    prompt: "In the screening universe, last month's losers beat last month's winners by 8.7% a year. What does that say about returns there?"
+    options:
+      - "That returns are positively autocorrelated"
+      - "That a company's returns are negatively autocorrelated across months: what went up tends to come back down. The market was built that way (prices are pulled back towards fair value), so the result is the construction showing through, not a discovery about real markets"
+      - "That the data contains an error"
+      - "That reversal is a free lunch in every market"
+    answer: 1
+    explain: >-
+      Reversal is negative autocorrelation seen across companies. Knowing why the data does it matters: a property built
+      into a simulation is not a property of markets, and a strategy that only harvests it would only work there.
+  - id: q5
+    type: mcq
+    concept: qr.momentum_crashes
+    prompt: "Why do momentum portfolios tend to suffer their worst losses when a market rebounds after a fall?"
+    options:
+      - "Because trading costs rise in rebounds"
+      - "Because after a fall the losers are mostly the high-beta shares that fell hardest, so winners minus losers is short the market; when the market turns up sharply those losers rise fastest, and the portfolio loses heavily in a few weeks"
+      - "Because momentum investors sell in rebounds"
+      - "Because rebounds have lower volatility"
+    answer: 1
+    explain: >-
+      A momentum portfolio's market exposure is not fixed: it inherits the sign of the market's recent past. That is
+      visible in advance as the gap between the winners' and losers' betas, and it is why momentum's worst months cluster
+      at turning points.
+  - id: q6
+    type: mcq
+    concept: qr.time_series_momentum
+    prompt: >-
+      On the sixty shares, 6-1 momentum earned 16.5% a year (t 2.0); 3-1 lost 2.8% and 12-1 earned 6.7% (t 0.85). A
+      colleague proposes reporting the 6-1 result. What is wrong with that?
+    options:
+      - "Nothing: 6-1 is the standard lookback"
+      - "The lookback was chosen after seeing three results, so the t of 2.0 is the best of three tries on one 29-month path and overstates the evidence; the honest report shows all three and tests the rule somewhere it was not chosen"
+      - "The 12-1 result should be reported because it is the most common definition"
+      - "The three results should be averaged"
+    answer: 1
+    explain: >-
+      Every lookback tried is a test (C8.1). Reporting the winner alone hides the search. C8.11 shows how to correct a
+      result for the number of tries; here the cheaper check is the six environments the rule never saw.
+
+explore:
+  datasets: [lessons/C8/research_panel.parquet]
+  intro: |
+    **A market built to revert.** The playground adds `last`, each company's return over the month just ended, to the
+    research panel, and `quintile_spread(frame, column)` returns the annual top-fifth-minus-bottom-fifth spread of any
+    column and its t. Nothing here is graded. Each experiment is detected automatically when you run code that
+    completes it.
+  experiments:
+    - id: e1
+      prompt: "Create a column `rev` equal to minus `last`, and `rev_spread`, the first value `quintile_spread(panel, \"rev\")` returns."
+      insight: >-
+        About +0.087 a year: last month's losers beat its winners. One month is the shortest horizon month-end data can
+        see, and here returns reverse at every horizon, because sentiment is pulled back towards fair value.
+    - id: e2
+      prompt: "Create a column `m`, the 12-month return including the latest month, `(1 + mom) * (1 + last) - 1`, and `spread_12_0`, its annual spread."
+      insight: >-
+        About -0.200, against -0.155 for 12-1: including the latest month adds the one-month reversal to a trend signal
+        that is already losing. That is why momentum skips a month.
+    - id: e3
+      prompt: "Create `mom_value_corr`: the mean over dates of the Spearman correlation between `mom` and `bm` (rows with both, `bm` above zero)."
+      insight: >-
+        About -0.21: past winners tend to be expensive and losers cheap. In a market where cheapness corrects, a
+        momentum portfolio is short value, which is a large part of why it loses here.
+    - id: e4
+      prompt: "Create `half_life_090`: the half-life in months of an AR(1) with phi = 0.90, the persistence the screening manifest gives a company's own sentiment."
+      insight: >-
+        About 6.6 months. The cheapness measured in the Apply challenge corrects more slowly (phi about 0.954, about 15
+        months), because sector and market sentiment persist longer and book values move too: a measured half-life
+        mixes everything that moves the series.
+
+capability:
+  id: momentum_reversal_evidence
+  name: Momentum and reversal evidence
+  description: >-
+    The firm tests trend and reversal ideas the same way on every market it has: cross-sectional and time-series
+    momentum, one-month reversal, half-lives of mispricing, re-runs on alternative histories, and the beta gap that shows
+    when a momentum portfolio is exposed to a crash.
+
+debrief:
+  - who: eleanor
+    text: "So in one market momentum loses because the market was built to revert, and in the other it wins by luck."
+  - who: naledi
+    text: "And in both it is short the market after a fall. I can live without it on evidence, which is better than living without it on principle."
+  - who: eleanor
+    text: "Agreed. Principle is what I fall back on when nobody has done this work."

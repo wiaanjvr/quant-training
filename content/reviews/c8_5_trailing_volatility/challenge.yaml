@@ -1,0 +1,29 @@
+id: R.c8_5_trailing_volatility
+title: The spike that arrived early
+type: review
+brief_mode: specified
+npc: dev
+concepts: [qr.rolling_estimation]
+datasets: [v1/market/index.csv]
+brief: |
+  Dev's risk chart shows the index's 63-day volatility peaking in November 2025, six weeks before the sell-off that
+  caused it. He drew it with `rolling(63, center=True)`. He wants the honest version for the monthly pack.
+
+  > **`trailing_volatility(levels, window)`**: `levels` is a Series of index levels indexed by date. Return a Series
+  > indexed by date: for each date from the `window`-th daily simple return on, the sample standard deviation
+  > (`ddof=1`) of the `window` returns ending on that date, times $\sqrt{252}$. Each value may use only levels up to its
+  > date. Do not change `levels`. D.R.
+
+  Then print the date and size of the highest 63-day trailing volatility of `index.csv`'s `level`.
+acceptance:
+  - "The first value is on 2024-01-29; the highest, about 0.344, is dated 2026-01-01, not in November 2025"
+  - "No value changes when later levels are added"
+hints:
+  - "A window labelled by its middle contains the future. Which day should label a window that the firm could have computed?"
+  - "Daily simple returns with `pct_change()`, then pandas' `rolling(window).std()`, which uses `ddof=1` and labels each window by its last day; annualise with the square root of 252 and drop the dates before the first full window."
+  - "`returns = levels.pct_change().iloc[1:]`; `vol = returns.rolling(window).std() * np.sqrt(252)`; return `vol.iloc[window - 1:]`."
+debrief: >-
+  The trailing volatility peaks at about 0.344 on 1 January 2026, when the firm could first have known it. Dev's
+  centred chart showed the same peak dated 19 November 2025, because each centred window included the 31 trading days
+  after its date. A centred window is a fine way to describe history after the event; for anything the firm acts on,
+  or tests in a backtest, the window ends on its date.

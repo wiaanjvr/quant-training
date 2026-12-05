@@ -1,0 +1,107 @@
+id: C8.4.master
+title: "Assessment: is a founder factor new?"
+datasets: [lessons/C8/signal_panel.parquet]
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.factor_spanning, qr.fama_macbeth, qr.information_coefficient, qr.signal_decay]
+revisits: [port.fama_french, stat.coefficient_inference, stat.autocorrelated_errors, stat.economic_significance, qr.look_ahead_bias]
+brief: |
+  The investment committee thinks in factors, so Eleanor wants the last test at the level of portfolios: build the
+  founder signal into a factor the way the firm builds its own, and ask whether the factor library already delivers
+  it. Your workspace has `signal_panel.parquet`, `factors_monthly.csv` (the library: `MKT_RF`, `SMB`, `HML`, `MOM`,
+  `QUAL`, `LOWVOL`, `RF`, dated by the month earned) and `evaluation.py` (`ic_series`, `ic_summary`). Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`factor_from_signal(frame, column)`**: C4.8's 2x3 construction applied to a signal. `frame` has `date`,
+  > `return_date`, `mcap`, `next_return` and `column`. On each date: the size breakpoint is the median `mcap` of every
+  > row that date; among the rows with the signal, the signal's breakpoints are its 30th and 70th percentiles (pandas
+  > `quantile`); low is at or below the 30th, high at or above the 70th. The four portfolios small-low, small-high,
+  > big-low and big-high (small: `mcap` at or below the breakpoint) are each weighted by `mcap`, and the factor is
+  > $\tfrac12(SH + BH) - \tfrac12(SL + BL)$, earned over the following month. Return a Series indexed by `return_date`,
+  > in date order. Every breakpoint comes from that date's rows: the checks run the look-ahead auditor on it.
+  >
+  > **`spanning(factor, factors, lags=3)`**: regress `factor` on every column of the DataFrame `factors`, all at once,
+  > with an intercept, on the dates both have (no missing values). Return a dict: `"alpha"` (the intercept times 12),
+  > `"alpha_t"` (its Newey-West t: `lags` lags, Bartlett weights $1 - l/(L+1)$, no small-sample factor), `"alpha_low"`
+  > and `"alpha_high"` (the two-sided 95% interval for the annual alpha, the intercept plus and minus the t
+  > distribution's 97.5% point on $n - k$ degrees of freedom times its Newey-West standard error, times 12), `"betas"`
+  > and `"betas_t"` (dicts from each factor's column name to its coefficient and Newey-West t), `"r2"` and `"months"`.
+  >
+  > Do not change what you are given. Then `FINDINGS`, for the FOUNDER factor built from `signal` and the library's
+  > `MKT_RF`, `SMB`, `HML`, `QUAL` and `MOM`:
+  >
+  > - `"factor_mean"`, `"factor_t"`: the factor's mean monthly return times 12, and the Newey-West t of its mean;
+  > - `"alpha"`, `"alpha_t"`, `"alpha_low"`, `"alpha_high"`, `"r2"`: from the spanning regression;
+  > - `"qual_loading"`, `"qual_t"`, `"smb_loading"`: the loadings that show which tilts it carries;
+  > - `"is_new"`: whether the evidence shows the founder factor is new;
+  > - `"explanation"`: what I can tell the committee, with the uncertainty.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations** (30 words each at
+  > least), stating the alpha, its t-statistic and the quality loading, as your code computed them. E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your sentences are
+  checked only for being there.
+acceptance:
+  - "`factor_from_signal` reproduces the 2x3 factor on panels it has never seen; `spanning` recovers known alphas and loadings from simulated factors"
+  - "FOUNDER earns about 2.2% a year (Newey-West t about 1.05); against the library its alpha is about 2.3% a year, t about 0.74, with a 95% interval from about -4.0% to +8.7%"
+  - "It loads on quality (about 0.33, t about 2.9) and against size (SMB about -0.42); R-squared about 0.21"
+  - "The verdict follows from the evidence; `report.md` states the three figures beside its Limitations"
+hints:
+  - "A new factor earns its place only if what it delivers cannot be had from the factors already held. What part of the regression answers that, and how wide is the uncertainty around it with 56 months?"
+  - "Build the factor exactly like the library's, so that the regression compares content and not construction: value weights within each of the four corner portfolios, and the median of all companies as the size breakpoint. The spanning regression is C4.8's factor regression with the new factor on the left; the interval uses the t distribution on n - k degrees of freedom."
+  - "Loop over dates for the factor. For `spanning`, join the factor and the factors with `pd.concat(..., axis=1).dropna()`, build the design with a column of ones, solve by least squares, and form the Newey-West covariance as (X'X)^-1 S (X'X)^-1 with S the sum of the weighted cross-products of the scores x_t e_t over lags 0 to L."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.factor_spanning
+    prompt: "What can Eleanor tell the committee about the founder factor?"
+    options:
+      - "That it is a new source of return worth 2.3% a year"
+      - "That it carries the tilts the firm already has (it loads on quality, about 0.33, and against large companies) and that what is left, about 2.3% a year, has a t of 0.74 and a 95% interval from about -4% to +9%: the record cannot show that it is new, and cannot rule out a modest premium either"
+      - "That founders destroy value"
+      - "That the factor library is wrong"
+    answer: 1
+    explain: >-
+      A spanning test answers a narrow question: does this factor add to what the library delivers? With 56 months the
+      interval around the answer is about thirteen percentage points wide. 'Not shown to be new' is the honest verdict,
+      and it is different from 'shown not to be new'.
+  - id: u2
+    type: mcq
+    concept: stat.economic_significance
+    prompt: >-
+      A committee member points out that the alpha, 2.3% a year, is larger than the factor's own average return of 2.2%,
+      and concludes that controlling for the tilts made the founder effect stronger. What is the better reading?
+    options:
+      - "The member is right: the alpha is the founder effect, and it grew"
+      - "The point estimates moved by less than a tenth of their standard error. The loadings show what the factor holds; the intercept's interval, about -4% to +9%, shows that nothing about its size is established. A significant result is not an important one, and a larger point estimate with t = 0.74 is neither"
+      - "The regression must contain an error"
+      - "The alpha should be divided by the R-squared"
+    answer: 1
+    explain: >-
+      An alpha can exceed the raw mean when the factor loads against factors that earned money (here, momentum lost
+      heavily in this market and the factor holds a little of it). The comparison that matters is with the uncertainty,
+      and both numbers sit well inside it.
+  - id: u3
+    type: mcq
+    concept: qr.fama_macbeth
+    prompt: >-
+      The company-level tests (the neutralised IC, t about 0.70) and the portfolio-level test (the spanning alpha, t
+      about 0.74) agree. Why run both?
+    options:
+      - "Because two significant results are better than one"
+      - "Because they hold the tilts fixed in different ways: one removes them from each company's signal before measuring it, the other removes the factors' returns from the portfolio's. A signal could pass one and fail the other, for example when its weighting or construction differs from the factors', so agreement makes the conclusion more robust"
+      - "Because the second test is more accurate"
+      - "Because the committee only reads factor regressions"
+    answer: 1
+    explain: >-
+      Cross-sectional and time-series tests answer the same question from different angles, with different assumptions
+      about linearity, weighting and construction. When they agree, the conclusion does not hinge on one set of choices.
+debrief: >-
+  Built like the firm's own factors, FOUNDER earned about 2.2% a year with a Newey-West t of about 1.05. Regressed on the
+  library, it loads on quality (0.33, t 2.9) and against large companies, explains little of its own variance (R-squared
+  0.21), and leaves an alpha of about 2.3% a year with a t of 0.74 and a 95% interval from about -4% to +9%. It has not
+  been shown to be new. Your `spanning` recovered known alphas and loadings from simulated factors, and your factor
+  matched the 2x3 construction on panels it had never seen. The founder idea has been tested the way the plan said it
+  would be, and the honest answer is that this record cannot tell it from what the firm already owns.

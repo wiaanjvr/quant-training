@@ -1,0 +1,101 @@
+id: C4.5.master
+title: "Assessment: the frontier the mandate allows, and how far it moves"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [port.estimation_error, port.efficient_frontier, port.mean_variance, port.capital_market_line]
+revisits: [stat.estimators, stat.bootstrap_ci, la.conditioning, port.portfolio_variance]
+datasets: [v1/finance/fund_prices.csv, v1/finance/yield_curves.csv]
+limits: {check_s: 12, run_s: 20}
+brief: |
+  The firm's mandates forbid short positions and cap any one fund at 60%. Naledi's note for the allocation review:
+
+  > Two things. A frontier that respects the mandate, which I can trust on any inputs; build it with whatever solver
+  > you like, but I will test it on problems where I know the answer. And an honest account of how far the
+  > unconstrained answer moves when the inputs move by as much as the data itself admits.
+  >
+  > **`constrained_frontier(mu, cov, targets, cap)`**: `mu` a Series of annual expected returns, `cov` an annualised
+  > covariance DataFrame (any order), `targets` a list of expected returns, `cap` the largest weight allowed (at least
+  > one over the number of assets). For each target, the fully invested portfolio with no short positions, no weight
+  > above `cap` and exactly that expected return, with the least variance. Return a DataFrame indexed by target with one
+  > column per asset in `mu`'s order; a target that no such portfolio can reach gets a row of NaN. Change nothing you
+  > are given.
+  >
+  > Then, with the four funds' inputs as in the Apply challenge (MWEI, HAEF, SGBE, KGLD; `rf` the mean USD 3M yield),
+  > `FINDINGS`:
+  > - `"capped_min_volatility"`: the volatility of the least-variance portfolio with no short positions and no fund above
+  >   60%, whatever its return;
+  > - `"flagship_gap"`: the flagship model's volatility minus that of the 60%-capped frontier portfolio with the
+  >   flagship's expected return;
+  > - `"tangency_sgbe"`: SGBE's weight in the unconstrained tangency portfolio;
+  > - `"tangency_after_nudge"`: whether an unconstrained tangency portfolio still exists when SGBE's expected return is
+  >   lowered by one standard error (its annual volatility over the square root of the years of data);
+  > - `"tangency_share"`: the share of at least 1,000 circular block-bootstrap resamples of the daily returns (21-day
+  >   blocks, B4.9; `rf` held at its full-period value) in which a tangency portfolio exists;
+  > - `"advice"`: two or three sentences for the review committee.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Every frontier portfolio is feasible (fully invested, long-only, capped, on target) and has the least variance possible"
+  - "Unreachable targets give a row of NaN"
+  - "Funds, capped at 60%: minimum volatility about 0.041; the flagship about 0.042 above the capped frontier"
+  - "SGBE's tangency weight about 1.36; no tangency after the nudge; a tangency in roughly 60% of resamples"
+hints:
+  - "Three questions: which portfolios are allowed, which returns can they reach at all, and how do you know your solver found the best one rather than a good one? For the findings: what does the tangency formula need from B / A and rf?"
+  - "cvxpy: minimise `cp.quad_form(w, cov)` subject to `cp.sum(w) == 1`, `mu @ w == target`, `w >= 0`, `w <= cap`; an infeasible target gives a status other than 'optimal'. The reachable returns run from the smallest to the largest w'mu under the constraints, which is a linear programme (or a cvxpy maximise). With scipy's SLSQP, set `ftol` very small and check the constraints afterwards."
+  - "For the bootstrap: for each resample, starts = rng.integers(0, n, ceil(n / 21)), positions (start + arange(21)) % n, cut to n; recompute mu and cov; count resamples with B / A > rf. The flagship's expected return is its weights times mu."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.estimation_error
+    prompt: >-
+      A committee member says: "The optimiser proves the models are inefficient; we should move the balanced model to
+      80% bonds." What is the right response?
+    options:
+      - "Agree: the frontier is the mathematically optimal answer"
+      - "The frontier is optimal for the inputs, and the inputs are three years of means with standard errors of 2.5 to 10 points. One standard error on SGBE removes the tangency portfolio altogether, and a bootstrap finds one only about 60% of the time; the recommendation is an artefact of a period in which bonds happened to match equities, not evidence about the next one"
+      - "Disagree, because optimisers are always wrong"
+      - "Agree, but only for clients with conservative profiles"
+    answer: 1
+    explain: >-
+      Mean-variance optimisation maximises the effect of errors in its inputs: it buys whatever happened to look cheap
+      in risk for its return. A backtest of the optimised weights on the same three years would look superb, which is
+      exactly why it is not evidence.
+  - id: u2
+    type: mcq
+    concept: port.efficient_frontier
+    prompt: "Why does the capped, long-only frontier lie to the right of the unconstrained one?"
+    options:
+      - "Because the solver is less accurate"
+      - "Every portfolio the mandate allows is also allowed without constraints, so the unconstrained minimum can only be lower or equal; the constraints rule out the short positions and concentrations the unconstrained optimum used"
+      - "Because constrained portfolios have higher expected returns"
+      - "It does not; constraints never change the frontier"
+    answer: 1
+    explain: >-
+      Adding constraints shrinks the set of portfolios, so the best one in the smaller set is never better. What
+      constraints buy is robustness: they stop the optimiser from staking the portfolio on its own estimation errors.
+  - id: u3
+    type: mcq
+    concept: port.mean_variance
+    prompt: >-
+      Your solver reports "optimal". How do you know the weights really are the minimum-variance portfolio for that
+      target?
+    options:
+      - "A solver that reports optimal is always right"
+      - "Check them: the constraints hold to within a tiny tolerance, and the optimality conditions do too: holdings strictly between zero and the cap share the same value of (Sigma w)_i minus a common multiple of mu_i, with the right inequalities at the bounds, or the variance matches an independent formulation"
+      - "Compare with the unconstrained closed form"
+      - "Run it twice and compare"
+    answer: 1
+    explain: >-
+      Solvers stop at tolerances, can stall on badly scaled problems and can report success on the wrong problem when a
+      constraint is mistyped. The KKT conditions are a certificate that does not depend on how the answer was found.
+debrief: >-
+  Your constrained frontier held up on problems with binding caps, unreachable targets and assets it had never seen, by
+  the only test that matters for an optimiser: feasible, and no worse than an independent solution. On the firm's
+  funds, the mandate's frontier starts at 4.1% volatility and the flagship sits about 4.2 points to its right. Then the
+  honest part: SGBE's unconstrained tangency weight of 136% vanishes when its expected return moves by one standard
+  error, and a bootstrap of the same three years finds a tangency portfolio only about 60% of the time. The committee
+  should see both the frontier and the uncertainty that makes it a sketch.

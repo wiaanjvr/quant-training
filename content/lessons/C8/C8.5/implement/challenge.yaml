@@ -1,0 +1,69 @@
+id: C8.5.implement
+title: Three tests for a time series
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [qr.stationarity_intro, qr.autocorrelation]
+revisits: [stat.spurious_correlation, port.log_returns, stat.autocorrelated_errors]
+datasets: [v1/market/index.csv]
+brief: |
+  Before Tobias goes into the room, he wants the three tools he will lean on built and checked. His specification:
+
+  > **`dickey_fuller(y)`**: `y` is a sequence of numbers in time order (a list, a NumPy array or a Series), with no
+  > missing values. Fit by ordinary least squares, with an intercept,
+  > $\Delta y_t = a + \gamma\, y_{t-1} + e_t$ for $t = 2, \dots, n$, and return a dict with `"gamma"` ($\hat\gamma$),
+  > `"t"` (its t-statistic with classical standard errors: residual variance RSS / (m - 2), where m = n - 1 is the
+  > number of changes) and `"n"` (m). Raise `ValueError` if `y` has fewer than 10 values. Do not change `y`.
+  >
+  > **`autocorrelation(x, lag)`**: the sample autocorrelation of the sequence `x` at the integer `lag`,
+  > $\hat\rho_k = \sum_{t=k+1}^{n} (x_t - \bar x)(x_{t-k} - \bar x) \big/ \sum_{t=1}^{n} (x_t - \bar x)^2$, with
+  > $\bar x$ the mean of all n values. This is not pandas' `Series.autocorr`, which correlates the two overlapping
+  > pieces about their own means. Raise `ValueError` unless `1 <= lag < len(x)`. Do not change `x`.
+  >
+  > **`spurious_rate(n, trials, rng)`**: simulate `trials` pairs of independent random walks of length `n`, each the
+  > cumulative sum of `n` independent standard normal steps drawn from `rng` (a `numpy.random.Generator`); regress the
+  > first walk of each pair on the second, with an intercept; return the share of pairs (a float from 0 to 1) whose
+  > slope has a classical t-statistic above 1.96 in absolute value. Every draw comes from `rng`. T.H.
+
+  Then, with the firm's index (`index.csv`, columns `date` and `level`), print the Dickey-Fuller t of the log level and
+  of the daily log returns (`log_return`, the differences of the log level), the lag-1 autocorrelation of each, and
+  `spurious_rate(100, 2000, rng)` with `rng = np.random.default_rng(20261211)`.
+acceptance:
+  - "The index's log level gives a Dickey-Fuller t of about -1.45 (no rejection at the 5% critical value of -2.86); its log returns about -27.2"
+  - "Lag-1 autocorrelations of about 0.992 for the log level and 0.024 for the log returns, from the formula in the brief"
+  - "`spurious_rate(100, 2000, rng)` is about 0.77, and about 0.88 for 400 steps: far above the 0.05 a valid test would give"
+  - "The same seed gives the same share; nothing draws from global random state"
+hints:
+  - "Each tool is one formula. Write down the two arrays the Dickey-Fuller regression uses before writing any code: which values of y are the regressor, and which differences are the response?"
+  - "For the Dickey-Fuller regression, the response is `np.diff(y)` and the regressor is `y[:-1]`, beside a column of ones; `np.linalg.lstsq` gives the coefficients, and the standard error comes from the residual variance and `inv(X.T @ X)` as in B4.7. For the autocorrelation, centre the whole series once, then multiply it by itself shifted. For the simulation, `rng.standard_normal((trials, n))` and `cumsum(axis=1)` give every walk at once, or loop over the pairs."
+  - "Convert inputs with `np.asarray(..., dtype=float)` into new arrays. In `dickey_fuller`, m = n - 1 rows, two columns, so the residual variance divides by m - 2 and the t of gamma is its coefficient over the square root of the [1, 1] element of the covariance matrix. In `spurious_rate`, each pair's slope t is computed exactly as in `dickey_fuller`, with the second walk as the regressor; count the pairs with `abs(t) > 1.96` and divide by `trials`."
+  - |
+    ```
+    dickey_fuller(y):
+        y = float array;  if fewer than 10 values: raise ValueError
+        dy = differences of y;  lag = y without its last value
+        X = column of ones beside lag;  coef = least squares of dy on X
+        resid = dy - X coef;  s2 = sum(resid^2) / (m - 2)
+        se = sqrt(s2 * inverse(X'X)[1, 1]);  return gamma = coef[1], t = coef[1] / se, n = m
+
+    autocorrelation(x, lag):
+        check 1 <= lag < n;  d = x - mean(x)
+        return sum(d[lag:] * d[:-lag]) / sum(d * d)
+    ```
+  - |
+    ```python
+    def spurious_rate(n, trials, rng):
+        hits = 0
+        for _ in range(trials):
+            a = np.cumsum(rng.standard_normal(n))
+            b = np.cumsum(rng.standard_normal(n))
+            X = np.column_stack([np.ones(n), b])
+            ...
+    ```
+debrief: >-
+  Tobias has his three tools. The index's log level gives a Dickey-Fuller t of -1.45, nowhere near the -2.86 hurdle,
+  and its log returns -27.2: the level wanders, the returns do not. The level's lag-1 autocorrelation of 0.992 says
+  only that today is close to yesterday; the returns' 0.024 says yesterday's move tells you almost nothing about
+  today's. And your simulation is the slide's undoing: regress one unrelated random walk on another, and with 100 days
+  about three pairs in four look significant at 5%, with 400 days nearly nine in ten. The classical t-test is built
+  for stationary errors, and a regression of one price on another hands it the opposite.

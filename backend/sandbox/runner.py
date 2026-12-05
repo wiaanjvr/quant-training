@@ -674,6 +674,20 @@ def _no_input(prompt: str = ""):
     )
 
 
+def collect_documents(workspace: str, since: float, limit: int = 3, max_chars: int = 200_000) -> list[dict]:
+    """Markdown files the player's code wrote in the workspace during the run (a research report), newest first."""
+    found = []
+    for entry in os.scandir(workspace):
+        if entry.is_file() and entry.name.lower().endswith(".md") and entry.stat().st_mtime >= since:
+            found.append((entry.stat().st_mtime, entry.name, entry.path))
+    documents = []
+    for _, name, path in sorted(found, reverse=True)[:limit]:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read(max_chars + 1)
+        documents.append({"name": name, "text": text[:max_chars], "truncated": len(text) > max_chars})
+    return documents
+
+
 def main() -> int:
     job_path, result_path = sys.argv[1], sys.argv[2]
     with open(job_path, encoding="utf-8") as handle:
@@ -706,6 +720,7 @@ def main() -> int:
     sys.meta_path.insert(0, _PlotlyShowPatch())
     sql_state: dict | None = None
     started = time.perf_counter()
+    started_wall = time.time() - 1.0  # file times have coarse resolution on some filesystems
 
     sys.stdout, sys.stderr = out, err
     _guard["on"] = True
@@ -743,6 +758,7 @@ def main() -> int:
         "variables": [],
         "figures": [],
         "plotly": [],
+        "documents": [],
         "checks": None,
         "checks_error": None,
         "duration_ms": run_ms,
@@ -755,6 +771,7 @@ def main() -> int:
                 result["variables"] = inspect_namespace(ns)
                 result["figures"] = collect_figures()
                 result["plotly"] = collect_plotly(ns)
+            result["documents"] = collect_documents(workspace, started_wall)
         except Exception as exc:  # noqa: BLE001
             result["inspect_error"] = f"{type(exc).__name__}: {exc}"
 

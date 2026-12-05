@@ -1,0 +1,154 @@
+id: C6.3
+title: Historical and parametric VaR
+npc: ingrid
+location: risk
+estimated_minutes: 90
+
+ticket:
+  subject: One number for a bad month
+  summary: >-
+    A partner wants one number before the Chen-Whitfield review: how much could the firm's largest client lose in a
+    bad month? Ingrid wants it computed two ways, and the disagreement between them explained.
+  dialog:
+    - who: ingrid
+      text: "Seventy-three million dollars, twenty shares, two currencies. The partner wants one number for a bad month."
+    - who: player
+      text: "A one-month VaR?"
+    - who: ingrid
+      text: "Two of them. History says one thing, the normal model another, and they will not agree."
+    - who: ingrid
+      text: "I want to know why they disagree, and in which direction, before I put either of them in front of a partner."
+    - who: ingrid
+      text: "And every figure carries its confidence, its horizon and its window, or it does not leave this room."
+
+questions:
+  - id: q1
+    type: predict
+    concept: risk.historical_var
+    prompt: "Eleven daily returns and the firm's quantile rule. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      r = np.array([-0.031, -0.012, 0.004, -0.020, 0.010, 0.007, -0.005, 0.015, 0.002, -0.001, 0.008])
+      print(round(float(-np.quantile(r, 0.10)), 4))
+    answer: "0.02"
+    explain: >-
+      With 11 returns the 10% quantile sits at position (11 - 1) x 0.10 = 1 of the sorted record, which is exactly the
+      second-worst return, -0.020. The 90% VaR is its negative, a positive loss of 0.02: on one day in ten of this record
+      the portfolio lost 2% or more. The worst day, -3.1%, is beyond it.
+  - id: q2
+    type: numeric
+    concept: risk.parametric_var
+    prompt: >-
+      A USD 10 million portfolio has a daily volatility of 1.1%. What is its 1-day 99% parametric VaR in USD, with the
+      firm's zero mean? Give it to the nearest thousand.
+    answer: 256000
+    tolerance: 1000
+    explain: >-
+      z at 99% is 2.326, so VaR = 2.326 x 0.011 x 10,000,000 = USD 255,900. Using 1.645 (the 95% value) gives USD 181,000;
+      using the annual volatility instead of the daily one gives a figure sixteen times too large.
+  - id: q3
+    type: numeric
+    concept: la.quadratic_forms
+    prompt: >-
+      A portfolio holds 60% and 40% in two shares with daily volatilities of 1.5% and 0.8% and a correlation of 0.3.
+      What is its 1-day 99% parametric VaR (zero mean), as a decimal to four places?
+    answer: 0.0242
+    tolerance: 0.0001
+    explain: >-
+      The daily variance is the quadratic form w' Sigma w = 0.6^2 x 0.015^2 + 0.4^2 x 0.008^2 + 2 x 0.6 x 0.4 x 0.3 x
+      0.015 x 0.008 = 0.0001085, so sigma_p = 1.042% and VaR = 2.326 x 0.01042 = 0.0242. Adding the two holdings' own
+      VaRs, 0.6 x 2.326 x 0.015 + 0.4 x 2.326 x 0.008 = 0.0284, ignores diversification: it is the answer for a
+      correlation of 1.
+  - id: q4
+    type: mcq
+    concept: risk.var_definition
+    prompt: >-
+      The family's 1-month 95% historical VaR is USD 5.07 million. Which sentence states what it means?
+    options:
+      - "The family cannot lose more than USD 5.07 million in a month"
+      - "On the three years of history, in about one month in twenty the family's current holdings would have lost USD 5.07 million or more; it says nothing about how much more"
+      - "The family will lose USD 5.07 million next month with 95% probability"
+      - "The family's average monthly loss is USD 5.07 million"
+    answer: 1
+    explain: >-
+      VaR is a quantile of the loss distribution: a threshold that is passed with probability 5%, under the method and
+      the window. It is not a cap, a forecast of next month, or an average. How bad the bad months are is a different
+      measure, Expected Shortfall.
+  - id: q5
+    type: mcq
+    concept: prob.fat_tails
+    prompt: >-
+      The family's normal-model VaR is above the historical one at 95% (1.76% against 1.49%) and below it at 99% (2.49%
+      against 2.68%). What explains the switch?
+    options:
+      - "An error in one of the two calculations"
+      - "Fat tails: compared with a normal of the same standard deviation, the returns have more quiet days and more extreme days, so the normal overstates moderate losses and understates extreme ones"
+      - "The normal model includes the mean and the historical one does not"
+      - "At 99% there are too few days to estimate anything"
+    answer: 1
+    explain: >-
+      With an excess kurtosis of 4.6, the variance is shared out differently: much of it sits in a few extreme days. The
+      normal spreads it evenly. 26 losses beyond the normal's 95% point where it expects 39, and 11 beyond its 99% point
+      where it expects 7.8: the further into the tail, the more the normal understates.
+  - id: q6
+    type: mcq
+    concept: prob.clt_limits
+    prompt: "In which case is scaling a 1-day VaR by sqrt(21) to get a monthly figure most misleading?"
+    options:
+      - "A portfolio of liquid shares with daily prices"
+      - "A property fund whose valuations are smoothed, so that its daily returns are positively autocorrelated: variance over a month then grows faster than the number of days, and the scaled figure understates the monthly risk"
+      - "A portfolio whose daily returns have a mean close to zero"
+      - "Any portfolio at 95% rather than 99%"
+    answer: 1
+    explain: >-
+      The rule assumes independent days. Positive autocorrelation adds covariance terms that the square root ignores.
+      Clustered volatility, a material mean over a long horizon and non-linear positions also break it, each in its own
+      way.
+
+explore:
+  intro: |
+    **The Chen-Whitfield Family's VaR.** The playground builds the family's holdings in US dollars, applies today's
+    weights to three years of daily returns, and computes historical and parametric (normal, zero-mean) VaR.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/holdings.csv, v1/market/accounts.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `confidence = 0.95` and run again."
+      insight: >-
+        Historical 1.49% (USD 1.09 million), parametric 1.76% (USD 1.29 million): the order has reversed. At 99% the
+        history was worse than the normal; at 95% it is milder. Fat tails put more days in the middle and more in the
+        far tail than a normal with the same volatility.
+    - id: e2
+      prompt: "Back at 99%, set `start = \"2025-10-31\"` to use only the last year, and run again."
+      insight: >-
+        3.02% historical and 2.83% parametric, both above the three-year 2.68% and 2.49%: the last year held the
+        high-volatility spells. The window moved the answer more than the choice of method did. A VaR without its
+        window is not a number anyone can use.
+    - id: e3
+      prompt: "With the original settings, create `days_beyond`: the number of days on which the portfolio lost more than its 1-day 99% parametric VaR."
+      insight: >-
+        11 days, where a correct 99% model expects about 7.8 in 782. Too many exceedances is the first sign of a model
+        that understates the tail; lesson C6.5 turns that count into a test.
+    - id: e4
+      prompt: "Set `horizon = 21` and run again (try 0.95 as well)."
+      insight: >-
+        At 99%: 11.12% read directly from overlapping months, 12.27% by scaling the 1-day historical figure, 11.42%
+        parametric. At 95%: 6.91%, 6.84% and 8.08%. The 762 overlapping months hold only about 37 independent ones, so a
+        99% monthly figure from history is, in effect, the worst few months of one episode.
+
+capability:
+  id: value_at_risk
+  name: Value at Risk
+  description: >-
+    Historical and parametric VaR for any client portfolio in its base currency, at a stated confidence, horizon and
+    window, with the disagreement between the methods explained.
+
+debrief:
+  - who: ingrid
+    text: "Seven to eight per cent in a bad month, five to six million dollars, and the reason the two methods disagree. The partner read it twice."
+  - who: ingrid
+    text: "He asked which one was right. I told him both, about different things, and neither is the worst case."
+  - who: ingrid
+    text: "Next he will ask how bad the bad months are. That is a different number, and we will need it."

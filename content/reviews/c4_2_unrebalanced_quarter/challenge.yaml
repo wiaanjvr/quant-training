@@ -1,0 +1,30 @@
+id: R.c4_2_unrebalanced_quarter
+title: The quarter nobody rebalanced
+type: review
+brief_mode: specified
+npc: dev
+concepts: [port.weight_drift, port.contribution]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  The Thackeray Trust's advisory account was set at 60% MWEF and 40% SGBE at the close on 30 June 2026, and then
+  nobody touched it until the trustees met on 30 September. Dev needs three numbers for the meeting pack.
+
+  > **`quarter_drift(nav, weights, start, end)`**: `nav` is `fund_prices.csv` pivoted to one column per fund (dollar
+  > NAVs, indexed by date); `weights` a Series of the weights at the close on `start`; `start` and `end` two dates in
+  > the index. Nothing is traded in between. Return a dict with `"return"` (the portfolio's return from `start` to
+  > `end`), `"weights"` (a Series of the weights at the close on `end`, same index as `weights`) and
+  > `"contributions"` (a Series: each fund's contribution to that return). D.R.
+acceptance:
+  - "The quarter's return is the weighted sum of the two funds' quarterly returns"
+  - "The end weights sum to one and lean towards the fund that did better"
+  - "The contributions add up to the return"
+hints:
+  - "With no trading, each fund's money just grows by its own return over the quarter. What is the portfolio worth at the end, and what share of it is each fund?"
+  - "Growth factors: `nav.loc[end, funds] / nav.loc[start, funds]`. Buy-and-hold is the one case where start weight times each fund's period return is exact."
+  - "`growth = nav.loc[end, weights.index] / nav.loc[start, weights.index]`; `value = (weights * growth).sum()`; end weights `weights * growth / value`; contributions `weights * (growth - 1)`; return `value - 1`."
+debrief: >-
+  With no rebalancing the arithmetic is as simple as it gets: each fund's money grows on its own, and the end weights
+  are each fund's money over the total. The contributions are start weight times the fund's own return, exact here
+  and only here; the moment a portfolio is rebalanced inside the period, that shortcut stops adding up. A quarter of
+  drift in two funds is small. A year in a strong equity market is not, and the trust would then hold a different
+  risk from the one its mandate states.

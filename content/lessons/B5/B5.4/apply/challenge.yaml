@@ -1,0 +1,67 @@
+id: B5.4.apply
+title: Twenty records, one population
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.hierarchical_models]
+revisits: [stat.shrinkage, stat.likelihood]
+brief: |
+  `review_table.csv` holds the manager review's result for each of the twenty managers on the buy list: `manager`,
+  `months`, `alpha` (the regression intercept times 12, net of fees) and `alpha_se` (its Newey-West standard error with
+  3 lags, times 12), all annual decimals. Eleanor wants each alpha estimated as one draw from a population of managers,
+  with the population's spread estimated from the records themselves. How you fit it is yours; her note:
+
+  > **`partial_pooling(estimates, standard_errors)`**: arrays, lists or Series of the records' estimates and their
+  > standard errors, in the same order. The model: each estimate is N(a_j, se_j^2) around its manager's true alpha
+  > a_j, and the a_j are N(mu, tau^2). Estimate mu and tau >= 0 by maximum likelihood on the records with the a_j
+  > integrated out (empirical Bayes). Return a dict with `"mu"`, `"tau"`, `"loglik"` (that maximised log-likelihood),
+  > and three NumPy arrays in the order of the input: `"weights"` (the weight each posterior mean puts on mu),
+  > `"means"` (the posterior means of the a_j given mu and tau) and `"sds"` (their posterior standard deviations given
+  > mu and tau). I will try groups you have not seen, including ones where the best tau is zero, and other units. Do
+  > not change what you are given.
+  >
+  > Then `FINDINGS` for the twenty: `"mu"`, `"tau"`, `"top_by_raw"` and `"top_by_pooled"` (manager names: the highest
+  > alpha, and the highest posterior mean), `"shearwater_raw"`, `"shearwater_pooled"`, `"greenshank_pooled"`,
+  > `"shearwater_prob_positive"` (the posterior probability, given mu and tau, that Shearwater's true alpha is above
+  > zero), `"raw_spread"` and `"pooled_spread"` (the standard deviations, ddof=1, of the twenty alphas and of the twenty
+  > posterior means) and `"explanation"`: a sentence or two for a client, including what the pooled figures assume.
+  >
+  > E.V.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "mu about 0.0066 and tau about 0.0113, at a marginal log-likelihood of about 48.48"
+  - "Shearwater falls from 0.069 to about 0.015 and Greenshank from 0.040 to about 0.031; Greenshank leads the pooled estimates"
+  - "A group whose records agree gets tau = 0 and complete pooling; a widely spread group is barely pooled"
+  - "Other groups, orders and units reproduce the reference"
+hints:
+  - "Integrate out each manager's true alpha, and what is the distribution of a single record? Once you have that, tau is an ordinary parameter of an ordinary likelihood, and each pooled estimate is a conjugate update with the population as the prior."
+  - "Each record is N(mu, se^2 + tau^2). For a fixed tau the best mu is the precision-weighted mean with weights 1 / (se^2 + tau^2), so maximise the profile log-likelihood over tau alone with `scipy.optimize.minimize_scalar(..., bounds=(0, upper), method=\"bounded\")`, and compare with tau = 0 itself, where the maximum can sit. Then weights se^2 / (se^2 + tau^2), means weight x mu + (1 - weight) x estimate, and posterior variances 1 / (1 / se^2 + 1 / tau^2)."
+  - "`profile(tau)`: `v = se**2 + tau**2`, `mu = np.sum(y / v) / np.sum(1 / v)`, log-likelihood `-0.5 * np.sum(np.log(2 * np.pi * v) + (y - mu) ** 2 / v)`. Write the posterior standard deviation as `np.sqrt(se**2 * tau**2 / (se**2 + tau**2))` so that tau = 0 gives zero rather than a division by zero. For the findings, `stats.norm.sf(0, mean, sd)` gives the probability of a positive alpha."
+  - |
+    ```
+    partial_pooling(estimates, ses):
+        profile(tau):  v = ses^2 + tau^2;  mu = sum(y / v) / sum(1 / v)
+                       loglik = sum of normal log-densities of y at mu with variances v
+        tau = the maximiser of profile over [0, a generous upper bound], or 0 if that is no better
+        weights = ses^2 / (ses^2 + tau^2)
+        means = weights mu + (1 - weights) y;  sds = sqrt(ses^2 tau^2 / (ses^2 + tau^2))
+    ```
+  - |
+    ```python
+    def partial_pooling(estimates, standard_errors):
+        y = np.asarray(estimates, dtype=float)
+        s = np.asarray(standard_errors, dtype=float)
+
+        def profile(tau):
+            v = s**2 + tau**2
+            mu = np.sum(y / v) / np.sum(1 / v)
+            return mu, -0.5 * np.sum(np.log(2 * np.pi * v) + (y - mu) ** 2 / v)
+        ...
+    ```
+debrief: >-
+  The twenty records estimate a population of managers centred on 0.7% a year with a spread of 1.1%, and every alpha is
+  pulled towards it in proportion to its own noise. Shearwater's four bright years fall from 6.9% to 1.5%; Greenshank's
+  twenty years keep 3.1% of their 4.0% and lead the list. The spread of the pooled estimates is a quarter of the raw
+  one, because most of the raw spread was noise. One assumption carries the whole result: that tau is known. Twenty
+  records pin it down only loosely, and the Master asks how much that matters.

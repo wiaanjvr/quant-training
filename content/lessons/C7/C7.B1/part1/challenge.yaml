@@ -1,0 +1,42 @@
+id: C7.B1.part1
+title: "Part 1: The share and its collar"
+type: boss
+brief_mode: open
+npc: eleanor
+xp: 60
+limits: {check_s: 15}
+concepts: []
+revisits: [deriv.option_strategies, deriv.black_scholes, deriv.vega_theta_rho, deriv.vol_smile, deriv.delta_hedging, calc.taylor]
+brief: |
+  Mark Isobel's position to the bank's smile, stress it, and cost one more hedge, to the house rules in the briefing.
+  `penrose.json`, `hld_quotes_2027.csv` and `hld_quotes_2028.csv` are in your workspace. The EUR zero rates (C7.3) are
+  0.0253878 to 10 August 2028 (`years = 650 / 365`) and 0.0233126 to 29 October 2027 (`years = 364 / 365`); the bank's
+  borrow charge is an income of 0.01; one euro is GBP 0.8675617.
+
+  > **`smile_vol(quotes, spot, years, rate, income, strike)`**: the implied volatility at `strike` from a sheet like the
+  > bank's: every quote solved for its own implied volatility, joined by straight lines in strike. A strike outside the
+  > quoted range raises `ValueError`.
+  >
+  > **`collar_value(spot, years, rate, income, put_strike, put_vol, call_strike, call_vol)`**: per share, the share plus
+  > the put less the call, each option at its own volatility.
+  >
+  > Then `FINDINGS`, the options at the smile's volatility for their strikes: `"put_vol"` and `"call_vol"` (the 2028 sheet
+  > at 32 and 50); `"position_value_gbp"` (the 1,500,000 shares with the collar); `"position_delta"` (the position's delta
+  > in shares); `"stress_minus_50_gbp"`, `"stress_minus_30_gbp"` and `"stress_plus_30_gbp"` (the change in value when
+  > Halcyon moves by that much at once, each strike keeping its volatility, the euro unchanged); and, for one more put on
+  > all 1,500,000 shares, struck at 41.50 and expiring on 29 October 2027: `"new_put_vol"`, `"new_put_cost_eur"`,
+  > `"new_put_cost_pct"` (its cost per year as a fraction of the shares' value today) and
+  > `"stress_minus_30_with_new_put_gbp"` (the 30% fall again, with the new put held as well). Beside the stresses, from
+  > today's Greeks of the position (shares, put and call): `"stress_minus_30_delta_gamma_gbp"` (the delta-gamma estimate of
+  > the 30% fall, in sterling) and `"position_vega_eur"` (the position's vega in EUR per 1.00 of volatility).
+  >
+  > E.V.
+acceptance:
+  - "The 32 put marks at about 51.8% volatility and the 50 call at about 46.5%: the smile, not one number"
+  - "The position is worth about GBP 52.6 million and behaves like about 367,000 shares"
+  - "A 30% fall costs about GBP 5.0 million with the collar; the further put costs about 12.8% a year"
+  - "Hidden sheets and inputs give the firm's volatilities and values"
+hints:
+  - "The collar is two options on one share. Which volatility belongs to each, where do they come from, and which of today's inputs does a stress move?"
+  - "Solve every quote with brentq at the sheet's rate and income, refusing nothing inside its bounds; `np.interp(strike, strikes, vols)` joins them once the strikes are sorted, after you have checked the range. A stress revalues collar_value at spot x (1 + move) with the same two volatilities."
+  - "smile_vol: implied vols for all quotes, a range check, then interpolate. collar_value: S + put - call by Black-Scholes-Merton with income. FINDINGS: the value and its changes times 1,500,000 and times 0.8675617; delta from N(d1) with the income factor; the new put on the 2027 sheet at 41.50, its cost over the shares' value and over 364 / 365 years."

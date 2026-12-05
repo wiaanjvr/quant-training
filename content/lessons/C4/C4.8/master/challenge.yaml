@@ -1,0 +1,115 @@
+id: C4.8.master
+title: "Assessment: does Wrenfield's alpha survive?"
+type: research
+brief_mode: open
+npc: tobias
+concepts: [port.factor_models, port.fama_french, port.size_value]
+revisits: [port.beta_estimation, port.alpha, stat.multicollinearity, stat.multiple_testing, port.security_market_line]
+datasets: [v1/screening/screening.db]
+limits: {run_s: 20, check_s: 10, cpu_s: 120, wall_s: 150}
+brief: |
+  Wrenfield Smaller Companies Fund's adviser quotes a CAPM alpha of 5.8% a year with a t-statistic of 2.9. Tobias has
+  read the holdings. Your workspace has:
+
+  - `wrenfield_returns.csv`: `date` (month end) and `return`, the fund's monthly NAV return in US dollars, net of its
+    1.0% annual charge;
+  - `wrenfield_holdings.csv`: `date` (the month end at which the holdings were set), `company_id` and `weight`;
+  - `factors_monthly.csv`: the firm's factor file, `MKT_RF`, `SMB`, `HML`, `MOM`, `QUAL`, `LOWVOL` and `RF` (the month's
+    risk-free return, already monthly: the USD 3M yield at the previous month end over 12, from the firm's monthly bill
+    record, since `yield_curves.csv` only begins in November 2023), each dated by the month in which it is earned;
+  - `screening.db`, `screening.py` and `pit.py`, as in the Apply challenge.
+
+  Tobias's note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`factor_alpha(excess_returns, factors)`**: a Series of monthly excess returns indexed by date and a DataFrame of
+  > monthly factor returns indexed by date, with any number of columns and any names. On the months where the fund and
+  > every factor have a value, regress the fund on all the factors at once, with an intercept, and return a dict with
+  > at least `"alpha"` (the intercept times 12), `"alpha_se"` (its Newey-West standard error with 3 lags, Bartlett
+  > weights $1 - l/4$, no small-sample factor, times 12), `"alpha_t"`, `"betas"` (a dict from each factor's column name
+  > to its coefficient), `"r2"` and `"n"`. I will try it on funds whose exposures I know. Do not change what you are
+  > given.
+  >
+  > Then `FINDINGS` for Wrenfield, whose excess return is its `return` minus `RF`:
+  >
+  > - `"capm_alpha"`, `"capm_alpha_t"`: against `MKT_RF` alone;
+  > - `"ff3_alpha"`, `"ff3_alpha_t"`, `"smb_beta"`, `"hml_beta"`: against `MKT_RF`, `SMB` and `HML`;
+  > - `"size_percentile"`, `"value_percentile"`: what the holdings say. For each month end in the holdings file, rank
+  >   every company with a market cap that day by market cap (pandas `rank(pct=True)`), take the fund's
+  >   weighted average rank, and average over the month ends; the same for book-to-market, among the companies that
+  >   have one;
+  > - `"verdict"`: what Wrenfield's CAPM alpha is: `"skill"`, `"size and value"` or `"cannot tell"`;
+  > - `"explanation"`: a sentence or two for the adviser.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations**, each at least 30
+  > words, stating, as your code computed them, Wrenfield's CAPM alpha, its three-factor alpha and its SMB and HML
+  > loadings.
+  >
+  > T.H.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there, and so is the report's prose.
+acceptance:
+  - "On simulated funds with known exposures to correlated factors, the tool recovers each loading by name, with Newey-West standard errors"
+  - "Wrenfield: CAPM alpha about 0.058 (t about 2.9); three-factor alpha about 0.001 (t about 0.15), SMB about 0.93, HML about 0.52"
+  - "The holdings sit around the 23rd percentile by size and the 81st by book-to-market"
+  - "The verdict follows from the evidence, returns and holdings together"
+hints:
+  - "Two kinds of evidence answer Tobias's question: what the fund's returns move with, and what the fund actually holds. Which numbers from each would show that the alpha is a style?"
+  - "One design matrix with a column of ones and one column per factor, after joining the fund and the factors on their dates; Newey-West adds Bartlett-weighted autocovariances of the scores `X * residuals[:, None]` to White's middle matrix (B4.8). `pit.market_cap` and `pit.book_to_market` give the tables to rank, one row per month end."
+  - "`factor_alpha(fund - factors[\"RF\"], factors[[\"MKT_RF\"]])` and then with the three factors. For the holdings: `caps.rank(axis=1, pct=True)`, then for each holdings date the weighted average of the holdings' ranks (`np.average(..., weights=...)`), then the mean over dates. Compare the alpha before and after SMB and HML enter."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.fama_french
+    prompt: "What should Tobias tell the adviser who recommended Wrenfield for its 5.8% alpha?"
+    options:
+      - "That the manager is skilful: an alpha with t = 2.9 is significant at any usual level"
+      - "That the 5.8% is the return to the fund's style: it holds small, cheap companies (around the 23rd percentile by size and the 81st by book-to-market), its returns load heavily on SMB and HML, and once those factors are in the model its alpha is about 0.1% a year with a t of 0.15. Clients are paying a 1.0% charge for a tilt that a factor portfolio could provide"
+      - "That Wrenfield has negative skill, because its three-factor alpha is below its CAPM alpha"
+      - "That the CAPM regression was wrong and should be discarded"
+    answer: 1
+    explain: >-
+      The CAPM alpha was real arithmetic measured against the wrong yardstick. The holdings and the returns tell the same
+      story independently: the fund is a size-and-value portfolio. A factor-adjusted alpha near zero means the fee buys
+      the tilt, not skill on top of it.
+  - id: u2
+    type: mcq
+    concept: port.size_value
+    prompt: >-
+      Over these 66 months HML earned 6.9% a year in the firm's universe. A partner suggests tilting every client
+      portfolio to value. What is wrong with drawing that conclusion from this data?
+    options:
+      - "Nothing: a premium of 6.9% a year is large enough to act on"
+      - "HML's simple t-statistic is only about 1.9 over 66 months, so the premium's standard error is about 3.6% a year; its two halves earned 3.8% and 10.0%; published premia have been weaker since they were documented; and a backtest of one simulated universe is not a forecast of any market. A tilt is a decision about risk and cost, not a free return"
+      - "That value only works for small companies"
+      - "That the factor should have been equal-weighted"
+    answer: 1
+    explain: >-
+      A sample premium is an estimate with a wide interval, and the history of published factors is a history of
+      shrinking premia. The decision to tilt rests on a belief about why the premium exists and on what the tilt costs,
+      with the backtest as one weak piece of evidence.
+  - id: u3
+    type: mcq
+    concept: stat.multiple_testing
+    prompt: >-
+      Wrenfield's adviser replies that the fund also beats a model with momentum and low volatility added, and that out
+      of the twelve models he tried, the best gives an alpha with t = 2.2. How should that be read?
+    options:
+      - "As confirmation: one significant model is enough"
+      - "As a specification search: trying twelve models and reporting the best inflates the evidence, just as testing twelve funds would. The alpha that matters is the one from the model chosen before looking, and the factors in that model should match what the fund holds"
+      - "As proof that the three-factor model is wrong"
+      - "As evidence that momentum explains the alpha"
+    answer: 1
+    explain: >-
+      Choosing among models after seeing the results is multiple testing in disguise. The firm fixes its model in the
+      definitions sheet before anyone looks, and reads alphas against it; a dozen tries and a best t of 2.2 is roughly
+      what chance alone delivers.
+debrief: >-
+  Wrenfield's alpha does not survive. Against the CAPM it is 5.8% a year with a t of 2.9; against the market, size and
+  value it is 0.1% with a t of 0.15, and R-squared rises from 0.82 to 0.97. The holdings say the same thing without any
+  regression: the fund's average company sits near the 23rd percentile by size and the 81st by book-to-market. The
+  manager delivers a small-cap value portfolio, as the name promises, for a 1.0% charge. Your `factor_alpha` passed on
+  funds with correlated factors, autocorrelated residuals and arbitrary factor names, which is what the firm's standing
+  factor analysis will need.

@@ -1,0 +1,67 @@
+id: C4.8.apply
+title: SMB and HML, the firm's own
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [port.long_short_factors, port.fama_french, port.size_value]
+revisits: [ds.pandas_groupby, ds.pandas_sorting, stat.multicollinearity]
+datasets: [v1/screening/screening.db]
+limits: {run_s: 20, check_s: 30, cpu_s: 200, wall_s: 240}
+brief: |
+  With returns, market caps and book-to-market known point in time, Tobias wants the factors themselves. Your workspace
+  has `screening.py` (`load()`, `month_ends()`) and `pit.py`, the firm's reviewed versions of your Implement functions:
+  `monthly_returns(closes)`, `market_cap(closes, filings)` and `book_to_market(closes, filings, companies, fx)`. His
+  specification:
+
+  > **`size_value_factors(closes, filings, companies, fx)`**: a DataFrame with exactly the columns `MKT`, `SMB` and
+  > `HML`, indexed by month end. The row dated $t_{k+1}$ holds the returns earned over the month ending $t_{k+1}$ by
+  > portfolios formed at the month end $t_k$, so the first row is the month after the first month end with any
+  > book-to-market values. At each formation month end:
+  >
+  > - **MKT**: the return of every company with a market cap, weighted by market cap (no risk-free rate subtracted);
+  > - **size**: small if the market cap is at or below the median market cap of all companies that have one, big
+  >   otherwise;
+  > - **value**: among companies with both a market cap and a book-to-market, low if the book-to-market is at or below
+  >   its 30th percentile, high if at or above its 70th (pandas `quantile`), middle otherwise;
+  > - six portfolios SL, SM, SH, BL, BM, BH, each weighted by market cap at formation;
+  > - $\text{SMB} = \tfrac13(SL + SM + SH) - \tfrac13(BL + BM + BH)$ and $\text{HML} = \tfrac12(SH + BH) - \tfrac12(SL + BL)$.
+  >
+  > A company that delists during the month earns its delisting return, as `monthly_returns` gives it. Do not change
+  > anything you are given. T.H.
+
+  **Speed matters.** The checks call your functions about ten times on the full database, so each call should take a
+  second or two. Work one month end at a time with whole-table pandas operations (`sort_values`, `drop_duplicates`,
+  `groupby` aggregations); a Python function applied to each company with `groupby(...).apply` takes minutes.
+
+  Print each factor's mean monthly return times 12, its t-statistic (the mean over its sample standard deviation, times
+  the square root of the number of months), and the correlation of SMB with HML.
+acceptance:
+  - "66 months, from 31 May 2021 to 30 October 2026"
+  - "HML about 0.069 a year (t about 1.9), SMB about 0.022 (t about 1.1), MKT about 0.067 a year before the risk-free rate"
+  - "A portfolio formed at a month end earns the following month's return, never the month that has just ended"
+  - "No month's factor returns change when later prices or filings are added"
+hints:
+  - "Each factor return pairs information known at one month end with returns earned over the next month. Before sorting anything, how will you line up a month end's market caps and book-to-markets with the following month's returns?"
+  - "For formation dates `ends[:-1]` and return dates `ends[1:]`, take each formation row of the market-cap and book-to-market tables and the next row of the returns table. Within a month, `caps.median()` and `bm.quantile([0.3, 0.7])` give the breakpoints; boolean masks combine them into six groups; a value-weighted return is `(r * w).sum() / w.sum()`."
+  - "Compute `returns = monthly_returns(closes)`, `caps = market_cap(...)`, `bm = book_to_market(...)` once. For each pair (formation, earned): `w = caps.loc[formation]` where defined, `r = returns.loc[earned]`; MKT from all of them; then restrict to companies with a book-to-market for the six portfolios. Build one row per earned date, then a DataFrame."
+  - |
+    ```
+    for formation, earned in consecutive month ends:
+        w = market caps at formation (defined ones);  r = returns earned over the next month for the same companies
+        MKT = weighted average of r with weights w
+        small = w <= median(w);  b = book-to-market at formation, defined only
+        low, high = 30th and 70th percentiles of b
+        for each of six (size, value) groups: weighted average of r with weights w
+        SMB = mean of three small - mean of three big;  HML = half (SH + BH) - half (SL + BL)
+    ```
+  - |
+    ```python
+    def vw(r, w, mask):
+        """Value-weighted return of the companies in `mask`."""
+        return (r[mask] * w[mask]).sum() / w[mask].sum()
+    ```
+debrief: >-
+  The firm has its own size and value factors, 66 months of them, built only from what was known at each month end.
+  HML averaged 6.9% a year with a t of 1.9; SMB 2.2% with a t of 1.1; their correlation, -0.24, is small enough that a
+  regression can tell them apart. None of these is proof of a premium, and on 66 months of one simulated universe they
+  could not be: they are the yardstick against which a fund's style can be measured. The next question is Wrenfield's.

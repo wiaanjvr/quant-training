@@ -1,0 +1,103 @@
+id: C4.1.master
+title: "Assessment: ten per cent, taken apart"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [port.arithmetic_geometric, port.twr, port.log_returns]
+revisits: [fin.money_weighted_return, fin.compounding, stat.annualisation, fin.private_market_returns]
+limits: {check_s: 6}
+brief: |
+  Ferrand will not be the last fund whose brochure and whose clients disagree. Naledi wants a tool the firm can point
+  at any fund and any client:
+
+  > I want the gap between what a fund advertises and what a client earned split into the part that is arithmetic
+  > and the part that is the client's own doing. How you compute it is yours. I will judge it on funds and clients I
+  > have invented, where I know the answer.
+  >
+  > **`explain_gap(nav, flows)`**: `nav` is a pandas Series of a fund's NAV per unit (net of its charges) on business
+  > days, indexed by date, from the last business day of one year to the last business day of a later year. `flows`
+  > is a Series of the client's purchases (positive) and sales (negative) of units, in money, indexed by date, each
+  > dealt at that date's closing NAV; the first is a purchase on the first NAV date, and whatever the client still
+  > holds is valued at the last NAV. Return a dict of five floats:
+  > - `"advertised"`: the arithmetic mean of the fund's calendar-year returns, each from the last NAV of one year to
+  >   the last NAV of the next;
+  > - `"geometric"`: the fund's compound annual return from the first NAV to the last, on ACT/365;
+  > - `"client"`: the client's money-weighted return, on ACT/365;
+  > - `"drag"`: advertised minus geometric; `"timing"`: geometric minus client.
+  >
+  > It must not change what it is given.
+  >
+  > Then run it on `ferrand_nav.csv` (`date`, `nav`) and the Rothwells' `rothwell_flows.csv` (`date`, `amount`), and
+  > give me `FINDINGS` with the same five keys and two more: `"headline"`, the figure a brochure should quote as the
+  > fund's return per year (`"arithmetic average"` or `"compound annual return"`), and `"explanation"`, a sentence or
+  > two for the Rothwells' adviser on where their 3.1 points went.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Rothwells: advertised about 0.100, geometric about 0.0855, client about 0.0694"
+  - "drag plus timing equals advertised minus client; a fund with equal years has no drag, and a client who invests once at the start has no timing gap"
+  - "A client who buys after falls gets a negative timing figure; sales of units are handled"
+  - "No input is changed"
+hints:
+  - "Three different questions: what was the average year, what did one unit compound to, and what did this client's money earn? Which dates does each one need from the NAV, and what does the client hold at the end?"
+  - "Calendar-year returns come from each year's last NAV (`nav.groupby(nav.index.year).last()`). The compound return uses only the first and last NAV and the calendar days between them. The client's money buys units at each flow's NAV; their final value is the units left times the last NAV, and A3.11's XIRR on ACT/365 gives their return."
+  - "units = sum of flow / NAV on each flow date (a sale is negative and removes units). The client's cash flows are minus each flow, plus units x last NAV on the last date, at times (date - first date).days / 365; brentq finds the rate where their present value is zero. geometric = (last / first) ** (365 / days) - 1."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.arithmetic_geometric
+    prompt: >-
+      Ferrand's marketing team argues that "average annual return 10.0%" is arithmetically correct and should stay on
+      the brochure. What should the firm tell its clients?
+    options:
+      - "It is correct and complete: the average of the yearly returns is what an investor earns per year"
+      - "The 10.0% is a fair estimate of a typical single year's return, but no buy-and-hold investor compounded it: one unit grew at 8.55% a year. The figure that describes growth over the period is the compound one, stated with its period"
+      - "Both figures are wrong; only the client's money-weighted return means anything"
+      - "The two figures differ only because of fees"
+    answer: 1
+    explain: >-
+      The arithmetic mean answers "what was the average year?" and the geometric mean answers "what did the money
+      compound to?". Volatility always pushes the first above the second. A brochure that quotes the first under a
+      heading that implies the second overstates growth by the drag, here 1.45 points a year.
+  - id: u2
+    type: mcq
+    concept: port.twr
+    prompt: >-
+      The Rothwells earned 6.9% a year, against the fund's own 8.55%. Their adviser concludes that Ferrand's manager
+      served them badly. Is that right?
+    options:
+      - "Yes: the client's return is what counts, so the manager underperformed by 1.6 points"
+      - "No: the manager's record is the time-weighted 8.55%, which every unit earned. The 1.6-point gap is timing, the Rothwells adding money after good years, a decision the manager did not make; buying after the bad years would have earned about 10.2%"
+      - "No: money-weighted returns are always lower than time-weighted ones"
+      - "It cannot be judged without the fund's benchmark"
+    answer: 1
+    explain: >-
+      A money-weighted return mixes the manager's results with the client's decisions about when to invest. The
+      time-weighted return removes the second, which is why it is the measure for judging a manager. The client's
+      figure is the right one to show the client, labelled as theirs.
+  - id: u3
+    type: mcq
+    concept: port.arithmetic_geometric
+    prompt: >-
+      A prospective client asks whether 8.55% a year is what they should expect from Ferrand over the next five
+      years. What is the honest answer?
+    options:
+      - "Yes: five years of history is long enough to estimate the return"
+      - "Roughly: the true figure is within half a point of 8.55%"
+      - "No: it is what five particular years compounded to. With about 19% volatility, the standard error of a five-year average is about 8.7 points, and one more year of -30% would cut the figure to about 0.9%. History describes the fund; it does not forecast it"
+      - "No, because past returns are always above future ones"
+    answer: 2
+    explain: >-
+      B4.3's interval for a mean shrinks with the square root of the number of years, and five years of a volatile
+      fund leave it very wide: 0.194 / sqrt(5) is 0.087. A clean, correctly computed number is still a number about the
+      past.
+debrief: >-
+  Your function passed where it matters: on a fund with identical years it found no drag, on a client who invested
+  once it found no timing gap, and on a client who bought after falls it found timing working in the client's favour.
+  For the Rothwells, the 3.1 points split into 1.45 of averaging, which belongs to the brochure, and 1.61 of timing,
+  which belongs to the family. The same split applies to every private-market fund that reports an IRR: that figure
+  is money-weighted by construction, so it carries the manager's timing of capital calls, and comparing it with a
+  listed fund's time-weighted return compares two different questions.

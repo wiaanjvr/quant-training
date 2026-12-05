@@ -1,0 +1,161 @@
+id: B5.1
+title: "Maximum likelihood estimation"
+npc: ingrid
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Normal or t, and by how much?
+  summary: >-
+    Ingrid's risk reports assume the index's daily returns are normal. She wants to know whether a Student t
+    describes them better, by how much, how precisely its parameters are known, and evidence she can put in front
+    of the partners. Fit both by maximum likelihood, by hand, and compare them properly.
+  dialog:
+    - who: ingrid
+      text: "Your table from the probability work is still on my wall. A t with under four degrees of freedom, matching the tails the normal misses."
+    - who: ingrid
+      text: "The partners will ask the obvious questions. Better by how much? How sure are you of that four? Would any fat-tailed curve have done as well?"
+    - who: player
+      text: "Then the fit has to come with its likelihood, its standard errors and a fair comparison."
+    - who: ingrid
+      text: "Exactly. Not a number from a library call I cannot see inside. Derive it, maximise it, and show me the curvature behind every error bar."
+    - who: ingrid
+      text: "And then I have a second question, about whether the bad days arrive together. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: stat.mle
+    prompt: "The normal's maximum likelihood estimate of sigma, and the sample standard deviation the firm usually quotes. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      x = np.array([1.0, 2.0, 3.0, 4.0])
+      print(round(float(np.std(x)), 3), round(float(np.std(x, ddof=1)), 3))
+    answer: "1.118 1.291"
+    explain: >-
+      The squared deviations from the mean 2.5 sum to 5. The maximum likelihood estimate divides by n: sqrt(5 / 4) =
+      1.118, which is numpy's default. The house figure divides by n - 1: sqrt(5 / 3) = 1.291. Setting the derivative
+      of the normal log-likelihood with respect to sigma to zero gives the first, the biased estimator of B4.2. On four
+      observations the gap is 13%; on 782 days it is 0.06%.
+  - id: q2
+    type: numeric
+    concept: stat.fisher_information
+    prompt: >-
+      Four waits between custodian failures last 2, 5, 3 and 10 days. Under an exponential model, the maximum likelihood
+      rate is 4 / 20 = 0.2 a day. What is its standard error from the observed information? Give a decimal.
+    answer: 0.1
+    tolerance: 0.0005
+    explain: >-
+      The log-likelihood is n log(lambda) - lambda times the total wait, whose second derivative is -n / lambda^2. The
+      observed information is n / lambda-hat^2 = 4 / 0.04 = 100, so the variance is 1 / 100 and the standard error 0.1:
+      lambda-hat / sqrt(n). Half the estimate itself, because four waits say very little.
+  - id: q3
+    type: mcq
+    concept: stat.fisher_information
+    prompt: >-
+      The Hessian of the negative log-likelihood at a three-parameter MLE has 6.7 as its entry for the degrees of
+      freedom. Two of the estimates are strongly correlated. How do you get the standard error of the degrees of
+      freedom?
+    options:
+      - "1 / sqrt(6.7): one over the square root of that diagonal entry"
+      - "Invert the whole Hessian and take the square root of the degrees-of-freedom entry on the diagonal of the inverse"
+      - "sqrt(6.7)"
+      - "The Hessian's entry divided by the number of observations"
+    answer: 1
+    explain: >-
+      The approximate covariance matrix of the estimates is the inverse of the observed information. Only when the
+      estimates are uncorrelated does each diagonal entry of the inverse equal one over the matching entry of the
+      Hessian. With correlated estimates, 1 / sqrt(H) pretends the other parameters are known, and understates the
+      uncertainty: for the index's t it would give 0.39 instead of 0.51.
+  - id: q4
+    type: mcq
+    concept: stat.model_comparison
+    prompt: >-
+      On 782 days, a 3-parameter model reaches log L = 2510.0 and a 2-parameter model log L = 2507.5. Which models do
+      AIC and BIC prefer? (ln 782 = 6.66.)
+    options:
+      - "Both prefer the 3-parameter model, because its likelihood is higher"
+      - "AIC prefers the 3-parameter model (by 3.0); BIC prefers the 2-parameter model (by 1.66)"
+      - "Both prefer the 2-parameter model"
+      - "AIC prefers the 2-parameter model; BIC prefers the 3-parameter model"
+    answer: 1
+    explain: >-
+      AIC = 2k - 2 log L: 6 - 5020 = -5014 against 4 - 5015 = -5011, so the larger model is lower by 3. BIC = k ln n -
+      2 log L charges 6.66 per parameter instead of 2: the extra parameter costs 6.66 and the gain in fit is only 5, so
+      BIC prefers the smaller model by 1.66. A higher likelihood alone never settles it: the bigger model always fits
+      at least as well.
+  - id: q5
+    type: mcq
+    concept: stat.model_comparison
+    prompt: "Why is the chi-squared p-value of the likelihood-ratio test of normal against Student t only approximate?"
+    options:
+      - "Because returns are not normal"
+      - "Because the normal is the t with infinite degrees of freedom, at the edge of the parameter space, and the chi-squared approximation assumes the restricted value lies inside it"
+      - "Because the t has three parameters"
+      - "Because the likelihood-ratio statistic can be negative"
+    answer: 1
+    explain: >-
+      The usual result, LR approximately chi-squared with as many degrees of freedom as restrictions, needs the
+      restricted value to be an interior point the estimate can fall on either side of. Degrees of freedom cannot go
+      beyond infinity, so the null sits on the boundary and the reference distribution is different. An exponential
+      inside a Weibull (shape 1) is interior, so that test is fine.
+  - id: q6
+    type: numeric
+    concept: prob.common_distributions
+    prompt: >-
+      A Student t fitted to daily returns has 4 degrees of freedom and a scale of 0.008. What is its standard
+      deviation? Give a decimal to four places.
+    answer: 0.0113
+    tolerance: 0.00005
+    explain: >-
+      A t with nu degrees of freedom has variance nu / (nu - 2) times the square of its scale, so the standard
+      deviation is 0.008 x sqrt(4 / 2) = 0.0113. The scale is not a volatility: quoting it as one understates the risk
+      by 29% here, and the gap grows as the tails get fatter.
+
+explore:
+  intro: |
+    **Likelihoods you can see inside.** The playground loads the index's 782 daily simple returns, writes the normal
+    and Student t log-likelihoods out, maximises the t's with `scipy.optimize.minimize`, and has a small `hessian`
+    function for standard errors.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `gap`: the normal log-likelihood with sigma from `returns.std(ddof=1)` minus the log-likelihood at the maximum likelihood sigma, `returns.std()`."
+      insight: >-
+        About -0.0003: negative, as it must be, because the MLE is the maximum and any other sigma does worse. The gap
+        is tiny on 782 days. The house rule of `ddof=1` and the MLE differ by a factor of 0.9994 here; the difference
+        matters on short samples, not long ones.
+    - id: e2
+      prompt: "Fix the degrees of freedom at 30, maximise over loc and scale only, and create `loglik_df30`: the best log-likelihood you can reach."
+      insight: >-
+        About 2478.5, against 2515.5 with the degrees of freedom free and 2457.4 for the normal. A t with 30 degrees of
+        freedom is nearly normal; almost all of the t's gain comes from letting the tails grow fat.
+    - id: e3
+      prompt: "Use `hessian` on the t's negative log-likelihood at its estimate (in the order df, loc, scale) and create `se_df`: the standard error of the degrees of freedom."
+      insight: >-
+        About 0.51, so a 95% interval runs from about 2.7 to 4.7. One over the square root of the Hessian's own entry
+        gives 0.39 instead: the degrees of freedom and the scale are correlated (0.66), and only the inverse of the whole
+        matrix accounts for that.
+    - id: e4
+      prompt: "Refit the t to daily log returns, `np.log1p(returns)`, and create `df_log`: its degrees of freedom."
+      insight: >-
+        About 3.68 against 3.69. Over a single day, simple and log returns differ by a fraction of a basis point on a
+        typical day, and the fitted tail barely moves. The firm fits simple returns, as in B3.4.
+
+capability:
+  id: likelihood_fitting
+  name: Likelihood fitting
+  description: >-
+    Any distribution fitted by maximum likelihood with standard errors from the curvature of its likelihood, models
+    compared by likelihood ratio, AIC and BIC, and a duration test of whether the firm's bad days arrive independently.
+
+debrief:
+  - who: ingrid
+    text: "A likelihood ratio of one hundred and sixteen, and every one of the sixty shares agrees. The normal is gone from my reports."
+  - who: ingrid
+    text: "Three point seven degrees of freedom, give or take half of one. I like that the error bar came with it; the partners will ask."
+  - who: ingrid
+    text: "And the bad days cluster. A shape of three quarters, and gaps of a week or less 1.7 times as common as an exponential allows. That changes how I read a quiet week."

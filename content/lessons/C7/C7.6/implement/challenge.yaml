@@ -1,0 +1,64 @@
+id: C7.6.implement
+title: Payoffs, positions and parity
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.option_payoffs, deriv.put_call_parity, deriv.option_strategies]
+revisits: [fin.derivative_payoffs, ds.numpy_vectorisation, py.lambda, deriv.forward_pricing]
+brief: |
+  Before she reads the bank's term sheet, Eleanor wants the firm's option arithmetic written once, so that every
+  structure a bank offers a client is valued the same way.
+
+  > Prices and strikes are per unit of the underlying; rates are continuously compounded decimals; `years` is the time
+  > to expiry.
+  >
+  > **`payoff(kind, spot, strike)`**: the payoff at expiry of one long option, `kind` `"call"` or `"put"`; any other
+  > kind raises `ValueError`. `spot` may be a float or a NumPy array of prices, and the result has the same shape.
+  >
+  > **`position_value(legs, spot)`**: the value at expiry of a position. `legs` is a list of dicts with the keys
+  > `"kind"` (`"call"`, `"put"` or `"share"`), `"strike"` (ignored for a share) and `"quantity"` (negative for a short
+  > leg). `spot` as in `payoff`.
+  >
+  > **`position_profit(legs, spot)`**: the same, less what the position cost: each leg also has a `"premium"`, the
+  > price paid per unit today (a share's is its purchase price, a short leg's is received). Ignore interest on the
+  > premiums.
+  >
+  > **`parity_gap(call, put, spot, strike, rate, years, income=0.0)`**: how far a call and a put with the same strike
+  > and expiry are from put-call parity: `call - put - (spot e^{-income years} - strike e^{-rate years})`.
+  >
+  > **`implied_forward(call, put, strike, rate, years)`**: the forward price that the pair implies through parity.
+  >
+  > Do not change the legs you are given. E.V.
+
+  Value Isobel's collar (1 share, a long 32 put and a short 48 call) at 20, 40 and 60, and print the parity gap of the
+  bank's 32 pair: call 13.57, put 6.68, spot 38.07, rate 0.025135, `years = 731 / 365`.
+acceptance:
+  - "`payoff('put', np.array([20.0, 40.0]), 32.0)` gives `[12.0, 0.0]`"
+  - "The collar is worth 32, 40 and 48 per share at 20, 40 and 60"
+  - "Prices made by Black-Scholes have a parity gap of zero; the forward they imply is S e^{(r - q)T}"
+  - "Legs are left as they were given"
+hints:
+  - "At expiry an option is worth what exercising it gives, or nothing. A position is worth the sum of its legs, each times its quantity. What do a long call and a short put with one strike pay together?"
+  - "`np.maximum(spot - strike, 0.0)` works for floats and arrays alike. A share leg pays `spot`. Parity is C - P = S e^{-qT} - K e^{-rT}, and with F = S e^{(r - q)T} it is C - P = e^{-rT} (F - K)."
+  - "`payoff` chooses the formula by kind and raises for anything else. `position_value` loops over the legs and adds quantity times each leg's payoff (a share's is the price). `position_profit` subtracts quantity times premium for each leg. `implied_forward` solves the second form of parity for F."
+  - |
+    ```
+    payoff(kind, S, K): call -> max(S - K, 0); put -> max(K - S, 0); else raise ValueError
+    position_value(legs, S) = sum over legs of quantity * (S if share else payoff(kind, S, strike))
+    position_profit(legs, S) = position_value(legs, S) - sum of quantity * premium
+    parity_gap = C - P - (S exp(-q T) - K exp(-r T));  implied_forward = K + (C - P) exp(r T)
+    ```
+  - |
+    ```python
+    def payoff(kind, spot, strike):
+        if kind == "call":
+            return np.maximum(spot - strike, 0.0)
+        if kind == "put":
+            return np.maximum(strike - spot, 0.0)
+        raise ValueError(f"unknown option kind {kind!r}")
+    ```
+debrief: >-
+  Five small functions, and every structure a bank can offer reads the same way: a list of legs, valued at any price
+  at expiry. Parity is the one relation that ties prices together without a model, which makes it the first test of any
+  dealer's sheet. The bank's 32 pair misses it by about 0.75 if Halcyon carries at the plain EUR rate; the Master asks
+  what the bank has assumed instead.

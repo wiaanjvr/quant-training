@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Execution, PlotlyFigureJson, VariableInfo } from '../api'
-import { Inline } from './Markdown'
+import { Inline, Markdown } from './Markdown'
 import { PlayerPlotly } from './Plot'
 
 /** What went wrong, explained as a concept rather than a fix. */
@@ -189,6 +189,24 @@ export function Tabs<T extends string>({ tabs, active, onChange }: { tabs: { id:
           )}
           {active === tab.id && <span className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-[var(--accent)]" />}
         </button>
+      ))}
+    </div>
+  )
+}
+
+
+/** Markdown reports the player's code wrote (a research report), rendered as the reader will see them. */
+export function ReportView({ documents }: { documents: { name: string; text: string; truncated: boolean }[] }) {
+  if (documents.length === 0) {
+    return <p className="p-4 text-[13px] text-paper-faint">No report yet. Code that writes a <code>.md</code> file shows it here.</p>
+  }
+  return (
+    <div className="space-y-6 p-4">
+      {documents.map((doc) => (
+        <article key={doc.name} className="rounded-[6px] border border-ink-600 bg-ink-900/60 px-5 py-4">
+          <div className="label mb-3">{doc.name}{doc.truncated ? ' (shortened)' : ''}</div>
+          <Markdown>{doc.text}</Markdown>
+        </article>
       ))}
     </div>
   )

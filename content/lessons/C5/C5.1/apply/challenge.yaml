@@ -1,0 +1,66 @@
+id: C5.1.apply
+title: The Haddads' eight per cent
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.mvo_formulation, opt.risk_aversion, opt.quadratic_programming]
+revisits: [calc.lagrange_multipliers, calc.constrained_solvers, port.mean_variance]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  The Haddad Family will accept 8% volatility a year and no more. Their mandate is the firm's: fully invested in the
+  four USD funds MWEI, HAEF, SGBE and KGLD, no short positions, no fund above 60%. Base currency USD. Expected returns
+  are the investment committee's (`capital_market_assumptions.csv`); the covariance matrix is 252 times the sample
+  covariance of the funds' daily NAV returns in `fund_prices.csv` (C4's definitions sheet). How you solve it is yours.
+  Naledi's note:
+
+  > **`max_return_portfolio(mu, cov, max_vol, cap=1.0)`**: `mu` a Series of annual expected returns, `cov` an
+  > annualised covariance DataFrame (any order), `max_vol` an annual volatility ceiling. The fully invested, long-only
+  > weights, none above `cap`, with the highest expected return whose volatility is at most `max_vol`: a Series indexed
+  > like `mu`. If no allowed portfolio is that calm, raise `ValueError` with a message that begins `"infeasible"`. I will
+  > test it on problems where I know the answer: it must meet every constraint to within 1e-6 and give up no more than
+  > 0.001% of the best expected return.
+  >
+  > Then `FINDINGS` for the Haddads:
+  > - `"expected_return"` and `"ceiling_binds"`: their portfolio's expected return, and whether the 8% ceiling binds;
+  > - `"risk_aversion"`: the $\delta$ at which the same portfolio is the utility optimum, twice the multiplier of the
+  >   ceiling $\mathbf{w}^\top\boldsymbol\Sigma\mathbf{w} \le \bar\sigma^2$ (zero if the ceiling is slack);
+  > - `"return_per_point"`: how much the best expected return rises per extra percentage point of ceiling at 8%, as a
+  >   decimal (the derivative times 0.01);
+  > - `"least_volatility"`: the lowest ceiling this mandate can meet;
+  > - `"advice"`: two or three sentences for the family, including what the weights depend on.
+  >
+  > N.D.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "The function is feasible and optimal on problems with binding caps, slack ceilings and assets in any order, and refuses a ceiling no allowed portfolio meets"
+  - "The Haddads: about 52.6% MWEI and 47.4% SGBE, an expected 6.13%, with the ceiling binding"
+  - "A risk aversion of about 3.16, a quarter of a point of return per extra point of volatility, and no portfolio calmer than about 4.08%"
+hints:
+  - "Return is the objective and volatility the constraint, and the constraint is a ceiling. Which constraints can be active at the answer, and what does a binding ceiling's multiplier tell you about the utility problem?"
+  - "cvxpy states it directly: `cp.Maximize(mu @ w)` with `cp.quad_form(w, S) <= max_vol ** 2`, `cp.sum(w) == 1`, `w >= 0`, `w <= cap`; the variance constraint's `dual_value` is kappa and delta = 2 kappa. Without cvxpy: SLSQP with an `\"ineq\"` constraint `max_vol**2 - w @ S @ w`, or bisection on delta over long-only utility problems (the optimum's volatility falls as delta rises). Feasibility first: the least-variance allowed portfolio decides whether any portfolio meets the ceiling."
+  - "On the funds held strictly inside their bounds, mu_i - delta (Sigma w)_i is the same number, so two free funds give delta = (mu_i - mu_j) / ((Sigma w)_i - (Sigma w)_j). Since kappa = d m* / d(sigma^2), the return per unit of volatility is d m* / d sigma = 2 kappa sigma = delta sigma; check it against a re-solve at 7.9% and 8.1%."
+  - |
+    ```
+    max_return_portfolio(mu, cov, max_vol, cap):
+        S = cov aligned to mu
+        least = volatility of the minimum-variance allowed portfolio
+        if least > max_vol: raise ValueError("infeasible: ...")
+        solve: maximise mu.w  subject to  w'Sw <= max_vol^2, sum(w) = 1, 0 <= w <= cap
+        return the weights, clipped into the bounds, labelled by mu's index
+    ```
+  - |
+    ```python
+    w = cp.Variable(len(mu))
+    ceiling = cp.quad_form(w, cp.psd_wrap(S)) <= max_vol ** 2
+    problem = cp.Problem(cp.Maximize(m @ w), [cp.sum(w) == 1, w >= 0, w <= cap, ceiling])
+    problem.solve()
+    risk_aversion = 2 * float(np.ravel(ceiling.dual_value)[0])
+    ```
+debrief: >-
+  On the committee's assumptions the Haddads hold 52.6% world equity and 47.4% Treasuries, expecting 6.13% a year at
+  exactly 8% volatility; HAEF and gold get nothing. The binding ceiling has a price, a risk aversion of 3.16, and its
+  practical reading is the trade-off the family is choosing: about a quarter of a point of expected return for each
+  point of volatility they would add, falling as they add more. Below 4.08% there is no answer at all under this
+  mandate. The weights are exactly as reliable as the assumptions that produced them; the ceiling is the only number
+  in the answer the family controls.

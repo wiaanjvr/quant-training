@@ -1,0 +1,110 @@
+id: C6.3.master
+title: "Assessment: a VaR every client report can carry"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [risk.var_definition, risk.historical_var, risk.parametric_var, risk.var_scaling]
+revisits: [stat.quantiles, prob.fat_tails, port.portfolio_variance]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/holdings.csv, v1/market/accounts.csv,
+           v1/market/clients.csv, v1/environments/bear_prices.parquet]
+limits: {check_s: 8}
+brief: |
+  After the Chen-Whitfield review, every client report will carry a VaR. Ingrid wants the function that produces it,
+  for any client, in any base currency:
+
+  > Build it as you see fit. I will run it on other clients, other currencies and markets that never happened, and
+  > compare it with my own figures.
+  >
+  > **`var_report(positions, prices, fx_rates, base, confidence, horizon)`**: `positions` is a DataFrame with columns
+  > `ticker`, `quantity` and `currency` (listing currency), straight from the custodian, so a ticker held in several
+  > accounts appears on several rows; `prices` is a long DataFrame with at least `date`, `ticker` and `close` (it may
+  > carry more columns); `fx_rates` is shaped like `fx_rates.csv`; `base` is the client's currency; `confidence` a decimal
+  > and `horizon` a number of business days. Using today's weights held constant over every date in `prices`, return a
+  > dict:
+  > - `"value"`: the positions' total value in the base currency on the last date;
+  > - `"historical"` and `"parametric"`: the VaR as positive fractions of value, by the C6 sheet: historical as minus
+  >   the $1 - c$ quantile with numpy's default linear interpolation, of the overlapping compounded `horizon`-day returns
+  >   (the daily returns themselves when `horizon` is 1), parametric normal with zero mean, $z\hat\sigma\sqrt{h}$ with
+  >   $\hat\sigma$ the sample standard deviation of the daily returns;
+  > - `"historical_money"` and `"parametric_money"`: the same in the base currency;
+  > - `"returns_used"`: the number of daily returns in the window.
+  >
+  > Change nothing you are given.
+  >
+  > Then, for the Nkosi Family Trust (client `C023`, base currency rand), give me `FINDINGS`: `"value"`,
+  > `"day99_historical"`, `"day99_parametric"`, `"month95_historical"` and `"month95_parametric"` (fractions; a month is
+  > 21 business days), and `"larger_at_99"`: which method gives the larger 1-day 99% VaR, `"historical"` or
+  > `"parametric"`.
+  >
+  > And have your code write the trustees' risk note to `report.md`, with sections headed **Method**, **Results** and
+  > **Limitations** (at least 15 words each). Results must state the 1-month 95% historical and parametric VaR as your
+  > code computed them, as percentages, with their confidence, horizon and window; Limitations must say what the
+  > figures do not capture.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. The report's prose is
+  checked only for being there; its figures are checked against your analysis.
+acceptance:
+  - "The Chen-Whitfield Family, from its raw custodian rows, gives the same figures as the last challenge"
+  - "Any base currency, any confidence and horizon, and alternative price histories give the reference figures"
+  - "Nkosi: about ZAR 748 million; 1-day 99% VaR about 2.48% historical and 2.05% parametric; 1-month 95% about 7.00% and 6.63%"
+  - "`report.md` has Method, Results and Limitations and states the 1-month 95% figures"
+hints:
+  - "Three things change from client to client: which holdings (and the same share in several accounts), which currency everything is measured in, and which confidence and horizon are asked for. What has to happen, in what order, before a single VaR can be read off?"
+  - "Add up quantities by ticker and currency first. Convert every close to the base currency with the same day's rates (usd_per_unit of the listing currency over that of the base; USD is 1), take daily returns, weight by today's values, and form the constant-weight portfolio. Then the two VaRs are the C6 sheet's formulas."
+  - "For `horizon > 1`, the historical figure uses `(1 + portfolio).rolling(horizon).apply(np.prod, raw=True)` without its empty values, minus one; the parametric one multiplies the daily standard deviation by `sqrt(horizon)`. Money is the fraction times the total value. Write the report with f-strings from the returned dict."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.var_definition
+    prompt: >-
+      The trustees' note gives a 1-month 95% VaR of about ZAR 52 million. A trustee writes back: "So the most the trust
+      can lose next month is fifty-two million rand." What is the correct reply?
+    options:
+      - "Yes, at 95% confidence"
+      - "No: on three years of history, about one month in twenty the trust's current holdings lost that much or more; VaR says nothing about how much more, the trust's worst 21 business days in the window lost over 15%, and a future month can be worse than any in the window"
+      - "No: the most it can lose is the parametric figure, which is lower"
+      - "Yes, unless the rand moves"
+    answer: 1
+    explain: >-
+      VaR is a threshold that is passed with the stated probability, not a ceiling. How bad the months beyond it are is
+      Expected Shortfall's question, and losses larger than anything in the window are possible because the window is
+      one sample of markets.
+  - id: u2
+    type: mcq
+    concept: risk.historical_var
+    prompt: >-
+      A colleague proposes computing every client's VaR from the last six calm months, "because that is today's market".
+      What is the problem?
+    options:
+      - "None: the most recent data is the most relevant"
+      - "A historical VaR can only repeat its window: six calm months contain no stress, so the tail they show is the calm market's, and the figure would be lowest exactly when complacency is most dangerous; a reacting volatility (C6.1) gives today's level without throwing away the crises"
+      - "Six months is too many returns"
+      - "The parametric figure would be unaffected"
+    answer: 1
+    explain: >-
+      Window choice moves VaR more than method choice. The firm states the window, keeps one that includes stress, and
+      shows a conditional figure beside it when conditions have changed.
+  - id: u3
+    type: mcq
+    concept: prob.fat_tails
+    prompt: >-
+      For the Nkosi trust the 1-day 99% VaR is about 2.48% by history and 2.05% under the normal model. Which should the
+      trustees be shown?
+    options:
+      - "The normal figure, because it is smoother"
+      - "The historical figure only, because it is larger"
+      - "Both, with the reason they differ: the trust's returns have fat tails, so the normal model understates the 99% loss, while history is limited to what its window happened to contain"
+      - "Neither: 99% is too far into the tail to estimate"
+    answer: 2
+    explain: >-
+      The disagreement is information. Showing one number hides either the model's thin tails or the history's limited
+      sample; the trustees are better served by both and one sentence on why.
+debrief: >-
+  Your function produced the reference figures for clients in three base currencies and on a market that never
+  happened, from raw custodian rows with the same share held in several accounts. For the Nkosi trust, worth about
+  ZAR 748 million, it gives a 1-day 99% VaR of 2.48% by history against 2.05% under the normal model, the fat-tail gap
+  again, and a 1-month 95% VaR of about 7.0% by history and 6.6% under the normal model. The note states the confidence,
+  horizon and window beside every figure and says what VaR does not capture: how bad the bad months are, losses
+  beyond anything in the window, and the liquidity of selling into a falling market.

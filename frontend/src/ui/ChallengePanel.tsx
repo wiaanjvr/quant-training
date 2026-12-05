@@ -5,7 +5,7 @@ import { CodeEditor } from './CodeEditor'
 import { Button, Kbd, Meter, Spinner, Tag } from './kit'
 import { Inline, Markdown } from './Markdown'
 import { QuestionCard } from './QuestionCard'
-import { ErrorTutor, OutputView, PlotsView, ResultView, Tabs, VariablesView } from './RunOutput'
+import { ErrorTutor, OutputView, PlotsView, ReportView, ResultView, Tabs, VariablesView } from './RunOutput'
 
 const TYPE_LABELS: Record<string, string> = {
   programming_puzzle: 'Programming puzzle', data: 'Data challenge', mathematical: 'Mathematical challenge',
@@ -25,7 +25,7 @@ const CATEGORY_TONE: Record<string, string> = {
 }
 
 type LeftTab = 'brief' | 'hints' | 'reference' | 'history'
-type BottomTab = 'checks' | 'output' | 'variables' | 'plots' | 'review' | 'interpret' | 'result'
+type BottomTab = 'checks' | 'output' | 'variables' | 'plots' | 'report' | 'review' | 'interpret' | 'result'
 
 interface Props {
   challenge: ChallengeData
@@ -159,6 +159,7 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
   const notes = report?.review_notes ?? []
   const figures = execution?.figures ?? []
   const plotly = execution?.plotly ?? []
+  const documents = execution?.documents ?? []
   const sql = challenge.language === 'sql'
   const fileName = sql ? 'query.sql' : 'solution.py'
   const interpretationOpen = challenge.passed && challenge.understanding.length > 0
@@ -374,6 +375,7 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
                 : [
                     { id: 'variables' as const, label: 'Variables', badge: execution?.variables.length || undefined },
                     { id: 'plots' as const, label: 'Plots', badge: figures.length + plotly.length || undefined },
+                    ...(documents.length > 0 ? [{ id: 'report' as const, label: 'Report', badge: documents.length }] : []),
                     { id: 'review' as const, label: 'Code review', badge: notes.length || undefined, tone: 'warn' as const },
                   ]),
               ...(interpretationOpen ? [{ id: 'interpret' as const, label: 'Interpretation', badge: challenge.understanding_pending ? 'due' : '✓', tone: challenge.understanding_pending ? 'warn' as const : 'good' as const }] : []),
@@ -451,6 +453,7 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
             {bottom === 'output' && <OutputView execution={execution} />}
             {bottom === 'variables' && <VariablesView variables={execution?.variables ?? []} />}
             {bottom === 'plots' && <PlotsView figures={figures} plotly={plotly} />}
+            {bottom === 'report' && <ReportView documents={documents} />}
             {bottom === 'result' && <ResultView execution={execution} />}
             {bottom === 'review' && (
               <div className="p-4">

@@ -1,0 +1,44 @@
+id: C7.B1.part2
+title: "Part 2: The ladder and the bills"
+type: boss
+brief_mode: open
+npc: eleanor
+xp: 60
+datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+limits: {check_s: 20}
+concepts: []
+revisits: [fi.duration_approximation, fi.curve_shapes, fi.default_probability, fi.credit_spread, deriv.duration_hedging]
+brief: |
+  Measure the gilt ladder against the bills it must pay, to the house rules in the briefing. The starter holds the
+  reference code for part 1; `vh_curves.py` is the firm's reviewed curve engine (`cash_flows`, `accrued_interest`,
+  `quotes_on`, `bootstrap_curve`, `discount_factor`). Settlement and valuation are on 30 October 2026, on the GBP curve.
+
+  > **`liabilities_value(bills, quotes, settle, shifts=None)`**: `bills` is a list of `{"date", "amount"}` as in
+  > `penrose.json`. Their value today: each amount at the curve's discount factor for its calendar days from `settle` over
+  > 365, the curve built from `quotes` with each tenor in `shifts` (a dict of tenor to change) moved first.
+  >
+  > **`ladder_value(ladder, bonds, quotes, settle, shifts=None)`**: `ladder` is a list of `{"bond_id", "face"}`; `bonds` is
+  > `bonds.csv` as read. Each bond's Z-spread is solved on the curve from `quotes` so that it reprices its clean price plus
+  > ACT/ACT accrued; the bond is then valued off the curve from the shifted quotes at that same spread. With no shifts,
+  > the market's dirty value. Face over 100 times price, summed.
+  >
+  > Then `FINDINGS`: `"liabilities_value"`, `"ladder_value"`, `"surplus"` (ladder less bills); `"dv01_ladder"` and
+  > `"dv01_liabilities"` (each the loss for every quote up one basis point, by the average of the moves up and down one
+  > basis point); `"hedge_face_2033"` (the face of the 2033 gilt VHB019 to buy, positive, or sell, negative, so that the
+  > surplus's DV01 is zero, the gilt's own DV01 measured the same way); `"parallel_up_surplus_change"` and
+  > `"parallel_down_surplus_change"` (every quote up, or down, one point), with `"parallel_up_dv01_estimate"` beside them
+  > (the first change estimated from the two DV01s alone: minus 100 times ladder DV01 less bills DV01); `"steepener_surplus_change"` (my designed
+  > steepener: 3M to 2Y down 0.005, 5Y unchanged, 10Y up 0.005, 30Y up 0.0075); `"fairlight_pd_2031"` (the probability that
+  > Fairlight's 2031 bond defaults before its last payment, by the credit triangle at 40% recovery on its Z-spread) and
+  > `"credit_expected_loss"` (over both Fairlight bonds: face x 0.6 x that probability, summed).
+  >
+  > E.V.
+acceptance:
+  - "The bills are worth about GBP 1.41 million and the ladder about GBP 1.77 million: a surplus of about GBP 355,000"
+  - "The ladder's DV01 is larger than the bills': the surplus falls when rates rise, and matching it means selling about GBP 436,000 of the 2033 gilt"
+  - "Fairlight's 2031 bond carries a risk-neutral default probability of about 13% to maturity"
+  - "Hidden ladders, bills and curve moves give the firm's values"
+hints:
+  - "Bills and bonds are both promised sterling payments. What makes them move differently when the curve moves, and what stays fixed for a corporate bond when only government yields move?"
+  - "For each bond: `cash_flows` and `accrued_interest` from vh_curves, the base curve's discount factors, and brentq on the spread s so that sum(flows x P(t) x exp(-s t)) equals clean + accrued. The shifted value uses the shifted curve's factors with the same s. DV01: -(V(+1 bp) - V(-1 bp)) / 2 with every quote moved."
+  - "Write one helper that values the bills and one that values the bonds for any shifts; the findings are those two at no shift, at plus and minus one basis point, at plus and minus one point, and at the steepener. The hedge face is -100 x (ladder DV01 - bills DV01) / the 2033 gilt's DV01 per 100. The triangle hazard is s / 0.6 and the probability 1 - exp(-hazard x time to the last payment)."

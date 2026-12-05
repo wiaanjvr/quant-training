@@ -1,0 +1,150 @@
+id: C7.8
+title: "Option Greeks"
+npc: eleanor
+location: markets
+estimated_minutes: 95
+
+ticket:
+  subject: The share is up 21%; why is Isobel up 7%?
+  summary: >-
+    Since Isobel Penrose signed her collar on 10 August, Halcyon has risen 21.2%. Her shares gained EUR 12.1 million;
+    her protected position gained EUR 3.7 million. She asks where the rest went, and Eleanor wants an answer in numbers,
+    term by term.
+  dialog:
+    - who: eleanor
+      text: "Isobel rang. Halcyon is up twenty-one per cent since she signed, and her statement shows her up less than seven."
+    - who: eleanor
+      text: "She is not angry. She would like to understand whether the bank has taken her money."
+    - who: player
+      text: "It has taken her upside, which she sold it. Her position behaves like a quarter of a share for every share she owns."
+    - who: eleanor
+      text: "Then show her that quarter, and every other sensitivity, and how much of the change each one explains."
+    - who: eleanor
+      text: "And Ingrid wants the same numbers for things we cannot price with a formula. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: deriv.delta_gamma
+    prompt: >-
+      Per share, Isobel holds one Halcyon share, one long 32 put with a delta of -0.2515 and one short 50 call with a
+      delta of 0.5083. What is her position's delta per share? Give four decimal places.
+    answer: 0.2402
+    tolerance: 0.0001
+    explain: >-
+      Deltas add, each times its quantity: 1 (the share) + (-0.2515) (the put) - 0.5083 (the call sold) = 0.2402. For a
+      euro's rise in Halcyon her position gains about 24 cents: she has sold about three quarters of her exposure, the
+      downside through the put and the upside through the call.
+  - id: q2
+    type: mcq
+    concept: deriv.delta_gamma
+    prompt: "Halcyon rose 21.2% and Isobel's position about 6.7%. What is the right explanation for her?"
+    options:
+      - "The bank mismarked the collar"
+      - "The collar made her position behave like about a quarter of a share for each share she owns; the short call gained in value as Halcyon approached 50, taking most of the rise, just as the put would have made up most of a fall"
+      - "Halcyon's volatility fell, which cost her money"
+      - "Time passing reduced the value of her position"
+    answer: 1
+    explain: >-
+      The delta term alone explains EUR 2.9 million of the EUR 3.7 million gain, and theta and vega added to it rather than
+      taking from it. A protected position gains less in a rally by design; the same arithmetic is why it would have lost
+      much less in a fall.
+  - id: q3
+    type: numeric
+    concept: deriv.vega_theta_rho
+    prompt: >-
+      Isobel's position has a theta of 1.2128 per share per year. On her 1,500,000 shares, how much does one calendar day
+      of time passing add to its value, all else unchanged? Give the nearest euro.
+    answer: 4984
+    tolerance: 1
+    explain: >-
+      1.2128 x 1,500,000 / 365 = EUR 4,984 a day. The firm stores theta per year and divides by 365 only to display it. The
+      call she sold loses time value faster than the put she bought, so time passing works in her favour.
+  - id: q4
+    type: predict
+    concept: deriv.greeks_numerical
+    prompt: "A central second difference of a cubic. What does this print? Type the output exactly."
+    code: |
+      f = lambda x: x ** 3
+      h = 0.1
+      print(round((f(2 + h) - 2 * f(2) + f(2 - h)) / h ** 2, 6))
+    answer: "12.0"
+    explain: >-
+      (2.1^3 - 2 x 8 + 1.9^3) / 0.01 = (9.261 - 16 + 6.859) / 0.01 = 12.0, the exact second derivative 6x at 2. The central
+      second difference is exact for a cubic because the odd terms of the Taylor expansion cancel and the fourth derivative
+      is zero; for an option price it is out by about h^2/12 times the fourth derivative.
+  - id: q5
+    type: mcq
+    concept: deriv.greeks_numerical
+    prompt: "Why does a finite-difference gamma need a larger step than a finite-difference delta?"
+    options:
+      - "Because gamma is always larger than delta"
+      - "Because the rounding error in a second difference is divided by h squared rather than h, so it overtakes the truncation error at a much larger step: for the 50 call a step of a millionth of the spot gives delta to about 1e-10 but gamma only to about 3e-4"
+      - "Because the second difference is not symmetric"
+      - "It does not; both should use the smallest step the computer allows"
+    answer: 1
+    explain: >-
+      Each price carries a rounding error of about 1e-16 of its size. Dividing by 2h magnifies it for delta; dividing by h^2
+      magnifies it far more for gamma. The best step balances that against the truncation error, which falls as h shrinks.
+  - id: q6
+    type: mcq
+    concept: deriv.vega_theta_rho
+    prompt: "Isobel's position has a vega of -4.31 per share per unit of volatility. What does that mean?"
+    options:
+      - "She loses EUR 4.31 a share for every day that passes"
+      - "If Halcyon's volatility rose by one point, from 48.60% to 49.60%, her position would lose about 0.043 a share, EUR 65,000 on her shares, all else unchanged, because the call she sold gains more than the put she bought"
+      - "Her position is worth 4.31 a share less than the shares alone"
+      - "Volatility cannot affect a collar"
+    answer: 1
+    explain: >-
+      Vega per unit of volatility divided by 100 gives the change per volatility point: -0.0431 a share. She is short the
+      call, which has more vega than her put, so a jumpier Halcyon makes the bank's side more valuable. It is a sensitivity,
+      not a forecast of what volatility will do.
+
+explore:
+  intro: |
+    **The collar's Greeks, two ways, and the Taylor expansion of Isobel's gain.** The playground computes the position's
+    Greeks on 10 August and 30 October by formula and by central differences, then splits the change in value between
+    them into delta, gamma, vega, theta and rho.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `h = 1e-7` and run again. What happens to the finite-difference gamma?"
+      insight: >-
+        On 10 August it comes out at -0.0039 against the formula's -0.0031, a quarter out, while delta is still good to six
+        digits. Rounding in each price is divided by h squared in a second difference, so gamma needs a step thousands of
+        times larger than delta's.
+    - id: e2
+      prompt: "Create `crash_full`: the change in the position's value per share, by full revaluation, if Halcyon fell 30% on 30 October with everything else unchanged. Use `position_value`."
+      insight: >-
+        About -3.71 a share, EUR 5.6 million on 1.5 million shares, against EUR 20.8 million for the shares alone. Delta alone
+        says -3.32 and delta with gamma -3.80. For a move this large the quadratic is close; for the share alone it would be
+        exact, and for the options it is only an approximation.
+    - id: e3
+      prompt: "Create `vega_per_point`: the position's vega on 30 October in EUR per volatility point on all 1,500,000 shares."
+      insight: >-
+        About EUR -130,000 a point. Isobel is short volatility: the call she sold is now nearer the money than ever, and a
+        jumpier Halcyon makes it more valuable to the bank.
+    - id: e4
+      prompt: "Set `bump_seed_down = 2` (the up bump keeps seed 1) and run again. Compare the simulated delta with the formula."
+      insight: >-
+        About 0.566 against the formula's 0.597, where the same draws for both prices gave 0.594. With different draws, each
+        price's own sampling noise is divided by 2h, and the delta wanders by several hundredths; with common random numbers
+        the noise cancels between the two prices. That is what makes a simulated Greek usable.
+
+capability:
+  id: option_greeks
+  name: Option Greeks and attribution
+  description: >-
+    Delta, gamma, vega, theta and rho for any option position, by formula and by finite differences with steps chosen for
+    accuracy; Greeks of simulated prices with common random numbers; and a change in value split term by term between the
+    share, its volatility, time and rates.
+
+debrief:
+  - who: eleanor
+    text: "Isobel has her answer: a quarter of a share for every share, by her own choice, and EUR 2.9 million of her gain is exactly that quarter."
+  - who: eleanor
+    text: "She also learned that time is on her side and volatility is not. She asked whether she should buy back the call. Not yet, I said."
+  - who: eleanor
+    text: "Ingrid has your bump-and-reprice code for the risk engine. She says it is the first she has seen that chooses its own steps."

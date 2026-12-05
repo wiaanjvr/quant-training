@@ -1,0 +1,72 @@
+id: B5.B1.part2
+title: "Part 2: The joint model"
+type: boss
+brief_mode: open
+npc: ingrid
+xp: 50
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+limits: {run_s: 30, check_s: 20, cpu_s: 150, wall_s: 180}
+concepts: [stat.copula_simulation, stat.tail_dependence, stat.monte_carlo_design]
+revisits: [stat.copulas, stat.correlated_sampling, la.cholesky, la.nearest_psd, stat.variance_reduction, se.reproducibility]
+brief: |
+  Now the sleeves together. The starter holds the reference code for Part 1. The committee's conventions fix the
+  copula; the simulation design, the standard errors and the variance reduction are yours. This is what it must do.
+
+  **`fit_dependence(returns)`**: `returns` the five sleeves' daily returns (a DataFrame or an (n, 5) array). Return a
+  dict with `"corr"` (the Kendall-implied correlation matrix, repaired as in B1.6 if it is not positive definite:
+  eigenvalues below a floor of $10^{-8}$ raised to it, the matrix rebuilt and rescaled to a unit diagonal) and
+  `"nu"` (the t copula's degrees of freedom by maximum likelihood, between 2 and 200, accurate to a relative
+  $10^{-4}$).
+
+  **`simulate_book(returns, fits, dependence, weights, n, rng)`**: `n` simulated daily returns of the book (a NumPy
+  array): t copula uniforms with one shared chi-square per row, each sleeve's `marginal_quantile` with its Part 1 fit
+  (`fits` is a list in the sleeves' column order), weighted by `weights`.
+
+  **`risk_figures(book, level=0.99)`**: from an array of book returns, a dict with `"var"` (minus the
+  `1 - level` quantile, `np.quantile`), `"es"` (the average loss on the returns at or below that quantile), and
+  `"var_se"` and `"es_se"`: their Monte Carlo standard errors, by a method you choose and can defend.
+
+  **`stress_probability(returns, fits, dependence, weights, loss, n, rng)`**: the model's probability of a one-day book
+  loss worse than `loss`, as `(estimate, standard_error)`, by a variance-reduction method of your choice (B5.2) that
+  is unbiased and at least four times as efficient as plain sampling at the same `n`. A reported standard error is
+  itself noisy, so the checks run it with several seeds and judge the median of the standard errors you report.
+
+  Every function that draws takes `rng` last and draws only from it. Then `FINDINGS`, each simulated figure with
+  200,000 draws and its own `np.random.default_rng(20261201)`:
+
+  - `"nu"`;
+  - `"var99"`, `"es99"`, `"var99_se"`, `"es99_se"`: the book's one-day 99% figures and their standard errors;
+  - `"var99_gaussian"`: the same marginals with a Gaussian copula of the same correlation matrix;
+  - `"var99_historical"`: from the book's 782 actual days;
+  - `"p_loss_5pct"`, `"p_loss_5pct_se"`: the stress probability for a 5% loss;
+  - `"efficiency"`: the plain estimator's variance at the same n, $\hat p(1 - \hat p)/n$, over your estimator's squared
+    standard error;
+  - `"model_note"`: a sentence or two on what the simulation does and does not capture.
+
+  Your `"model_note"` is checked only for being there. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`fit_dependence` matches an independent fit, and repairs a matrix that is not positive definite"
+  - "The simulated book's 99% value at risk is about 0.0244 and its expected shortfall about 0.0328, each within sampling error of a long reference run; the standard errors you report are honest"
+  - "The stress probability of a 5% loss is about 0.00059, unbiased, from an estimator at least four times as efficient as plain sampling"
+hints:
+  - "Each function is a piece from this module put to work: B5.9 for the copula, B5.8 for the marginals, B5.2 for the precision. A rare loss is mostly missed by plain draws; which B5.2 method makes the rare region common, and what must each draw then carry with it?"
+  - "Standard errors of a simulated quantile: split the draws into batches (say 50), compute the figure in each, and take the standard deviation of the batch figures over the square root of the number of batches. For the stress probability, importance sampling: shift the independent normals before the Cholesky step by a vector pointing where the book loses (minus a multiple of L'w), and weight each draw by exp(-delta . e + |delta|^2 / 2); a shift of about 1.5 to 2 in length works well here."
+  - |
+    ```
+    simulate_book(returns, fits, dependence, weights, n, rng):
+        L = cholesky(corr);  z = standard normals (n, 5) @ L.T
+        u = t cdf(z / sqrt(chi-square(nu, (n, 1)) / nu), nu)
+        sleeves = marginal_quantile(returns[:, j], fits[j], u[:, j]) for each j;  return sleeves @ weights
+
+    stress_probability(..., loss, n, rng):
+        delta = -c * (L' w) / |L' w|;  e = standard normals + delta;  weight = exp(-e . delta + delta . delta / 2)
+        book from e @ L.T exactly as above;  values = (book <= -loss) * weight
+        return mean(values), std(values) / sqrt(n)
+    ```
+debrief: >-
+  The joint model is complete. With a t copula of about 7 degrees of freedom and the fitted tails, the book's one-day
+  99% value at risk is about 2.44% and its expected shortfall about 3.28%, each pinned down to a few hundredths of a
+  percentage point by 200,000 draws. A Gaussian copula with the same correlations says about 2.36%; the book's actual
+  days say 2.68%. A 5% loss has a probability of about 0.06% a day under the model, once in about seven years of
+  trading days, and importance sampling measured it several times more cheaply than plain draws could. The model's
+  precision is now known; its accuracy is a different question, and Part 3 asks it.

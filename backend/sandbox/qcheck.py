@@ -239,6 +239,119 @@ TOLERANCES: dict[str, dict[str, float]] = {
 }
 
 
+def walk_forward_splits(dates, train: int, test: int, step: int | None = None, expanding: bool = False) -> list[tuple]:
+    """Walk-forward windows over a sorted sequence of dates: (train_dates, test_dates) pairs.
+
+    Each test window follows its training window with no overlap. ``step`` defaults to ``test`` (windows do not
+    overlap); ``expanding`` keeps every earlier date in the training set instead of a fixed-length window."""
+    dates = list(dates)
+    step = test if step is None else step
+    out = []
+    start = 0
+    while start + train + test <= len(dates):
+        first = 0 if expanding else start
+        out.append((dates[first:start + train], dates[start + train:start + train + test]))
+        start += step
+    return out
+
+
+def backtest(weights, returns, cost_bps: float = 0.0, lag: int = 1, periods_per_year: int = 252,
+             risk_free=None) -> dict:
+    """The firm's reference backtest, for checks (C4's conventions; `docs/briefs/c4_definitions.md`).
+
+    ``returns`` is a DataFrame (dates x assets) of simple returns, gross of costs. ``weights`` is a DataFrame of
+    target weights indexed by **decision date**: every date (rebalanced daily) or only the rebalance dates. A
+    target decided on date d is traded at that close and earns the first return dated after d (``lag=2`` waits
+    one more row of ``returns``); d need not be a date in ``returns``. Between rebalances the holdings **drift**:
+    w_i <- w_i (1 + r_i) / (1 + r_p). Whatever the weights leave over is cash, earning ``risk_free`` (a Series of
+    per-period rates on the returns' dates, for example the 3M yield / 252) or nothing. Trading costs are
+    ``cost_bps`` basis points on one-way turnover, the sum of |target - drifted weight|, charged against the return
+    of the row on which the new weights take effect. Missing returns count as zero.
+
+    Returns ``gross`` (before trading costs) and ``net`` return series, ``turnover``, ``held`` (weights earning
+    each row's return), and metrics on the net series: compound ``annual_return``, ``volatility``, ``sharpe``
+    (on excess returns when ``risk_free`` is given), ``max_drawdown`` and ``average_turnover`` (per row)."""
+    import numpy as np
+    import pandas as pd
+
+    unknown = [c for c in weights.columns if c not in returns.columns and (weights[c].fillna(0) != 0).any()]
+    if unknown:
+        raise ValueError(f"weights name assets with no returns: {unknown[:5]}")
+    targets = weights.reindex(columns=returns.columns).fillna(0.0)
+    index = returns.index
+    effective = np.asarray(index.searchsorted(targets.index, side="right")) + (lag - 1)
+    trades: dict[int, np.ndarray] = {}
+    for row, target in zip(effective, targets.to_numpy(dtype=float)):
+        if row < len(index):
+            trades[int(row)] = target  # several decisions taking effect on one row: the last one wins
+    r = returns.fillna(0.0).to_numpy(dtype=float)
+    rf = (np.zeros(len(index)) if risk_free is None
+          else pd.Series(risk_free).reindex(index).fillna(0.0).to_numpy(dtype=float))
+    cost = cost_bps / 1e4
+    w = np.zeros(r.shape[1])
+    gross, net, turnover = np.zeros(len(index)), np.zeros(len(index)), np.zeros(len(index))
+    held = np.zeros_like(r)
+    for t in range(len(index)):
+        if t in trades:
+            turnover[t] = float(np.abs(trades[t] - w).sum())
+            w = trades[t].copy()
+        held[t] = w
+        gross[t] = float(w @ r[t] + (1.0 - w.sum()) * rf[t])
+        net[t] = gross[t] - turnover[t] * cost
+        w = w * (1.0 + r[t]) / (1.0 + net[t]) if 1.0 + net[t] > 0 else np.zeros_like(w)
+    gross, net, turnover = (pd.Series(x, index=index) for x in (gross, net, turnover))
+    growth = (1 + net).cumprod()
+    years = len(net) / periods_per_year
+    excess = net - pd.Series(rf, index=index)
+    volatility = float(net.std(ddof=1) * np.sqrt(periods_per_year)) if len(net) > 1 else float("nan")
+    annual = float(growth.iloc[-1] ** (1 / years) - 1) if years > 0 and growth.iloc[-1] > 0 else float("nan")
+    spread = excess.std(ddof=1) if len(net) > 1 else 0.0
+    return {
+        "gross": gross, "net": net, "turnover": turnover,
+        "held": pd.DataFrame(held, index=index, columns=returns.columns),
+        "annual_return": annual, "volatility": volatility,
+        "sharpe": float(excess.mean() / spread * np.sqrt(periods_per_year)) if spread > 0 else float("nan"),
+        "max_drawdown": float((growth / growth.cummax() - 1).min()), "average_turnover": float(turnover.mean()),
+    }
+
+
+_NUMBER = None
+
+
+def _numbers_in(text: str) -> list[tuple[float, float, bool]]:
+    """Every number written in a text, with half a unit in its last shown place and whether it was a
+    percentage. Reads 0.0421, -1,234.5, 4.2%, 4.2 per cent, 1.2e-05 and 1.2 × 10^-5."""
+    import re
+
+    global _NUMBER
+    if _NUMBER is None:
+        _NUMBER = re.compile(
+            r"(?<![\w.])([-−+]?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"
+            r"(?:[eE]([-+−]?\d+)|\s*[×x]\s*10\^\{?([-+−]?\d+)\}?)?\s*(%|per\s*cent)?"
+        )
+    found = []
+    for sign, whole, fraction, exponent, power, percent in _NUMBER.findall(text):
+        shift = int((exponent or power or "0").replace("−", "-"))
+        value = float(whole.replace(",", "") + ("." + fraction if fraction else "")) * 10.0 ** shift
+        if sign in ("-", "−"):
+            value = -value
+        found.append((value, 0.5 * 10.0 ** (shift - len(fraction)), bool(percent)))
+    return found
+
+
+def figure_appears(text: str, value: float, rel: float = 0.0) -> bool:
+    """True if ``value`` is written in ``text`` to the precision shown: as a decimal (0.0421), a percentage
+    (4.21% or 4.2 per cent) or with thousands separators (1,234.5). A shown number with d decimals stands for any
+    value within half a unit in its last place; ``rel`` widens that for figures the brief allows to be rounded."""
+    for shown, half, percent in _numbers_in(text):
+        candidates = [shown / 100, shown] if percent else [shown, shown / 100]
+        for candidate, scale in zip(candidates, [0.01, 1.0] if percent else [1.0, 0.01]):
+            allowed = half * scale + rel * abs(value) + 1e-12
+            if abs(candidate - value) <= allowed:
+                return True
+    return False
+
+
 class _Expect:
     """Claims about values. Every failure message names what was evaluated."""
 
@@ -620,6 +733,140 @@ class Submission:
                 "anything from the `rng` it was given."
             )
         return first
+
+    # ---- look-ahead ----------------------------------------------------------------
+    def expect_no_lookahead(self, name: str, data, *args, probes: int = 6, date_column: str | None = None,
+                            cut: dict | None = None, **kwargs):
+        """The function's output for a date must not change when later data is added.
+
+        ``data`` is a DataFrame indexed by date (or with ``date_column``). The function is called on the full
+        history and on the history cut off at several probe dates; its output (a Series or DataFrame indexed by
+        date, or with the same date column) must agree at each probe date. Probe dates are dates the output
+        itself reports, so a monthly signal from daily prices is still compared.
+
+        Every other dated input is cut at the same date: any further argument that is a DataFrame or Series
+        indexed by dates, or that has ``date_column``. ``cut`` names others and the column that dates them, as
+        {position in ``args`` or keyword name: column}, for example ``{0: "published_on"}`` for fundamentals
+        known from their publication date (``None`` cuts on the index). Returns the output on the full data."""
+        import numpy as np
+        import pandas as pd
+
+        def dated(value) -> str | None | bool:
+            """How to cut an argument: a column name, None for the index, or False to leave it whole."""
+            if isinstance(value, (pd.DataFrame, pd.Series)):
+                if isinstance(value.index, pd.DatetimeIndex):
+                    return None
+                if date_column and isinstance(value, pd.DataFrame) and date_column in value.columns:
+                    return date_column
+            return False
+
+        rules = {**{i: dated(a) for i, a in enumerate(args)}, **{k: dated(v) for k, v in kwargs.items()}}
+        rules.update(cut or {})
+
+        def trim(value, column, when):
+            if column is False or not isinstance(value, (pd.DataFrame, pd.Series)):
+                return value
+            stamps = value.index if column is None else value[column]
+            if column is not None and isinstance(when, pd.Timestamp):
+                stamps = pd.to_datetime(stamps)
+            return value[np.asarray(stamps <= when)].copy()
+
+        def inputs(when):
+            first = data.copy() if when is None else trim(data, date_column, when)
+            rest = [a if when is None else trim(a, rules.get(i, False), when) for i, a in enumerate(args)]
+            named = {k: v if when is None else trim(v, rules.get(k, False), when) for k, v in kwargs.items()}
+            return first, rest, named
+
+        first, rest, named = inputs(None)
+        full = self.call(name, first, *rest, **named)
+
+        def at(output, when):
+            if date_column and isinstance(output, pd.DataFrame) and date_column in output.columns:
+                rows = output[output[date_column] == when].drop(columns=[date_column])
+                return rows.reset_index(drop=True) if len(rows) else None
+            if not isinstance(output, (pd.DataFrame, pd.Series)) or when not in output.index:
+                return None
+            return output.loc[when]
+
+        dates = pd.Index(sorted(pd.unique(data[date_column] if date_column else data.index)))
+        if date_column and isinstance(full, pd.DataFrame) and date_column in full.columns:
+            reported = pd.Index(sorted(pd.unique(full[date_column])))
+        elif isinstance(full, (pd.DataFrame, pd.Series)):
+            reported = pd.Index(sorted(full.index.unique()))
+        else:
+            raise CheckFailed(
+                f"`{name}` returned {type_name(full)}. The brief asks for a Series or DataFrame indexed by date, so "
+                "that each date's value can be checked against the data known on that date."
+            )
+        low, high = dates[int(len(dates) * 0.3)], dates[-2]
+        reported = reported[(reported >= low) & (reported <= high)]
+        if len(reported) == 0:
+            raise CheckFailed(
+                f"`{name}` reports no dates inside the history it was given, so no value can be checked against "
+                "the data known on its date. Index the output by the dates the brief asks for."
+            )
+        chosen = [reported[int(i)] for i in np.linspace(0, len(reported) - 1, probes).round()]
+        for when in dict.fromkeys(chosen):
+            first, rest, named = inputs(when)
+            partial = self.call(name, first, *rest, **named)
+            later, earlier = at(full, when), at(partial, when)
+            same_values = later is not None and earlier is not None and np.allclose(
+                np.asarray(later, dtype=float), np.asarray(earlier, dtype=float), rtol=1e-9, atol=1e-12, equal_nan=True
+            ) if np.asarray(later).shape == np.asarray(earlier).shape else False
+            if not same_values:
+                stamp = getattr(when, "date", lambda: when)()
+                raise CheckFailed(
+                    f"`{name}` gives a different answer for {stamp} once later data is added. On {stamp} the firm only "
+                    "knew the data up to that day, so the value for that day may only use rows dated on or before it "
+                    "(look-ahead bias)."
+                )
+        return full
+
+    # ---- research reports ----------------------------------------------------------
+    def report(self, sections: list[str], path: str = "report.md", min_words: int = 30) -> dict[str, str]:
+        """The Markdown report the player's code wrote: every required section present (a heading containing
+        the name, any level, any case) with at least ``min_words`` words under it. Returns heading -> text."""
+        import re
+
+        if not os.path.exists(path):
+            raise CheckFailed(f"There is no `{path}`. The brief asks your code to write the report to `{path}`.")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        parts = re.split(r"^(#{1,6})\s+(.+?)\s*#*\s*$", text, flags=re.MULTILINE)
+        headings = [(len(parts[i]), parts[i + 1].strip(), parts[i + 2]) for i in range(1, len(parts) - 2, 3)]
+        found = {name: body for _, name, body in headings}
+
+        def bare(name: str) -> str:  # "2. Limitations:" -> "limitations"
+            return re.sub(r"^[\s\d.)(:-]+|[\s.:]+$", "", name).lower()
+
+        for wanted in sections:
+            key = wanted.lower()
+            # Best match first: the heading is the name, then starts with it, then contains it; a sub-heading
+            # before the document's title. The first candidate long enough is the section.
+            candidates = sorted(
+                (h for h in headings if key in h[1].lower()),
+                key=lambda h: (0 if bare(h[1]) == key else 1 if bare(h[1]).startswith(key) else 2, h[0] == 1),
+            )
+            if not candidates:
+                raise CheckFailed(f"`{path}` has no section headed '{wanted}'. Its headings are: {', '.join(found) or 'none'}.")
+            if not any(len(body.split()) >= min_words for _, _, body in candidates):
+                raise CheckFailed(f"The '{candidates[0][1]}' section of `{path}` is too short to say anything (under {min_words} words).")
+        self._report_text = text
+        return found
+
+    def expect_figures_reported(self, figures: dict[str, float], path: str = "report.md", rel: float = 0.0) -> None:
+        """Each figure (label -> value from the player's own computation or the reference) is written in the
+        report, to the precision shown, as a decimal or a percentage."""
+        if not os.path.exists(path):
+            raise CheckFailed(f"There is no `{path}` to read the figures from.")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        missing = [label for label, value in figures.items() if not figure_appears(text, float(value), rel=rel)]
+        if missing:
+            raise CheckFailed(
+                f"`{path}` does not state {', '.join(missing)} as your analysis computed it. Write each figure from the "
+                "computed value (an f-string), so that the report and the analysis cannot disagree."
+            )
 
     # ---- structured findings -------------------------------------------------------
     def findings(self, fields: dict[str, Any], variable: str = "FINDINGS", min_words: int = 12) -> dict:

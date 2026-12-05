@@ -1,0 +1,153 @@
+id: C7.9
+title: "Implied volatility"
+npc: eleanor
+location: markets
+estimated_minutes: 90
+
+ticket:
+  subject: Protection at twice last year's price
+  summary: >-
+    The Goldfarb Family Office's yearly put on the universe index cost 3% of the position last October and costs 6% today.
+    Eleanor wants to know what the market now believes that it did not believe then, read from the bank's own prices.
+  dialog:
+    - who: eleanor
+      text: "The Goldfarbs renew their index protection every October. Last year it cost three per cent. The bank now wants six."
+    - who: eleanor
+      text: "Mr Goldfarb asks whether the bank expects a crash. I would like to answer him with something better than an opinion."
+    - who: player
+      text: "The price says what volatility the bank is charging for. Black-Scholes run backwards will tell us, strike by strike."
+    - who: eleanor
+      text: "Strike by strike? I thought a share had one volatility."
+    - who: player
+      text: "According to the model it does. According to the market it does not, and that difference is the answer to his question. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: deriv.implied_vol
+    prompt: >-
+      Today's 90% index put is quoted at 68.37 points. Black-Scholes at 20% volatility gives 30.50, and the put's vega there
+      is 330.98 per unit of volatility. What is Newton's next guess for the implied volatility? Give four decimal places.
+    answer: 0.3144
+    tolerance: 0.0001
+    explain: >-
+      sigma_1 = 0.20 - (30.50 - 68.37) / 330.98 = 0.20 + 0.1144 = 0.3144. Two more steps reach 30.5506%. Newton is quick near
+      the answer because the price rises smoothly with volatility; far out of the money, where vega is tiny, a step can
+      overshoot, which is why the firm's solver uses a bracket.
+  - id: q2
+    type: predict
+    concept: deriv.implied_vol
+    prompt: "The no-arbitrage bounds of today's 90% index put. What does this print? Type the output exactly."
+    code: |
+      import math
+
+      S, K, r, T = 1139.57, 1026.0, 0.033952, 364 / 365
+      low = max(K * math.exp(-r * T) - S, 0.0)
+      print(low, round(K * math.exp(-r * T), 2))
+    answer: "0.0 991.84"
+    explain: >-
+      An out-of-the-money put's lower bound is zero, and no put can be worth more than the strike paid at expiry, discounted:
+      1,026 e^{-rT} = 991.84. Any quoted price outside (0, 991.84) has no implied volatility, and a solver must say so rather
+      than return something.
+  - id: q3
+    type: mcq
+    concept: deriv.vol_smile
+    prompt: "Implied volatility on the bank's sheet falls from 41.3% at the 70% strike to 18.2% at the 130% strike. What does that say about Black-Scholes?"
+    options:
+      - "Nothing: the bank has simply priced the sheet inconsistently"
+      - "That the market does not believe its assumptions: one volatility for every strike means lognormal prices, and the market prices large falls as far more likely than a lognormal allows, and charges extra for insurance against them"
+      - "That low strikes are riskier for the bank to quote"
+      - "That the index will fall by 30%"
+    answer: 1
+    explain: >-
+      Under Black-Scholes every strike implies the same volatility. The skew is the market's correction: fat left tails,
+      volatility that rises when prices fall, and demand for protection. The model survives as a way of quoting prices, not
+      as a description of the index.
+  - id: q4
+    type: mcq
+    concept: deriv.implied_vol
+    prompt: "At-the-money implied volatility is 26.6%; the index's realised volatility over the past year was 18.3%. What follows?"
+    options:
+      - "The market forecasts that the next year will be 45% more volatile than the last"
+      - "Implied volatility is a price: part of it may be an expectation of rougher markets and part a premium that buyers of protection pay to sellers for bearing crash losses; the gap does not split cleanly into the two, so it is not a forecast"
+      - "Realised volatility is wrong because it uses only one year"
+      - "The bank has made an error"
+    answer: 1
+    explain: >-
+      Implied above realised is the usual state of index options. Sellers of protection lose heavily in a crash and are paid
+      for it. A family buying protection every year pays that premium every year, which is part of what the protection
+      costs.
+  - id: q5
+    type: mcq
+    concept: deriv.implied_vol
+    prompt: "A quote for a far out-of-the-money put is off by one cent. Why does the firm still treat its implied volatility with care?"
+    options:
+      - "Because one cent changes the implied volatility by many points"
+      - "One cent moves the 70% put's implied volatility by only about 0.004 points, but a stale or mistyped quote can move it by whole points, and far from the money vega is small, so prices that look close can imply very different volatilities; every quote is checked against its bounds and its neighbours"
+      - "Because implied volatility cannot be computed far from the money"
+      - "It does not: implied volatility is exact"
+    answer: 1
+    explain: >-
+      The implied volatility inherits every error in the price, divided by vega. A sheet is cleaned before its smile is read,
+      which is the Master's job.
+  - id: q6
+    type: numeric
+    concept: deriv.vol_smile
+    prompt: >-
+      The 90% put cost 3.00% of the index last year and 6.00% today. Priced at last year's 90% implied volatility, today's
+      put would cost 3.24%. What share of the rise in its price is due to the change in implied volatility? Give two decimal
+      places.
+    answer: 0.92
+    tolerance: 0.005
+    explain: >-
+      (6.00 - 3.24) / (6.00 - 3.00) = 0.92. Lower rates and the lower index level explain the other 8%. The bank is charging
+      far more for the same uncertainty, above all for the chance of a fall.
+
+explore:
+  intro: |
+    **Two years of the bank's index quotes, run backwards.** The playground solves every quote on the sheets of 30 October
+    2025 and 2026 for its implied volatility with a bracket and a guard, prints both smiles beside the index's realised
+    volatility, and draws them.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/market/index.csv]
+  experiments:
+    - id: e1
+      prompt: "Create `put_at_last_year_vol`: today's 90% put (strike 1,026) priced at last year's 90% implied volatility, as a fraction of today's index, using `black_scholes` and today's inputs."
+      insight: >-
+        About 0.0324: 3.24% of the index against the 6.00% quoted. Rates and the lower index level moved the price by a
+        quarter of a point; the other two and three quarter points are the rise in implied volatility.
+    - id: e2
+      prompt: "Call `implied_vol(1200.0, 'call', 1139.57, 1140.0, years_2026, rate_2026)` and run. Read the error."
+      insight: >-
+        A call worth more than the index itself would let anyone sell it, buy the index and keep the difference. No
+        volatility, however large, produces that price, so the solver refuses it with ValueError instead of returning the edge
+        of its bracket as if it were an answer.
+    - id: e3
+      prompt: "Create `skew_2026`: today's 90% implied volatility less today's 110% implied volatility (strikes 1,026 and 1,254)."
+      insight: >-
+        About 0.073, 7.3 volatility points, against 5.2 last year. Protection against a fall has become dearer relative to the
+        rest of the curve as well as in absolute terms: the market has repriced crashes more than it has repriced
+        uncertainty.
+    - id: e4
+      prompt: "Set `window = 63` and run again. Compare the index's realised volatility over the last quarter with the year's."
+      insight: >-
+        The last quarter's realised volatility differs from the year's, and both sit well below the 26.6% implied at the money.
+        Realised volatility depends on the window chosen; implied volatility is a price for the year ahead, and the gap
+        between them is not a forecast error to be corrected.
+
+capability:
+  id: implied_volatility_desk
+  name: Implied volatility and the smile
+  description: >-
+    Any option quote turned into the volatility it implies, by a bracketed solver that refuses prices outside the
+    no-arbitrage bounds and is guarded by its own unit tests; smiles across strikes and years compared with realised
+    volatility; and a dealer's sheet cleaned and interpolated to price a strike nobody quoted.
+
+debrief:
+  - who: eleanor
+    text: "Mr Goldfarb has his answer: the market is not forecasting a crash, it is charging much more for the chance of one, and most of all for a sharp fall."
+  - who: eleanor
+    text: "Nine tenths of the doubling is volatility. The rest is rates and a lower index."
+  - who: eleanor
+    text: "He has decided to buy half the protection this year and a put spread for the rest. That is his decision to make, with the numbers in front of him."

@@ -1,0 +1,147 @@
+id: C5.1
+title: Mean-variance optimisation
+npc: naledi
+location: portfolio
+estimated_minutes: 95
+
+ticket:
+  subject: Eight per cent and no more
+  summary: >-
+    The Haddad Family will accept 8% volatility a year and no more. Naledi wants the actual weights in the firm's four
+    funds under the usual mandate, on the investment committee's assumptions, and a way to say what that ceiling means
+    in the language of risk aversion.
+  dialog:
+    - who: naledi
+      text: "The frontier was the easy part. The Haddads have read it and said: eight per cent volatility, and not a decimal more."
+    - who: naledi
+      text: "So now I need weights. Long only, nothing above sixty per cent in a fund, and the committee's return assumptions, not three years of averages."
+    - who: player
+      text: "Most return with volatility at most eight per cent. That is an optimisation with a quadratic constraint."
+    - who: naledi
+      text: "Good. And Tobias will ask what risk aversion that implies, so tell me how the ceiling and his risk aversion parameter are the same thing."
+    - who: naledi
+      text: "Formulate it properly and check whatever the solver gives you. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: opt.risk_aversion
+    prompt: >-
+      A portfolio has an expected return of 7% a year and a volatility of 12%. With a risk aversion of delta = 4, what
+      is its mean-variance utility, mu'w - (delta / 2) w' Sigma w? Give a decimal to four places.
+    answer: 0.0412
+    tolerance: 0.00005
+    explain: >-
+      The variance is 0.12^2 = 0.0144, and the charge for it is (4 / 2) x 0.0144 = 0.0288, so the utility is
+      0.07 - 0.0288 = 0.0412: a certainty-equivalent return of 4.12%. Forgetting to square the volatility (charging
+      2 x 0.12) or dropping the half (charging 4 x 0.0144) are the usual slips; the half is part of the firm's definition.
+  - id: q2
+    type: predict
+    concept: calc.lagrange_multipliers
+    prompt: "The utility optimum with only the budget constraint, from B2.9's bordered system. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      mu = np.array([0.08, 0.04])
+      cov = np.array([[0.04, 0.0], [0.0, 0.01]])
+      delta = 4.0
+      K = np.array([[delta * 0.04, 0.0, 1.0], [0.0, delta * 0.01, 1.0], [1.0, 1.0, 0.0]])
+      w = np.linalg.solve(K, np.r_[mu, 1.0])[:2]
+      print(np.round(w, 2))
+    answer: "[0.4 0.6]"
+    explain: >-
+      The first two rows say 0.16 w1 + eta = 0.08 and 0.04 w2 + eta = 0.04: the utility's gradient mu_i - delta (Sigma w)_i
+      equals the same eta for both assets. With w2 = 1 - w1, 0.08 - 0.16 w1 = 0.04 - 0.04 (1 - w1), so 0.2 w1 = 0.08 and
+      w1 = 0.4. The riskier asset's extra 4 points of return buy it 40% of the portfolio at this risk aversion.
+  - id: q3
+    type: mcq
+    concept: opt.mvo_formulation
+    prompt: "The Haddads will accept 8% volatility and no more. Which problem states that correctly?"
+    options:
+      - "Minimise variance subject to an expected return of 8%"
+      - "Maximise expected return subject to variance at most 0.08 squared, the budget and the mandate: a ceiling, which is a convex constraint and may turn out slack"
+      - "Maximise expected return subject to volatility exactly 8%"
+      - "Maximise expected return divided by volatility"
+    answer: 1
+    explain: >-
+      The client fixed risk, not return, so return is the objective and volatility the constraint. "At most" is what they
+      said and is convex (an ellipsoid); "exactly" is the ellipsoid's surface, which is not convex and would force risk on
+      them even if a calmer portfolio paid more. The last option is the maximum Sharpe portfolio, a different point.
+  - id: q4
+    type: mcq
+    concept: opt.risk_aversion
+    prompt: >-
+      At the Haddads' optimum the volatility ceiling binds, and the implied risk aversion is delta = 3.16. What does that
+      number mean?
+    options:
+      - "That the portfolio's volatility is 3.16 times the minimum"
+      - "That the same portfolio is the utility optimum, mu'w - (delta / 2) w' Sigma w, at delta = 3.16: twice the ceiling's shadow price, so one more point of volatility would buy about 3.16 x 0.08 x 0.01, a quarter of a point of expected return"
+      - "That the client is 3.16 times as risk averse as the market"
+      - "That the expected return is 3.16%"
+    answer: 1
+    explain: >-
+      With multiplier kappa on w' Sigma w <= sigma^2, stationarity reads mu - 2 kappa Sigma w = eta 1 on the free funds,
+      which is the utility condition with delta = 2 kappa. kappa is the rise in the best return per unit of variance
+      allowed, so d m / d sigma = delta sigma: 3.16 x 0.08 = 0.25 per unit, a quarter of a point per point.
+  - id: q5
+    type: mcq
+    concept: opt.quadratic_programming
+    prompt: "Your solver returns weights for the long-only, capped utility problem and reports success. What makes them trustworthy?"
+    options:
+      - "The solver's status message"
+      - "That the problem is convex (Sigma positive definite, linear constraints), so weights that satisfy the constraints and the KKT conditions are the global optimum; check both, with tolerances, rather than the status"
+      - "That they match the closed form with only the budget constraint"
+      - "That the weights are round numbers"
+    answer: 1
+    explain: >-
+      A convex quadratic programme has no local optima that are not global, and the KKT conditions certify the answer
+      whatever produced it. The status only says the solver stopped within its own tolerances, which may be loose (SCS's
+      default) or answer a mistyped problem. The budget-only closed form is a different problem once bounds bind.
+
+explore:
+  intro: |
+    **The committee's assumptions, optimised.** The playground solves the long-only, capped utility problem for your
+    `delta` and the target-volatility problem for your `max_vol` with cvxpy, or, with `long_only = False`, the closed
+    form with only the budget constraint.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `delta = 1000` (keep `long_only = True`) and run."
+      insight: >-
+        About 22% MWEI, 60% SGBE and 18% KGLD at 4.08% volatility: a very risk-averse investor holds the least volatile
+        portfolio the mandate allows, C4.5's capped minimum variance, whatever the expected returns say.
+    - id: e2
+      prompt: "Set `long_only = False` and run with `delta = 4`."
+      insight: >-
+        231% MWEI and -178% HAEF. The two equity funds move almost together and the assumptions price HAEF a point lower,
+        so without bounds the optimiser borrows HAEF to buy MWEI. The mandate is not decoration: it is what makes the
+        answer usable.
+    - id: e3
+      prompt: "Back to `long_only = True` and `cap = 0.6`: set `max_vol = 0.04` and run."
+      insight: >-
+        The solver reports the problem infeasible: with no fund above 60%, the calmest allowed portfolio has 4.08%
+        volatility. A ceiling below that is a request no portfolio can meet, and the honest answer says so.
+    - id: e4
+      prompt: >-
+        With `max_vol = 0.08`, create `implied_delta`: for the two funds the target-volatility portfolio holds strictly
+        inside their bounds, `(mu_i - mu_j) / ((Sigma w)_i - (Sigma w)_j)`.
+      insight: >-
+        About 3.16. On the free funds mu_i - delta (Sigma w)_i is the same number, so two of them pin delta down. The
+        ceiling of 8% is the risk aversion 3.16 in another language.
+
+capability:
+  id: mean_variance_optimiser
+  name: Mean-variance optimiser
+  description: >-
+    Client weights from a stated volatility ceiling or risk aversion under the firm's mandate, solved as quadratic
+    programmes, verified against their optimality conditions, and translated between the two languages.
+
+debrief:
+  - who: naledi
+    text: "Fifty-three per cent world equity, forty-seven in Treasuries, six point one per cent expected at eight per cent volatility. And a risk aversion of three point one six for Tobias."
+  - who: naledi
+    text: "I will tell the Haddads which part is theirs. The eight per cent is a promise we can keep; the six point one is the committee's view."
+  - who: naledi
+    text: "Next question is the one everyone asks: what is the best portfolio, full stop? Minimum variance or maximum Sharpe."

@@ -1,0 +1,101 @@
+id: C6.5.master
+title: "Assessment: the model review"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [risk.var_backtesting, risk.expected_shortfall, risk.coherence]
+revisits: [risk.historical_var, risk.var_definition, stat.null_alternative, stat.p_values, prob.fat_tails]
+datasets: [v1/market/index.csv, v1/environments/liquidity_crisis_market.csv, v1/environments/rate_shock_market.csv]
+limits: {check_s: 8}
+brief: |
+  Every VaR model the firm uses will now be reviewed the same way, on its record, and Ingrid wants the review engine:
+
+  > How you build it is yours. I will run it on markets that never happened and compare every number with my own.
+  >
+  > **`backtest_var(returns, model, confidence, window=250)`**: `returns` is a Series of daily simple returns by date,
+  > `model` is `"historical"` (minus the $1 - c$ quantile, numpy's default linear interpolation, of the `window` returns
+  > before the day) or `"ewma"` (the normal VaR $z_c\hat\sigma$ from the firm's EWMA, $\lambda = 0.94$, seeded with
+  > the first return of the series, as known at the previous close). Forecast every day from the `window + 1`-th return on, each forecast using only the
+  > returns before its day, and return a dict:
+  > - `"forecasts"`: a Series of the VaR forecasts (positive) indexed by the day they apply to;
+  > - `"days"` and `"exceedances"`: the number of forecast days and of days whose return fell below minus the forecast;
+  > - `"kupiec_p"`, `"independence_p"` (Christoffersen) and `"coverage_p"` (conditional coverage, the sum of the two
+  >   statistics on $\chi^2_2$), by the C6 sheet's section 9;
+  > - `"mean_exceedance_loss"`: the average loss, positive, on exceedance days (0.0 if there are none).
+  >
+  > Change nothing you are given.
+  >
+  > Then, for the universe index (`index.csv`) at 95% with the default window, give me `FINDINGS`:
+  > `"historical_exceedances"`, `"historical_kupiec_p"`, `"historical_independence_p"`, `"ewma_exceedances"`,
+  > `"ewma_kupiec_p"`, `"ewma_independence_p"`, and `"preferred"`: `"historical"`, `"ewma"` or `"neither"`, the model
+  > that passes both tests at 5%.
+  >
+  > And have your code write the review to `report.md`, with sections headed **Method**, **Results** and
+  > **Limitations** (at least 15 words each). Results must state each model's number of exceedances and its
+  > independence p-value as your code computed them; Limitations must say what a passed backtest does not prove.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. The report's prose is
+  checked only for being there; its figures are checked against your analysis.
+acceptance:
+  - "Index at 95%: the historical model has 30 exceedances in 532 days, Kupiec p about 0.51 but independence p about 0.0007; the EWMA model 22 exceedances with both p-values above 0.05"
+  - "Every forecast uses only returns before its day; other windows, confidences and histories give the reference figures"
+  - "A history with no exceedances is handled: Kupiec defined, independence p of 1, mean exceedance loss 0.0"
+  - "`report.md` has Method, Results and Limitations and states the exceedances and independence p-values"
+hints:
+  - "The whole review rests on one alignment: the forecast for a day must be built from the returns before it. Where does the first forecast fall, and which EWMA value belongs to which day? After that, everything is counting."
+  - "Historical: for position t from window to n - 1, use the returns at positions t - window to t - 1. EWMA: compute the firm's EWMA variance on the whole series (seeded with the first return) and use the value at position t - 1 for day t. An exceedance is r_t < -VaR_t. The tests are the Implement challenge's: Kupiec on (days, exceedances), Christoffersen on the sequence of exceedances, and their sum on two degrees of freedom."
+  - "`ewma = returns.pow(2).ewm(alpha=0.06, adjust=False).mean()`; `forecasts = z * np.sqrt(ewma.shift(1)).iloc[window:]`. For the historical model, a list comprehension of `-np.quantile(x[t - window:t], 1 - c)`. Write 0 log 0 as 0 in both likelihoods, and give `independence_p` = 1 when the statistic is 0."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.var_backtesting
+    prompt: >-
+      On the index the EWMA model passes both tests at 95%. A partner asks whether the firm can now rely on it in the next
+      crisis. What is the honest answer?
+    options:
+      - "Yes: it has passed the firm's backtest"
+      - "Not on this evidence alone: passing means its failures over 532 days were not detectably wrong, a short sample has little power, the history holds few crises, and on the replayed liquidity crisis or at 99% a model can fail tests it passed here; the review has to be repeated as the record grows"
+      - "No: it has failed"
+      - "Yes, provided the window stays at 250 days"
+    answer: 1
+    explain: >-
+      A backtest is a test of the past record, not a guarantee. Failing to reject a model is not proving it right; the
+      firm keeps reviewing it, and keeps stress tests beside it for what no history contains.
+  - id: u2
+    type: mcq
+    concept: risk.expected_shortfall
+    prompt: >-
+      Two models each exceed their 95% VaR on 5% of days. On model A's exceedance days the average loss is 2.3%; on model
+      B's it is 4.1%. What does that tell the firm?
+    options:
+      - "Nothing: both have the right number of exceedances"
+      - "That counting exceedances is blind to their size: B's failures are far deeper, which is exactly what Expected Shortfall measures and what a client experiences; the review should report the depth of the exceedances beside their number"
+      - "That model A is wrong"
+      - "That model B has fatter tails, so it must be the better model"
+    answer: 1
+    explain: >-
+      A VaR backtest tests the frequency of failures only. How bad the failures are is the tail's other half, and the
+      reason the pack now shows ES beside VaR.
+  - id: u3
+    type: mcq
+    concept: risk.coherence
+    prompt: >-
+      A desk proposes holding a client's two structured notes in two separate mandates, so that each stays inside its
+      VaR limit. What should Ingrid say?
+    options:
+      - "Agreed: each mandate is within its limit"
+      - "No: VaR is not subadditive, so splitting can make a combined risk disappear from the figures without changing it; the client owns both notes, and a coherent measure such as ES on the combined position is the one to limit"
+      - "Agreed, provided the notes are independent"
+      - "No, because structured notes cannot be split"
+    answer: 1
+    explain: >-
+      The two-note example shows the mechanism: each note's rare loss sits beyond its own threshold, and together they
+      cross it. A limit that can be met by reorganising the paperwork is not a limit on risk.
+debrief: >-
+  Your review engine reproduced every figure on two histories the firm never lived through, and it says what Ingrid
+  suspected about the index. The historical model gets the count right, 30 exceedances in 532 days, and fails on
+  timing: seven of them came straight after another, p = 0.0007 for independence. The EWMA model has 22, spread out,
+  and passes both tests at 95%. The report says what that is worth: evidence that the EWMA model's failures were not
+  detectably wrong over two years, nothing more, and a record to be reviewed again as it grows.

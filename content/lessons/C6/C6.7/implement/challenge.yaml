@@ -1,0 +1,70 @@
+id: C6.7.implement
+title: Five liquidity tools
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [risk.concentration, risk.liquidity_horizon]
+revisits: [port.effective_bets, fin.liquidity, fin.trading_costs, ds.pandas_groupby]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv, v1/market/accounts.csv, v1/market/securities.csv, lessons/C6/spreads.csv]
+brief: |
+  Before the Beaumonts, Ingrid wants the tools written once, to C1.3's dealing rules and the C6 sheet's section 12,
+  and tried on the most concentrated book the firm already runs: the Pillay Family Trust (client `C034`, base currency
+  rand), seven Johannesburg shares.
+
+  > **`concentration(values, n=3, groups=None)`**: `values` is a Series of holdings' values by name. With weights
+  > $w_i$ = value over total, return a dict: `"hhi"` ($\sum w_i^2$), `"effective_number"` ($1/\text{HHI}$) and
+  > `"top_share"`, the sum of the `n` largest weights. If `groups` is given (a Series mapping each holding to a group,
+  > a sector or a currency), add the weights within each group first and measure the groups.
+  >
+  > **`days_to_liquidate(quantity, volumes, participation=0.2)`**: `volumes` is a Series of daily volumes in date
+  > order; ADV is the mean of its last 20. Return the whole number of business days to sell `quantity` shares at no
+  > more than `participation` of ADV a day: $\lceil q / (\pi\,\text{ADV}) \rceil$, as an `int`.
+  >
+  > **`sale_cost(value, quantity, days, adv, spread_bps, daily_vol)`**: the cost of that sale in money: the half-spread
+  > on the value plus the square-root impact of each day's slice, $V\big(\tfrac12 s + \sigma\sqrt{q/(d\,\text{ADV})}\big)$,
+  > with $s$ = `spread_bps` / 10,000.
+  >
+  > **`liquidation_var(values, days, cov, confidence)`**: `values` (money) and `days` (whole numbers) are Series by
+  > holding, `cov` the **daily** covariance of their returns, labelled by holding. Each holding is sold in equal daily
+  > slices, exposed by $V_i\,(d_i - k + 1)/d_i$ during day $k$ (zero once sold). Return the market part of the
+  > liquidity-adjusted VaR in money, $z_c\sqrt{\sum_k \mathbf{x}_k^\top\boldsymbol\Sigma\,\mathbf{x}_k}$, normal, zero
+  > mean.
+  >
+  > **`liquidity_profile(values, days, horizons)`**: the share of the total value sold within each horizon (business
+  > days), $\sum_i V_i \min(1, D/d_i) / \sum_i V_i$, as a Series indexed by the horizons. A holding whose days are
+  > missing (NaN: it cannot be sold) counts in the total but is never sold.
+  >
+  > Match everything by name, and change nothing you are given. I.S.
+
+  `spreads.csv` holds the dealing desk's quoted spreads (`date`, `ticker`, `spread_bps`); `prices.csv` has the volumes.
+acceptance:
+  - "The Pillay trust: ZAR 104.9 million, HHI about 0.168 (5.95 effective holdings), utilities about 36.9% of it"
+  - "Windrush Water takes 16 days at 20% of volume; the whole trust is sold within 21 days"
+  - "The trust's liquidation VaR at 99% is about ZAR 3.06 million against a 1-day VaR of about 2.29 million"
+  - "With every holding sold in a day, `liquidation_var` is the 1-day parametric VaR"
+hints:
+  - "Every tool is one line of arithmetic from C1.3 or the C6 sheet. Which of them need a loop over days, and what is a holding's exposure on a day after it has been sold?"
+  - "Concentration: `w = values / values.sum()`, grouped with `w.groupby(groups).sum()` when asked. Days: `math.ceil(quantity / (participation * volumes.iloc[-20:].mean()))`. The cost: `value * (0.5 * spread_bps / 1e4 + daily_vol * math.sqrt(quantity / (days * adv)))`."
+  - "For `liquidation_var`, align `days` and `cov` to `values.index`, then for k = 1 to the largest d: `x = V * np.maximum(0, (d - k + 1) / d)` and add `x @ cov @ x`. Multiply the square root by `scipy.stats.norm.ppf(confidence)`."
+  - |
+    ```
+    liquidity_profile(values, days, horizons):
+        for each horizon D:
+            sold = sum over holdings with days of V_i x min(1, D / d_i)
+            share[D] = sold / total of all values
+    ```
+  - |
+    ```python
+    def concentration(values, n=3, groups=None):
+        w = values / values.sum()
+        if groups is not None:
+            w = w.groupby(groups.reindex(w.index)).sum()
+        hhi = float((w ** 2).sum())
+        ...
+    ```
+debrief: >-
+  The Pillay trust's seven shares make about six effective holdings, but grouped by sector they are four: utilities
+  alone are 37%. Its thinnest share, Windrush Water, takes 16 days to sell, so the trust needs most of a month to be
+  in cash, and selling over that time carries a 99% market risk of ZAR 3.06 million where the 1-day figure says 2.29.
+  The details you were held to decide those numbers: the mean of the last 20 volumes, a partial day counted as a day,
+  slices that shrink as they are sold, and a holding that cannot be sold counted in the total but never in the cash.

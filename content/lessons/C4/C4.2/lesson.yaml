@@ -1,0 +1,144 @@
+id: C4.2
+title: Portfolio weights and portfolio returns
+npc: naledi
+location: portfolio
+estimated_minutes: 85
+
+ticket:
+  subject: The contributions add up to 6.4; the portfolio made 6.1
+  summary: >-
+    The balanced model returned 6.1% last year for euro clients, and the client report's fund-by-fund contributions
+    add up to 6.4%. Find out which funds earned the return, in which currency, and build contributions that add up.
+  dialog:
+    - who: naledi
+      text: "The Marchetti family office sent back their annual report with a question in red ink. Fair question, too."
+    - who: naledi
+      text: "The balanced model made six point one per cent for them. The table underneath says the three funds contributed six point four between them."
+    - who: player
+      text: "So three tenths of a point came from nowhere."
+    - who: naledi
+      text: "From arithmetic, I suspect. And the same model lost money for our dollar clients, so I also want to know how much of their six per cent was the euro."
+    - who: naledi
+      text: "Weights, drift, contributions, currency. All of it, and all of it adding up. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: port.portfolio_return
+    prompt: "Three holdings, one day. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      w = np.array([0.5, 0.3, 0.2])
+      r = np.array([0.02, -0.01, 0.05])
+      print(round(float(w @ r), 4))
+    answer: "0.017"
+    explain: >-
+      The day's portfolio return is the weighted sum of the holdings' simple returns at the morning's weights:
+      0.5 x 0.02 + 0.3 x (-0.01) + 0.2 x 0.05 = 0.010 - 0.003 + 0.010 = 0.017.
+  - id: q2
+    type: numeric
+    concept: port.weight_drift
+    prompt: >-
+      A portfolio is 60% in equities and 40% in bonds this morning. Today equities gain 10% and bonds are flat. What is
+      the equity weight at tonight's close, before any rebalancing? Give a decimal to four places.
+    answer: 0.6226
+    tolerance: 0.00005
+    explain: >-
+      The portfolio gains 0.6 x 0.10 = 0.06. Equities grow to 0.6 x 1.10 = 0.66 of the starting value, out of a total of
+      1.06: 0.66 / 1.06 = 0.6226. The weight drifts towards whatever did best, and only a trade brings it back to 60%.
+  - id: q3
+    type: mcq
+    concept: port.weight_drift
+    prompt: "An analyst computes a year of a model portfolio's daily returns as `returns @ targets`, with the target weights. What has the analyst assumed?"
+    options:
+      - "Nothing: a portfolio's weights are its targets"
+      - "That the portfolio is rebalanced back to the targets at every close, which is a different portfolio from one rebalanced monthly or never"
+      - "That the portfolio is never rebalanced"
+      - "That all the holdings are in the same currency"
+    answer: 1
+    explain: >-
+      The same weights every morning means trading every evening to restore them. Over the last year, that daily
+      rebalanced version of the balanced model made 6.39% in euros, the monthly one 6.08% and buy-and-hold 5.88%.
+      The matrix product is right only for the portfolio it implicitly describes.
+  - id: q4
+    type: mcq
+    concept: port.contribution
+    prompt: >-
+      Over a year, an analyst adds up each fund's daily contributions, weight times return, and the total exceeds the
+      portfolio's compound return. Why?
+    options:
+      - "A rounding error in the daily returns"
+      - "Summing daily returns ignores compounding: the sum of the daily portfolio returns is not the product of their growth factors less one"
+      - "The weights did not sum to one"
+      - "Daily contributions should be multiplied, not added"
+    answer: 1
+    explain: >-
+      Each day's contributions add up to that day's return exactly. But a year's return compounds: a gain on a day when
+      the portfolio is larger is worth more than the same percentage earlier. Weighting each day's contributions by the
+      portfolio's growth up to that morning turns them into money gained over the starting value, and those add up.
+  - id: q5
+    type: mcq
+    concept: fin.fx_return
+    prompt: >-
+      A sterling investor holds a USD fund that returns 3% in dollars while `usd_per_unit` for GBP falls from 1.25 to
+      1.20. What is the return in sterling?
+    options:
+      - "About 0.0729: the pound buys fewer dollars, so each dollar is worth more pounds (1.25 / 1.20 = 1.0417), and 1.03 x 1.0417 - 1"
+      - "About -0.0112: 1.03 x (1.20 / 1.25) - 1"
+      - "0.03: the fund's return does not depend on the investor"
+      - "About 0.0717: 0.03 + 0.0417"
+    answer: 0
+    explain: >-
+      The sterling price of a dollar is 1 / usd_per_unit: 0.80 pounds, then 0.8333, a rise of 4.17%. Growth factors
+      multiply, so the sterling return is 1.03 x 1.0417 - 1 = 0.0729. Using the quoted rate the wrong way up turns a
+      gain into a loss; adding the two returns drops the cross term.
+
+explore:
+  intro: |
+    **The balanced model, for a euro client.** The playground converts the three funds' dollar NAV returns into the
+    client's currency, runs the portfolio through the last year with the weights drifting between month-end
+    rebalances, and adds up each fund's contribution the firm's way.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv, v1/market/fx_rates.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `rebalance = \"never\"` and run again."
+      insight: >-
+        5.88% instead of 6.08%: buy-and-hold lets the equity fund's weight wander, and over this year that cost a fifth
+        of a point. Its contributions are now simply each target weight times the fund's own return for the year, the
+        one case where that shortcut is exact.
+    - id: e2
+      prompt: "Set `base = \"USD\"` (back to monthly rebalancing) and run again."
+      insight: >-
+        -0.83%: the same funds, weights and trades lost money in dollars. The dollar rose about 7% against the euro, so a
+        euro client gained on every dollar held. The weights drift identically in both currencies, because every fund
+        is in dollars; only the returns change.
+    - id: e3
+      prompt: "Create `naive_sum`: the sum over every day and fund of weight times return, `(weights * returns).sum().sum()`."
+      insight: >-
+        0.0641: the client report's 6.4%. It is the sum of the daily portfolio returns, which ignores that later gains
+        are earned on a larger portfolio. The firm's contributions weight each day by the growth before it, and add up to
+        exactly 0.0608.
+    - id: e4
+      prompt: "Create `mwei_max_weight`: the largest weight MWEI reached during the year (`weights[\"MWEI\"].max()`)."
+      insight: >-
+        0.5681, against a 55% target. Monthly rebalancing keeps drift within a couple of points here; a portfolio
+        rebalanced once a year in a strong equity market can drift ten points or more, and the client then holds a
+        different risk from the one in the mandate.
+
+capability:
+  id: contribution_reporting
+  name: Contribution reporting
+  description: >-
+    Portfolio returns with weights that drift between rebalances, in any client's currency, and holding-by-holding
+    contributions that add up exactly to the reported return.
+
+debrief:
+  - who: naledi
+    text: "Four point seven of the six point one from the bond fund, and most of the six point one from the dollar. I would not have guessed either."
+  - who: naledi
+    text: "The Marchetti report now adds up. Camille has asked for the currency split on every euro and sterling report."
+  - who: naledi
+    text: "Ingrid is next door, by the way. She has two risk figures for one portfolio and wants to know which is true."

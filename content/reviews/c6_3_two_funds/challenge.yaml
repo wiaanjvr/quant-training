@@ -1,0 +1,31 @@
+id: R.c6_3_two_funds
+title: Two funds and a phone call
+type: review
+brief_mode: specified
+npc: dev
+concepts: [risk.parametric_var, risk.var_scaling]
+brief: |
+  Camille is on the phone to a client who holds GBP 3.0 million in an equity fund and GBP 2.0 million in a gilt fund,
+  and wants a VaR before the call ends. Dev has the fund sheets: annual volatilities of 16% and 6%, and a correlation
+  of -0.20 between their daily returns.
+
+  > **`two_fund_var(values, volatilities, correlation, confidence, horizon)`**: `values` and `volatilities` are pairs
+  > (money in GBP, annual decimals), `correlation` a number between -1 and 1. Return the parametric VaR in GBP, normal
+  > with zero mean: $z_c\,\sigma_p\sqrt{h}$ with $\sigma_p$ the **daily** standard deviation of the portfolio's value,
+  > from the two daily volatilities (annual divided by $\sqrt{252}$) and the correlation, and $h$ the horizon in
+  > business days.
+  >
+  > Camille wants the 1-day and 10-day figures at 99%.
+acceptance:
+  - "1-day 99% VaR about GBP 69,000; 10-day about GBP 218,000"
+  - "A correlation of +1 gives the sum of the two funds' own VaRs; a negative one gives less"
+hints:
+  - "The portfolio's variance in money is a quadratic form in the two holdings. What are its three terms, and in what units must the volatilities be?"
+  - "Daily volatility = annual / sqrt(252). Money variance = (v1 s1)^2 + (v2 s2)^2 + 2 rho (v1 s1)(v2 s2). VaR = z x sqrt(variance) x sqrt(h), with z = scipy.stats.norm.ppf(confidence)."
+  - "`a, b = values[0] * volatilities[0] / 252 ** 0.5, values[1] * volatilities[1] / 252 ** 0.5`; `sd = (a * a + b * b + 2 * correlation * a * b) ** 0.5`; return `stats.norm.ppf(confidence) * sd * horizon ** 0.5`."
+debrief: >-
+  About GBP 69,000 over a day and GBP 218,000 over ten, at 99%, if returns were normal and the funds kept their
+  correlation. The equity fund alone has a 1-day 99% VaR of about GBP 70,300; adding GBP 2 million of gilts lowers
+  the total, because a negative correlation subtracts. That is the figure's weakness too: in a sell-off driven by
+  rising rates, equities and gilts can fall together, and a VaR built on a calm correlation understates exactly that
+  day.

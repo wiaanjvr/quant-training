@@ -1,0 +1,68 @@
+id: B5.3.implement
+title: What the regime path says
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [stat.markov_chains, stat.stationary_distribution]
+revisits: [la.eigen, la.power_iteration, prob.conditional]
+datasets: [v1/market/regimes.csv, v1/market/manifest.json]
+brief: |
+  The firm's market model switches between four regimes, and `regimes.csv` records the regime on each of the 783
+  business days it produced (`date`, `regime`). The market manifest, `manifest.json`, holds the daily matrix that
+  generated the path, under `transition_matrix` (`order` and `daily`). Ingrid wants the path's own estimates set beside
+  the model's. Her note:
+
+  > **`transition_counts(states, order)`**: `states` is a list of state names in date order, `order` a list of names.
+  > Return a DataFrame of integer counts, rows the state on one day and columns the state on the next, both in
+  > `order`, including states that never occur.
+  >
+  > **`transition_matrix(states, order)`**: the maximum likelihood estimate, a DataFrame laid out the same way, each
+  > row the counts over the moves out of that state. A state that is never followed by another day has no estimate: a
+  > row of NaN.
+  >
+  > **`stationary_distribution(P)`**: `P` a square NumPy array whose rows sum to one, for a chain in which every state
+  > can reach every other. Return the stationary distribution as a NumPy array summing to one. Chains that cycle are
+  > allowed.
+  >
+  > **`expected_spells(P)`**: a NumPy array of the expected spell length in each state; `np.inf` for a state that is
+  > never left.
+  >
+  > Do not change what you are given. I.S.
+
+  Then print, in the manifest's order, the path's counts, its estimated matrix, and the stationary distribution and
+  spell lengths of both the estimated and the generating matrix.
+acceptance:
+  - "782 transitions, of which only 10 change the regime"
+  - "The path's stationary distribution is about (0.41, 0.14, 0.07, 0.38), the model's about (0.50, 0.15, 0.07, 0.28)"
+  - "Spells of about 108, 53, 29 and 99 days from the path, against 125, 67, 29 and 100 from the model"
+  - "Cycling chains, unvisited states and states never left are all handled"
+hints:
+  - "Every estimate here comes from counting pairs of consecutive days. And a distribution the chain leaves unchanged is a fixed point of one matrix multiplication: which kind of linear-algebra object is that?"
+  - "`zip(states[:-1], states[1:])` gives the consecutive pairs. Dividing each row of counts by its sum gives the estimate; a sum of zero must become NaN, not an error. pi P = pi says pi (P - I) = 0: stack (P - I) transposed with a row of ones and solve with `np.linalg.lstsq`, or take the eigenvector of `P.T` for the eigenvalue 1 and scale it to sum to one."
+  - "Counts: a zero matrix of shape (k, k), a dictionary from name to position, and one increment per pair. Matrix: `counts.div(counts.sum(axis=1).replace(0, np.nan), axis=0)`. Stationary: `A = np.vstack([P.T - np.eye(k), np.ones(k)])`, `b = np.r_[np.zeros(k), 1.0]`, `np.linalg.lstsq(A, b, rcond=None)[0]`. Spells: `1 / (1 - np.diag(P))`, with `np.inf` where the diagonal is one."
+  - |
+    ```
+    transition_counts(states, order):
+        counts = k by k zeros;  position = name -> index in order
+        for each consecutive pair (today, tomorrow):
+            counts[position[today], position[tomorrow]] += 1
+        give back a DataFrame indexed and columned by order
+
+    stationary_distribution(P):
+        A = rows of (P' - I), then a row of ones;  b = zeros, then 1
+        solve A pi = b by least squares
+    ```
+  - |
+    ```python
+    def stationary_distribution(P):
+        P = np.asarray(P, dtype=float)
+        k = len(P)
+        A = np.vstack([P.T - np.eye(k), np.ones(k)])
+        ...
+    ```
+debrief: >-
+  782 transitions, and only 10 of them change the regime: that is the whole sample behind every off-diagonal estimate.
+  The path's stationary distribution is close to its own time shares (bull 41%, calm 38%), while the model's is 50%
+  and 28%; its spells are 108, 53, 29 and 99 days against the model's 125, 67, 29 and 100. The linear system finds the
+  stationary distribution of any irreducible chain, including one that cycles, where power iteration would oscillate
+  for ever. Whether the path's numbers are evidence against the model is the question of the Master.

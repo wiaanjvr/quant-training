@@ -1,0 +1,30 @@
+id: R.b5_6_sterling_moves
+title: How often sterling falls by a cent in the dollar
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.kde, stat.bandwidth]
+datasets: [v1/market/fx_rates.csv]
+brief: |
+  Dev is drafting a note for the GBP clients on how often sterling has a bad day against the dollar, and he wants
+  a smooth estimate rather than a count from a histogram.
+
+  > **`silverman_bandwidth(data)`**: $0.9 \min(\hat\sigma, \widehat{\text{IQR}} / 1.34)\, n^{-1/5}$, with
+  > `ddof=1` and `np.quantile`'s default interpolation. A float.
+  >
+  > **`kde_below(data, threshold, bandwidth)`**: the Gaussian KDE's probability of a value below `threshold`. A
+  > float.
+  >
+  > Then print both for the daily simple returns of GBP's `usd_per_unit` in `fx_rates.csv`, with a threshold of
+  > -0.01 (sterling losing 1% against the dollar in a day). D.R.
+acceptance:
+  - "A bandwidth of about 0.00113 and a probability of about 0.0266, against 19 such days of 782 in the data"
+hints:
+  - "A Gaussian KDE is an average of normal curves, one on each observation. What is the probability below a threshold for one of them?"
+  - "The rule takes the smaller of the sample standard deviation (`ddof=1`) and the interquartile range over 1.34. For the probability, average `stats.norm.cdf((threshold - x) / h)` over the observations."
+  - "`iqr = np.quantile(x, 0.75) - np.quantile(x, 0.25)`; `h = 0.9 * min(x.std(ddof=1), iqr / 1.34) * len(x) ** -0.2`; `p = stats.norm.cdf((threshold - x) / h).mean()`."
+debrief: >-
+  Sterling lost more than 1% against the dollar on 19 of 782 days, 2.4%; the KDE smooths that to about 2.7%, a
+  little higher because it spreads each of the many days just above -1% across the line. Either way, about one day
+  in forty, roughly once every two months. Silverman's rule used the interquartile range here, the smaller scale,
+  because a handful of large days inflate sterling's standard deviation.

@@ -1,0 +1,71 @@
+id: C5.4.implement
+title: The mandate as matrices
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [opt.bounds_constraints, opt.linear_constraints, opt.mandate_constraints]
+revisits: [la.matrix_multiplication, port.factor_models, opt.quadratic_programming]
+datasets: [v1/market/securities.csv]
+brief: |
+  Naledi wants every mandate the firm signs turned into matrices the same way, so that feasibility tests and optimisers
+  all read one translation. Base currency ZAR for Kloofwater (rand-listed shares, no conversion). `universe` is a
+  DataFrame indexed by ticker, in the order to use, with at least the columns `sector` and `beta` (the vendor beta,
+  C4.7). A `mandate` is a dict whose keys are all optional:
+
+  ```python
+  {"max_position": 0.15, "exclude": ["AVP", "CDG"], "max_sector": 0.25, "beta": (0.95, 1.05)}
+  ```
+
+  Long-only and fully invested always apply; a missing key means no such rule. Her note:
+
+  > **`mandate_constraints(universe, mandate)`**: a dict with
+  > - `"bounds"`: a list of `(lower, upper)` pairs, one per ticker in order: `(0.0, max_position)`, or `(0.0, 1.0)` with no
+  >   position limit, and `(0.0, 0.0)` for an excluded ticker;
+  > - `"A_eq"` and `"b_eq"`: a one-row DataFrame indexed `["budget"]` with one column per ticker, and a Series `[1.0]`;
+  > - `"A_ub"` and `"b_ub"`: a DataFrame with one column per ticker and a Series, both indexed by rule: one row
+  >   `"sector:<name>"` per sector in the universe, in alphabetical order (with `max_sector`), then `"beta_floor"` written
+  >   as $-\boldsymbol\beta^\top\mathbf{w} \le -\beta_{\min}$ and `"beta_ceiling"` as $\boldsymbol\beta^\top\mathbf{w} \le \beta_{\max}$
+  >   (with `beta`). With no inequality rules, both are empty (no rows).
+  >
+  > **`is_feasible(universe, mandate)`**: whether any portfolio meets the mandate, decided by a linear programme.
+  >
+  > **`attainable_range(universe, mandate, exposure)`**: `exposure` a Series by ticker (a beta, a yield, any linear
+  > characteristic). The lowest and highest $\text{exposure}^\top\mathbf{w}$ over the portfolios the mandate allows, as a
+  > tuple; raise `ValueError` if the mandate allows none.
+  >
+  > Change nothing you are given. N.D.
+
+  Then, for the twelve rand-listed shares of `securities.csv` (sorted by ticker) and the Kloofwater mandate above,
+  print whether it is feasible and the range of vendor beta the mandate allows **without** its beta band.
+acceptance:
+  - "The bounds, equality and inequality rows match the firm's translation, row by row and by label"
+  - "Kloofwater is infeasible; without the beta band, its vendor beta can range from about 0.776 to 0.929"
+  - "Feasibility and ranges are linear programmes; an empty mandate raises ValueError in `attainable_range`"
+hints:
+  - "Which rules are about one holding at a time, which about groups of holdings, and which about a weighted sum across all of them? Each kind has a natural home in the bounds, an equality row or an inequality row."
+  - "A sector row is the 0/1 indicator of the sector's members: `(universe[\"sector\"] == name).astype(float)`. A floor becomes an upper limit by changing sign. `scipy.optimize.linprog(c, A_ub=..., b_ub=..., A_eq=..., b_eq=..., bounds=..., method=\"highs\")` returns status 0 when it finds an optimum and 2 when the constraints are infeasible; with c = 0 it only tests feasibility, with c = exposure it minimises."
+  - "Build `A_ub` with `pd.DataFrame(rows, index=names, columns=universe.index)`; with no rows use `pd.DataFrame(columns=universe.index, dtype=float)`. The maximum of exposure'w is minus the minimum of (-exposure)'w. Pass `A_ub=None` to linprog when there are no inequality rows."
+  - |
+    ```
+    mandate_constraints(universe, mandate):
+        cap = mandate.get("max_position", 1.0)
+        bounds = [(0, 0) if ticker excluded else (0, cap) for each ticker]
+        rows, rhs, names = [], [], []
+        if "max_sector" in mandate: for each sector alphabetically: indicator row, cap, "sector:" + name
+        if "beta" in mandate: -beta row, -low, "beta_floor" ; beta row, high, "beta_ceiling"
+        A_eq = one row of ones named "budget", b_eq = [1.0]
+    ```
+  - |
+    ```python
+    def attainable_range(universe, mandate, exposure):
+        c = mandate_constraints(universe, mandate)
+        x = exposure.reindex(universe.index).to_numpy(dtype=float)
+        kwargs = dict(A_eq=c["A_eq"].to_numpy(), b_eq=c["b_eq"].to_numpy(), bounds=c["bounds"], method="highs")
+        ...
+    ```
+debrief: >-
+  One translation for every mandate: bounds for single holdings and exclusions, a membership matrix for sectors, two
+  signed rows for a beta band, and one equality for the budget. On that translation, two linear programmes tell Naledi
+  what the optimiser could not: Kloofwater's other rules allow a vendor beta of at most 0.929, so a floor of 0.95 can
+  never be met. Keeping the translation in one place is what lets the feasibility test, the diagnosis and the optimiser
+  all agree about what the trustees asked for.

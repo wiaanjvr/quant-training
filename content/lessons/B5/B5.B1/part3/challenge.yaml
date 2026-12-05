@@ -1,0 +1,110 @@
+id: B5.B1.part3
+title: "Part 3: Out of sample"
+type: boss
+brief_mode: open
+npc: ingrid
+xp: 50
+datasets: [v1/market/prices.csv, v1/market/securities.csv, v1/environments/bear_prices.parquet, v1/environments/calm_bull_prices.parquet, v1/environments/high_volatility_prices.parquet]
+limits: {run_s: 40, check_s: 20, cpu_s: 150, wall_s: 180}
+concepts: [stat.tail_dependence, stat.peaks_over_threshold, stat.monte_carlo_design]
+revisits: [stat.model_comparison, stat.copulas, se.reproducibility]
+brief: |
+  The test most risk models skip. The starter holds the reference code for Parts 1 and 2; fit the model once, on
+  `prices.csv`, and do not refit it. This is what Ingrid needs.
+
+  **`book_returns(prices, securities)`**: the book's daily returns from a table of closes (`date`, `ticker`,
+  `close`: `prices.csv` as read, or an environment's `*_prices.parquet` as read with `pd.read_parquet`): the five
+  sleeves of the briefing, weighted as the briefing says. A Series indexed by date.
+
+  **`kupiec(losses, var, level=0.99)`**: the breach count of a value at risk on a series of daily losses ($-r$; a
+  breach is a loss strictly greater than `var`) and Kupiec's test from the briefing. Return a dict with
+  `"breaches"`, `"expected"` ($n(1 - \text{level})$), `"lr"` and `"p_value"`.
+
+  Then `FINDINGS`, with the model's figures from Part 2's code (200,000 draws, `np.random.default_rng(20261201)`):
+
+  - `"var99"`, `"es99"`: the model's one-day 99% value at risk and expected shortfall;
+  - `"breaches_bear"`, `"expected_bear"`, `"lr_bear"`, `"p_bear"`: the model's value at risk tested on the `bear`
+    environment's book;
+  - `"breaches_bear_historical"`: the same count for the historical 99% value at risk of the book's 782 actual days;
+  - `"breaches_calm_bull"`: the model's breaches on the `calm_bull` environment;
+  - `"model_passes_bear"`: whether Kupiec's test fails to reject the model on the bear environment at 5%;
+  - `"verdict"`: a sentence or two for the partners.
+
+  And write `report.md` with sections headed **Model**, **Validation**, **Results** and **Limitations** (at least 30
+  words each), stating the value at risk, the expected shortfall, the bear environment's breaches, the breaches
+  expected there and Kupiec's statistic, written from the computed values. Your prose and `"verdict"` are checked only
+  for being there. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "`book_returns` builds the same book from the firm's prices and from any environment"
+  - "`kupiec` counts breaches strictly above the value at risk and computes the likelihood ratio, including with no breaches at all"
+  - "On the bear environment the model's 2.44% value at risk is breached on 40 days where 7.8 are expected: Kupiec rejects it"
+  - "`report.md` has the four sections and states the figures as computed"
+hints:
+  - "Everything here is counting and one likelihood ratio, applied to a market the model was not fitted on. Which numbers must stay fixed from the fit, and which come from the new market? And what does Kupiec's test need when there are no breaches at all?"
+  - "Build the book from any prices table the same way: pivot the closes, daily simple returns, average each sector's six shares, weight the five sleeves. The losses are minus the book's returns; breaches are losses above the value at risk; the likelihood ratio compares the breach probability 0.01 with the observed share x / n, with the x log(x / n) term taken as zero when x = 0."
+  - |
+    ```
+    kupiec(losses, var, level):
+        n = number of days;  x = number of losses > var;  p = 1 - level;  phat = x / n
+        log_l0 = (n - x) log(1 - p) + x log p
+        log_l1 = (n - x) log(1 - phat) + (x log phat if x > 0 else 0)
+        lr = -2 (log_l0 - log_l1);  p_value = chi-square(1) survival function of lr
+
+    report: open("report.md", "w") and write the four sections with f-strings of the computed figures
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.tail_dependence
+    prompt: >-
+      On the bear environment the model's 99% value at risk was breached on 40 days where 7.8 were expected. What
+      should Ingrid tell the partners?
+    options:
+      - "That the model is wrong and should be discarded"
+      - "That the model describes the three years it was fitted on, and a value at risk that does not change with the market cannot hold through a long bear market: in such a regime it understates daily risk about five-fold in breach frequency. It should be used with regime-aware scaling or stress scenarios, and its figures should never be presented as a worst case"
+      - "That 40 breaches is within sampling error of 7.8"
+      - "That the bear environment is unrealistic, so the test does not count"
+    answer: 1
+    explain: >-
+      An out-of-sample test that fails is information, not embarrassment. The model's fat tails and tail dependence
+      are real improvements, but it is unconditional: it averages three years in which calm days outnumbered stressed
+      ones. In a market that stays stressed, every day is drawn from a wider distribution than the model's.
+  - id: u2
+    type: mcq
+    concept: stat.monte_carlo_design
+    prompt: >-
+      The model's value at risk has a Monte Carlo standard error of about 0.015 percentage points, yet it failed the
+      out-of-sample test badly. How can both be true?
+    options:
+      - "They cannot; one of the calculations is wrong"
+      - "The Monte Carlo standard error measures only the noise of the simulation: how much another seed would move the figure for the same model. It says nothing about whether the model is right, about the uncertainty in its fitted tails (B5.8's shapes have standard errors near 0.2), or about markets unlike the fitting period"
+      - "Because 200,000 draws are too few"
+      - "Because the standard error should have been multiplied by the square root of 252"
+    answer: 1
+    explain: >-
+      Precision and accuracy are different questions. A simulation can be made as precise as you like by drawing more;
+      estimation error and model error do not shrink with more draws. A precise number from a wrong model is precisely
+      wrong.
+  - id: u3
+    type: mcq
+    concept: stat.peaks_over_threshold
+    prompt: >-
+      On the calm_bull environment the same value at risk was breached on only 2 days where 7.8 were expected, and
+      Kupiec also rejects it there. What does that add?
+    options:
+      - "That the model is too cautious and its figures can be cut"
+      - "That the failure is symmetric: one fixed figure overstates risk in a calm market and understates it in a stressed one. Passing or failing a test in one environment says little on its own; the firm needs to know how the model behaves across regimes, and that its figure is an average over them"
+      - "That calm markets cannot be modelled"
+      - "Nothing: only too many breaches matter"
+    answer: 1
+    explain: >-
+      Kupiec's test is two-sided: too few breaches also mean the model is miscalibrated for that market. A single
+      unconditional figure cannot be right in both a calm and a stressed regime, which is the strongest argument for
+      reporting it with its regime dependence and alongside stress scenarios.
+debrief: >-
+  The model was fitted once and then shown a market it had never seen. In the bear environment its 2.44% value at
+  risk was breached on 40 of 782 days where 7.8 were expected, and Kupiec rejects it decisively; the historical
+  figure fared little better, with 31. In the calm bull market it was breached twice: too cautious there. The model
+  is a faithful description of three years with fat tails and joint crashes, and it is unconditional: it cannot see
+  a regime coming, and its Monte Carlo precision says nothing about that. Your report says so, with the numbers,
+  which is what makes it defensible.

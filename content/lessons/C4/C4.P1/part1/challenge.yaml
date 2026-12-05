@@ -1,0 +1,51 @@
+id: C4.P1.part1
+title: "Part 1: Returns"
+type: data
+brief_mode: open
+npc: naledi
+xp: 50
+datasets: [v1/finance/fund_prices.csv, v1/market/fx_rates.csv]
+concepts: [port.portfolio_return, port.contribution, port.twr]
+revisits: [port.log_returns, fin.fx_return, se.unit_tests]
+brief: |
+  The library's first layer: returns. Naledi's specification (the definitions sheet, sections 1 to 3):
+
+  > **`log_returns(prices)`**: a Series of prices indexed by date, oldest first. Return the daily log returns
+  > $\ln(P_t / P_{t-1})$ from the second date.
+  >
+  > **`base_returns(nav, fx_rates, base)`**: `nav` a DataFrame of dollar NAVs, one column per fund, indexed by date;
+  > `fx_rates` as read from `fx_rates.csv` with `date` parsed; `base` one of `"USD"`, `"EUR"`, `"GBP"`, `"ZAR"`. Return
+  > each fund's daily simple return in the base currency, from the second date: its dollar return compounded with the
+  > change in the base-currency price of one dollar ($1/\text{usd\_per\_unit}$) between the same two dates.
+  >
+  > **`portfolio_returns(returns, targets, rebalance_dates)`**: daily returns, one column per holding; target weights as
+  > a Series indexed by holding (summing to one, in any order); a collection of dates. The portfolio holds the targets
+  > at the close before the first date; each day it earns the weighted sum of the holdings' returns at that morning's
+  > weights, the weights then drift with the returns, and at the close of every rebalance date they are reset to the
+  > targets. Return the daily portfolio returns as a Series with the same index, named `"portfolio"`.
+  >
+  > **`contributions(returns, targets, rebalance_dates)`**: the same portfolio. Return a Series indexed by holding, in
+  > the order of the columns: each holding's gain over the period as a share of the starting value, so that the
+  > contributions add up exactly to the compound portfolio return.
+  >
+  > **`time_weighted_return(values, flows)`**: an account's closing values and its external flows on the same dates
+  > (positive in, negative out); each value already includes that day's flow, which arrives at the close and earns
+  > nothing that day; the first date's flow is the opening investment. Return the cumulative time-weighted return.
+  >
+  > **Tests**: at least two `test_` functions of your own. I will run them against your library and against faulty
+  > versions: contributions that add up the daily weighted returns, and a time-weighted return that counts flows as
+  > performance.
+  >
+  > Nothing you are given may change. N.D.
+
+  Then print, for the Kruger family (base currency ZAR) holding the `cautious` model from its launch, the model's
+  compound return in rand over the whole period and each fund's contribution. Rebalance on the last date of each
+  calendar month in `fund_prices.csv`. This part is an independent assessment.
+acceptance:
+  - "In rand, the cautious model returned about 0.0882 over the period, against about 0.158 in dollars"
+  - "Its contributions, about 0.027 (MWEI), 0.068 (SGBE) and -0.007 (KGLD), add up to that return exactly"
+  - "Your tests pass on the library and catch both faulty versions"
+hints:
+  - "Most of this layer is one loop over days that carries two things forward: the weights, and how much each holding has gained. What must a contribution be multiplied by, on each day, so that the pieces add up to the compound return?"
+  - "A contribution on day t is the holding's start-of-day weight times its return times the portfolio's growth up to the start of that day. The base price of a dollar is 1 / usd_per_unit of the base currency (1 for USD). A time-weighted factor is (value - flow) / previous value."
+  - "For the tests: build a two-holding portfolio over three days by hand, where the weights drift; the sum of the daily weighted returns then differs from the compound return, so a test that compares `contributions(...).sum()` with `(1 + portfolio_returns(...)).prod() - 1` catches the first fault. For the second, an account that doubles only because money was deposited has a time-weighted return of zero."

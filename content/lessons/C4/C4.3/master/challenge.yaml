@@ -1,0 +1,108 @@
+id: C4.3.master
+title: "Assessment: the honest half of the report"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [port.correlation_instability, port.portfolio_variance, port.estimation_window]
+revisits: [stat.correlation_inference, prob.sum_variance, la.correlation_matrix, la.covariance_matrix]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/market/regimes.csv,
+           v1/environments/bear_prices.parquet, v1/environments/bear_market.csv]
+limits: {check_s: 8}
+brief: |
+  Ingrid wants every client risk report to carry what she calls its honest half: how the portfolio behaved in each kind
+  of market, not only on average. Her note:
+
+  > Build it however you like. I will run it on other portfolios and on markets that never happened, and compare it
+  > with my own numbers.
+  >
+  > **`regime_risk(returns, weights, regimes)`**: `returns` is a DataFrame of daily simple returns, one column per asset,
+  > indexed by date; `weights` a Series of weights by asset, in any order (an asset without a weight has weight zero);
+  > `regimes` a Series of regime labels indexed by date, which may cover more dates than `returns` and need not be
+  > sorted. Return a DataFrame with one row for each label that occurs on the return dates, in alphabetical order, and
+  > a last row `"all"` for every return date together. Its columns: `days`, the number of returns in the row;
+  > `volatility`, the portfolio's annualised volatility from those returns (sample covariance, ×252); and
+  > `average_correlation`, the mean of the correlations between every pair of assets in `returns` on those days.
+  > Change nothing you are given.
+  >
+  > Then, for the Okafor trust (`okafor_weights.csv`, returns in dollars, `regimes.csv`), give me `FINDINGS`:
+  > - `"volatility"`, `"calm"` and `"stress"`: the portfolio's volatility over all days, on calm days, and on the
+  >   bear and high-volatility days taken together;
+  > - `"calm_correlation"` and `"stress_correlation"`: the average pairwise correlation on those two sets of days;
+  > - `"pair_p_value"`: the two-sided p-value for the null hypothesis that the correlation between the trust's two
+  >   largest holdings, ELB and FEL, is the same on calm days as on stress days (Fisher's z on each, independent
+  >   samples); `"pair_significant"`: whether it is below 0.05;
+  > - `"report"`: what the trustees should see, one of `"calm volatility"`, `"last year's volatility"` or
+  >   `"three-year volatility with its calm-to-stress range"`.
+  >
+  > And have your code write the trustees' risk note to `report.md`, with sections headed **Method**, **Results** and
+  > **Limitations** (a few sentences each, at least 15 words). Results must state the three-year, calm and stress volatilities as your
+  > code computed them (write them from the computed values, not by hand); Limitations must say what the figures do
+  > not show.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. The report's prose is
+  checked only for being there; its figures are checked against your analysis.
+acceptance:
+  - "One row per regime in alphabetical order, then `all`, with days, volatility and average correlation"
+  - "Regimes are matched to returns by date, whatever their order or extent"
+  - "Okafor: about 0.153 over all days, 0.102 calm and 0.248 under stress; average correlation about 0.19 calm and 0.42 under stress"
+  - "The ELB-FEL test is not significant"
+  - "`report.md` has Method, Results and Limitations, and states the three volatilities"
+hints:
+  - "Each row is the same two calculations on a subset of the days. How do you pick the days for a regime when the labels and the returns are on different calendars?"
+  - "`regimes.reindex(returns.index)` lines the labels up with the return dates. For a set of days: the portfolio volatility from the annualised sample covariance and the weights matched by name; the average correlation from the correlation matrix, adding up everything off the diagonal and dividing by n(n - 1)."
+  - "For FINDINGS, relabel bear and high_volatility as one label and call your function again. Fisher: z = arctanh(r) on each set of days, the difference divided by sqrt(1 / (n1 - 3) + 1 / (n2 - 3)), and a two-sided normal p-value."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.correlation_instability
+    prompt: >-
+      A trustee asks why the report does not simply show the calm-period volatility of 10%, "since markets are calm
+      most of the time".
+    options:
+      - "The calm figure is fine to show on its own, because calm days are the majority"
+      - "Because the risk a client feels is concentrated in the days that are not calm: on stress days the portfolio ran at about 25%, its holdings' average correlation more than doubled, and a figure built from calm days alone would leave the trustees unprepared for exactly the periods that matter"
+      - "Because the calm figure has a larger standard error"
+      - "Because volatility is the same in every regime once annualised"
+    answer: 1
+    explain: >-
+      Risk is about the bad periods. Volatilities and correlations both rise under stress, so the calm figure
+      understates the losses a client will actually see. Reporting the central estimate with the range observed is
+      honest about both.
+  - id: u2
+    type: mcq
+    concept: stat.correlation_inference
+    prompt: >-
+      The ELB-FEL correlation rises from about 0.08 on calm days to about 0.15 under stress, with p of about 0.46. A
+      colleague writes "correlations do not change under stress". What is wrong with that?
+    options:
+      - "Nothing: the test shows they do not change"
+      - "A non-significant result for one pair is not evidence of no change: one correlation from a few hundred days is uncertain by about 0.1 either way, while the average over all 300 pairs rose from 0.19 to 0.42"
+      - "The test should have been one-sided"
+      - "Fisher's z cannot compare two regimes"
+    answer: 1
+    explain: >-
+      Failing to reject is not accepting (B4.4). The single-pair test has little power; the evidence for instability
+      comes from many pairs moving together, which a single pair cannot show.
+  - id: u3
+    type: mcq
+    concept: port.estimation_window
+    prompt: >-
+      The trust's worst regime in these three years ran at about 33% volatility. Can the report promise that this is the
+      most the portfolio will ever see?
+    options:
+      - "Yes: it is the highest figure in the data"
+      - "No: three years contain two bear spells and two volatile ones, and the next crisis can be more violent, with correlations higher still; the range describes what the portfolio has shown, not a limit on what it can do"
+      - "Yes, provided the weights do not change"
+      - "No, because volatility estimates are always too high"
+    answer: 1
+    explain: >-
+      A historical maximum is a sample statistic, and three years is a short sample of crises. Stress testing and
+      tail risk (the risk module) go beyond what the history contains.
+debrief: >-
+  Your function held up on markets the trust never lived through, including a long bear market, and on labels that
+  arrived in a different order from the returns. For the Okafor trust it shows the honest half: 15.3% on average,
+  10.2% when calm, 24.8% when stressed, with the holdings' average correlation rising from 0.19 to 0.42. The single
+  ELB-FEL pair could not show that shift on its own (p = 0.46); the 300 pairs together show it plainly. The report
+  now gives the trustees the central figure and the range around it, and says that the range is history, not a limit.

@@ -1,0 +1,98 @@
+id: C5.4.master
+title: "Assessment: the Kloofwater portfolio and the price of each rule"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [opt.mandate_constraints, opt.infeasibility, opt.linear_constraints, opt.bounds_constraints]
+revisits: [calc.kkt, calc.lagrange_multipliers, opt.quadratic_programming, port.factor_models]
+datasets: [v1/market/securities.csv, v1/market/prices.csv]
+limits: {check_s: 10, run_s: 15}
+brief: |
+  The trustees kept the exclusion and both caps and lowered the beta floor to 0.90:
+  `{"max_position": 0.15, "exclude": ["AVP", "CDG"], "max_sector": 0.25, "beta": (0.90, 1.05)}`. They want the
+  least volatile portfolio that meets it, in the twelve rand-listed shares, and what each rule is costing them. Base
+  currency ZAR: daily simple returns of the rand closes in `prices.csv` from 2023-11-02 to 2026-10-30, covariance 252
+  times the sample covariance (C4's definitions sheet). Mandates and their keys are as in the Implement challenge; the
+  beta is the vendor beta. Eleanor's note:
+
+  > **`mandate_portfolio(cov, universe, mandate)`**: `cov` an annualised covariance DataFrame (any order), `universe` a
+  > DataFrame indexed by ticker with `sector` and `beta`. Return a dict:
+  > - `"weights"`: the long-only, fully invested minimum-variance weights meeting the mandate, a Series indexed like
+  >   `universe` (excluded tickers at zero); every rule met to within 1e-6, and a variance no more than 0.001% above the
+  >   least possible;
+  > - `"volatility"`: their annual volatility;
+  > - `"prices"`: a dict with one entry for each of `"max_position"`, `"max_sector"`, `"beta_floor"` and `"beta_ceiling"`
+  >   that the mandate has: the rise in the minimum annual variance $\mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}$ per unit of
+  >   tightening that rule's limit (for every company or every sector at once), zero when it does not bind, never
+  >   negative; to within 0.1%.
+  >
+  > If no portfolio meets the mandate, raise `ValueError` beginning `"infeasible"`. Change nothing you are given.
+  >
+  > (cvxpy hands quadratic programmes to OSQP unless told otherwise, and at its default settings OSQP can miss a
+  > constraint by about 1e-6 on this problem. Ask for `problem.solve(solver=cp.CLARABEL)`, or check and tighten.)
+  >
+  > Then `FINDINGS` for the trustees: `"volatility"`, `"beta_floor_price"`, `"sector_price"`, `"vol_per_beta_point"`
+  > (how much the volatility would fall for each 0.01 off the beta floor, from its price by the chain rule),
+  > `"cost_of_band"` (the volatility with the band minus the volatility of the least volatile portfolio with no beta
+  > rule at all), and `"advice"`, two or three sentences on what the rules cost and what the numbers rest on.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On universes and mandates where different rules bind, the weights are feasible and optimal and every price matches the derivative of the minimum variance"
+  - "An infeasible mandate raises ValueError; prices exist only for the rules the mandate has"
+  - "Kloofwater: volatility about 15.5% with the floor binding at 0.90; the floor's price about 0.056 (about 0.18 points of volatility per 0.01 of beta) and the band costing about 1.5 points"
+hints:
+  - "The prices are the KKT multipliers of the minimum-variance problem, on the scale of w' Sigma w. Where does a solver give you multipliers, and how do the multipliers of many position caps or sector caps combine into the price of raising all of them together?"
+  - "cvxpy: minimise `cp.quad_form(w, S)` with the budget, `w >= 0`, `w <= cap`, the exclusions as `w[i] == 0`, `S_sec @ w <= cap_sec` and the beta rows; each constraint's `dual_value` is its multiplier, and the price of a rule applied to every company or sector at once is the sum of its rows' multipliers. Check feasibility first with a linear programme (or the solver's status)."
+  - "Volatility is the square root of variance, so d sigma / d limit = (d V / d limit) / (2 sigma): 0.01 of beta is worth price x 0.01 / (2 sigma). For the cost of the band, solve again with the beta key removed. You can confirm a price by re-solving with the limit moved a little each way."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.mandate_constraints
+    prompt: "The beta floor's price is about 0.056 and the band costs about 1.5 points of volatility. What should the trustees take from that?"
+    options:
+      - "That the beta band is a mistake and should be dropped"
+      - "That asking for market-like beta in a rand universe without oil and gas costs about a point and a half of volatility on three years of data: the cheapest calm shares are low-beta utilities, and the floor forces the portfolio into miners and industrials. Whether that is worth it is the trustees' call; the number makes the trade visible"
+      - "That the portfolio will lose 5.6% if markets fall"
+      - "That volatility will be 15.5% next year"
+    answer: 1
+    explain: >-
+      A shadow price turns a rule into a cost in the objective's units. It does not say whether the rule is right: the
+      trustees may want market-like beta for reasons the optimiser cannot see, such as keeping up with a benchmark in
+      rising markets.
+  - id: u2
+    type: mcq
+    concept: opt.linear_constraints
+    prompt: "The price of the 15% company cap is small (about 0.0006) and the 25% sector cap's about 0.006. If the trustees doubled both caps, would variance fall by about twice those amounts?"
+    options:
+      - "Yes: prices are constant"
+      - "No: a shadow price is a local derivative that holds while the same rules bind. A large change moves the portfolio to a different set of binding constraints, with different prices; the honest statement is about small changes, and a big one needs re-solving"
+      - "Yes, because the problem is convex"
+      - "No, because caps never matter"
+    answer: 1
+    explain: >-
+      The minimum variance is a convex, piecewise-smooth function of the limits. Its slope changes every time a rule
+      starts or stops binding, so multipliers are good for small moves and for ranking which rule bites hardest.
+  - id: u3
+    type: mcq
+    concept: port.factor_models
+    prompt: "The portfolio's beta is exactly 0.90. Will it move 0.9% for each 1% move in the market?"
+    options:
+      - "Yes: that is what beta means"
+      - "Not necessarily: 0.90 is the risk system's vendor beta, a loading on a simulated market factor in local currency. Against an index the trustees can see, measured on rand returns, the sensitivity can differ (C4.7 found vendor and regression betas disagreeing by more than their standard errors). The constraint holds exactly on the vendor's numbers, which are a model"
+      - "No: beta only applies to single shares"
+      - "Yes, because the constraint is binding"
+    answer: 1
+    explain: >-
+      A mandate expressed in a model's quantity is met exactly in the model. Report it as such: "a vendor beta of 0.90",
+      not "a beta of 0.90", and say what the vendor beta is and is not.
+debrief: >-
+  Your optimiser held up on universes and mandates where different rules bind, and on mandates with no solution, and
+  its prices matched the derivatives of the minimum variance. For Kloofwater the least volatile portfolio meeting the
+  revised mandate has 15.5% volatility, with the beta floor binding at 0.90, two sectors at their 25% cap and Amberley
+  Mining at 15%. The floor costs about 0.18 points of volatility for each 0.01 of beta and about 1.5 points in all. Every
+  figure rests on three years of rand covariance and on the vendor's betas, and every price holds only near the current
+  limits.

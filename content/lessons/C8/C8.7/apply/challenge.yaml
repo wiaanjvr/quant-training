@@ -1,0 +1,77 @@
+id: C8.7.apply
+title: Four per cent before trading
+datasets: [lessons/C8/research_panel.parquet, lessons/C8/liquidity.parquet]
+type: research
+brief_mode: open
+npc: naledi
+limits: {check_s: 5}
+concepts: [qr.net_of_cost, qr.cost_models]
+revisits: [qr.backtest_metrics, qr.signal_decay, fin.trading_costs, qr.look_ahead_bias]
+brief: |
+  Naledi wants Tobias's value-and-reversal portfolio priced at the size the firm would run it, USD 100 million. Your
+  workspace has `research_panel.parquet`, `liquidity.parquet` (the dealing desk's estimates), `factors_monthly.csv`
+  (`RF`, the monthly risk-free rate dated by the month earned), `engine.py` (the reviewed `backtest`) and `costs.py`
+  (the reviewed `trade_cost_bps`, `portfolio_costs` and `break_even_bps`). Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`value_reversal_targets(panel, returns)`**: `panel` has at least `date`, `company_id` and `bm`, in any row order,
+  > and no `next_return`; `returns` is the table of monthly returns, rows dated by the month in which each was earned
+  > (`return_date`), columns `company_id`. On each date $t$ of the panel, a company's **last return** is its return over
+  > the month ending $t$, the row of `returns` dated $t$. Among companies with `bm` above zero and a last return, in
+  > company order: z-score $\ln(\text{bm})$ and minus the last return across them (each winsorised at that date's 1st
+  > and 99th percentiles, then minus its mean over its standard deviation, `ddof=1`), add the two, and hold quintile 5
+  > of the sum (`pd.qcut` on `rank(method="first")`) with equal weights. Return exactly the columns `date`,
+  > `company_id` and `weight`, sorted by date and company_id. The checks cut both inputs at several dates.
+  >
+  > Do not change what you are given. Then backtest it monthly through the engine, gross of costs (`risk_free` the
+  > `RF` column), beside the benchmark (every company on each date, equally weighted), and use only the **months the
+  > strategy holds positions**, from the first month its first target earns. Each trade the engine records on a row
+  > was decided at the formation date whose `return_date` is that row, and is priced with that date's liquidity.
+  > `FINDINGS`:
+  >
+  > - `"gross_active"`, `"gross_active_t"`: the monthly net return minus the benchmark's, its mean times 12 and its t;
+  > - `"turnover"`: the mean monthly turnover (the first purchase included); `"break_even_bps"`: from these two;
+  > - `"annual_cost"`: 12 times the mean monthly cost of the trades at USD 100m; `"cost_bps"`: the cost per unit
+  >   traded, the annual cost over the annual turnover, in bps;
+  > - `"net_active"`, `"net_active_t"`: each month's gross active return minus the cost of the trades that took effect
+  >   that month, its mean times 12 and its t;
+  > - `"survives_costs"`: whether the net active return is above zero;
+  > - `"explanation"`: what is left after trading, for me. N.D.
+
+  Your explanation is checked only for being there.
+acceptance:
+  - "About 366 holdings a month from 2021-06-30; nothing depends on a return earned after its date"
+  - "Gross active about 0.040 a year (t about 2.35) over 64 months; turnover about 1.22 a month; break-even about 27.4 bps per unit traded"
+  - "At USD 100m the trades cost about 41 bps per unit, 0.060 a year, leaving a net active return of about -0.020 (t about -1.2)"
+hints:
+  - "Two numbers decide most of this before any cost model: how much the strategy earns over its benchmark, and how many times a year it trades its own value. What is the most it could pay per unit traded?"
+  - "Last month's return at t is `returns.loc[t]`: stack the returns into (date, company_id, last) and merge on the panel. The engine's `trades` give target minus drifted weight on each row; map each row to its decision date with the panel's (return_date, date) pairs, then `portfolio_costs` prices them. Keep every series on the strategy's months."
+  - "Winsorise with `x.clip(x.quantile(0.01), x.quantile(0.99))` inside a groupby on date. For the costs, `strategy['trades'].loc[months].stack()` into a long table of nonzero trades; the monthly cost is then indexed by decision date, so move it to the month it is paid in (the panel's return_date) before subtracting it from the active return."
+  - |
+    ```
+    value_reversal_targets(panel, returns):
+        last = returns stacked to (date, company_id, last);  d = panel merged with last
+        keep bm > 0 and last present;  sort by (date, company_id)
+        composite = per date: zscore(winsorised ln bm) + zscore(winsorised -last)
+        top fifth per date by qcut(rank(method="first"), 5);  weight 1 / count
+
+    months = returns' dates after the first target's date
+    active = strategy net - benchmark net, on months;  turnover on months
+    trades = engine trades on months, nonzero, with date = decision date of their row
+    cost = portfolio_costs(trades, liquidity, 100) moved to the month it is paid
+    ```
+  - |
+    ```python
+    def value_reversal_targets(panel, returns):
+        last = returns.stack().rename("last").rename_axis(["date", "company_id"]).reset_index()
+        d = panel[["date", "company_id", "bm"]].merge(last, on=["date", "company_id"], how="left")
+        d = d[(d["bm"] > 0) & d["last"].notna()].sort_values(["date", "company_id"])
+        ...
+    ```
+debrief: >-
+  Naledi has what is left after trading. Gross of costs the value-and-reversal portfolio beat the equally weighted
+  universe by 4.0% a year (t 2.35), but it trades 14.6 times its value a year, so it can afford at most 27.4 bps per
+  unit traded. At USD 100 million its trades cost about 41 bps per unit, 6.0% a year: the net active return is about
+  -2.0% a year. The gross edge was real in this data and still not worth owning at this size; and it was found after
+  looking at C8.4's results, which C8.11 will hold against it.

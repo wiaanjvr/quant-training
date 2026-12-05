@@ -1,0 +1,109 @@
+id: B5.10.master
+title: "Assessment: losses, prices and the hazard"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [stat.cox_model, stat.survival_function, stat.censoring]
+revisits: [stat.mle, stat.coefficient_inference, stat.population_sample]
+datasets: [v1/screening/screening.db]
+limits: {check_s: 10, cpu_s: 60, wall_s: 90}
+brief: |
+  The log-rank test showed that loss-makers leave the list faster. Eleanor's next question: is it the loss, or the
+  falling share price that usually comes with it? Her note:
+
+  > I want both characteristics weighed at once, with their uncertainty. How you fit it is up to you; this is what it
+  > must do.
+  >
+  > **`cox_fit(durations, events, covariates)`**: a Cox proportional hazards model fitted by maximising the partial
+  > likelihood, with Breslow's treatment of tied event times. `covariates` is an (n, p) array or DataFrame, or a
+  > one-dimensional array for a single covariate. Return a dict: `"coef"` (a NumPy array of the p coefficients,
+  > accurate to $10^{-6}$), `"se"` (their standard errors from the observed information), `"hazard_ratio"` (the
+  > exponentials of the coefficients) and `"loglik"` (the maximised log partial likelihood). Do not change what you
+  > are given.
+  >
+  > Then `FINDINGS` for the landmark cohort of the Apply challenge (listed on 30 June 2023, followed in years to
+  > delisting or 30 October 2026, loss flag from the latest filing known on the landmark), keeping the companies with
+  > a twelve-month price change on the landmark: the last close on or before the landmark over the last close on or
+  > before 365 days earlier, minus one. The covariates are the loss flag (1 or 0) and the log of one plus that change.
+  >
+  > - `"n_companies"`: how many companies the fits use;
+  > - `"hr_loss_alone"`: the loss flag's hazard ratio fitted on its own;
+  > - `"hr_loss_adjusted"`, `"coef_price"` and `"se_price"`: from the fit with both covariates;
+  > - `"hr_halving"`: the hazard ratio of a company whose share price halved against one whose price was flat, the
+  >   loss flag held fixed;
+  > - `"lr_price"` and `"p_price"`: the likelihood-ratio test of adding the price change to the loss flag;
+  > - `"interpretation"`: a sentence or two for Eleanor.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "`cox_fit` matches an independent fit on simulated lives with tied times, and its standard errors come from the observed information"
+  - "1,859 companies: the loss flag's hazard ratio is about 5.0 alone and about 2.8 with the price change; a halved share price carries a hazard ratio of about 1.9"
+  - "The likelihood-ratio statistic for the price change is about 66 on 1 degree of freedom"
+hints:
+  - "The baseline hazard drops out of the partial likelihood, which compares, at each event time, the companies that left with everyone still at risk. What does each event time contribute, with several companies leaving at once under Breslow's rule? And which earlier lesson turns the curvature of a log-likelihood into standard errors?"
+  - "At each distinct event time: add the sum of the events' linear predictors, minus the number of events times the log of the sum of exp(linear predictor) over the risk set. Maximise with `scipy.optimize.minimize` (BFGS) or Newton's method; the gradient and Hessian have closed forms (weighted means and covariances of the covariates over each risk set). Standard errors: the square roots of the diagonal of the inverse of the negative Hessian at the maximum, not BFGS's own approximation."
+  - |
+    ```
+    partial log-likelihood(b):
+        eta = X b
+        total = 0
+        for each distinct event time t:
+            at risk = durations >= t;  leaving = (durations == t) and events;  d = number leaving
+            total += sum(eta[leaving]) - d log(sum(exp(eta[at risk])))
+    hazard ratio of halving = exp(coef_price x log(0.5))
+    LR = 2 (log L with both - log L with the loss flag alone), chi-square with 1 degree of freedom
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.cox_model
+    prompt: >-
+      With the price change in the model, the loss flag's hazard ratio falls from about 5.0 to about 2.8. What does
+      that say?
+    options:
+      - "That losses matter less than the earlier test suggested, because the model is now wrong"
+      - "That the two characteristics overlap: failing companies both report losses and see their shares fall, so part of what the loss flag measured on its own was the price fall. Holding the price change fixed, a loss still carries about 2.8 times the hazard"
+      - "That the price change causes delisting"
+      - "That hazard ratios cannot be compared between models"
+    answer: 1
+    explain: >-
+      As in a multiple regression (B4.7), each coefficient is the effect of one covariate with the others held fixed.
+      When covariates are correlated, adding one changes the others: the 5.0 was partly the falling price, and the 2.8
+      is what remains.
+  - id: u2
+    type: mcq
+    concept: stat.cox_model
+    prompt: "Eleanor asks whether a falling share price causes companies to be delisted. What should she be told?"
+    options:
+      - "Yes: the hazard ratio of 1.9 for a halving proves it"
+      - "No such conclusion follows. Prices fall because the market sees trouble coming, so the price is a symptom that predicts delisting rather than a cause of it. The model is useful for flagging risk; it says nothing about what would happen if a price were pushed down"
+      - "Yes, because the likelihood-ratio test is highly significant"
+      - "No, because the coefficient is negative"
+    answer: 1
+    explain: >-
+      A hazard ratio is an association between a covariate and the event rate. Significance makes the association
+      precise, not causal. For a screen, prediction is enough; for a decision about cause, it is not.
+  - id: u3
+    type: mcq
+    concept: stat.survival_function
+    prompt: "Why might a single Cox model of 'delisting' mislead the firm, whatever its fit?"
+    options:
+      - "Because Cox models need more than 106 events"
+      - "Because delisting mixes takeovers, which usually come with rising prices and pay shareholders a premium, with failures, which come with falling prices and losses. Their hazards relate to the price differently, and one model blends them; competing-risks models treat them apart"
+      - "Because the proportional hazards assumption always fails"
+      - "Because the landmark date was chosen arbitrarily"
+    answer: 1
+    explain: >-
+      An event that means good news for some companies and bad news for others is not one event. A screen built to
+      avoid failures should model failures; the database's delisting date alone cannot tell them apart, which is a
+      limitation to state plainly.
+debrief: >-
+  Weighed together, the loss and the price both matter. On its own the loss flag carries a hazard ratio of about
+  5.0; with the twelve-month price change in the model it falls to about 2.8, and a halved share price carries a
+  hazard ratio of about 1.9 on top. Adding the price improves the partial likelihood by 33, a likelihood-ratio
+  statistic of 66 on one degree of freedom. These are associations: prices fall because trouble is coming. And
+  delisting mixes takeovers with failures, whose hazards relate to the share price differently, so the next version
+  of this model should separate them.

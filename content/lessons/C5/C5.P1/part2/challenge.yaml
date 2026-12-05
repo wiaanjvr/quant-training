@@ -1,0 +1,60 @@
+id: C5.P1.part2
+title: "Part 2: The proposal"
+type: research
+brief_mode: open
+npc: naledi
+xp: 50
+datasets: [v1/market/transactions.csv, v1/market/prices.csv, v1/market/securities.csv]
+concepts: [opt.tax_aware, opt.mandate_constraints]
+revisits: [opt.cost_aware_objective, opt.no_trade_region, opt.turnover_constraint, opt.bounds_constraints, opt.infeasibility, fin.trading_costs, se.assertions]
+limits: {check_s: 30, run_s: 20, cpu_s: 90, wall_s: 120}
+brief: |
+  The heart of the engine: for one account, the trades that bring it back inside its mandate at the lowest cost and
+  tax, each with the rule it restores. The mandate register is `mandates.json` (an account id to its mandate); the
+  desk's costs are `cost_model.csv` (one-way cost = half of `spread_bps` + 10 bp); sectors and vendor betas are in
+  `securities.csv`. Naledi's specification:
+
+  > **`propose_trades(book, mandate, securities, costs, prices)`**: `book` as Part 1 builds it; `mandate` a dict with
+  > any of `max_position`, `exclude`, `max_sector`, `beta` (floor, ceiling), `target` (ticker to weight) with `band`,
+  > `cash` (floor, ceiling), `max_turnover` and `tax_rate`; `securities` indexed by ticker with `sector` and `beta`; `costs` one-way
+  > costs by ticker (decimals of the value traded); `prices` the latest close of every share. The rules:
+  > - weights are shares of the book's value before trading, $V$. After trading, a share's weight is its value over
+  >   $V$, and cash is (cash + sales − purchases − costs) / $V$: costs are paid from cash; tax is reported, not paid
+  >   today. Fractional shares are allowed;
+  > - the engine trades only shares the account holds or its target names, and never buys an excluded share;
+  > - after trading: every share at most `max_position`; an excluded share at zero; every sector at most `max_sector`;
+  >   $\sum_i \beta_i w_i$ inside `beta` (cash has no beta); every share within `band` of its target (a share the target
+  >   leaves out has target zero); cash inside `cash`; the value bought and sold together at most `max_turnover` of
+  >   $V$ (a limit on the trades, so never a trade's reason);
+  > - minimise spreads and commission plus tax, in the account's currency. Tax is the firm's rule at `tax_rate`, lot
+  >   by lot; you choose the lots.
+  >
+  > Return a dict: `"trades"`, a DataFrame with `ticker`, `side` (`"buy"` or `"sell"`), `quantity` (shares), `value`
+  > (account currency, positive), `cost`, `tax` and `reason`, one row per share traded; `"sales"`, a DataFrame with
+  > `ticker`, `acquired` and `quantity` for each lot sold from; `"weights"`, a Series after trading over the shares the
+  > engine may trade plus `"CASH"`; and `"cost"` and `"tax"`, the totals. A trade's `reason` is the code of a rule that
+  > binds after trading (within 0.0002 of its limit) and that the trade moves towards: a sale can serve `"exclude"`,
+  > `"max_position"`, `"max_sector"`, `"beta_ceiling"`, `"band"` or `"cash_floor"`; a purchase `"band"`,
+  > `"beta_floor"` or `"cash_ceiling"`. Where several apply, the firm lists them in that order. Check your proposal
+  > against the mandate before returning it (an `assert` is enough).
+  >
+  > An account already inside its mandate gets no trades (an empty table with those columns). Every rule met, and
+  > weights, cash, trades, sales and tax consistent, to within 0.0002 of $V$; a total no more than 0.0002% of $V$ above
+  > the cheapest proposal (moves under 0.0001 of $V$ are solver noise: list them or not). If no trades can meet the
+  > mandate, raise `ValueError` with a message that begins `"infeasible"`. Change nothing you are given. N.D.
+
+  Then print the proposals for ACC0006, ACC0028 and ACC0068. This part is an independent assessment.
+acceptance:
+  - "Proposals are feasible, consistent and cheapest, with a valid reason for every trade, on the firm's accounts and on hidden ones with beta bands, targets and loss lots"
+  - "An account inside its mandate gets no trades; the Vale Charitable Foundation's exclusion cannot be met without a new holding and raises ValueError"
+  - "ACC0028 (Nakamura Family Trust, EUR): about EUR 3,460 of costs and EUR 148,400 of tax"
+hints:
+  - "Every rule is linear in the trades, and so are the costs and the tax once each lot is its own sale variable. What kind of programme is that, and what does an infeasible one tell you?"
+  - "Variables: a buy per share in the universe (bounded at zero for an excluded share) and a sale per lot (between zero and the lot's weight). w = w0 + buy - M sell; cash = c0 - sum((1 + c) buy) + sum((1 - c_lot) sell). Each rule is a row of A_ub; `scipy.optimize.linprog(..., method=\"highs\")` returns status 2 when infeasible. cvxpy works as well."
+  - "Reasons: after solving, mark which rules bind (within a small tolerance) and for each trade take the first code, in the firm's order, that binds and that the trade's side can serve: a sale raises cash and lowers a share, its sector and the portfolio's beta; a purchase does the opposite."
+debrief: >-
+  One linear programme per account: every rule a constraint, every lot its own sale, and the cheapest proposal falls
+  out, selling the lots that cost least in tax and trading each share only as far as the binding rule requires, to the
+  edge of its no-trade region. The reasons are what make it usable: every trade names the rule it restores, so the
+  adviser can explain it to the family. And an infeasible mandate, such as a five-share charity that excludes one of its
+  shares and may not buy a new one, is reported as a conflict for a person to resolve, never forced.

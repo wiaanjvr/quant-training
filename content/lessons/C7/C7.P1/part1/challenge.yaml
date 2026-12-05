@@ -1,0 +1,42 @@
+id: C7.P1.part1
+title: "Part 1: Bonds"
+type: production
+brief_mode: open
+npc: ingrid
+xp: 60
+datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+limits: {check_s: 20}
+concepts: [fi.bond_pricing, fi.modified_duration, fi.convexity, fi.key_rate_duration]
+revisits: [fi.bootstrapping, fi.spread_duration, fi.credit_spread, se.unit_tests, calc.numerical_diff]
+brief: |
+  The engine's bond pricer, to the house rules in the briefing. Import `vh_curves`; how you build the rest is yours.
+
+  > **`bond_price(bond, quotes, settle, spread=0.0)`**: the dirty price per 100 of `bond` on `settle`, off the curve
+  > bootstrapped from `quotes` (a dict of the seven tenors) for the bond's currency, every payment also discounted by
+  > `exp(-spread t)`.
+  >
+  > **`bond_risk(bond, quotes, settle, spread=0.0)`**: a dict with `"price"`, `"duration"` and `"convexity"` (against a
+  > parallel shift of the zero curve, as the briefing defines them) and `"krd"`, a dict from each of the seven tenors to
+  > its key-rate duration.
+  >
+  > **`bond_shock(bond, quotes, settle, shift, spread=0.0)`**: the tuple `(full, estimate)`: the change in the dirty price
+  > per 100 when the zero curve shifts in parallel by `shift`, by full revaluation and by duration and convexity.
+  >
+  > **Tests.** At least three `test_` functions for `bond_risk`. Together they must pass on a correct `bond_risk` and fail
+  > on each of: one that divides by the clean price instead of the dirty price; one that reports key-rate durations per
+  > basis point instead of per unit of rate; one whose convexity is half what it should be. Your tests may call your own
+  > `bond_price` and anything in `vh_curves`.
+  >
+  > I.S.
+
+  Print the price, duration, convexity and key-rate durations of the 2034 Treasury on 30 October 2026, and its full and
+  estimated change for a parallel rise of one percentage point.
+acceptance:
+  - "On 30 October 2026 the 2034 Treasury prices off the USD curve at about 99.67 with no spread"
+  - "Duration and convexity match finite differences of your price; the key-rate durations add up to the duration to a parallel shift of the quotes"
+  - "Your tests pass on a correct bond_risk and catch all three faults"
+  - "Hidden bonds in four currencies, other dates, spreads and shifts all reprice as the firm's do"
+hints:
+  - "Every number in this part is a property of one function: price as a function of the spread, or of the quotes. Which derivatives of that function are duration, convexity and a key-rate duration, and what would a test that knows only the price check about each?"
+  - "With `times, flows = cash_flows(...)` and `pv = flows * discount_factor(curve, times) * np.exp(-spread * times)`, the price is `pv.sum()`, duration `(times * pv).sum() / price` and convexity `(times**2 * pv).sum() / price`. A test can compare duration with `-(P(s + h) - P(s - h)) / (2 h P)` from your bond_price, and the sum of the key-rate durations with the same difference taken by shifting all seven quotes together."
+  - "bond_price builds the curve and discounts. bond_risk adds the two sums and loops over the tenors, rebuilding the curve with one quote moved up and down. bond_shock compares bond_price at spread + shift with the estimate. Write one test per fault: duration against a finite difference of the dirty price, the KRD sum against a parallel quote shift, convexity against a second difference."

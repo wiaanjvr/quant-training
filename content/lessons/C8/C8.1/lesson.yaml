@@ -1,0 +1,155 @@
+id: C8.1
+title: "Hypothesis development: research before data"
+npc: eleanor
+location: quant_lab
+estimated_minutes: 80
+
+ticket:
+  subject: Write the test before you open the data
+  summary: >-
+    Tobias believes that companies whose founders still run them outperform, and wants it tested by Friday. Eleanor
+    wants the test written down first: the hypothesis, the mechanism, the signal, the hurdle, the power and what would
+    count as failure, before anyone opens a file.
+  dialog:
+    - who: tobias
+      text: "Founders. Companies whose founders still run them do better. I have seen it for thirty years, and now we have the data to prove it."
+    - who: eleanor
+      text: "Then you will not mind writing down, before you look, what proving it would mean. And what not proving it would mean."
+    - who: tobias
+      text: "That is a day lost."
+    - who: eleanor
+      text: "It is the only day that makes the others worth anything. I have watched clever people find whatever they were looking for in a spreadsheet."
+    - who: player
+      text: "A plan first: the hypothesis, the signal, the test, how many versions we will try, and what result means no."
+    - who: eleanor
+      text: "And whether the data is even long enough to answer. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: qr.preregistration
+    prompt: "Why does Eleanor insist that the test is written down before anyone opens the data?"
+    options:
+      - "Because data is expensive to load"
+      - "Because every choice made after seeing the results (universe, weighting, horizon, which banks to drop) is an extra test that nobody counts; writing the test first fixes one confirmatory test, and everything else is labelled exploratory"
+      - "Because a hypothesis written in advance is more likely to be true"
+      - "Because regulators require it for every investment idea"
+    answer: 1
+    explain: >-
+      The danger is not dishonesty but choice. Each reasonable decision taken after a look at the results is a fork,
+      and the version that works is the one that survives into the presentation. A plan written first turns one fork
+      into the test and leaves the rest as exploration, which is useful but is not evidence. Writing it down does not
+      make the idea more likely to be true; it makes the test mean what it says.
+  - id: q2
+    type: numeric
+    concept: stat.power
+    prompt: >-
+      A signal's monthly information coefficients are assumed to have a standard deviation of 0.06. How many months of
+      data does a two-sided test at 5% need to detect a true mean IC of 0.03 with 80% power? Give a whole number.
+    answer: 32
+    tolerance: 0
+    explain: >-
+      n = ((z_0.975 + z_0.80) x sigma / mu)^2 = ((1.960 + 0.842) x 0.06 / 0.03)^2 = (5.603)^2 = 31.4, rounded up to 32. A
+      smaller effect or noisier ICs push it up with the square: half the IC needs four times the months.
+  - id: q3
+    type: numeric
+    concept: stat.multiple_testing
+    prompt: >-
+      The plan allows 20 variations of the signal, each tested two-sided at an overall level of 5% with Bonferroni's
+      correction. What |t| must a variation exceed? Use the normal distribution and give two decimal places.
+    answer: 3.02
+    tolerance: 0.006
+    explain: >-
+      Each variation is tested at 0.05 / 20 = 0.0025, two-sided, so the critical value is z at 1 - 0.0025 / 2 = 0.99875,
+      which is 3.02. The hurdle a single test would face, 1.96, is the hurdle for a plan that tries one thing.
+  - id: q4
+    type: predict
+    concept: stat.multiple_testing
+    prompt: "Twenty independent variations of a signal with no premium at all, each tested at 5%. What does this print? Type the output exactly."
+    code: |
+      chance_none = 0.95 ** 20
+      print(round(1 - chance_none, 2))
+    answer: "0.64"
+    explain: >-
+      The chance that none of twenty independent null tests passes is 0.95^20 = 0.36, so the chance that at least one
+      passes by luck alone is 0.64. A researcher who tries twenty versions and shows the best is more likely than not to
+      have something "significant" to show, from nothing.
+  - id: q5
+    type: mcq
+    concept: qr.alpha_sources
+    prompt: >-
+      Tobias's mechanism: "Founding families hold large stakes, so few shares trade and index funds hold less than the
+      company's size suggests; the shares are cheaper than they should be." Which source of alpha is that, and what does
+      it predict?
+    options:
+      - "Risk: the premium should be explained by the size factor"
+      - "Behaviour: the premium should disappear once the idea is published"
+      - "Structure: a constraint (small free float, index weights) keeps capital away, so the premium should be largest where the free float is smallest and absent where the constraint does not bind"
+      - "None: a mechanism is not needed if the backtest is good enough"
+    answer: 2
+    explain: >-
+      A constraint that stops capital from correcting a price is a structural source. It predicts where the effect
+      lives, which is a sharper test than the average: a structural premium that shows up just as strongly in
+      companies with large free floats is evidence against the mechanism, whatever the average says.
+  - id: q6
+    type: mcq
+    concept: port.factor_crowding
+    prompt: >-
+      Suppose the founder premium is behavioural, and three large funds launch founder strategies after an academic
+      paper. What should the plan expect?
+    options:
+      - "A larger premium, because more investors confirm it"
+      - "A smaller future premium, and possibly a burst of past returns as the funds buy: crowding arbitrages a mispricing away, so a backtest that includes the crowding years can look better than the future will be"
+      - "No change, because premia are constant"
+      - "That the firm should launch a founder fund first"
+    answer: 1
+    explain: >-
+      A mispricing is a premium that capital can remove. When money arrives, prices move to where the premium is
+      smaller, and the buying itself flatters the recent record. C4.9 called this crowding. A risk premium is harder to
+      crowd away, because the risk still has to be borne.
+
+explore:
+  intro: |
+    **What the hurdle and the sample can and cannot do.** The playground simulates research studies before any real
+    data is opened. `simulate_best_t(variations, months, true_ic, ic_sd, rng, studies)` runs `studies` imaginary
+    studies; in each, every one of `variations` versions of a signal gets `months` monthly ICs drawn from a normal
+    distribution with mean `true_ic` and standard deviation `ic_sd`, and the study keeps the largest |t| among its
+    versions. Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "With `true_ic=0.0` (no premium anywhere), 65 months and 30 variations, create `share_lucky`: the share of studies whose best |t| exceeds 1.96."
+      insight: >-
+        About 0.81, a little above 1 - 0.95^30 = 0.79 because a t-statistic from 65 months has slightly fatter tails
+        than the normal. A researcher who tries thirty versions of a worthless signal finds a "significant" one four
+        times in five. The search, not the signal, produced the result.
+    - id: e2
+      prompt: "Same studies, but judge them against the Bonferroni hurdle for 30 two-sided tests (`stats.norm.ppf(1 - 0.05 / 60)`): create `share_lucky_hurdle`, the share whose best |t| clears it."
+      insight: >-
+        About 0.07, against 0.81. The hurdle of 3.14 gives the plan as a whole roughly the 5% false-alarm rate that a
+        single test at 1.96 would have (a little more, again because of the t-statistic's tails over 65 months). That
+        is what counting the variations buys.
+    - id: e3
+      prompt: "Now give the signal a real premium: one variation (`variations=1`), `true_ic=0.02`, 65 months. Create `power_65`: the share of studies whose |t| exceeds 1.96."
+      insight: >-
+        About 0.90: with an IC standard deviation of 0.05, 65 months can find an IC of 0.02 most of the time when it
+        is the only thing tried.
+    - id: e4
+      prompt: "Keep `true_ic=0.02` and 65 months, but demand the 30-variation hurdle of 3.14 from that one real signal: create `power_hurdle`."
+      insight: >-
+        About 0.54: the same real premium, held to the hurdle that thirty variations require, is found only half the
+        time. Every variation the plan allows costs power, which is why a plan should allow few.
+
+capability:
+  id: research_protocol
+  name: Research protocol
+  description: >-
+    The firm writes every research test before the data is opened: hypothesis, mechanism, universe, signal, test,
+    hurdle for the variations it will try, the power its sample allows, and the result that would mean no.
+
+debrief:
+  - who: eleanor
+    text: "One test, written down, with its hurdle and its power. Whatever Friday shows, we will know what it means."
+  - who: tobias
+    text: "And if it shows nothing, I will at least know that sixty-five months could only ever have found an IC above nought point nought two."
+  - who: eleanor
+    text: "Now build the data the plan describes. Every company, including the ones that are no longer with us."

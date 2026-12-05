@@ -1,0 +1,153 @@
+id: C4.6
+title: Risk-adjusted performance
+npc: eleanor
+location: portfolio
+estimated_minutes: 90
+
+ticket:
+  subject: The higher return or the smoother ride?
+  summary: >-
+    Two external managers want the same mandate. Wexcombe returned more; Linden fell less. Put them on one scale, with
+    the ratios the industry uses, and then say how much of the difference three years of data can actually support.
+  dialog:
+    - who: eleanor
+      text: "Wexcombe and Linden both want the new equity mandate. Both have sent me very confident packs."
+    - who: eleanor
+      text: "Wexcombe has the bigger number. Linden has the gentler chart. Each pack uses a different ratio, naturally the one that flatters it."
+    - who: player
+      text: "Then we compute all of them ourselves, the same way for both."
+    - who: eleanor
+      text: "Yes. And then I want the part neither pack has: how sure can anyone be, from three years, that either manager is better than the other, or better than nothing?"
+    - who: eleanor
+      text: "Naledi's definitions, our data. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: port.sharpe
+    prompt: >-
+      A fund's daily excess returns have a mean of 0.0004 and a sample standard deviation of 0.01. What is its annualised
+      Sharpe ratio, to three decimal places?
+    answer: 0.635
+    tolerance: 0.0005
+    explain: >-
+      0.0004 / 0.01 = 0.04 a day, times sqrt(252) = 15.87: 0.635. The mean scales with 252 and the standard deviation with
+      sqrt(252), so their ratio scales with sqrt(252). Multiplying by 252 would overstate it sixteen-fold.
+  - id: q2
+    type: predict
+    concept: port.sortino
+    prompt: "Four days of excess returns. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      e = np.array([0.02, -0.01, 0.03, -0.02])
+      print(round(float(np.sqrt(np.mean(np.minimum(e, 0) ** 2))), 4))
+    answer: "0.0112"
+    explain: >-
+      The downside deviation squares only the shortfalls below the target (zero here, for excess returns), counts the up
+      days as zero, and averages over all four days: sqrt((0.0001 + 0.0004) / 4) = sqrt(0.000125) = 0.0112. Averaging over
+      the two down days only would give 0.0158.
+  - id: q3
+    type: mcq
+    concept: port.sharpe
+    prompt: "Roughly how large is the standard error of a Sharpe ratio estimated from three years of daily returns?"
+    options:
+      - "About 0.02: daily data gives 756 observations"
+      - "About 0.58: roughly one over the square root of the number of years, whatever the frequency"
+      - "About 0.10"
+      - "It depends only on the volatility"
+    answer: 1
+    explain: >-
+      A daily Sharpe ratio has a standard error of about 1 / sqrt(n); annualising multiplies by sqrt(252), giving
+      sqrt(252 / n) = 1 / sqrt(years). As with a mean (B4.3), precision comes from years, not observations.
+  - id: q4
+    type: mcq
+    concept: port.information_ratio
+    prompt: "Which statement about the information ratio is right?"
+    options:
+      - "Its numerator is the tracking difference: the fund's compound return less the index's"
+      - "It is the annualised mean daily active return over the tracking error, and it is only meaningful against a benchmark the manager is actually trying to beat"
+      - "It is the same as the Sharpe ratio with the index as the risk-free rate, so it needs no benchmark"
+      - "It is the Sharpe ratio divided by beta"
+    answer: 1
+    explain: >-
+      Active return is the daily difference from the benchmark; its mean times 252 over its standard deviation times
+      sqrt(252) is the IR. A low-beta fund measured against a full-beta index has a large tracking error by design, so its
+      IR mostly measures the mismatch.
+  - id: q5
+    type: mcq
+    concept: port.treynor
+    prompt: "When is the Treynor ratio a better yardstick than the Sharpe ratio?"
+    options:
+      - "Always, because beta is more accurate than volatility"
+      - "When the fund is one part of a well-diversified portfolio, so that only its market risk adds to the client's overall risk; for a client's only holding, total volatility, and so Sharpe, matters"
+      - "When the fund has negative returns"
+      - "Never: it ignores risk"
+    answer: 1
+    explain: >-
+      Diversification removes the fund's own risk inside a larger portfolio but not its market risk, so return per unit of
+      beta is what the fund contributes. Held alone, all of its volatility is the client's.
+  - id: q6
+    type: mcq
+    concept: port.sharpe
+    prompt: >-
+      Two managers' excess returns correlate at 0.86. Why does that make the standard error of the difference between
+      their Sharpe ratios smaller than treating them as independent would?
+    options:
+      - "It does not: correlation makes every estimate less certain"
+      - "Much of the luck in their records is shared (the same market days), and shared luck cancels in a difference; the variance of the difference has a 2 - 2 rho term"
+      - "Because correlated managers have the same Sharpe ratio"
+      - "Because correlation raises the number of observations"
+    answer: 1
+    explain: >-
+      If both managers rode the same good and bad days, a lucky market flatters both equally and leaves their difference
+      alone. Ignoring the correlation here gives a standard error of 0.80 instead of 0.30, and a test with almost no power.
+
+explore:
+  intro: |
+    **Wexcombe and Linden, side by side.** The playground computes each manager's Sharpe ratio with its standard error,
+    the Sortino, Treynor and information ratios, and the standard error of the difference in Sharpe ratios, using the
+    correlation between the two.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/index.csv, v1/finance/yield_curves.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `start = \"2025-10-31\"` to use only the last year, and run again."
+      insight: >-
+        Linden's Sharpe ratio falls to -0.88 and Wexcombe's to -0.19, with standard errors of 0.98. One year turns both
+        records negative and widens the gap between them from 0.03 to 0.68, yet neither ratio can be told from zero and
+        the gap is only 1.5 of its standard errors. A manager's pack can choose its window; the standard error is what
+        tells you the window was not long enough to choose anything.
+    - id: e2
+      prompt: "Set `use_risk_free = False` (with the full window) and run again."
+      insight: >-
+        The Sharpe ratios jump to 0.43 and 0.64, and Linden now looks far better. With cash paying about 4.5% a year, a
+        ratio that ignores it credits the managers with return a deposit would have earned, and flatters the low-volatility
+        fund most. Always subtract the risk-free rate, and say which one.
+    - id: e3
+      prompt: "Create `se_independent`: the standard error of the difference in annual Sharpe ratios if the two managers were independent (rho = 0 in the formula)."
+      insight: >-
+        0.80, against 0.30 with the measured correlation of 0.86. Treating two equity managers as independent makes the
+        comparison look far less certain than it is, so a test built that way almost never finds a real difference.
+    - id: e4
+      prompt: "Create `years_needed`: the years of data at which the observed difference of 0.031 would be 1.96 standard errors (the standard error shrinks with the square root of the years)."
+      insight: >-
+        About 1,100 years. The two managers' records are, for any practical purpose, indistinguishable on a risk-adjusted
+        basis; the decision has to rest on what the firm knows in advance: process, fees, and which risk the client can
+        bear.
+
+capability:
+  id: risk_adjusted_scorecard
+  name: Risk-adjusted scorecard
+  description: >-
+    Sharpe, Sortino, Treynor and information ratios computed to one definition for every manager, with the standard error
+    of a Sharpe ratio and a test of whether two managers really differ.
+
+debrief:
+  - who: eleanor
+    text: "Zero point two one against zero point one eight, with a standard error of zero point five seven. I could not have written a more honest sentence myself."
+  - who: eleanor
+    text: "Both packs went back with our scorecard attached. Linden's reply was gracious; Wexcombe's was long."
+  - who: eleanor
+    text: "We will choose on process and on what the client can bear. The numbers have told us what they can, which is that they cannot choose for us."

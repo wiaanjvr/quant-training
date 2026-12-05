@@ -1,0 +1,154 @@
+id: B5.4
+title: "Bayesian inference"
+npc: tobias
+location: quant_lab
+estimated_minutes: 90
+
+ticket:
+  subject: Twenty managers, one population
+  summary: >-
+    Estimated one at a time, the twenty managers' alphas are wild for the short records. Eleanor wants estimates that
+    borrow strength from the group, predictions for what a client will actually see, checks that the model fits, and
+    a clear view of how much the answer owes to the prior.
+  dialog:
+    - who: tobias
+      text: "Eleanor has the review table on her desk again. Twenty alphas. Shearwater at nearly seven per cent, Nightjar at minus three and a half."
+    - who: tobias
+      text: "Her prior did the shrinking last time, and the obvious objection is that she chose it. She asks whether the twenty records can choose it themselves."
+    - who: player
+      text: "If the managers are draws from one population, the spread of the records beyond their noise tells us how wide that population is."
+    - who: tobias
+      text: "Then build that. And test it: I want to see where the model disagrees with the data, and how far the answer moves when someone else's prior goes in."
+    - who: tobias
+      text: "Start with Kittiwake, where the algebra is short. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: stat.posterior_predictive
+    prompt: >-
+      A fund's annual alpha has a posterior N(0.01, 0.03^2), and one year's active return is that alpha plus noise
+      with a standard deviation of 0.04. What is the standard deviation of the predictive distribution for next year's
+      active return? Give a decimal.
+    answer: 0.05
+    tolerance: 0.0005
+    explain: >-
+      The variances add: 0.03^2 + 0.04^2 = 0.0025, so the predictive standard deviation is 0.05. Uncertainty about the
+      parameter and the noise of a single year are separate, and a client experiences both. Even a perfectly known alpha
+      would leave the year's outcome uncertain by 0.04.
+  - id: q2
+    type: mcq
+    concept: stat.posterior_predictive
+    prompt: >-
+      Kittiwake's probability that its true alpha exceeds the 1.5% fee is 0.48; the probability that next year's active
+      return exceeds 1.5% is 0.50. Why are they so close, and which answers a client's question about next year?
+    options:
+      - "They are the same quantity computed two ways"
+      - "Both are centred on the posterior mean of 1.42%, just below the fee, so each is near a half; the second answers the client's question, and its distribution is far wider: a 90% range of about -10% to +13% for next year"
+      - "The first answers next year's question, because alpha is what the client earns"
+      - "The second is wrong, because next year cannot be predicted"
+    answer: 1
+    explain: >-
+      The posterior is about the long-run alpha, a parameter; the predictive is about one year's outcome, which adds a
+      year of tracking error. With the centre just below the fee both probabilities are near a half, but the predictive
+      is much wider, so a single year can easily land far from the alpha. A client should be told both.
+  - id: q3
+    type: numeric
+    concept: stat.hierarchical_models
+    prompt: >-
+      A group of managers has an estimated population mean alpha of 0.006 and a population standard deviation of 0.01.
+      One manager's record shows 0.06 with a standard error of 0.03. What is its partially pooled estimate? Give a
+      decimal to four places.
+    answer: 0.0114
+    tolerance: 0.00005
+    explain: >-
+      The weight on the group is s^2 / (s^2 + tau^2) = 0.0009 / (0.0009 + 0.0001) = 0.9, so the estimate is
+      0.9 x 0.006 + 0.1 x 0.06 = 0.0114. The record's noise variance is nine times the population's spread, so the group
+      gets nine tenths of the weight.
+  - id: q4
+    type: mcq
+    concept: stat.posterior_predictive
+    prompt: "A posterior predictive check of Kittiwake's hit months gives p = 0.006. What does that mean?"
+    options:
+      - "That Kittiwake has no skill"
+      - "That replicated years drawn from the posterior almost never show eleven winning months out of twelve: the shrunk alpha and the record disagree on this feature, so either the prior is too sceptical for this manager or the year was a fluke"
+      - "That the probability that the model is true is 0.006"
+      - "That Kittiwake will have eleven winning months next year with probability 0.006"
+    answer: 1
+    explain: >-
+      A posterior predictive p-value measures how unusual the observed statistic would be if the fitted model were
+      generating the data. A small value points at a misfit and at the assumptions behind it, here the prior; it is not
+      the probability that a hypothesis is true.
+  - id: q5
+    type: mcq
+    concept: stat.prior_sensitivity
+    prompt: "Why can't the hierarchical model use a flat prior on log tau?"
+    options:
+      - "Because tau must be estimated by maximum likelihood"
+      - "Because the marginal likelihood stays positive as tau falls to zero, while a flat prior on log tau puts infinite mass there: the posterior cannot be normalised"
+      - "Because log tau is negative"
+      - "Because a flat prior is always improper and never allowed"
+    answer: 1
+    explain: >-
+      A flat prior on log tau is a density proportional to 1 / tau, whose integral near zero diverges. Data can only rule
+      out a value of tau by making the likelihood small there, and here a tau of zero (complete pooling) is perfectly
+      possible. A proper prior, such as a half-normal, keeps the posterior finite. Some improper priors are harmless;
+      this one is not.
+  - id: q6
+    type: mcq
+    concept: stat.hierarchical_models
+    prompt: "In the hierarchical model, what does a population standard deviation tau of exactly zero mean?"
+    options:
+      - "That every manager's record is taken at face value"
+      - "Complete pooling: every manager has the same true alpha, and each estimate becomes the precision-weighted mean of all twenty records"
+      - "That the model has failed"
+      - "That no manager has an alpha"
+    answer: 1
+    explain: >-
+      With tau = 0 every weight B_j is one, so every manager's estimate is the group mean. Tau equal to infinity is the
+      opposite, no pooling. Partial pooling sits between, with each record's weight set by its own noise against the
+      population's spread.
+
+explore:
+  intro: |
+    **One population.** The playground loads the review table (`alpha` and `alpha_se` for the twenty managers, net of
+    fees), profiles the marginal log-likelihood over a grid of tau, and pools each record towards the group.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Create `complete_pooling`: the precision-weighted mean of the twenty alphas with tau = 0, the estimate every manager gets if they all share one alpha."
+      insight: >-
+        About 0.0097. Greenshank's and Shelduck's precise records dominate the weights, so the group mean is pulled
+        towards long, steady records rather than towards the short, loud ones.
+    - id: e2
+      prompt: "Create `profile_drop`: the marginal log-likelihood at tau = 0.02 minus its maximum over the grid."
+      insight: >-
+        About -1.5. Moving tau from 0.011 to 0.02 nearly doubles the population's spread and costs less than two units
+        of log-likelihood: twenty records barely pin tau down, which is why the prior on it deserves attention.
+    - id: e3
+      prompt: "Create `shearwater_weight`: the weight Shearwater's pooled estimate puts on the group mean, at the tau that maximises the marginal likelihood."
+      insight: >-
+        About 0.87. Four years with a standard error of 2.9% are mostly noise against a population spread of about
+        1.1%, so the group gets most of the weight and the 6.9% becomes about 1.5%.
+    - id: e4
+      prompt: "Simulate 20,000 replicated Kittiwake years from its posterior (alpha from N(0.0142, 0.0192^2), then twelve monthly active returns with mean alpha / 12 and standard deviation 0.0665 / sqrt(12)) and create `ppc_hits`: the share with eleven or more positive months."
+      insight: >-
+        About 0.006. Under Eleanor's prior the posterior alpha is small, and at that level eleven winning months in
+        twelve almost never happens. The check has found where the prior and the record disagree.
+
+capability:
+  id: partial_pooling_estimates
+  name: Partial-pooling manager estimates
+  description: >-
+    Manager skill estimated as a population: alphas that borrow strength from the whole buy list, posterior predictive
+    distributions for what a client will see, posterior predictive checks that show where the model and the data
+    disagree, and a standard sensitivity table across priors.
+
+debrief:
+  - who: tobias
+    text: "Shearwater from six point nine to one and a half, Greenshank from four to three, and Greenshank first under every prior we tried. That is the ranking I will defend."
+  - who: tobias
+    text: "And the predictive check on Kittiwake is the most useful thing you produced. It found the one place where Eleanor's prior and the data disagree, before a client did."
+  - who: eleanor
+    text: "The prior is written in the report, with what happens when it changes. I can say that to a client."

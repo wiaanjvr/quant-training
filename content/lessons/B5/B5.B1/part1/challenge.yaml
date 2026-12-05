@@ -1,0 +1,64 @@
+id: B5.B1.part1
+title: "Part 1: The tails"
+type: boss
+brief_mode: open
+npc: ingrid
+xp: 50
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+limits: {check_s: 10, cpu_s: 60, wall_s: 90}
+concepts: [stat.peaks_over_threshold, stat.tail_index]
+revisits: [stat.mle, stat.model_comparison, stat.block_maxima, se.unit_tests]
+brief: |
+  Start with each sleeve on its own. The committee's conventions in the briefing fix the tail fraction and the method
+  of fitting; the design of your code and your tests is yours. This is what it must do.
+
+  **`fit_tail(returns, tail_fraction=0.10)`**: the generalised Pareto fit to one sleeve's lower tail, by maximum
+  likelihood on the losses ($-r$) strictly above their `1 - tail_fraction` quantile. Return a dict with at least
+  `"threshold"` (that quantile of the losses), `"xi"`, `"sigma"`, `"se_xi"` (from the observed information),
+  `"n_exceed"`, `"n"` (the number of returns), `"loglik"` (the maximised GPD log-likelihood) and
+  `"loglik_exponential"` (the maximised log-likelihood of the exceedances under an exponential tail, the GPD with
+  $\xi = 0$). Any maximum likelihood route will do: the checks allow an optimiser's error of $3 \times 10^{-4}$ in
+  the shape, 0.1% in the scale and $10^{-6}$ in the log-likelihood.
+
+  **`marginal_quantile(returns, fit, u)`**: the sleeve's quantile function at the probabilities `u` (an array in
+  (0, 1), written $q$ in the formula): for `u` below the tail probability `n_exceed / n`, the return whose loss the fitted tail exceeds with that
+  probability $q$, $-\left(u + \frac{\sigma_u}{\xi}\left[\left(\frac{q}{n_{\text{exceed}}/n}\right)^{-\xi} - 1\right]\right)$
+  with $u$ the threshold, as in B5.8; otherwise `np.quantile(returns, u)`. A NumPy array.
+
+  **Tests**: at least two `test_` functions of your own that pin `marginal_quantile` down. They will be run against
+  your function and against faulty versions: one that returns the tail's loss where the return belongs, and one that
+  uses the opposite sign of the shape (the mistake scipy's `genextreme` invites).
+
+  Then `FINDINGS` for the five sleeves of the briefing:
+
+  - `"xi_min"` and `"xi_max"`: the smallest and largest shape;
+  - `"xi_technology"`, `"se_xi_technology"`: the Technology sleeve's shape and its standard error;
+  - `"lr_technology"` and `"p_technology"`: the likelihood-ratio test of an exponential tail against the GPD for
+    Technology (one restriction, $\xi = 0$, which lies inside the parameter space);
+  - `"rejections"`: how many of the five sleeves reject an exponential tail at 5%;
+  - `"tail_note"`: a sentence on what these fits can and cannot tell Ingrid.
+
+  Your `"tail_note"` is checked only for being there. This part is assessed as an independent assessment: hints stop
+  at level 3 and there is no solution to reveal.
+acceptance:
+  - "`fit_tail` agrees with an independent maximum likelihood fit for every sleeve, at any tail fraction"
+  - "`marginal_quantile` follows the fitted tail below the tail probability and the data above it, and your tests catch both faulty versions"
+  - "Shapes from about -0.03 (Energy) to 0.36 (Technology); only Technology rejects an exponential tail at 5% (p about 0.013)"
+hints:
+  - "Lesson B5.8 has most of this. What is new is the marginal: one function that is the data in the body and the fitted tail beyond it. Where do the two meet, and what would a test check there? For the exponential tail, what is the maximum likelihood scale, and its log-likelihood?"
+  - "The exponential tail's maximum likelihood scale is the mean exceedance, and its log-likelihood is -N log(mean) - N. The likelihood ratio is twice the gain of the GPD over it, on one degree of freedom. A good test checks a value you can work out by hand: at u equal to half the tail probability, the loss is threshold + sigma / xi (2^xi - 1), and the function returns minus that."
+  - |
+    ```
+    marginal_quantile(returns, fit, u):
+        out = np.quantile(returns, u)
+        tail = u < fit n_exceed / fit n
+        out[tail] = -(threshold + sigma / xi * ((u[tail] / p_tail) ** -xi - 1))
+    test: fit = a dict you choose (xi 0.25, sigma 0.01, threshold 0.02, n_exceed 10, n 100)
+          marginal_quantile(any returns, fit, [0.05]) == -(0.02 + 0.01 / 0.25 * (2 ** 0.25 - 1))
+    ```
+debrief: >-
+  Five tails, fitted the committee's way. Technology's is the fattest (a shape of 0.36, standard error near 0.18) and
+  the only one that rejects an exponential tail at 5%; Energy's is slightly negative. With 79 exceedances each, the
+  shapes are uncertain enough that one rejection among five is close to what chance would give, and lesson B5.8's
+  pooled analysis is a reminder that sleeves of one market may share a tail. Your tests guard the two mistakes that
+  turn a tail model into its mirror image: a loss where a return belongs, and scipy's sign.

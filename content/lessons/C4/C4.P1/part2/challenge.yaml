@@ -1,0 +1,57 @@
+id: C4.P1.part2
+title: "Part 2: Risk and reward"
+type: mathematical
+brief_mode: open
+npc: naledi
+xp: 50
+datasets: [v1/finance/fund_prices.csv, v1/market/fx_rates.csv, v1/finance/yield_curves.csv, v1/market/index.csv]
+limits: {check_s: 8}
+concepts: [port.portfolio_variance, port.sharpe, port.sortino, port.information_ratio]
+revisits: [la.covariance_matrix, fin.drawdown, stat.bootstrap_ci]
+brief: |
+  The library's second layer: risk, and return for the risk, exactly as the definitions sheet (sections 4 and 7) fixes
+  them. The starter holds the reference solution to part 1. Naledi's specification:
+
+  > **`annualised_covariance(returns, periods_per_year=252)`**: the sample covariance matrix (`ddof=1`) of a DataFrame
+  > of returns, times `periods_per_year`, labelled by its columns.
+  >
+  > **`portfolio_volatility(weights, cov)`**: $\sqrt{\mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}}$, with the weights (a
+  > Series) matched to the covariance matrix **by label**.
+  >
+  > **`sharpe(returns, risk_free)`**, **`sortino(returns, risk_free)`**: daily returns and the daily risk-free return
+  > (the 3M yield of the portfolio's currency over 252, same date), on the dates both have. With $e_t$ the excess
+  > return: Sharpe $= \bar e / s_e \times \sqrt{252}$ with $s_e$ the sample standard deviation; Sortino
+  > $= \bar e / \text{DD} \times \sqrt{252}$ with $\text{DD} = \sqrt{\frac1n\sum_t \min(e_t, 0)^2}$ over **all** $n$ days.
+  >
+  > **`tracking_error(returns, benchmark)`**, **`information_ratio(returns, benchmark)`**: on the dates both have, with
+  > $a_t$ the daily active return: TE $= s_a\sqrt{252}$ and IR $= \bar a / s_a \times \sqrt{252}$.
+  >
+  > **`max_drawdown(returns)`**: the deepest fall of the growth of 1 (invested before the first return) from its running
+  > peak, as a negative decimal, or 0.0 if it never falls.
+  >
+  > **`sharpe_interval(returns, risk_free, block, resamples, level, rng)`**: a percentile interval `(low, high)` at
+  > `level` for the Sharpe ratio, from a circular block bootstrap of the daily excess returns (B4.9): each resample
+  > joins `ceil(n / block)` blocks of `block` consecutive days, each starting at a uniformly drawn day and wrapping
+  > round the end, cut to n days. Draw only from `rng`.
+  >
+  > Nothing you are given may change. N.D.
+
+  Then print, for the flagship model in dollars, its Sharpe ratio with a 90% interval (blocks of 21 days, 2,000
+  resamples, `np.random.default_rng(20261201)`), its Sortino ratio, tracking error and information ratio against the
+  index, and its maximum drawdown. This part is an independent assessment.
+acceptance:
+  - "The flagship in dollars: Sharpe about 0.03 with a 90% interval of about -0.85 to 0.95; Sortino about 0.046"
+  - "Against the index: tracking error about 0.086 and information ratio about -0.09; maximum drawdown about -0.110"
+  - "The same seed gives the same interval; nothing is drawn from global random state"
+hints:
+  - "Every ratio here is a mean over a spread, computed on the right days. For each, which days, which spread (with or without ddof), and which risk-free rate?"
+  - "Align first: `pd.concat([returns, risk_free], axis=1).dropna()`. The Sortino ratio's downside deviation is `np.sqrt(np.mean(np.minimum(e, 0) ** 2))`, with no ddof. For the bootstrap, `rng.integers(0, n, size=(resamples, k))` gives the block starts; adding `np.arange(block)` and taking `% n` wraps them."
+  - |
+    ```
+    sharpe_interval(returns, rf, block, resamples, level, rng):
+        e = excess returns on the common dates;  n = len(e);  k = ceil(n / block)
+        starts = rng integers in [0, n), shape (resamples, k)
+        positions = (starts[:, :, None] + range(block)) mod n, flattened per resample, cut to n
+        ratios = mean / sample std of each resampled row, times sqrt(252)
+        return the (1 - level)/2 and (1 + level)/2 quantiles of ratios
+    ```

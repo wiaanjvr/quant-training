@@ -1,0 +1,144 @@
+id: C6.9
+title: Stress testing and scenario analysis
+npc: ingrid
+location: risk
+estimated_minutes: 95
+
+ticket:
+  subject: Another 2008, and a third
+  summary: >-
+    After a bad year the Iyer Family Trust's trustees asked two questions no VaR answers: what would another 2008 do to
+    them, and what would it take to lose a third? Ingrid wants historical replays, designed scenarios and a reverse stress
+    test, each with what it does not say.
+  dialog:
+    - who: ingrid
+      text: "The trustees read our VaR, thanked us, and asked a different question. What would another 2008 do?"
+    - who: player
+      text: "We have no data for 2008."
+    - who: ingrid
+      text: "We have five histories of markets that never happened, built from the same companies. Replay their worst on what the trust holds today."
+    - who: ingrid
+      text: "And the second question is the better one. Not how likely a disaster is: which disaster it would take to lose a third. Name it, so they can decide whether they could live with it."
+    - who: ingrid
+      text: "The C6 sheet, section 14. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: risk.historical_scenarios
+    prompt: "In a replay, a sterling share falls 30% while sterling falls 15% against the dollar. What does this print? Type the output exactly."
+    code: |
+      share, sterling = -0.30, -0.15
+      print(round((1 + share) * (1 + sterling) - 1, 3))
+    answer: "-0.405"
+    explain: >-
+      For a dollar investor the two moves compound: 0.70 x 0.85 = 0.595, a loss of 40.5% of the holding's dollar value.
+      Adding them, -45%, double-counts the currency's fall on the part of the share already lost. In a crisis a foreign
+      share and its currency can fall together, and a replay must keep both.
+  - id: q2
+    type: numeric
+    concept: risk.reverse_stress
+    prompt: >-
+      A portfolio's only risk is the equity market: it loses USD 4,000,000 per unit fall in the market (USD 40,000 per 1%).
+      The market's quarterly volatility is 8.3%. A loss of USD 2,700,000 in a quarter is how many standard deviations
+      away? Give two decimals.
+    answer: 8.13
+    tolerance: 0.01
+    explain: >-
+      The P&L's quarterly standard deviation is 4,000,000 x 0.083 = USD 332,000, so 2,700,000 is 2,700,000 / 332,000 =
+      8.13 standard deviations: a market fall of 67.5%. With one factor the most likely move is the only move; with
+      several, the reverse stress spreads the loss across them in proportion to how they move together.
+  - id: q3
+    type: mcq
+    concept: risk.sensitivity_analysis
+    prompt: >-
+      The committee's crash costs the trust 20.7% repriced in full and 22.6% from the sensitivities alone. Why do they
+      differ?
+    options:
+      - "A rounding error in the betas"
+      - "Sensitivities are linear: they miss the bonds' convexity (bonds gain more than duration says when yields fall) and the compounding of a share's fall with sterling's (the currency falls on what is left, not on the whole). For large moves, reprice"
+      - "Sensitivities include the gold and full repricing does not"
+      - "Full repricing uses a different scenario"
+    answer: 1
+    explain: >-
+      A sensitivity is the first term of a Taylor expansion (C6.8's duration and convexity again). It is the right tool for
+      small moves and for seeing which factor matters; a stress test of large moves needs the second-order terms or full
+      revaluation.
+  - id: q4
+    type: mcq
+    concept: risk.hypothetical_scenarios
+    prompt: "What does a hypothetical scenario give the trustees that a historical replay cannot, and what is its weakness?"
+    options:
+      - "Nothing: history is always more realistic"
+      - "It can describe events no history contains (yields falling while spreads widen and sterling collapses, at sizes the committee chooses), so it tests the combinations that worry them; its weakness is that someone must imagine it, and the moves are only as plausible as the people who chose them"
+      - "It gives the probability of the event"
+      - "It removes the need for sensitivities"
+    answer: 1
+    explain: >-
+      Historical scenarios are internally consistent but limited to what happened; hypothetical ones are flexible but
+      subjective. A stress programme uses both, and reports neither as a forecast.
+  - id: q5
+    type: mcq
+    concept: risk.reverse_stress
+    prompt: >-
+      Under the normal model a third lost in a quarter is 7.4 standard deviations away; under the covariance of the stressed
+      days alone it is 4.9. What do the two numbers mean together?
+    options:
+      - "That the risk of losing a third is negligible"
+      - "That correlations rising in a sell-off bring the loss much closer: the same moves are far less extreme measured against crisis behaviour than against ordinary days. Neither number is a reliable probability; together they say the loss is unthinkable only if markets stay ordinary"
+      - "That the stressed estimate is wrong because it uses fewer days"
+      - "That the trust will lose a third in the next crisis"
+    answer: 1
+    explain: >-
+      Correlation instability (C4.3) is the reason stress tests exist. A distance measured with calm-market correlations
+      describes calm markets; the crisis that would hurt is precisely when they change.
+
+explore:
+  intro: |
+    **Stress testing the Iyer Family Trust.** The playground replays a history from the firm's library on today's
+    holdings, prices the committee's crash, and finds the most likely way to lose a third.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/index.csv, v1/market/regimes.csv,
+             v1/finance/yield_curves.csv, v1/finance/bonds.csv, v1/finance/commodities.csv, v1/finance/fund_prices.csv,
+             v1/environments/bear_prices.parquet, v1/environments/regime_change_prices.parquet,
+             v1/environments/rate_shock_prices.parquet, v1/environments/rate_shock_market.csv,
+             v1/environments/high_volatility_prices.parquet, v1/environments/liquidity_crisis_prices.parquet]
+  experiments:
+    - id: e1
+      prompt: "Set `scenario = \"rate_shock\"`: the history in which yields jumped."
+      insight: >-
+        The shares lose USD 2.01 million and the bonds 357,181 more: yields rose 3.5 points at two years and 1.9 at ten
+        while shares fell. The bonds, which cushion every other replay, add to the loss here. Diversification that relies
+        on bonds rising when shares fall is a bet on one kind of crisis.
+    - id: e2
+      prompt: "Set `horizon = 252`: a third lost over a year instead of a quarter."
+      insight: >-
+        The most likely moves are the same; only the distance changes, from 7.45 to 3.72 standard deviations, because
+        the spread of a year's moves is twice a quarter's. Rare, not unthinkable, and the library's long bear did more
+        over two years.
+    - id: e3
+      prompt: "Back at 63 days, set `stressed = True` to estimate the factors' covariance on the bear and high-volatility days only."
+      insight: >-
+        The distance falls from 7.45 to 4.85 and the most likely move becomes equities down 65% with sterling down 11%:
+        in stressed markets volatility and correlations are higher, so the same loss is much less extreme.
+    - id: e4
+      prompt: "Back at the original settings, set `crash[\"sterling\"] = 0.0`: the committee's crash without sterling's fall."
+      insight: >-
+        The crash costs 17.2% instead of 20.7%: sterling's fall is worth 3.5 points of the trust. A dollar trust holding
+        sterling shares carries a currency bet that its equity scenarios have to include.
+
+capability:
+  id: stress_testing
+  name: Stress testing
+  description: >-
+    Historical replays of the firm's crisis library on today's holdings, designed scenarios repriced in full, the
+    sensitivities behind them, and reverse stress tests that name the most likely way to lose a given amount.
+
+debrief:
+  - who: ingrid
+    text: "Another 2008 costs the trust about a third. The long bear more, over two years. And the only way to lose a third in a quarter is a crash deeper than the library's worst."
+  - who: ingrid
+    text: "The trustees asked how likely that is. I told them the honest answer: unlikely in ordinary markets, and crises are not ordinary markets."
+  - who: ingrid
+    text: "Now all of this goes into one pack, every week, for every client."

@@ -1,0 +1,166 @@
+id: C4.8
+title: "Factor investing and the Fama-French models"
+npc: tobias
+location: portfolio
+estimated_minutes: 110
+
+ticket:
+  subject: Small, cheap, and five per cent of alpha
+  summary: >-
+    Wrenfield Smaller Companies Fund shows an alpha of 5.8% a year against the CAPM, with a t-statistic of 2.9. Tobias
+    notices that it only ever buys small, cheap companies. Build the firm's size and value factors from the research
+    database, point in time, and find out whether Wrenfield's alpha survives them.
+  dialog:
+    - who: tobias
+      text: "Wrenfield's alpha survives the market adjustment. Five point eight a year, t of nearly three. The adviser who recommended it is very pleased."
+    - who: tobias
+      text: "I read its holdings. Four hundred companies, every one of them small and cheap. That is not a stock picker. That is a style."
+    - who: player
+      text: "Then we need the style as a benchmark: a size factor and a value factor, built from our own universe."
+    - who: tobias
+      text: "Built properly. Every figure as it was known at the time, every company that went bust still in the data, and nothing assumed that a vendor's file has quietly fixed."
+    - who: naledi
+      text: "If the alpha is a style, I want to know what we are paying for it. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: port.long_short_factors
+    prompt: "Why does the firm subtract no risk-free rate from SMB or HML, when it does from the market factor?"
+    options:
+      - "Because size and value portfolios never earn the risk-free rate"
+      - "Because each is long one portfolio and short another of equal value: the short sale finances the long side, so the factor costs nothing to hold and its return is already an excess return"
+      - "Because the risk-free rate is too small to matter"
+      - "Because long-short factors are measured in local currency"
+    answer: 1
+    explain: >-
+      A self-financing portfolio's return is a return over its own financing cost. The market factor is a long-only
+      portfolio, funded with cash that could have earned r_f, so it enters a factor model as MKT minus RF. A long-short
+      factor's two legs each earn whatever cash earns, and it cancels.
+  - id: q2
+    type: predict
+    concept: port.long_short_factors
+    prompt: "The 30th and 70th percentile breakpoints of ten book-to-market ratios. What does this print? Type the output exactly."
+    code: |
+      import pandas as pd
+
+      bm = pd.Series([0.2, 0.5, 0.9, 1.4, 0.3, 0.7, 2.1, 0.6, 1.0, 0.4])
+      low, high = bm.quantile(0.3), bm.quantile(0.7)
+      print(round(low, 2), round(high, 2), (bm <= low).sum(), (bm >= high).sum())
+    answer: "0.47 0.93 3 3"
+    explain: >-
+      Sorted, the ten values are 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.9, 1.0, 1.4, 2.1. pandas interpolates linearly: the 30th
+      percentile sits 2.7 of the way along nine gaps, between 0.4 and 0.5 at 0.47, and the 70th 6.3 along, between 0.9 and
+      1.0 at 0.93. Three companies fall at or below the low breakpoint (the growth leg) and three at or above the high
+      one (the value leg); the middle four are in neither leg.
+  - id: q3
+    type: mcq
+    concept: port.long_short_factors
+    prompt: >-
+      Radstock Gas filed its second quarter of 2024 on 19 August, restated its first quarter on 8 October, and filed its
+      third quarter on 13 November. On the month end of 31 October 2024, which figures should the factor use?
+    options:
+      - "The first quarter's restatement, because it is the most recently published filing"
+      - "The second quarter's, as published on 19 August: it is the latest quarter the firm knew on 31 October, and a restatement of an older quarter does not replace it"
+      - "The third quarter's, because that quarter ended on 30 September"
+      - "The final restated figures for every quarter, because they are the most accurate"
+    answer: 1
+    explain: >-
+      Point in time means the latest quarter known on the date, in the version in force on the date. The third quarter
+      ended in September but was not published until November: using it in October is look-ahead. The restatement is
+      the newest filing but describes an older quarter. And the "most accurate" figures are exactly the ones nobody had
+      at the time.
+  - id: q4
+    type: numeric
+    concept: port.fama_french
+    prompt: >-
+      A fund's average excess return is 9.0% a year. Its three-factor loadings are 1.0 on the market, 0.9 on SMB and 0.5
+      on HML, and over the same months the factors averaged 6.7%, 2.2% and 6.9% a year. What is its three-factor alpha?
+      Give a decimal to three places.
+    answer: -0.031
+    tolerance: 0.0005
+    explain: >-
+      Least squares makes the mean excess return equal alpha plus each loading times its factor's mean, exactly. The
+      factors account for 0.067 + 0.9 x 0.022 + 0.5 x 0.069 = 0.1213, so alpha = 0.090 - 0.1213 = -0.031. A fund can beat
+      the market and still trail the cheaper portfolio of factors that matches its style.
+  - id: q5
+    type: mcq
+    concept: port.size_value
+    prompt: "Which statement about the size and value premia does the published evidence support?"
+    options:
+      - "Small and cheap companies always beat large and expensive ones over any five years"
+      - "Both premia were documented in long histories of US data; since they were published they have been weaker, and value went through a long stretch of underperformance. They vary by decade and market, and whether they are a reward for risk or a mispricing is still argued"
+      - "The premia were statistical errors and have never been found outside the original study"
+      - "The premia are guaranteed by the CAPM"
+    answer: 1
+    explain: >-
+      A premium documented in one sample is evidence, not a law. Premia that are published attract money, which can
+      shrink them; and even a real premium of a few per cent a year, against a volatility of several per cent, can be
+      negative for many years in a row.
+  - id: q6
+    type: mcq
+    concept: stat.multiple_testing
+    prompt: >-
+      A researcher sorts the universe on fifty different signals and presents the best long-short factor: t = 2.4.
+      What should the firm conclude?
+    options:
+      - "That the factor is significant at 5% and should be added to the model"
+      - "Very little: among fifty signals with no premium at all, the best t-statistic is usually above 2. After allowing for the fifty, t = 2.4 is the kind of result chance produces, which is why researchers who count the factors tried argue for a much higher hurdle"
+      - "That the other forty-nine signals were badly built"
+      - "That t = 2.4 proves a premium exists but it may be small"
+    answer: 1
+    explain: >-
+      With fifty independent tries at 5%, the chance that at least one passes by luck is 1 - 0.95^50, over 90%. The
+      search is part of the evidence: a factor found by sorting on everything needs Holm or Bonferroni (B4.5), and an
+      economic reason, before it earns a place in the model.
+
+explore:
+  intro: |
+    **One long-short spread, four ways to get it wrong.** `panel.parquet` has one row per company and month end:
+    `mcap` (USD millions) and `bm` (book-to-market) as the firm knew them on that `date`, `next_return` (the company's
+    USD return over the following month, delisting returns included) and `survivor` (still listed on 30 October 2026).
+    The playground builds a one-way value spread: at each month end, long the cheapest 30% and short the dearest 30%,
+    each leg value-weighted. `factors_monthly.csv` is the firm's factor file.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Weight each leg equally instead of by market cap: create `equal_premium`, the annualised mean of the equal-weighted spread (`spread(panel, weight=\"equal\")`, mean times 12)."
+      insight: >-
+        About 0.038, against 0.088 value-weighted. Equal weights give the smallest companies as much say as the largest,
+        and the cheapest small companies include those on their way to failing. Weighting is a design choice with a
+        large effect, which is why the firm fixes it in the definitions sheet before anyone looks at the result.
+    - id: e2
+      prompt: "Now keep only the companies that survived: create `survivor_premium`, the annualised mean of the equal-weighted spread on `panel[panel[\"survivor\"]]`."
+      insight: >-
+        About 0.085: more than double. Dropping the 142 companies that later delisted removes most of the value leg's
+        disasters, because the cheapest companies are cheap partly because some of them are failing. A vendor file of
+        today's companies does exactly this, and every backtest on it inherits the bias.
+    - id: e3
+      prompt: "From `factors_monthly.csv`, create `smb_hml_corr`, the correlation of SMB with HML, and `vif`, the variance inflation factor of either in a regression on the two (1 / (1 - corr ** 2))."
+      insight: >-
+        About -0.24 and 1.06. Small companies tend to be cheap and big ones dear, so the two factors overlap a little,
+        but not enough to blur a regression: a VIF of 1.06 widens each standard error by 3%. The 2x3 sort is designed to
+        keep size out of HML and value out of SMB.
+    - id: e4
+      prompt: "Split HML's months into two halves at the middle and create `first_half` and `second_half`: the annualised mean (times 12) of each half."
+      insight: >-
+        About 0.038 and 0.100. The same factor, built the same way, earned more than twice as much in the second half as
+        in the first. Over 66 months, HML's average of 6.9% a year has a standard error of about 3.6%: halves this
+        different are what an honest premium with a large standard error looks like.
+
+capability:
+  id: size_value_factors
+  name: Size and value factors
+  description: >-
+    The firm's own size and value factors, built from the 2,000-company research database point in time: market caps
+    and book-to-market as they were known at each month end, delisting returns included, and the Fama-French 2x3
+    construction, ready to price any fund's style before anyone calls it skill.
+
+debrief:
+  - who: tobias
+    text: "Five point eight per cent of CAPM alpha, and nought point one once size and value are in the model. Wrenfield's manager does exactly what the fund's name says, and charges one per cent for it."
+  - who: naledi
+    text: "Which may still be worth having, if a family wants that tilt. But I will not call it skill again, and I will ask what the tilt costs elsewhere."
+  - who: tobias
+    text: "Size and value are two of the factors. Eleanor will want to know about the one she believes in: quality."

@@ -1,0 +1,100 @@
+id: C4.B1.part3
+title: "Part 3: The verdict"
+type: boss
+brief_mode: open
+npc: eleanor
+xp: 60
+datasets: [v1/market/index.csv, v1/finance/yield_curves.csv, v1/market/regimes.csv, v1/finance/fund_prices.csv]
+limits: {check_s: 8}
+concepts: [port.alpha, port.arithmetic_geometric, port.effective_bets]
+revisits: [port.factor_crowding, port.estimation_error, port.contribution, stat.confidence_intervals, port.correlation_instability]
+brief: |
+  The partners meet on Thursday. The starter holds the reference code of parts 1 and 2. Eleanor's specification:
+
+  > Everything for the flagship, against the index and the USD risk-free rate (the method in the briefing).
+  >
+  > **`FINDINGS`**, a dict with exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"compound_lead"` | the flagship's compound return over the record minus the index's |
+  > | `"active_arithmetic"`, `"active_low"`, `"active_high"` | the arithmetic active return and its 90% interval: blocks of 21, 5,000 resamples, `np.random.default_rng(20261201)` |
+  > | `"volatility_drag_gap"` | the index's arithmetic minus geometric annual return, minus the same gap for the flagship |
+  > | `"capm_beta"`, `"capm_alpha"`, `"capm_alpha_se"`, `"market_part"` | from the market split |
+  > | `"factor_alpha"`, `"factor_alpha_se"`, `"factor_r2"` | from the split on `EQUITY`, `BOND`, `GOLD` |
+  > | `"effective_bets"` | of the four funds' annualised sample covariance of daily NAV returns, at the target weights |
+  > | `"skill_evidence"` | whether the record shows evidence of skill |
+  > | `"explained_by_exposures"` | whether the flagship's returns are explained by what it holds |
+  > | `"lead_source"` | what produced the compound lead: `"lower volatility"`, `"alpha"` or `"higher beta"` |
+  > | `"limitations"` | a few sentences: what this review cannot show |
+  >
+  > **`report.md`**, written by your code, with sections headed **Summary**, **The record**, **The decomposition**,
+  > **The verdict** and **Limitations**, each at least 30 words, stating, as your code computed them, both compound
+  > returns, the arithmetic active return, the CAPM beta and the asset-class R-squared.
+  >
+  > E.V.
+
+  `"limitations"` and the report's prose are checked for presence and length only; the partners will read them.
+acceptance:
+  - "A compound lead of about 0.0084 beside an arithmetic active return of about -0.0078 (90% interval about -0.09 to 0.08)"
+  - "A volatility-drag gap of about 0.010; CAPM beta about 0.50; asset-class alpha about 0.0001 with R-squared 0.994; about 1.2 effective bets"
+  - "The three verdict keys follow from the evidence"
+  - "`report.md` has the five sections and the five figures"
+hints:
+  - "Every figure is one call to a function you already have. The thinking is in the three verdict keys: which of the numbers answers each question, and why do the compound and arithmetic comparisons disagree?"
+  - "`record(...)` gives both compound returns and both annual returns of each kind; the drag gap is the difference of their two arithmetic-minus-geometric gaps. `market_split`, `factor_split` and `effective_bets` give the rest. Evidence of skill means an alpha at least about two standard errors from zero."
+  - "Write the report as an f-string from the computed values, for example `f\"returned {history['total_return']:.4f} compounded\"`, so that no figure can disagree with the analysis."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.arithmetic_geometric
+    prompt: >-
+      The fact sheet says the flagship beat the index, 14.8% to 14.0% compounded. Its arithmetic active return is -0.78%
+      a year. Which is right?
+    options:
+      - "The fact sheet: compound returns are what clients receive, so the arithmetic figure is wrong"
+      - "Both. On an average day the flagship did slightly worse, but its volatility was half the index's, and compounding takes roughly half the variance off a return each year. The index lost about one point a year more to volatility drag than the flagship did, enough to turn an arithmetic deficit into a compound lead. The lead is real and it is a property of lower risk, not of better choices"
+      - "The arithmetic figure: compound returns flatter low-volatility portfolios and should not be reported"
+      - "Neither: three years is too short for either to mean anything"
+    answer: 1
+    explain: >-
+      Arithmetic means add; compound returns multiply, and a portfolio that falls 20% needs 25% to recover. With the
+      same average, the less volatile path ends higher. The honest report shows both figures and explains the gap.
+  - id: u2
+    type: mcq
+    concept: port.alpha
+    prompt: "What should Eleanor tell the partners about why the flagship beat its benchmark?"
+    options:
+      - "That the team showed skill, because the flagship beat the index"
+      - "That it beat the index because it held less of it: a beta of about 0.5 in three years when shares barely beat cash and had a bear market in the middle. Against what it actually holds, shares, bonds and gold, its alpha is about 0.01% a year with a standard error of about 0.37%, and those exposures explain 99.4% of its daily moves. It is neither skill nor luck: it is what a balanced portfolio does, measured against an all-share benchmark"
+      - "That it was luck, because the active return's interval includes zero"
+      - "That the asset-class regression proves the team has no skill"
+    answer: 1
+    explain: >-
+      The question "market, tilt or skill?" has an answer only once the benchmark matches what is held. Against the
+      index, the comparison mostly measures the asset mix. A balanced benchmark would show the flagship as its mix,
+      HAEF's lag and its funds' charges.
+  - id: u3
+    type: mcq
+    concept: port.correlation_instability
+    prompt: >-
+      A partner says the flagship is well diversified: four funds and three asset classes. Its risk is about 1.2
+      effective bets, and shares and bonds correlated at about -0.45 here. What is the honest answer?
+    options:
+      - "Agree: four funds is diversified"
+      - "Its risk is nearly all one bet, the equity market; the bonds mattered because they moved against shares in every regime of these three years, which cushioned the bear market. That hedge is not a law: in the firm's rate-shock stress history, where yields jump, shares and bonds lose together and the correlation is about zero. Diversification measured on one period can fail exactly when it is needed"
+      - "Disagree: only a portfolio with ten or more funds is diversified"
+      - "Agree, because the effective number of holdings is above three"
+    answer: 1
+    explain: >-
+      Counting holdings measures weights, not risk. The effective number of bets counts independent sources of variance,
+      and correlations estimated in one regime can change in another (C4.3). A review should say which hedges the
+      result depended on.
+debrief: >-
+  The partners have their answer, with its uncertainty. The flagship's compound lead over the index, 0.84 points in three
+  years, came from holding about half the index's market exposure in a period that rewarded holding less: its arithmetic
+  active return was -0.78% a year, and lower volatility, not better choices, turned that into a compound lead. Against
+  what it holds, the alpha is 0.01% a year with a standard error of 0.37%, and the asset classes explain 99.4% of its
+  daily variation. Its risk is about 1.2 bets, and the bond hedge that served it held here but not in the stress history.
+  The verdict, stated with its standard errors, is the one a sceptical partner cannot overturn: not skill, not luck, a
+  balanced portfolio measured against the wrong benchmark.

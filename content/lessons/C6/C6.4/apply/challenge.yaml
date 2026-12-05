@@ -1,0 +1,65 @@
+id: C6.4.apply
+title: The Kaltenbachs' note, simulated with everything else
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [risk.monte_carlo_var, risk.simulation_design]
+revisits: [risk.parametric_var, la.cholesky, ds.numpy_random]
+brief: |
+  Ingrid needs the Kaltenbach Family Office's 1-month VaR (base currency euros) with its structured note inside it.
+  `kaltenbach_returns.csv` holds the daily returns in euros of the family's 15 shares and of Fenwick Medical (FNM), the
+  note's underlying, which the family does not hold directly; `kaltenbach_positions.csv` holds each share's value in
+  euros on 30 October 2026.
+
+  The note: notional EUR 2,000,000; the issuer values it at 103.50% of notional today; initial fixing of FNM 35.00, and
+  FNM closed at 28.62, so `spot_ratio` = 28.62 / 35.00; barrier 75% of the fixing, observed at maturity only; coupon
+  9%; maturity in 21 business days, the VaR horizon.
+
+  > **`simulate_pnl(values, cov, note, horizon, n, rng)`**: `values` is a Series of euros by asset name (0 for a risk
+  > factor the family does not hold), `cov` a DataFrame of daily covariances with the same names (in any order), and
+  > `note` a dict with keys `"underlying"`, `"notional"`, `"price"`, `"spot_ratio"`, `"coupon"` and `"barrier"`. Draw `n`
+  > scenarios of `horizon`-day returns from the firm's normal model (mean zero, covariance `horizon * cov`, Cholesky,
+  > only from `rng`), and return a tuple of two arrays of length `n`: the shares' P&L in euros, and the note's P&L,
+  > notional times (its payoff at maturity minus `price`), with the underlying at `spot_ratio * (1 + R)`.
+  >
+  > Then, with `cov` the sample covariance of `kaltenbach_returns.csv` and **at least 200,000 scenarios**, give me
+  > `FINDINGS`, every VaR at 21 days, in euros, positive:
+  > - `"shares_var99"`: the shares' simulated 99% VaR, and `"shares_parametric99"`: the formula's,
+  >   $z_{0.99}\sqrt{\mathbf{v}^\top\hat{\boldsymbol\Sigma}_d\mathbf{v}}\sqrt{21}$;
+  > - `"note_var95"`, `"note_var99"`: the note alone; `"total_var95"`, `"total_var99"`: everything together;
+  > - `"breach_probability"`: the share of scenarios in which the note's barrier is breached;
+  > - `"linear_var99"`: the risk system's shortcut, the parametric 99% VaR of everything with the note treated as
+  >   EUR 2,070,000 of FNM shares;
+  > - `"shortcut"`: whether that shortcut `"understates"` or `"overstates"` the simulated total.
+  >
+  > I.S.
+acceptance:
+  - "Shares alone: about EUR 2.29 million at 99%, simulated and by formula, within simulation error"
+  - "The note alone: about EUR 492,000 at 95% and 591,000 at 99%, with a breach in about 17.4% of scenarios"
+  - "Everything: about EUR 1.78 million at 95% and 2.55 million at 99%; the shortcut gives about 2.47 million"
+hints:
+  - "One set of draws must serve the shares and the note, so that the note's underlying moves with the shares it is correlated with in every scenario. Where does FNM's 21-day return sit in each row of draws, and how do you make sure the values line up with the covariance's columns?"
+  - "Reorder the values to the covariance's names (`values.reindex(cov.index)`), draw `np.sqrt(horizon) * rng.standard_normal((n, k)) @ np.linalg.cholesky(cov).T`, take the shares' P&L as `R @ values` and FNM's column with `cov.index.get_loc(note['underlying'])`."
+  - "The note's P&L is `notional * (coupon + np.where(ratio >= barrier, 1.0, ratio) - price)` with `ratio = spot_ratio * (1 + R_fnm)`. Each VaR is `-np.quantile(pnl, 1 - c)`. The shortcut adds the note's value, 2.07 million, to FNM's entry in a copy of the values and applies the parametric formula."
+  - |
+    ```
+    simulate_pnl(values, cov, note, horizon, n, rng):
+        v = values in the order of cov's names
+        R = sqrt(horizon) x standard normals (n by k) @ cholesky(cov) transposed
+        shares = R @ v
+        ratio = note spot_ratio x (1 + R[:, position of the underlying])
+        note_pnl = notional x (coupon + (1 if ratio >= barrier else ratio) - price)
+        return shares, note_pnl
+    ```
+  - |
+    ```python
+    returns = pd.read_csv("kaltenbach_returns.csv", parse_dates=["date"]).set_index("date")
+    cov = returns.cov()
+    values = pd.read_csv("kaltenbach_positions.csv").set_index("ticker")["value_eur"].reindex(cov.index).fillna(0.0)
+    ```
+debrief: >-
+  On its own the note's 1-month 95% VaR is about EUR 492,000, not the 301,000 the shortcut gives: a 17% chance of
+  breaching puts the worst twentieth of outcomes beyond the cliff. In the family's whole portfolio the note is a tenth
+  of the value and the error shrinks to about EUR 80,000 at 99%, 2.55 million simulated against 2.47 million. The shares
+  alone matched the formula within simulation error, which is the evidence that the simulation is wired correctly;
+  the note is the part no formula could have done.

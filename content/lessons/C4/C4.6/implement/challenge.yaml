@@ -1,0 +1,67 @@
+id: C4.6.implement
+title: One scorecard, one definition
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [port.sharpe, port.sortino, port.treynor, port.information_ratio]
+revisits: [stat.annualisation, fin.tracking_difference, stat.confidence_intervals]
+datasets: [v1/market/index.csv, v1/finance/yield_curves.csv]
+brief: |
+  Every manager's pack defines its ratios its own way. Eleanor wants the firm's definitions (C4's sheet) written once,
+  and used for every manager from now on. Daily returns are simple decimals; the risk-free return on a day is that
+  date's 3M yield divided by 252.
+
+  > **`excess_returns(returns, yields)`**: `returns` a Series of daily returns by date; `yields` a Series of 3M yields by
+  > date (decimals; it may cover other dates and need not be sorted). Return a Series, on `returns`' dates, of each
+  > return less the yield of the same date divided by 252.
+  >
+  > **`sharpe_ratio(excess)`**: the mean daily excess return over its sample standard deviation (`ddof=1`), times
+  > sqrt(252).
+  >
+  > **`sortino_ratio(excess)`**: the mean daily excess return over the downside deviation, times sqrt(252), where the
+  > downside deviation is the square root of the mean, over all days, of min(excess, 0) squared.
+  >
+  > **`treynor_ratio(excess, market_excess)`**: the mean daily excess return times 252, over beta: the slope of an OLS
+  > regression, with an intercept, of `excess` on `market_excess` (two Series on the same dates).
+  >
+  > **`information_ratio(returns, benchmark)`**: two Series of daily returns on the same dates. Return a tuple
+  > `(information_ratio, tracking_error)`: the active return is the daily difference; the tracking error is its sample
+  > standard deviation times sqrt(252); the information ratio its mean over its sample standard deviation, times sqrt(252).
+  >
+  > **`sharpe_standard_error(excess)`**: the standard error of the annual Sharpe ratio for independent, normal returns:
+  > sqrt(252) x sqrt((1 + S_d^2 / 2) / n), with S_d the daily Sharpe ratio (mean over sample standard deviation) and n the
+  > number of returns.
+  >
+  > Each ratio accepts a Series, an array or a list, and none of them changes what it is given. E.V.
+
+  Then print both managers' Sharpe ratios and their standard errors, from `managers.csv` (daily NAVs in columns
+  `wexcombe` and `linden`) and the USD `3M` yields in `yield_curves.csv`.
+acceptance:
+  - "Excess returns use the yield of the same date, divided by 252, matched by date"
+  - "Sharpe and information ratios use sample standard deviations; the downside deviation averages over every day"
+  - "Treynor divides by the regression beta; the standard error of a three-year Sharpe ratio is about 0.57"
+  - "Nothing passed in is changed"
+hints:
+  - "Each ratio is a mean over a measure of risk, annualised. Which risk for which ratio, and what does each annualising factor apply to?"
+  - "Align yields with `yields.reindex(returns.index)`. Sample standard deviations: `np.std(x, ddof=1)`. Downside deviation: `np.sqrt(np.mean(np.minimum(x, 0) ** 2))`. Beta: `np.cov(e, m, ddof=1)[0, 1] / np.var(m, ddof=1)`, or `np.polyfit(m, e, 1)[0]`."
+  - "Convert inputs with `np.asarray(x, dtype=float)` in the ratio functions. Treynor: mean(e) x 252 / beta. Information ratio: a = returns - benchmark; return (mean(a) / std(a) x sqrt(252), std(a) x sqrt(252)). Standard error: s_d = mean / std; sqrt(252) x sqrt((1 + s_d^2 / 2) / n)."
+  - |
+    ```
+    sharpe_ratio(e):        mean(e) / std(e, ddof=1) * sqrt(252)
+    sortino_ratio(e):       dd = sqrt(mean(min(e, 0)^2)) ; mean(e) / dd * sqrt(252)
+    treynor_ratio(e, m):    beta = cov(e, m) / var(m) ; mean(e) * 252 / beta
+    information_ratio(r, b): a = r - b ; (mean(a) / std(a) * sqrt(252), std(a) * sqrt(252))
+    ```
+  - |
+    ```python
+    def sortino_ratio(excess):
+        e = np.asarray(excess, dtype=float)
+        downside = np.sqrt(np.mean(np.minimum(e, 0.0) ** 2))
+        return float(e.mean() / downside * np.sqrt(252))
+    ```
+debrief: >-
+  Six short functions, and every manager will now be scored on the same scale. The details are where packs disagree:
+  the risk-free rate of the same date, not the previous one or none at all; a downside deviation averaged over every day,
+  so that a fund with few bad days is rewarded for having few; an information ratio built on the arithmetic mean of
+  daily active returns, not the tracking difference over the period. And the last function is the one no pack includes:
+  with a standard error near one over the square root of the years, a three-year Sharpe ratio is a rough sketch of skill.

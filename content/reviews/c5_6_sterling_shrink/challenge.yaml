@@ -1,0 +1,29 @@
+id: R.c5_6_sterling_shrink
+title: A steadier matrix for the sterling report
+type: review
+brief_mode: specified
+npc: dev
+concepts: [opt.shrinkage_inputs]
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+brief: |
+  Ingrid's sterling risk report estimates the covariance of the twelve GBP-listed shares from only the last 126 daily
+  returns, and its correlations jump about from month to month. Dev has been asked for a steadier version: the same
+  matrix shrunk towards constant correlation.
+
+  > **`shrink_to_constant_correlation(cov, intensity)`**: `cov` an annualised covariance DataFrame; return
+  > $(1 - \lambda)\,\texttt{cov} + \lambda\mathbf{F}$ as a DataFrame with `cov`'s labels and order, where $\mathbf{F}$ keeps
+  > every variance and sets every correlation to the average of the off-diagonal correlations. D.R.
+
+  Print the annual volatility of an equal-weighted portfolio of the twelve shares from the raw matrix and from the
+  matrix shrunk with intensity 0.5 (local closes in GBP, covariance of the last 126 daily simple returns × 252).
+acceptance:
+  - "Variances are unchanged; intensity 0 gives the matrix back and 1 gives the target"
+  - "The result keeps the labels and the order of the matrix it was given"
+hints:
+  - "The target has the same variances as the matrix and one correlation everywhere else. Which correlation, and how do you turn a correlation back into a covariance?"
+  - "sd = sqrt(diagonal); R = cov / outer(sd, sd); rbar = (R.sum() - n) / (n (n - 1)); F = rbar outer(sd, sd) with the diagonal put back."
+  - "`pd.DataFrame((1 - lam) * S + lam * F, index=cov.index, columns=cov.columns)`, with S the matrix as an array."
+debrief: >-
+  Shrinking towards constant correlation keeps each share's own risk and pulls every noisy pairwise correlation towards
+  the average, so the equal-weighted volatility barely moves while the matrix's extreme entries, the ones an optimiser
+  would exploit, are tamed. The intensity is a judgement; Ledoit and Wolf's method estimates it from the data.

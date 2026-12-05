@@ -1,0 +1,104 @@
+id: C7.2.master
+title: "Assessment: the shortcut against a real shock"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [fi.duration_approximation, fi.convexity, fi.modified_duration, fi.macaulay_duration]
+revisits: [calc.taylor, calc.numerical_diff, fin.price_yield]
+datasets: [v1/finance/bonds.csv, v1/environments/rate_shock_market.csv]
+limits: {check_s: 6}
+brief: |
+  Before Camille's letters go out, Naledi wants the duration shortcut tested against a move as large as the ones
+  that hurt. The firm's rate-shock history, `rate_shock_market.csv` (`date,regime,index` and the columns
+  `yield_usd_2y`, `yield_usd_10y` and so on for GBP, EUR and ZAR, decimals), is an alternative history in which
+  government yields jump between **7 August and 6 November 2024**.
+
+  > Apply that shock to the families' bonds as they stand on 30 October 2026, and tell me how wrong the shortcut
+  > is. How you organise it is yours; I will run it on scenarios and accounts you have not seen.
+  >
+  > **`scenario_moves(market, start, end)`**: a dict from each of `"USD"`, `"GBP"`, `"EUR"` and `"ZAR"` to the
+  > pair `(change in the 2Y yield, change in the 10Y yield)` from `start` to `end`, as decimals.
+  >
+  > **`stress_accounts(accounts, bonds, settle, moves)`**: `accounts` as in `bond_accounts.csv`, `moves` as
+  > `scenario_moves` returns. Each bond's yield moves by its currency's 2Y change if its last payment is two
+  > years away or less, by the 10Y change if it is ten years or more, and linearly in between, measuring the
+  > time to the last payment as C7.1's engine does, `(w + k) / f` years. A DataFrame
+  > indexed by `client_id` in the accounts' order with the columns `client`, `currency`, `value` (dirty, as in the
+  > Apply), `repriced` (the change in value, every bond repriced at its moved yield), `duration_estimate` and
+  > `convexity_estimate` (the same change from each bond's own modified duration, and with its convexity, bond
+  > by bond, summed). Changes are in money.
+  >
+  > Write `report.md` with sections **Scenario** (the moves), **Results** (each family's repriced change and both
+  > estimates as a percentage of its value) and **Limitations**, each at least 30 words. And give me `FINDINGS`: `"worst_account"` (the
+  > `client_id` with the largest repriced loss as a share of value), `"worst_loss"` (that share, negative),
+  > `"duration_error"` and `"convexity_error"` (each estimate minus the repriced change, as a share of value, for
+  > that account), `"trust_duration_for_large_moves"` (bool) and `"limitations"` (a sentence or two).
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your report's
+  prose and your limitations are checked only for being there.
+acceptance:
+  - "In the shock, sterling 2Y yields rise about 403 bp and 10Y about 392 bp"
+  - "The Whitcombes' ladder loses about 9.8% repriced; the Sinclair gilts about 35.3%"
+  - "For the worst account, duration alone is about 13 points of value too pessimistic, and with convexity about 4 points too optimistic"
+  - "The same functions handle a fall in yields and another window of the history"
+hints:
+  - "Three different numbers per family come from three different ways of using the same bonds. For each bond, what is its own yield move, and what does each method do with it?"
+  - "Read the two dates' rows of the market file and subtract. A bond's years to maturity is the time of its last payment in your engine; `np.interp(years, [2, 10], [move_2y, move_10y])` gives the move with the flat ends built in. Reprice with C7.1's `dirty_price`; estimate with C7.2's `risk_measures`."
+  - "For every position: solve its yield, compute its measures, find its move, and add to the account's totals the repriced change, -D x dy x value, and (-D x dy + C x dy^2 / 2) x value. Then divide by the value for the report and the findings, and write each figure into report.md with an f-string."
+understanding:
+  - id: u1
+    type: mcq
+    concept: fi.duration_approximation
+    prompt: >-
+      The report shows the Sinclair Trust losing 35% in the shock. A trustee asks whether the firm expects this to
+      happen. What is the accurate answer?
+    options:
+      - "Yes: the scenario is the firm's forecast for the next three months"
+      - "No: it is one severe scenario, taken from an alternative history and applied to today's bonds, to show what a large, fast rise in yields would do; it says nothing about how likely such a rise is, and a trust holding the gilts to maturity is still paid every coupon and repayment"
+      - "No, because the shock happened in 2024 and cannot happen again"
+      - "Yes, because the convexity estimate agrees with it to within four points"
+    answer: 1
+    explain: >-
+      A stress test answers "what if", not "what will". The scenario is deliberately severe and comes from a
+      synthetic history, so it carries no probability. And the loss is a loss of market value: it becomes real
+      only for a holder who must sell before the bonds mature.
+  - id: u2
+    type: mcq
+    concept: fi.convexity
+    prompt: >-
+      For a one-point rise, the second-order estimate was within 1% of the repriced loss for every account. In the
+      shock it is four points of value out for the Sinclair Trust. What explains the difference?
+    options:
+      - "A bug in the convexity calculation"
+      - "The Taylor approximation's remaining error grows with the cube of the move and is largest for long bonds; a four-point move is sixty-four times as large in that term as a one-point move, so an estimate that is excellent locally is unreliable for a shock"
+      - "Gilts are less convex than other bonds"
+      - "The scenario's moves are not parallel"
+    answer: 1
+    explain: >-
+      Duration is the first derivative and convexity the second; what is left out starts with the third, which
+      scales with the cube of the move. That is why risk systems use the shortcut for small daily moves and full
+      repricing for stress scenarios.
+  - id: u3
+    type: mcq
+    concept: fi.modified_duration
+    prompt: >-
+      Every account's figures are built bond by bond because the shock moves short and long yields by different
+      amounts. What would go wrong if you multiplied the account's value-weighted duration by an average move?
+    options:
+      - "Nothing: the answer is identical"
+      - "It would assume every bond's yield moved by the same amount, so a ladder of short bonds would be charged the long bonds' smaller move and the estimate would be wrong even before any convexity error; one number for a non-parallel move hides where on the curve the risk sits"
+      - "It would double-count the coupons"
+      - "It would only fail for euro bonds"
+    answer: 1
+    explain: >-
+      Value-weighted duration is a sensitivity to a parallel move. When the two-year yield rises 4.4 points and the
+      ten-year 2.7, as for the dollar in this scenario, the right move for each bond depends on its maturity, and
+      the account's exposure must be built from its parts. Lesson C7.3 does this properly with key-rate durations.
+debrief: >-
+  The shortcut is only as good as the move is small. For a one-point rise it was within a per cent of repricing for
+  every family; in a shock of three to five points it misstated the Sinclair gilts by thirteen points of value with
+  duration alone, and still by four with convexity. Your report says so in figures, family by family, and says
+  what it does not show: one synthetic scenario, two points per curve, no spreads and no probability. Camille's
+  letters keep the one-point figure and add one sentence: for a move this large, we reprice.

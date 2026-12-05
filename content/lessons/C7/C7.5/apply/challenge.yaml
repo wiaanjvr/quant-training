@@ -1,0 +1,64 @@
+id: C7.5.apply
+title: Locking in the inheritance
+type: data
+brief_mode: specified
+npc: camille
+concepts: [deriv.fx_forwards, deriv.futures_margining]
+revisits: [fin.fx_quotes, fin.leverage_margin, deriv.forward_pricing, fin.derivative_payoffs]
+datasets: [v1/market/fx_rates.csv, v1/finance/yield_curves.csv]
+brief: |
+  The Mahlangu Family Trust will receive a dollar inheritance of USD 4,500,000 on Friday 30 April 2027, and spends
+  in rand. Camille needs two answers for them: the rate they can lock in today with a bank forward, and whether
+  exchange futures would do the same job.
+
+  > Bring your Implement's functions.
+  >
+  > **`inheritance_forward(fx_rates, curves, date, delivery, usd_amount)`**: `fx_rates.csv` (`usd_per_unit`) and
+  > `yield_curves.csv` as read. A dict with `"spot"` (rand per dollar on `date`), `"forward"` (covered interest
+  > parity on the 6M government yields of both currencies on `date`, rand ACT/365 and dollar ACT/360, over the
+  > actual days to `delivery`), `"points"` (forward minus spot, times 10,000), `"premium"` (forward over spot, minus
+  > one), `"rand_locked"` and `"rand_at_spot"` (the dollar amount at each rate).
+  >
+  > `usdzar_futures.csv` holds an exchange's daily settlement prices (`date,spot,settlement`) for a USD/ZAR future,
+  > USD 10,000 a contract, expiring on 15 December 2026, from 30 April to 30 October 2026.
+  >
+  > **`margin_flows(futures, contracts, size=10_000)`**: a DataFrame indexed by date with the columns `settlement`,
+  > `variation` (that day's variation margin in rand: the change in settlement price times `size` times `contracts`,
+  > negative contracts being a short; 0.0 on the first day) and `cumulative`.
+  >
+  > **`hedge_result(futures, usd_amount, size=10_000)`**: a family due `usd_amount` on the file's last date sold
+  > `usd_amount / size` contracts on its first date and bought them back on its last, selling the dollars at that
+  > day's spot. A dict with `"contracts"` (negative), `"futures_gain"` (rand), `"rand_received"` (dollars at the last
+  > spot plus the futures gain), `"effective_rate"` (rand received per dollar), `"basis_at_close"` (spot minus
+  > settlement on the last day) and `"locked_at_start"` (the first settlement price).
+  >
+  > Do not change the tables you are given. C.L.
+acceptance:
+  - "On 30 October 2026: spot 17.5294, six-month forward 17.8276, 2,982 points; ZAR 80,224,334 locked against 78,882,325 at spot"
+  - "The variation margin adds up to the change in the settlement price times size times contracts"
+  - "The futures hedge from 30 April delivered 15.9616 rand per dollar: the first settlement price 16.0350 plus the closing basis of -0.0734"
+hints:
+  - "Three questions: a price the bank must quote today, a stream of daily cash flows, and what the stream adds up to. Which of them depends on the path the rand took?"
+  - "Spot is `1 / usd_per_unit` for ZAR. Filter the curves for the date and the 6M tenor. For the margin, `settlement.diff()` gives each day's change; `.fillna(0.0)` and `.cumsum()` do the rest."
+  - "inheritance_forward: read two numbers and two yields, count the days, apply fx_forward. margin_flows: copy the date and settlement columns, add variation and cumulative. hedge_result: contracts = -usd_amount / size; the gain is the sum of the variation; the effective rate is the rand received over the dollars."
+  - |
+    ```
+    hedge_result(futures, usd, size):
+        contracts = -usd / size
+        gain = sum(margin_flows(futures, contracts, size).variation)
+        rand = usd * spot on the last day + gain
+        effective = rand / usd
+        basis_close = last spot - last settlement      # effective = first settlement + basis_close
+    ```
+  - |
+    ```python
+    table = futures[["date", "settlement"]].copy().set_index("date")
+    table["variation"] = table["settlement"].diff().fillna(0.0) * size * contracts
+    ```
+debrief: >-
+  Today's forward is 17.8276, not 17.5294, because rand deposits pay about 6.9% and dollar ones about 3.3%: a bank
+  that agrees to buy dollars in six months hedges by borrowing dollars and depositing rand, and the forward passes that
+  difference on. It is not a forecast; in 24 of the 30 months from November 2023 the six-month forward overstated the later rand price
+  of a dollar. The futures test shows what a forward hides: the same hedge, done on an exchange and
+  lifted before expiry, delivered the first futures price plus the basis at the close, after six months of daily margin
+  payments that the family would have had to fund. A forward fixes the rate; a future fixes it up to the basis.

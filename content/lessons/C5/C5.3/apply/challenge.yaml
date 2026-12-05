@@ -1,0 +1,83 @@
+id: C5.3.apply
+title: Five ways to hold sixty shares
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [opt.hierarchical_risk_parity, opt.equal_weight, opt.risk_parity]
+revisits: [opt.min_variance, port.diversification, port.portfolio_variance]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv]
+limits: {check_s: 10, run_s: 15}
+brief: |
+  Ingrid wants to know whether risk parity scales from three funds to the firm's sixty shares, and how it compares with
+  the alternatives on data it did not see. Base currency USD: convert each close with the same day's `usd_per_unit` from
+  `fx_rates.csv` (USD is 1; `securities.csv` gives each share's listing currency) and take daily simple returns, 782 of
+  them from 2023-11-02 to 2026-10-30. Estimate on the first 391 returns (to 2025-05-01) and evaluate on the last 391.
+  Covariances are 252 times the sample covariance (C4's definitions sheet). How you build each portfolio is yours, but
+  the firm's **hierarchical risk parity** is fixed exactly (C5's definitions sheet):
+
+  > 1. correlations from the covariance; distances $d_{ij} = \sqrt{(1 - \rho_{ij})/2}$ with a zero diagonal;
+  > 2. `scipy.cluster.hierarchy.linkage(squareform(d, checks=False), method="single")`, the condensed distances;
+  > 3. the assets in the order of `scipy.cluster.hierarchy.leaves_list` of that linkage;
+  > 4. starting from that ordered list, split every list of two or more assets at `len(list) // 2`; give the left part
+  >    $\alpha = 1 - V_L/(V_L + V_R)$ of the parent's weight and the right part $1 - \alpha$, where each part's variance
+  >    $V$ uses inverse-variance weights inside the part ($\propto 1/\Sigma_{ii}$, summing to one).
+
+  Her note:
+
+  > **`hrp_weights(cov)`**: the HRP weights for a covariance DataFrame, a Series indexed like `cov`.
+  >
+  > **`construction_table(returns, split)`**: `returns` a DataFrame of daily returns (dates by assets); estimate on its
+  > first `split` rows, evaluate on the rest. A DataFrame indexed `["equal", "inverse_vol", "erc", "hrp",
+  > "min_variance"]`, the last being the long-only minimum-variance portfolio, with the columns `"in_sample_vol"` and
+  > `"out_of_sample_vol"` (each portfolio's volatility on the two halves' covariances with the same constant weights,
+  > rebalanced daily: $\sqrt{\mathbf{w}^\top\boldsymbol\Sigma\mathbf{w}}$ with each half's $\boldsymbol\Sigma$),
+  > `"effective_n"` ($1/\sum_i w_i^2$, C4.4) and `"largest_share"` (the largest risk share on the first half). ERC to
+  > within 1e-6 on every share; minimum variance feasible to 1e-6 and within 0.001% of the least variance. Change
+  > nothing you are given.
+  >
+  > Then `FINDINGS` for the sixty shares: `"equal_out"`, `"hrp_out"` and `"min_variance_out"` (out-of-sample
+  > volatilities), `"min_variance_holdings"` (how many shares have a weight above 1e-6), `"hrp_effective_n"`, and
+  > `"advice"`, two or three sentences for the investment committee, including what the comparison does not show.
+  >
+  > I.S.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "HRP reproduces the firm's definition exactly on any covariance matrix, any size, odd or even"
+  - "On the sixty shares, out of sample: equal weight about 17.7% volatility, HRP about 15.1%, minimum variance about 11.2%"
+  - "Minimum variance holds 19 shares, the largest at 18%; HRP spreads across about 38 effective holdings"
+hints:
+  - "Five portfolios, one pattern: build weights from the first half's covariance alone, then measure them on both halves. Which of the five needs a solver, which a root finder or Newton's method, and which only arithmetic?"
+  - "`scipy.spatial.distance.squareform(d, checks=False)` turns the square distance matrix into the condensed vector `linkage` needs. Recursive bisection can be a loop over a list of clusters: replace each cluster of two or more by its two halves, multiplying the halves' weights by alpha and 1 - alpha. The out-of-sample volatility of fixed weights w is sqrt(w' S2 w) with S2 from the second half."
+  - "Reuse your Implement functions for ERC and the risk shares, and a long-only minimum-variance solver (C5.2). For `min_variance_holdings` count `(w > 1e-6).sum()`; a solver accurate to 1e-8 makes the count unambiguous here."
+  - |
+    ```
+    hrp_weights(cov):
+        rho = cov / outer(sd, sd) ; d = sqrt((1 - rho) / 2), zero diagonal
+        order = leaves_list(linkage(squareform(d), "single"))
+        w = ones ; clusters = [order]
+        while clusters:
+            for each cluster c with two or more assets:
+                left, right = c[:len(c)//2], c[len(c)//2:]
+                V = variance of each part with inverse-variance weights inside it
+                alpha = 1 - V_left / (V_left + V_right)
+                w[left] *= alpha ; w[right] *= 1 - alpha
+            clusters = all the halves
+    ```
+  - |
+    ```python
+    from scipy.cluster.hierarchy import leaves_list, linkage
+    from scipy.spatial.distance import squareform
+
+    sd = np.sqrt(np.diag(S))
+    d = np.sqrt(np.clip((1 - S / np.outer(sd, sd)) / 2, 0, None))
+    np.fill_diagonal(d, 0.0)
+    order = list(leaves_list(linkage(squareform(d, checks=False), method="single")))
+    ```
+debrief: >-
+  On the second half of the data every method was more volatile than it expected, because the second half was a more
+  volatile market, but the ranking held: equal weight 17.7%, inverse volatility 16.8%, ERC 15.9%, HRP 15.1% and minimum
+  variance 11.2%. The cost of minimum variance's calm is concentration: nineteen shares, a fifth in one, chosen because
+  they were quiet in 2024. HRP sits between, with about 38 effective holdings and no matrix inversion. One split of one
+  three-year sample is a single observation, not a ranking for the future, and none of this says anything about returns:
+  every method here ignores them by design.

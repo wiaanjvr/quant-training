@@ -1,0 +1,95 @@
+id: C5.2.master
+title: "Assessment: how far each assumption can move"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.input_sensitivity, opt.max_sharpe, opt.min_variance]
+revisits: [port.estimation_error, la.conditioning, port.sharpe]
+datasets: [v1/finance/fund_prices.csv]
+limits: {check_s: 30, run_s: 40, cpu_s: 60, wall_s: 90}
+brief: |
+  For the committee's next review Naledi wants a stability report for the maximum-Sharpe portfolio of a wider fund
+  list: MWEI, MWEF, HAEF, SGBE and KGLD, long-only, no fund above 50%. Base currency USD;
+  `capital_market_assumptions.csv`; the three-year covariance (252 times the sample covariance of daily NAV returns in
+  `fund_prices.csv`); `rf = 0.03303`, the latest USD 3M yield. MWEF tracks the same index as MWEI. Her note:
+
+  > **`stability_intervals(mu, cov, rf, cap=1.0, limit=0.05)`**: for each asset, move its expected return alone and
+  > re-solve the long-only, capped maximum-Sharpe portfolio. The portfolio's **shape** is which assets are at zero, which
+  > at the cap and which in between (a weight within 1e-6 of a bound counts as at it). Return a DataFrame indexed like
+  > `mu` with columns `"down"` and `"up"`: the shifts nearest zero, below and above, at which the shape first changes,
+  > as decimals (`"down"` negative). Where the shape does not change within `limit`, report `-limit` or `limit`. To
+  > within 1e-5. Change nothing you are given.
+  >
+  > Then `FINDINGS` for the five funds with `cap=0.5`:
+  > - `"mwei_weight"`: MWEI's weight on the committee's numbers;
+  > - `"mwei_down"`, `"haef_up"` and `"sgbe_down"`: those three entries of the report;
+  > - `"smallest_move"`: the smallest absolute shift, over every fund and both directions, that changes the shape;
+  > - `"advice"`: two or three sentences for the committee, including what the weights depend on and what would be a
+  >   more stable way to choose between MWEI and MWEF.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "On problems with binding caps, assets below cash and near-duplicates, each break-even is the first change of shape, to 1e-5"
+  - "The five funds: MWEI about 44.6%; MWEI's shape changes a third of a point down, SGBE's just over half a point down, HAEF's about 1.29 points up"
+  - "The smallest move that changes the portfolio is about a third of a point"
+hints:
+  - "The shape can change in three ways: a weight reaches zero, a zero weight becomes positive, or a weight reaches or leaves the cap. Can a shape change and then come back as one expected return keeps moving, and what does that mean for a bisection over the whole range?"
+  - "Make a function that returns the shape for a given shift, using a maximum-Sharpe solver accurate to well below 1e-6 (cvxpy's default solver is). Scan each direction in steps of, say, a quarter of a point to find the first step whose shape differs, then bisect inside that step until the bracket is narrower than 1e-6."
+  - "`smallest_move` is the minimum of the absolute values in both columns. For MWEI against MWEF, ask what the optimiser is choosing between: the same index exposure at two prices, decided by assumptions that differ by the charges alone."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.input_sensitivity
+    prompt: >-
+      A third of a point off MWEI's expected return swaps the whole equity sleeve from MWEI to MWEF. A committee member
+      concludes that the firm should hold MWEF. What is the right response?
+    options:
+      - "Agree: the optimiser has found the better fund"
+      - "The swap says nothing about which fund will do better: both track the same index, and the optimiser prefers whichever looks a fraction cheaper on assumptions that differ only by their charges. Choose between them on cost, liquidity and dealing (MWEI is an ETF at 0.12%), and treat the optimiser's flip as a symptom of near-duplicate assets"
+      - "Disagree, because MWEI has the higher Sharpe ratio historically"
+      - "Hold half in each, because the optimiser is unsure"
+    answer: 1
+    explain: >-
+      With near-identical assets the maximum-Sharpe portfolio is a knife edge: whichever twin looks better by any margin
+      takes everything. That is a fact about the inputs, not about the funds. The decision belongs to the things the
+      optimiser cannot see.
+  - id: u2
+    type: mcq
+    concept: opt.min_variance
+    prompt: "How would the same stability report look for the minimum-variance portfolio?"
+    options:
+      - "The same: every optimiser is equally sensitive"
+      - "Every interval would be the full range from -limit to limit: the minimum-variance portfolio does not use expected returns at all, so moving them changes nothing. Its sensitivity is to the covariance matrix instead, which is estimated far more precisely than the means"
+      - "It would be undefined"
+      - "Narrower, because minimum variance concentrates more"
+    answer: 1
+    explain: >-
+      Minimum variance is immune to errors in mu by construction. It is not immune to everything: between MWEI and MWEF it
+      too flips, on tiny differences in their estimated covariances. But covariances from three years of daily data are far
+      better measured than three-year means.
+  - id: u3
+    type: mcq
+    concept: port.estimation_error
+    prompt: >-
+      SGBE's shape changes if its expected return falls by 0.58 points. Its assumption is the 5 to 10 year yield less the
+      fund's charge. Is the portfolio robust to SGBE's assumption?
+    options:
+      - "Yes: a yield is known exactly"
+      - "Only partly: today's yield is observed, but a bond fund's return over a year also depends on how yields move, and a fund of 5 to 10 year bonds loses several times any rise in yields. A modest rise would cost more than 0.58 points. The interval should be read against how far the assumption could be wrong, not against zero"
+      - "No: the optimiser is broken"
+      - "Yes, because SGBE is at the cap"
+    answer: 1
+    explain: >-
+      A break-even is only half of a stability statement. The other half is the plausible error of the input it
+      concerns. The committee's yield-based assumption ignores the capital gains and losses that yield changes bring,
+      which over a year can easily exceed half a point.
+debrief: >-
+  Your report held up on problems with binding caps, assets below cash and near-duplicates: each break-even is the first
+  change of the portfolio's shape, found to a hundred-thousandth. On the five funds the maximum-Sharpe portfolio holds
+  44.6% MWEI and SGBE at its 50% cap, and a third of a point on either index fund's assumption swaps the whole equity
+  sleeve between them; half a point off SGBE's lifts it off the cap; Halberd needs 1.3 points of alpha nobody can
+  measure. The report's message is not a better set of weights. It is a map of which assumptions the answer hangs on,
+  to be read beside how far each could be wrong.

@@ -1,0 +1,60 @@
+id: C6.1.implement
+title: Three estimates, built to the definitions
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [risk.volatility_estimation, risk.ewma, risk.volatility_clustering]
+revisits: [ds.pandas_rolling, stat.annualisation, prob.standard_deviation]
+datasets: [v1/market/index.csv]
+brief: |
+  Before anything goes in the risk pack, Ingrid wants the three building blocks written once, to the firm's C6
+  definitions, and checked against the index.
+
+  > **`rolling_vol(returns, window)`**: `returns` is a pandas Series of daily simple returns indexed by date, with no
+  > missing values. Return a Series on the same index: on each date, the annualised volatility of the `window` returns
+  > ending on that date (sample standard deviation, `ddof=1`, times $\sqrt{252}$), and `NaN` until `window` returns
+  > exist.
+  >
+  > **`ewma_vol(returns, lam=0.94)`**: the same kind of Series from the firm's EWMA. The daily variance starts at the
+  > first squared return and is updated as $\hat\sigma^2_t = \lambda\hat\sigma^2_{t-1} + (1 - \lambda) r_t^2$, with no
+  > mean subtracted; report $\sqrt{252\,\hat\sigma^2_t}$. Raise `ValueError` unless `lam` is strictly between 0 and 1.
+  >
+  > **`clustering(returns, max_lag=10)`**: a DataFrame with one row per lag from 1 to `max_lag`, its index named
+  > `lag`, and three columns: `returns` and `squared`, the lag-k autocorrelations (pandas `Series.autocorr(k)`) of the
+  > returns and of the squared returns; and `squared_outside`, True where the squared returns' autocorrelation lies
+  > outside $\pm 1.96/\sqrt{n}$, with $n$ the number of returns.
+  >
+  > A value dated $t$ may use only returns up to and including $t$, and none of the three may change what it is
+  > given. I.S.
+
+  The index's returns are `pd.read_csv("index.csv", ...)["level"].pct_change()` without the first, empty row.
+acceptance:
+  - "`rolling_vol(returns, 63)` on 10 October 2025 is about 0.1059, and the first 62 values are NaN"
+  - "`ewma_vol(returns)` is about 0.1218 on 10 October 2025 and 0.2079 on 13 October; its first value is |r_1| x sqrt(252)"
+  - "`clustering(returns, 3)` shows squared-return autocorrelations of about 0.40, 0.27 and 0.26, all outside the band"
+  - "No value changes when later returns are added; inputs are unchanged"
+hints:
+  - "Each function is one idea applied on every date: a fixed-length window, a recursion that carries yesterday's variance forward, and a correlation of a series with its own past. Which of these does pandas already do, and which detail of the firm's definition would a default setting get wrong?"
+  - "`Series.rolling(window).std()` uses `ddof=1` and gives NaN until the window is full. For EWMA, either write the recursion as a loop over the returns, or use `returns.pow(2).ewm(alpha=1 - lam, adjust=False).mean()`, which is the same recursion seeded with the first squared return. `Series.autocorr(k)` gives a lag-k autocorrelation."
+  - "Annualise volatilities by multiplying by sqrt(252) (EWMA: the square root of 252 times the daily variance). For `clustering`, build a dict of lists over the lags, make a DataFrame with `index=pd.Index(range(1, max_lag + 1), name=\"lag\")`, and compare the absolute squared autocorrelations with 1.96 / sqrt(len(returns))."
+  - |
+    ```
+    ewma_vol(returns, lam):
+        if lam is not strictly between 0 and 1: raise ValueError
+        variance = None
+        for each return r, in date order:
+            variance = r squared if variance is None else lam * variance + (1 - lam) * r squared
+            store sqrt(252 * variance)
+        return the stored values as a Series on returns.index
+    ```
+  - |
+    ```python
+    def rolling_vol(returns, window):
+        return returns.rolling(window).std() * np.sqrt(252)
+    ```
+debrief: >-
+  The three functions are the whole of the C6 sheet's section 5, and the details you were held to are the ones that
+  change numbers: `ddof=1` in the window, the seed and the missing mean in the EWMA, and the date each value is known.
+  pandas' `ewm(...).std()` would have given 24.3% on 24 October instead of 25.5%, because it subtracts a weighted
+  mean and corrects for bias: a reasonable estimator, but not the one the pack is defined by. The clustering table is
+  the justification for everything else: returns whose direction is unpredictable but whose size persists.

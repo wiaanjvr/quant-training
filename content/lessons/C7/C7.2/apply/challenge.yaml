@@ -1,0 +1,70 @@
+id: C7.2.apply
+title: A number for every family
+type: data
+brief_mode: specified
+npc: camille
+concepts: [fi.modified_duration, fi.convexity, fi.duration_approximation]
+revisits: [fi.macaulay_duration, fin.price_yield, calc.taylor]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  Camille's letters go to every family with bonds. `bond_accounts.csv` lists their accounts
+  (`client_id,client,currency,bond_id,face`), each in the family's own currency, and `bonds.csv` the clean prices
+  on 30 October 2026.
+
+  > I need, for each family, what a rise in rates would cost them in money, and how sure we are of it.
+  >
+  > **`account_risk(accounts, bonds, settle, shift=0.01)`**: both tables as `pd.read_csv` returns them. A DataFrame
+  > indexed by `client_id`, in the order the accounts first appear, with the columns:
+  >
+  > | Column | Meaning |
+  > |---|---|
+  > | `client`, `currency` | from the accounts file |
+  > | `value` | the account's dirty value: face / 100 times each bond's dirty price, summed |
+  > | `dv01` | the money lost for a one basis point rise in every yield: the positions' DV01s, summed |
+  > | `modified_duration`, `convexity` | each bond's figure at its own yield, weighted by its dirty value in the account |
+  > | `first_order` | the change in value for a rise of `shift` in every bond's yield, from duration alone |
+  > | `second_order` | the same, with convexity |
+  > | `repriced` | the same change found by repricing every bond at its own yield plus `shift` |
+  >
+  > Changes are in money, negative for a loss. `shift` may be negative. Do not change the tables you are given.
+  >
+  > C.L.
+
+  Use your Implement's functions and C7.1's engine. Print one line per family: what a one-point rise costs, in
+  its currency and as a share of the account.
+acceptance:
+  - "The Whitcombes' ladder: value about GBP 1,792,508, DV01 about GBP 467, a repriced one-point rise about GBP -45,923"
+  - "The Sinclair Trust: modified duration about 12.33; duration alone says GBP -109,044 and repricing GBP -99,926"
+  - "A one-point fall gains each family more than a one-point rise costs it"
+  - "An account of a single bond has that bond's duration"
+hints:
+  - "Which of the account figures simply add across bonds, and which are averages? What should each bond's figure be weighted by?"
+  - "`accounts.groupby(\"client_id\", sort=False)` keeps the families in file order. For each position: solve the yield (C7.1), call `risk_measures`, scale by face / 100. DV01s and value changes add; durations and convexities are value-weighted averages."
+  - "Loop over the families, and within each over its positions, accumulating the value, the DV01, value times modified duration, value times convexity, and the repriced change face / 100 x (dirty at y + shift minus dirty at y). Divide the weighted sums by the value; then apply the two estimates to the account's figures."
+  - |
+    ```
+    for each family:
+        value, dv01, wd, wc, repriced = 0
+        for each position:
+            y = yield from clean price
+            m = risk_measures(y, terms)
+            held = face / 100 * m.dirty
+            value += held;  dv01 += face / 100 * m.dv01
+            wd += held * m.modified;  wc += held * m.convexity
+            repriced += face / 100 * (dirty(y + shift) - m.dirty)
+        D, C = wd / value, wc / value
+        first = -D * shift * value;  second = (-D * shift + C * shift^2 / 2) * value
+    ```
+  - |
+    ```python
+    for client_id, holding in accounts.groupby("client_id", sort=False):
+        for position in holding.itertuples():
+            bond = terms.loc[position.bond_id]
+    ```
+debrief: >-
+  Every family now has its number in its own currency: GBP 46,000 for the Whitcombes, GBP 100,000 for the
+  Sinclair gilts on half the money, USD 215,000 for the Chen-Whitfields. For a one-point move the second-order
+  estimate is within a fraction of a per cent of repricing for every account, and duration alone overstates the
+  loss by up to ten per cent of the loss itself, most for the long accounts. The DV01 column is the one to
+  remember: it adds across holdings and across families in the same currency, so the firm's whole sterling bond
+  book has one.

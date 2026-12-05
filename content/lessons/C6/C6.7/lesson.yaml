@@ -1,0 +1,155 @@
+id: C6.7
+title: Concentration and liquidity risk
+npc: ingrid
+location: risk
+estimated_minutes: 90
+
+ticket:
+  subject: Sixty per cent in one name, and no quick way out
+  summary: >-
+    The Beaumont family founded Beaumont Hotels and keeps 60% of its wealth in it. The firm's standard risk report treats
+    the stake like any other holding, as if it could be sold tomorrow. Ingrid wants the concentration measured, the time
+    to get out counted, and the risk of a slow exit put into the numbers.
+  dialog:
+    - who: ingrid
+      text: "Nine holdings, the Beaumonts' adviser says. One of them is sixty per cent of the money."
+    - who: player
+      text: "And the report gives it a 1-day VaR like everything else."
+    - who: ingrid
+      text: "Which assumes the family could sell six and a half million shares at tomorrow's close. The desk says that is months of the market's volume."
+    - who: ingrid
+      text: "I want three numbers in the report: how concentrated they are, how long an orderly exit takes, and what the risk is over that time, costs included."
+    - who: ingrid
+      text: "C1.3's dealing rules, the C6 sheet's section 12. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: risk.concentration
+    prompt: "Four holdings. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      w = np.array([0.6, 0.2, 0.1, 0.1])
+      print(round(float(1 / np.sum(w ** 2)), 2))
+    answer: "2.38"
+    explain: >-
+      The Herfindahl index is 0.36 + 0.04 + 0.01 + 0.01 = 0.42, and its inverse, the effective number of holdings, is
+      2.38. Four names do the work of fewer than two and a half equal ones, because one holding dominates; equal weights
+      would give exactly 4.
+  - id: q2
+    type: numeric
+    concept: risk.liquidity_horizon
+    prompt: >-
+      A family holds 500,000 shares of a company that has traded 60,000 shares a day on average over the last 20 business
+      days. At the desk's cap of 20% of that volume a day, how many business days does the sale take?
+    answer: 42
+    tolerance: 0
+    explain: >-
+      The desk may sell 0.2 x 60,000 = 12,000 shares a day, and 500,000 / 12,000 = 41.7. A partial day is still a day, so
+      42 (C1.3's `math.ceil`). Rounding down to 41 leaves 8,000 shares unsold.
+  - id: q3
+    type: numeric
+    concept: risk.liquidity_horizon
+    prompt: >-
+      A holding's 1-day 99% VaR is USD 1,000,000. It is sold in three equal daily slices, so it is fully exposed on the
+      first day, two thirds on the second and one third on the third, with independent days. What is the 99% VaR of the
+      whole sale's market risk, in USD, to the nearest thousand?
+    answer: 1247000
+    tolerance: 1000
+    explain: >-
+      Variances add over independent days: 1 + (2/3)^2 + (1/3)^2 = 14/9 times the 1-day variance, so the VaR is
+      sqrt(14/9) = 1.247 times larger, about USD 1,247,000. The closed form sqrt((d + 1)(2d + 1) / (6d)) gives the same
+      for d = 3. Holding the whole position for three days would give sqrt(3) = 1.732: selling as you go cuts the exposure.
+  - id: q4
+    type: mcq
+    concept: fin.etf_mechanics
+    prompt: "Why does the firm treat the family's USD 80 million of MWEI as saleable in one day?"
+    options:
+      - "Because ETFs never fall in a crisis"
+      - "Because authorised participants can redeem units for the underlying shares, so a large sale is absorbed by the liquidity of the whole index basket, not only by the ETF's own trading on screen"
+      - "Because index funds have no bid-ask spread"
+      - "Because MWEI is smaller than the Beaumont Hotels stake"
+    answer: 1
+    explain: >-
+      Creation and redemption (C1.7) connect an ETF's price to its basket. A sale of an index ETF is, in effect, a sale of
+      a sliver of sixty shares, each well within its own volume. A narrow or illiquid ETF can still be slow, and in a
+      crisis its price can trade away from its NAV; the rule is a judgement the report should state.
+  - id: q5
+    type: mcq
+    concept: risk.single_stock
+    prompt: >-
+      Beaumont Hotels is 59.9% of the family's money and 86.9% of its 1-day risk, and only 45% of its variance moves with
+      the index. What does the last figure add?
+    options:
+      - "Nothing: only the weight matters"
+      - "That most of the stake's risk is the company's own, which no other holding diversifies and which the market does not pay for: the family carries an uncompensated risk the size of more than half its wealth"
+      - "That the share is safer than the index"
+      - "That the family should sell immediately, whatever the cost"
+    answer: 1
+    explain: >-
+      Systematic risk is rewarded on average; idiosyncratic risk is not (C4.4, C4.7). A founder may have good reasons to
+      keep the stake, control and conviction among them, but the report should make clear that the bet is large and
+      mostly specific. Whether to sell, and how fast, is a decision for the family; the numbers make the trade-off visible.
+  - id: q6
+    type: mcq
+    concept: fin.illiquidity
+    prompt: "The private equity fund reports a smooth NAV with a volatility of 6% a year. How should the liquidity report treat it?"
+    options:
+      - "As the safest holding, since its volatility is the lowest"
+      - "As not liquidatable before its term: it counts in the family's value but never in what can be sold, and its smooth NAV is an appraisal that understates its true volatility (C1.9), so a low figure there is a pricing artefact, not low risk"
+      - "As a one-day sale, like the ETFs"
+      - "It should be left out of the report"
+    answer: 1
+    explain: >-
+      An asset that cannot be sold is wealth, not liquidity. Its reported returns are smoothed estimates, so a volatility
+      computed from them would understate its risk; the honest report shows its value separately and does not mix it into
+      a VaR built on daily market prices.
+
+explore:
+  intro: |
+    **How long the Beaumonts would take to get out.** The playground values the family on 30 October 2026, counts the
+    days to sell each holding at the desk's participation cap, and compares the 1-day VaR with the liquidity-adjusted one.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/finance/fund_prices.csv, v1/environments/liquidity_crisis_prices.parquet,
+             lessons/C6/spreads.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `participation = 0.10`: a more cautious desk that takes only a tenth of each day's volume."
+      insight: >-
+        Beaumont Hotels now takes 231 days and the liquidity-adjusted VaR rises from USD 74.6 million to 103.1 million,
+        while the cost of the sale falls from 2.48 million to 1.78 million. Selling slowly trades impact for exposure:
+        cheaper per share, longer at risk. The right pace is a judgement about which risk the family would rather carry.
+    - id: e2
+      prompt: "Set `market = \"crisis\"`: the same holdings with the volumes and spreads of the liquidity crisis, 20 days to 29 January 2025."
+      insight: >-
+        Beaumont Hotels takes 200 days instead of 116 and Arden Motors 36 instead of 18; the liquidity-adjusted VaR rises
+        to USD 97.2 million and the cost to 2.84 million. Nothing about the holdings changed: only the market's appetite
+        for them. A liquidity figure measured in calm markets describes calm markets.
+    - id: e3
+      prompt: "Set `sell_bmh = 2_000_000`: a staged first sale of Beaumont Hotels into MWEI."
+      insight: >-
+        The HHI falls from 0.403 to 0.312 (3.2 effective holdings), the stake to 41.4% and its exit to 80 days, and the
+        liquidity-adjusted VaR from USD 74.6 million to 44.1 million, while the 1-day VaR barely moves (13.1 to 11.3
+        million). The first sale buys far more liquidity than it buys volatility.
+    - id: e4
+      prompt: "Back at the original settings, create `bmh_alone`: Beaumont Hotels' own market part of the liquidity-adjusted VaR by the one-holding closed form."
+      insight: >-
+        z x 0.01729 x USD 284.9 million x sqrt(117 x 233 / 696) = USD 71.7 million, almost all of the family's 72.2
+        million market part: the other holdings are small and quick to sell, so the founder's stake is the exit risk.
+
+capability:
+  id: liquidity_risk
+  name: Liquidity and concentration risk
+  description: >-
+    Concentration by holding, group and look-through, days to liquidate under the desk's rules, a liquidity profile, the
+    cost of an orderly sale and a liquidity-adjusted VaR, in calm markets and in a crisis.
+
+debrief:
+  - who: ingrid
+    text: "Sixty per cent of the money, eighty-seven per cent of the risk, five months to sell, and twice that in a crisis. The report finally says so."
+  - who: ingrid
+    text: "The family may keep the stake. That is their decision. It just will not be a decision made on a number that assumes they can sell it tomorrow."
+  - who: ingrid
+    text: "Next, the risks they did not choose at all: currencies, rates and credit."

@@ -1,0 +1,154 @@
+id: C5.7
+title: Transaction costs and turnover
+npc: naledi
+location: portfolio
+estimated_minutes: 105
+
+ticket:
+  subject: The new target, and what it costs to get there
+  summary: >-
+    The committee has a new target for the US equity sleeve. The Goldfarb Family Office's account is sitting on
+    USD 3.7 million of gains, and moving it all the way would cost USD 417,000 in tax and USD 31,000 in spreads, about a
+    year of the improvement. Naledi wants an optimiser that knows what trading costs and stops where it stops paying.
+  dialog:
+    - who: naledi
+      text: "The committee signed off the new US target. Goldfarb's account is first in the queue, and it looks nothing like the target."
+    - who: naledi
+      text: "Moving all the way means selling winners they bought in 2023. Four hundred thousand dollars of tax, plus the spreads."
+    - who: player
+      text: "And the improvement is worth about two and a half per cent a year. On a one-year view, the full move barely pays for itself."
+    - who: naledi
+      text: "So find the trades that do pay. Costs in the objective, the cheapest lots first, and the cap restored whatever it costs, because that is the mandate."
+    - who: naledi
+      text: "The lots, the target and the desk's cost table are on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fin.trading_costs
+    prompt: >-
+      A share's quoted spread is 12 basis points and the desk charges a 10 bp commission. What does selling USD 500,000 of
+      it cost, in USD, under the firm's cost model?
+    answer: 800
+    tolerance: 0.5
+    explain: >-
+      A trade pays half the spread against the mid (C1.3), 6 bp, plus the 10 bp commission: 16 bp of USD 500,000 is
+      USD 800. Charging the full spread would count a round trip, which is what buying and selling the same share costs,
+      not one sale. Market impact is left out: for a trade this size in a liquid share it is small, and C1.3's square-root
+      model says when it is not.
+  - id: q2
+    type: predict
+    concept: opt.tax_aware
+    prompt: "Selling 600 shares at 60 from three lots, the highest-cost lot first. What does this print? Type the output exactly."
+    code: |
+      lots = [(40.0, 1000), (55.0, 500), (70.0, 300)]   # (cost per share, shares)
+      price, to_sell, rate = 60.0, 600, 0.20
+      tax = 0.0
+      for cost, shares in sorted(lots, reverse=True):
+          sold = min(shares, to_sell)
+          tax += rate * max(0.0, price - cost) * sold
+          to_sell -= sold
+          if to_sell == 0:
+              break
+      print(tax)
+    answer: "300.0"
+    explain: >-
+      The 300 shares bought at 70 are sold at a loss, which under the firm's rule costs no tax; the next 300 come from the
+      lot at 55, a gain of 5 a share, taxed at 20%: 300. Selling the oldest lot first (cost 40) would have cost
+      0.2 x 20 x 600 = 2,400 for the same trade. Which lots a sale draws on is a decision, and it is worth eight times the
+      tax here.
+  - id: q3
+    type: mcq
+    concept: opt.cost_aware_objective
+    prompt: >-
+      The tracking utility is in per cent a year; spreads and tax are paid once. Why does the firm divide the one-off costs
+      by a horizon before subtracting them?
+    options:
+      - "To make the costs look smaller"
+      - "Because an annual benefit and a one-off cost are in different units: dividing by the number of years the new weights are expected to stay right compares the cost with the benefit it buys over that time. The horizon is a judgement, and the plan moves further as it lengthens"
+      - "Because tax is paid in instalments"
+      - "Because cvxpy requires it"
+    answer: 1
+    explain: >-
+      C5.1's utility is a certainty-equivalent return per year. A cost paid today is worth H years of a benefit that lasts H
+      years, so U - cost / H compares like with like. With H = 1 the Goldfarb plan stops at a turnover of 0.75; with H = 3
+      it goes to 1.0, paying more than twice the tax, because three years of a smaller tracking gap are worth more.
+  - id: q4
+    type: mcq
+    concept: opt.turnover_constraint
+    prompt: >-
+      Three of the Goldfarbs' holdings are above the 10% cap by 8.6 points in all. The committee proposes a turnover
+      limit of 0.10 for every rebalance. What happens?
+    options:
+      - "The optimiser restores the cap more slowly"
+      - "No plan exists: selling 8.6 points and buying 8.6 points elsewhere is a turnover of 0.17 at least, so a limit of 0.10 and the cap cannot both hold. A turnover limit is a constraint like any other and can conflict with the mandate; the optimiser should say so rather than break one quietly"
+      - "The optimiser ignores the limit"
+      - "The cap no longer applies"
+    answer: 1
+    explain: >-
+      Turnover counts both sides: what is sold must be bought back somewhere to stay fully invested. The least turnover
+      that restores the cap is twice the excess, 0.171. Below that the problem is infeasible (C5.4), and the honest answer
+      names the conflict.
+  - id: q5
+    type: mcq
+    concept: fin.bid_ask_spread
+    prompt: "In the liquidity crisis, spreads on the US shares are four to five times wider. What does that do to a cost-aware plan?"
+    options:
+      - "Nothing: costs do not affect the optimal weights"
+      - "It widens the band within which no trade is worth making: a holding is traded only when the gain at the margin exceeds its one-way cost, so dearer trading means fewer and smaller trades. For the Goldfarbs the plan barely shrinks, because next to a 20% tax on gains even quadrupled spreads are small"
+      - "The optimiser sells everything to avoid the crisis"
+      - "Costs become infinite"
+    answer: 1
+    explain: >-
+      With proportional costs, the optimality condition gives each holding a no-trade zone of width set by its cost.
+      Wider spreads widen the zone. Here crisis spreads raise the trading bill from USD 17,600 to USD 33,600 and cut the
+      turnover only from 0.745 to 0.727: tax, not spread, is what holds this family back.
+
+explore:
+  intro: |
+    **The Goldfarbs' plan.** The playground solves the firm's rebalancing problem for the Goldfarb Family Office's
+    account: the tracking utility against the committee's target, less spreads, commission and tax divided by the
+    `horizon`, with the 10% cap and any `max_turnover`. It prints the turnover, the tracking utility before and after,
+    the tax and the trading costs in USD, and the trades.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `tax_rate = 0` and run."
+      insight: >-
+        A tax-blind plan goes almost all the way (turnover 1.25, tracking 0.00%), selling large slices of ALD, BMH and LDR,
+        whose 2023 lots carry big gains. The tax-aware plan keeps most of those holdings and still closes 80% of the gap;
+        it sells TMH, whose lots stand at a loss and cost no tax, outright.
+    - id: e2
+      prompt: "Back to `tax_rate = 0.20`; set `horizon = 3`."
+      insight: >-
+        Turnover rises from 0.75 to 1.00 and the tax from USD 82,000 to 175,000, because three years of a smaller tracking
+        gap are set against the same one-off bill. The horizon is the committee's view of how long the target will stay
+        right; it should be chosen before the answer is seen.
+    - id: e3
+      prompt: "Set `horizon = 1` and `max_turnover = 0.1`."
+      insight: >-
+        Infeasible. Restoring the 10% cap alone needs a turnover of 0.17 (sell the excess, buy the same amount elsewhere),
+        so a 0.10 limit and the mandate cannot both hold.
+    - id: e4
+      prompt: "Set `max_turnover = None` and `crisis = True`."
+      insight: >-
+        Spreads four to five times wider raise the trading bill from USD 17,600 to USD 33,600, yet turnover falls only from
+        0.745 to 0.727. Next to a 20% tax on gains, even crisis spreads are a small cost for this family.
+
+capability:
+  id: cost_tax_aware_optimiser
+  name: Cost- and tax-aware optimiser
+  description: >-
+    Rebalancing plans that trade only where the gain pays for the spread, commission and tax: costs in the objective
+    over a stated horizon, turnover limits, lot-level capital gains with the cheapest lots sold first, and liquidity
+    limits that say when a mandate cannot be restored in a day.
+
+debrief:
+  - who: naledi
+    text: "Eighty per cent of the way for a fifth of the tax. That is a sentence the Goldfarbs will understand."
+  - who: naledi
+    text: "And the loss lots in TMH went first. Nobody on the desk would have spotted that by hand across twenty-nine lots."
+  - who: naledi
+    text: "Next: when to do this at all. Advisers rebalance when they remember. I want a policy."

@@ -1,0 +1,71 @@
+id: C4.2.apply
+title: The Marchetti report, in euros
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [port.portfolio_return, port.contribution, port.weight_drift]
+revisits: [fin.fx_return, se.unit_tests, fin.portfolio_weights]
+datasets: [v1/finance/fund_prices.csv, v1/market/fx_rates.csv]
+brief: |
+  The Marchetti Family Office reports in euros, and every fund in the balanced model is priced in dollars. Naledi
+  wants the euro figures rebuilt from the data, and two tests that would have stopped the report's two likeliest
+  mistakes before a client saw them.
+
+  `fund_prices.csv` has a `nav` per fund per date, in dollars. `fx_rates.csv` has `date`, `currency` (EUR, GBP, ZAR)
+  and `usd_per_unit`, the dollars one unit of that currency buys; the dollar itself is not listed, and is always 1.
+
+  > **`base_returns(nav, fx_rates, base)`**: `nav` is a DataFrame of dollar NAVs, one column per fund, indexed by date;
+  > `fx_rates` is `fx_rates.csv` as read, with `date` parsed; `base` is `"USD"`, `"EUR"`, `"GBP"` or `"ZAR"`. Return a
+  > DataFrame of each fund's daily simple return in the base currency, from the second date on: its dollar return
+  > compounded with the change in the base-currency price of one dollar between the same two dates.
+  >
+  > **`month_ends(dates)`**: the last date of each calendar month that appears in `dates` (a DatetimeIndex), as a list.
+  >
+  > **`portfolio_returns`** and **`contributions`**: as in the last challenge (bring yours).
+  >
+  > **Two tests.** `test_contributions_add_up()` checks, on a small example you build, that the contributions add up
+  > to the compound portfolio return. `test_flat_fund_earns_the_currency()` checks that a fund whose dollar NAV does
+  > not move returns, for a euro investor, exactly the dollar's move against the euro. Build their data inside the
+  > tests; they must pass on correct code.
+  >
+  > Do not change the tables you are given. N.D.
+
+  Finally, the balanced model (MWEI 0.55, SGBE 0.35, KGLD 0.10) for a euro client over the last year, returns dated
+  2025-10-31 to 2026-10-30, rebalanced at each month end: store its return for the year in `balanced_eur` and its
+  contributions in `balanced_contributions`, and print both.
+acceptance:
+  - "`balanced_eur` is about 0.0608 and the contributions add up to it, with SGBE about 0.0474"
+  - "In dollars, `base_returns` gives the funds' own returns; in euros, sterling and rand it adds each currency's move against the dollar"
+  - "Your tests pass on correct code, and fail on code that sums daily contributions or uses the rate the wrong way up"
+  - "Neither table is changed"
+hints:
+  - "A euro investor's return on a dollar fund has two parts that compound. What is the euro price of one dollar on a given day, in terms of `usd_per_unit`, and how does it move?"
+  - "Pivot `fx_rates` to one column per currency and add a `USD` column of 1.0. The base-currency price of a dollar is `1 / fx[base]`. Multiply each fund's growth factor `1 + r` by that price's growth factor on the same date, then subtract one. A test is a function that builds data and `assert`s; compare floats with a tolerance."
+  - "`price = 1 / fx[base]`; `factor = price / price.shift(1)` aligned to the NAV dates; `returns = (1 + nav.pct_change()).mul(factor, axis=0) - 1`, without the first row. Month ends: group the dates by year and month and take each group's maximum. For the flat-fund test, give one fund a constant NAV and check its euro return equals the change in 1 / usd_per_unit."
+  - |
+    ```
+    base_returns(nav, fx_rates, base):
+        fx = pivot fx_rates (date x currency) ; fx["USD"] = 1
+        price_of_dollar = 1 / fx[base], on the NAV dates
+        factor = price_of_dollar today / yesterday
+        return (1 + dollar returns) * factor - 1, from the second date
+
+    test_contributions_add_up():
+        returns = small DataFrame ; targets ; rebalance dates
+        assert abs(sum of contributions - (product of (1 + portfolio returns) - 1)) < 1e-12
+    ```
+  - |
+    ```python
+    def test_flat_fund_earns_the_currency():
+        dates = pd.to_datetime(["2026-01-05", "2026-01-06"])
+        nav = pd.DataFrame({"FLAT": [10.0, 10.0]}, index=dates)
+        fx = pd.DataFrame({"date": dates, "currency": "EUR", "usd_per_unit": [1.10, 1.00]})
+        got = base_returns(nav, fx, "EUR")
+        assert abs(got["FLAT"].iloc[0] - (1.10 / 1.00 - 1)) < 1e-12
+    ```
+debrief: >-
+  6.08% in euros, with SGBE contributing 4.74 points, MWEI 0.58 and KGLD 0.76, and the contributions now add up to the
+  last decimal. Your two tests are the cheapest risk control the firm has: one fails if anyone ever sums daily
+  contributions again, the other if anyone uses `usd_per_unit` the wrong way up, which would have turned the
+  Marchettis' gain on the dollar into a loss. Both mistakes produce perfectly plausible numbers, which is exactly why
+  they need a test rather than a glance.

@@ -1,0 +1,61 @@
+id: C8.2.implement
+title: The founder data, as the firm knew it
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [qr.look_ahead_bias, qr.point_in_time_universe]
+revisits: [sql.point_in_time, ds.pandas_merge]
+datasets: [v1/research/founders.csv, lessons/C8/research_panel.parquet]
+brief: |
+  Your workspace has `research_panel.parquet` (one row per company and formation month end, May 2021 to September
+  2026, every company listed that day including those that later delisted: `date`, `company_id`, `ticker`, `sector`,
+  `mcap`, `bm`, `roe`, `mom`, `next_return`, `survivor`) and `founders.csv` (read it with
+  `parse_dates=["effective_on", "published_on"]`). Tobias's specification:
+
+  > **`founder_state(panel, founders, dated_by="published_on")`**: `panel` has at least the columns `date` and
+  > `company_id`, any index, in any order. Return a **copy** of `panel`, with the **same index and row order** and every
+  > column it had, plus `founder_ceo` and `founder_stake`: each company's founder row in force on the row's `date`.
+  >
+  > - Point in time (`dated_by="published_on"`): among the company's founder rows with `published_on` on or before
+  >   `date`, the one with the latest `effective_on` (two rows published on the same day: the later `effective_on`).
+  > - Year-end dating (`dated_by="effective_on"`, to reproduce the trap): among its rows with `effective_on` on or
+  >   before `date`, the one with the latest `effective_on`, published or not.
+  > - A company with no qualifying row gets NaN in both columns: unknown, not zero.
+  >
+  > The founder rows may arrive in any order. Do not change anything you are given. T.H.
+
+  **Speed matters.** The checks call your function about ten times on the full panel: use one as-of join
+  (`pd.merge_asof`) or a loop over the 65 dates with whole-table operations, not a loop over companies.
+
+  Then print, for 28 June 2024 and point in time, the share of companies that are founder-led and the number of family
+  companies (a stake above zero); and the number of panel rows whose two columns differ between the two datings.
+acceptance:
+  - "On 28 June 2024 about 17.8% of companies are founder-led and 730 have a family stake"
+  - "The two datings disagree on 8,684 of the 121,902 company-months"
+  - "A step down published on the same day as a year-end stake: the later state wins"
+  - "The look-ahead auditor finds no date whose founder data changes when later rows are added"
+hints:
+  - "Two questions for every row: which founder rows existed by that date, and among those, which describes the latest state? Which column answers the first question in each dating?"
+  - "`pd.merge_asof(left, right, left_on=\"date\", right_on=key, by=\"company_id\")` takes, for each left row, the last right row with key at or before the date. Both sides must be sorted by their keys; sort the right side by the key and then `effective_on` so that same-day rows end in the right order."
+  - "Number the panel's rows in a new column (0, 1, 2, ...) before sorting it by `date`; after the join, sort back by that column, drop it and give the result the panel's own index. Join only the columns you need from the founders, and drop the key column afterwards so that the panel's own columns are unchanged."
+  - |
+    ```
+    founder_state(panel, founders, dated_by):
+        left = panel with a row-number column, sorted by date
+        right = founders' company_id, dated_by column, effective_on, founder_ceo, founder_stake,
+                sorted by (dated_by column, effective_on)
+        joined = as-of join of left on right: date against the dated_by column, by company_id
+        restore the original order and index; keep panel's columns + founder_ceo + founder_stake
+    ```
+  - |
+    ```python
+    left = panel.reset_index(drop=True).assign(row=range(len(panel))).sort_values("date", kind="stable")
+    right = founders.sort_values([dated_by, "effective_on"])[["company_id", dated_by, "founder_ceo", "founder_stake"]]
+    joined = pd.merge_asof(left, right, left_on="date", right_on=dated_by, by="company_id")
+    ```
+debrief: >-
+  The founder data now arrives in the research panel on the day the firm could read it. On 28 June 2024, 17.8% of
+  the 1,879 companies are founder-led and 730 have a family stake. Year-end dating changes 8,684 company-months: every
+  January to March, when it uses a stake two to four months before the annual report publishes it, and every month
+  between a founder's departure and its disclosure. Your join survived the auditor, which cut the founder rows at
+  probe dates and found nothing that moved. Next, the measurement: how much of Tobias's result each trap produced.

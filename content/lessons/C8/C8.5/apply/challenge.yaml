@@ -1,0 +1,74 @@
+id: C8.5.apply
+title: Two hedges for the Thursby family
+type: research
+brief_mode: open
+npc: naledi
+concepts: [qr.stationarity_intro, qr.rolling_estimation]
+revisits: [ds.pandas_rolling, qr.look_ahead_bias, port.log_returns]
+datasets: [v1/finance/commodities.csv]
+brief: |
+  The Thursby family holds two large positions, and Naledi Dube is weighing a hedge for each. Selworth Holdings
+  (SELW) owns most of Brackley Engineering (BRKL), so selling Brackley shares could hedge Selworth. Pellbrook Mining
+  (PLBK) digs gold, so selling gold could hedge Pellbrook. Dev proposed hedge ratios from regressions of one price on
+  the other, and a chart of a rolling hedge ratio drawn with a centred window. Naledi's note:
+
+  > I want the firm's own tools, built so that I can use them on any pair. How you build them is up to you; this is
+  > what they must do.
+  >
+  > **`engle_granger(y, x)`**: two Series of positive prices indexed by date, which may cover different dates. On the
+  > dates both have, in date order: regress $\ln y$ on $\ln x$ with an intercept by OLS, then fit
+  > $\Delta \hat u_t = \gamma\, \hat u_{t-1} + e_t$ to the residuals $\hat u$ **without** an intercept. Return a dict:
+  > `"slope"` and `"intercept"` (of the first regression), `"t"` (the classical t-statistic of $\hat\gamma$, with
+  > residual variance RSS / (m - 1), m the number of residual changes) and `"cointegrated"` (True when that t is below
+  > -3.34, the 5% Engle-Granger critical value). Raise `ValueError` with fewer than 30 common dates.
+  >
+  > **`rolling_hedge_ratio(y, x, window)`**: on the dates both have, in date order, each series' daily log return
+  > (the change in its log price from one common date to the next). Return a Series indexed by date: for each date from
+  > the `window`-th return on, the OLS slope, with an intercept, of y's log returns on x's over the `window` returns
+  > ending on that date. Its value on a date may use only prices up to that date; its length is the number of returns
+  > minus `window` plus one.
+  >
+  > Neither function may change what it is given. N.D.
+
+  `pairs.csv` has daily closes of SELW, BRKL (GBP) and PLBK (USD); gold is in `commodities.csv` (`commodity` "gold",
+  `price_usd`). Print, for Selworth on Brackley and for Pellbrook on gold, the levels slope, the Engle-Granger t and
+  verdict, and the latest 126-day hedge ratio with its range.
+acceptance:
+  - "Selworth on Brackley: Engle-Granger t about -5.20, cointegrated; Pellbrook on gold: about -1.19, not cointegrated"
+  - "Pellbrook's 126-day hedge ratio on gold ranges from about 1.06 to 1.65 and ends near 1.09, while the levels slope is 0.95"
+  - "The rolling hedge ratio never uses a later price, and follows a hedge ratio that changes partway through"
+  - "Both functions match on the common dates of series that start and end on different days"
+hints:
+  - "The two pairs need different questions. For one, the gap between the prices wanders and comes back; for the other, only the daily moves are linked. Which regression answers which question, and how would you know which kind of pair you have?"
+  - "Engle-Granger is two regressions: levels with an intercept, then the change of the residual on its previous value with no intercept. A hedge ratio for daily moves comes from returns, and a trailing window is pandas' `rolling(window)`: the slope of y on x over a window is their covariance over the variance of x, and the two ratios use the same window."
+  - "Align first: `pd.concat([y, x], axis=1, join=\"inner\").dropna().sort_index()`, then take logs. For the Dickey-Fuller step without a constant, gamma is `sum(u_lag * du) / sum(u_lag**2)` and its standard error is the square root of RSS / (m - 1) / sum(u_lag**2). For the rolling ratio, `ry.rolling(window).cov(rx) / rx.rolling(window).var()`, then drop the first `window - 1` rows."
+  - |
+    ```
+    engle_granger(y, x):
+        ly, lx = log prices on the common dates, in date order;  fewer than 30: raise ValueError
+        intercept, slope = least squares of ly on [1, lx];  u = ly - intercept - slope lx
+        du = changes of u;  lag = u without its last value
+        gamma = sum(lag du) / sum(lag^2);  resid = du - gamma lag
+        se = sqrt(sum(resid^2) / (m - 1) / sum(lag^2));  t = gamma / se
+
+    rolling_hedge_ratio(y, x, window):
+        ry, rx = differences of the aligned log prices (first row dropped)
+        ratio = rolling covariance of ry and rx / rolling variance of rx, over window rows
+        return ratio from its window-th row on
+    ```
+  - |
+    ```python
+    def rolling_hedge_ratio(y, x, window):
+        both = pd.concat([y, x], axis=1, join="inner").dropna().sort_index()
+        returns = np.log(both).diff().iloc[1:]
+        ry, rx = returns.iloc[:, 0], returns.iloc[:, 1]
+        ...
+    ```
+debrief: >-
+  The two pairs needed different tools. Selworth and Brackley are cointegrated (Engle-Granger t of -5.20): the
+  holding company's discount wanders and comes back, so a levels relationship exists and the levels slope, 0.93, means
+  something. Pellbrook and gold are not (t of -1.19): Pellbrook's own news accumulates, so its levels slope, 0.95, is
+  an accident of the sample, and the hedge ratio for daily moves is the returns slope, which has wandered between
+  1.06 and 1.65 and stood at 1.09 at the end. Your rolling ratio passed the look-ahead audit: every value uses only
+  prices up to its date, which Dev's centred chart did not. Hedge ratios move; Naledi will review them, not set them
+  once.

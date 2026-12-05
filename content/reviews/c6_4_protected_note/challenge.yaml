@@ -1,0 +1,28 @@
+id: R.c6_4_protected_note
+title: A capital-protected note in the scenarios
+type: review
+brief_mode: specified
+npc: dev
+concepts: [risk.monte_carlo_var]
+brief: |
+  A client of Camille's holds a capital-protected note on the universe index, maturing in a month. Dev already has
+  100,000 simulated 1-month index returns from the risk system; he needs the note's VaR from them.
+
+  > **`protected_note_var(index_returns, notional, price, confidence)`**: `index_returns` is a NumPy array of simulated
+  > 1-month index returns. At maturity the note pays, per unit of notional, 0.95 (95% capital protection) plus 1.5 times
+  > the index return when that return is positive, capped at a payoff of 1.20 in all. Return the note's VaR in money as
+  > a positive number: minus the `1 - confidence` quantile (numpy's default interpolation) of the P&L,
+  > `notional * (payoff - price)`, where `price` is today's value per unit of notional.
+acceptance:
+  - "A return of +10% pays 1.10; +20% or more pays 1.20; any fall pays 0.95"
+  - "The VaR can never exceed notional x (price - 0.95)"
+hints:
+  - "Write the payoff for one return first: what is it for a fall, for a small rise, and for a large rise? The VaR then reads a quantile of P&L, exactly as for any simulated portfolio."
+  - "payoff = min(0.95 + 1.5 x max(R, 0), 1.20), elementwise with np.maximum and np.minimum. P&L = notional x (payoff - price); VaR = -np.quantile(pnl, 1 - confidence)."
+  - "`payoff = np.minimum(0.95 + 1.5 * np.maximum(index_returns, 0.0), 1.20)` then `return float(-np.quantile(notional * (payoff - price), 1 - confidence))`."
+debrief: >-
+  Whatever the index does, the note cannot lose more than its price above the protection: with a price of 0.99, at most
+  4% of notional. At 95% the VaR sits right at that floor, because far more than one month in twenty is a falling
+  month. A linear treatment, the note as index exposure, would report a VaR nearly twice as large and wrong in kind:
+  the payoff, not the index's volatility, sets the tail. The cap, meanwhile, is a risk no VaR shows: the upside the
+  client gives away in a strong month.

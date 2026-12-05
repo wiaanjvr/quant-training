@@ -1,0 +1,90 @@
+id: C5.3.master
+title: "Assessment: risk budgets, on ordinary days and bad ones"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [opt.risk_parity, opt.risk_contributions, opt.equal_weight]
+revisits: [port.portfolio_variance, opt.input_sensitivity, calc.constrained_solvers, port.diversification]
+datasets: [v1/finance/fund_prices.csv, v1/market/regimes.csv]
+brief: |
+  The committee likes equal risk but wants a say in the split: half the risk from equities, three-tenths from
+  Treasuries and a fifth from gold. Ingrid also wants to know what the risk split becomes on bad days. Base currency
+  USD; MWEI, SGBE and KGLD; covariance 252 times the sample covariance of daily NAV returns in `fund_prices.csv`. The
+  **stress days** are C4.3's: the returns dated on days `regimes.csv` labels `bear` or `high_volatility`, taken together.
+  Her note:
+
+  > **`risk_budget_weights(cov, budgets)`**: `cov` an annualised covariance DataFrame, `budgets` a Series of target
+  > risk shares labelled by asset (any order), every one positive and summing to one (to within 1e-9); otherwise raise
+  > `ValueError`. Return the long-only, fully invested weights whose risk shares equal the budgets to within 1e-6, a
+  > Series indexed like `cov`. Change nothing you are given.
+  >
+  > Then `FINDINGS`:
+  > - `"budget_mwei"`: MWEI's weight for the committee's 50/30/20 budget, on the whole three years;
+  > - `"erc_equity_stress"`: the equal-risk (one third each) weights estimated on the whole three years, and MWEI's
+  >   risk share when those weights are measured on the stress days' covariance;
+  > - `"stress_erc_mwei"`: MWEI's weight in the equal-risk portfolio estimated on the stress days alone;
+  > - `"sixty_forty_stress_vol"`: the 60/40's volatility (60% MWEI, 40% SGBE) on the stress days' covariance;
+  > - `"advice"`: two or three sentences for the committee, including what risk budgets do not control.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Risk budgets are met to 1e-6 on any positive-definite covariance, any number of assets, budgets in any order; invalid budgets raise ValueError"
+  - "The 50/30/20 budget holds about 21.5% MWEI"
+  - "Equal risk on ordinary data is about 51% equity risk on stress days; estimated on stress days alone it holds about 16.9% MWEI; the 60/40's stress volatility is about 15.4%"
+hints:
+  - "Equal risk contribution is the special case of equal budgets. Which convex problem from the Understand tab has a gradient that is zero exactly when y_i (Sigma y)_i equals a target, and what does that target become with budgets?"
+  - "Minimise 1/2 y'Sy - sum(b_i log y_i) over y > 0 and set w = y / sum(y): at the optimum y_i (S y)_i = b_i, so the shares are the budgets. Newton's method with the Hessian S + diag(b / y^2), or `scipy.optimize.minimize` with tight tolerances, both work. Align the budgets to cov's labels before solving."
+  - "Stress days: `regimes.reindex(returns.index).isin([\"bear\", \"high_volatility\"])` selects the rows; their covariance times 252 is the stress covariance. A risk share measured on stress days uses the same weights with the other matrix: w_i (S_stress w)_i / (w' S_stress w)."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.risk_parity
+    prompt: >-
+      Equal risk estimated on three years becomes 51% equity risk on the stress days. A trustee asks whether the risk
+      parity portfolio has therefore failed.
+    options:
+      - "Yes: risk parity does not work"
+      - "No: it did what it was built to do on the covariance it was given, an average over three years. Equity volatility rose far more than bond volatility on bad days, so the same weights carried more equity risk then. Risk budgets are only as good as the covariance behind them, and an average year is not a bad year"
+      - "No: the stress days are too few to matter"
+      - "Yes: the correlation between equities and bonds turned positive"
+    answer: 1
+    explain: >-
+      On these data the bond hedge held (the stress-day correlation was about -0.50); what changed was the size of equity
+      risk. A risk budget fixes shares of risk under one covariance matrix; it cannot fix them under all of them.
+  - id: u2
+    type: mcq
+    concept: opt.risk_contributions
+    prompt: "What does the 50/30/20 risk budget control, and what does it not?"
+    options:
+      - "It controls returns: half of the return will come from equities"
+      - "It controls each asset's share of the portfolio's volatility under the estimated covariance; it does not control the level of volatility, the returns, or the shares under a different covariance, such as a bad year's"
+      - "It guarantees that no asset loses more than its budget"
+      - "It controls the capital weights directly"
+    answer: 1
+    explain: >-
+      A risk budget is a statement about how one volatility number divides, measured with one matrix. Expected returns
+      play no part, the total risk is whatever the weights produce, and the split moves with the matrix.
+  - id: u3
+    type: mcq
+    concept: opt.equal_weight
+    prompt: >-
+      Estimated on stress days alone, equal risk holds 16.9% MWEI and 22.9% gold, against 19.0% and 15.6% on the whole
+      period. Should the committee switch to the stress-day weights?
+    options:
+      - "Yes: they are safer"
+      - "Not on this evidence: 163 stress days give a noisier covariance than 782 ordinary ones, the next bad period need not look like these, and holding stress weights all the time costs whatever the calm years pay. The difference is a reason to report risk shares under both matrices, not to replace one estimate with another"
+      - "Yes, because gold is a better hedge"
+      - "No, because stress days never recur"
+    answer: 1
+    explain: >-
+      Stress estimates are useful as a second view of the same portfolio. Optimising on them alone trades one estimation
+      problem for a worse one, with a fifth of the data.
+debrief: >-
+  Your risk budgets held on problems with hedging assets, many assets and budgets in any order, checked by the shares
+  themselves. The committee's 50/30/20 means 21% equities, 66% Treasuries and 12% gold. The stress test is the part to
+  keep: equal risk on three years of data is half equity risk on the 163 bad days, because equity volatility rose far
+  more than bond volatility, and the 60/40's volatility rose from 9.3% to 15.4%. A risk budget is exact under the matrix
+  it was given and only approximate under any other; report both.

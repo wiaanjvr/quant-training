@@ -1,0 +1,52 @@
+id: C4.P2.part1
+title: "Part 1: The factor library"
+type: data
+brief_mode: open
+npc: tobias
+xp: 50
+datasets: [v1/screening/screening.db]
+limits: {run_s: 20, check_s: 30, cpu_s: 200, wall_s: 240}
+concepts: [port.factor_models, port.fama_french, port.momentum_factor, port.quality_factor, port.low_vol_factor]
+revisits: [se.reproducibility, port.long_short_factors]
+brief: |
+  The analysis rests on factors the firm can rebuild at any time from its own data, and get the same numbers. Your
+  workspace has `screening.db`, `screening.py` (`load()`, `month_ends()`), the reviewed `pit.py` (`monthly_returns`,
+  `market_cap`, `book_to_market`, `six_portfolios`, `momentum`, `volatility`, `profitability`), the bills file and the
+  firm's factor file. Tobias's specification:
+
+  > **`factor_library(closes, filings, companies, fx, bills)`**: the first four as `load()` returns them; `bills` is
+  > `usd_bills_monthly.csv` as read with `date` parsed. Return a DataFrame with exactly the columns `MKT_RF`, `SMB`,
+  > `HML`, `MOM`, `QUAL`, `LOWVOL` and `RF`, one row per month earned, from the first month in which `MKT_RF`, `SMB`
+  > and `HML` all have values to the last month in the data, built as the definitions sheet (section 10) fixes:
+  >
+  > - `RF` for the month ending $t_k$ is the 3M yield at the previous month end $t_{k-1}$ divided by 12;
+  > - `MKT_RF` is the market-cap-weighted return of every company with a market cap at formation, minus `RF`;
+  > - `SMB` and `HML` from the 2x3 sort on book-to-market; `MOM`, `QUAL` and `LOWVOL` from the 2x3 sorts on momentum,
+  >   profitability and volatility, `LOWVOL` long the low end;
+  > - NaN where a factor cannot yet be formed.
+  >
+  > It must reproduce `factors_monthly.csv`, on these files and on any others laid out the same way. Nothing you are
+  > given may change. T.H.
+
+  **Speed matters.** The checks call your functions about ten times on the full database, so each call should take a
+  second or two. Work one month end at a time with whole-table pandas operations (`sort_values`, `drop_duplicates`,
+  `groupby` aggregations); a Python function applied to each company with `groupby(...).apply` takes minutes.
+
+  How you assemble it is up to you. This part is an independent assessment: three hint levels, hidden cases, no
+  solution to reveal.
+acceptance:
+  - "66 months from 31 May 2021; every column agrees with `factors_monthly.csv` to 1e-9"
+  - "`RF` uses the yield at the previous month end; `MKT_RF` subtracts it"
+  - "No month changes when later prices, filings or bills are added"
+hints:
+  - "Five of the seven columns are one call to `six_portfolios` and one difference each. What is left is the market and the risk-free rate: which month end's yield pays for which month, and over which companies is the market weighted?"
+  - "`six_portfolios(signal, caps, returns)` with `signal` = `book_to_market(...)`, `momentum(closes.loc[ends])`, `profitability(...)` and `volatility(returns).reindex(ends)`. The bills' yields shifted down one row and divided by 12 give each month's `RF`, dated by the month end it pays for. The market return for the month ending `earned` weights `returns.loc[earned]` by `caps.loc[formation]`."
+  - |
+    ```
+    returns, caps = monthly_returns(closes), market_cap(closes, filings);  ends = caps.index
+    for each signal: six = six_portfolios(signal, caps, returns)
+    SMB = mean(SL, SM, SH) - mean(BL, BM, BH) of the book-to-market six;  others = half (SH + BH) - half (SL + BL)
+    LOWVOL = minus that, for volatility
+    RF = bills' yield_3m shifted by one month end, / 12;  MKT_RF = cap-weighted next-month return - RF
+    keep the rows from the first month with MKT_RF, SMB and HML
+    ```

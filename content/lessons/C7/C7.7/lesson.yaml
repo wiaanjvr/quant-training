@@ -1,0 +1,154 @@
+id: C7.7
+title: "Black-Scholes"
+npc: eleanor
+location: markets
+estimated_minutes: 95
+
+ticket:
+  subject: What should each leg cost?
+  summary: >-
+    The bank prices Isobel Penrose's collar as one line: zero premium. Eleanor wants an independent value for the 32 put
+    she buys and the 48 call she sells, from a model the firm can defend, checked three ways.
+  dialog:
+    - who: eleanor
+      text: "The bank's own prices say Isobel gives away a million euros on this collar. I would like to know what our prices say."
+    - who: player
+      text: "That needs a model. Black-Scholes, with Halcyon's own volatility."
+    - who: eleanor
+      text: "A model with a famous name is still a model. What does it assume, and what happens to the answer when the assumption is wrong?"
+    - who: player
+      text: "I will price each leg three ways, by the formula, a tree and simulation, and show the answer at other volatilities."
+    - who: eleanor
+      text: "Good. And if you simulate, tell me how far the simulation itself can be trusted. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: deriv.risk_neutral
+    prompt: >-
+      A share at 100 will be at 120 or 80 in a year; a deposit grows by 1.02 over the year. What is a one-year call struck
+      at 100 worth today? Give two decimal places.
+    answer: 10.78
+    tolerance: 0.005
+    explain: >-
+      Replicate it: half a share pays 60 or 40, and borrowing 40 / 1.02 = 39.22 owes 40 in both states, so the pair pays
+      20 or 0, exactly the call. It costs 50 - 39.22 = 10.78. Equivalently, with p = (1.02 - 0.8) / (1.2 - 0.8) = 0.55,
+      C = 0.55 x 20 / 1.02. No probability of the share rising was needed.
+  - id: q2
+    type: predict
+    concept: prob.monte_carlo_error
+    prompt: "The standard error of a simulated price for three numbers of paths, relative to the first. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      se = 7.46 / np.sqrt(np.array([10_000, 40_000, 160_000]))
+      print((se / se[0]).round(2).tolist())
+    answer: "[1.0, 0.5, 0.25]"
+    explain: >-
+      The standard error of a mean is the payoff's standard deviation over the square root of the number of paths (B3.8).
+      Four times as many paths halve it; sixteen times quarter it. A simulated option price earns one more correct decimal
+      place for a hundred times the work.
+  - id: q3
+    type: mcq
+    concept: deriv.black_scholes
+    prompt: "Halcyon's shares have risen 240% since June 2024. Why does that expected return not appear in the Black-Scholes price of a call?"
+    options:
+      - "Because Black-Scholes assumes the share will not rise"
+      - "Because the option can be replicated by trading the share and a deposit; the cost of replicating it depends on the volatility, not on where the share is expected to go, so the price uses the riskless rate in place of anyone's expected return"
+      - "Because the formula was simplified for convenience"
+      - "Because expected returns are always zero"
+    answer: 1
+    explain: >-
+      A trader who sells the call and holds delta shares is indifferent to the drift: the hedge removes it. What she cannot
+      remove is the cost of rebalancing as the share moves, and that depends on volatility. That is why volatility is the
+      one input everyone argues about.
+  - id: q4
+    type: mcq
+    concept: deriv.risk_neutral
+    prompt: "At 48.60% volatility, N(-d2) for Isobel's 32 put is 0.507. What does that number mean?"
+    options:
+      - "There is a 50.7% chance Halcyon will be below 32 in August 2028"
+      - "It is the probability of finishing below 32 under the risk-neutral weights that price every asset consistently; it ignores the share's real expected return and any risk premium, so it is a price, not a forecast"
+      - "It is the probability the bank defaults"
+      - "It is the put's delta"
+    answer: 1
+    explain: >-
+      Risk-neutral probabilities are what prices imply when every asset is assumed to earn the riskless rate. A share with
+      a positive expected return has a lower real-world chance of falling below 32. The number is still useful: under a
+      48.60% volatility, the lognormal's median after two years is 31.6, below the floor.
+  - id: q5
+    type: mcq
+    concept: deriv.monte_carlo_pricing
+    prompt: >-
+      A simulation with 100,000 paths prices the 32 put at 5.869 with a standard error of 0.024; the formula gives 5.859.
+      What should you conclude?
+    options:
+      - "The formula is wrong by 0.010"
+      - "Nothing is wrong: the two differ by under half a standard error, which is sampling noise; the check would fail only if they differed by several standard errors"
+      - "The simulation needs a different seed"
+      - "Simulation is less accurate than a tree, so it should be discarded"
+    answer: 1
+    explain: >-
+      A Monte Carlo price is an estimate with a standard error (B3.8). Agreement means within a few standard errors, not to
+      the cent. A gap of four or more would point at a mistake in the drift, the discounting or the payoff.
+  - id: q6
+    type: mcq
+    concept: deriv.black_scholes
+    prompt: "Which Black-Scholes assumption is the weakest for Isobel's two-year Halcyon options?"
+    options:
+      - "That the strike is fixed"
+      - "That volatility is constant and known: Halcyon's one-year historical volatility is one estimate, its returns have fat tails, and dealers price other strikes at other volatilities; between 40% and 55% the put's value moves from 4.38 to 6.96"
+      - "That the options are European"
+      - "That time passes at a constant rate"
+    answer: 1
+    explain: >-
+      Every other input is on a screen or in the contract. Volatility is estimated, and the price is very sensitive to it.
+      An independent valuation should therefore state the volatility it used and show the price at others.
+
+explore:
+  intro: |
+    **Isobel's two legs, three ways.** The playground prices the 32 put and the 48 call on 10 August 2026 by the
+    Black-Scholes formula, by a Cox-Ross-Rubinstein tree and by Monte Carlo with its standard error, at Halcyon's
+    historical volatility of 48.60%.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `steps = 1000` and run again. How far is the tree from the formula now?"
+      insight: >-
+        About 0.002 for the put, from 0.010 with 100 steps. The tree converges roughly like 1/n, and the error changes sign
+        between odd and even numbers of steps, so two trees side by side can disagree more than either disagrees with the
+        formula.
+    - id: e2
+      prompt: "Set `paths = 400_000` and run again. What happened to the standard error?"
+      insight: >-
+        It halved, from about 0.024 to 0.012, for four times the paths. The square-root law of B3.8: each extra decimal place
+        of a simulated price costs a hundred times the work.
+    - id: e3
+      prompt: "Set `vol = 0.40` and run again. Then create `spread_value`: the call's value less the put's, per share, at 40%."
+      insight: >-
+        About 1.62 at 40% against 1.99 at 48.60%. The call Isobel sells is worth more than the put she buys at every
+        volatility a sensible person would use, because the 48 call is nearer the forward of 40.04 than the 32 put is. How
+        much more depends on the one number nobody can observe.
+    - id: e4
+      prompt: "Create `prob_below_floor`: N(-d2) for the 32 put, the risk-neutral probability that Halcyon ends below 32. Use `scipy.stats.norm.cdf`."
+      insight: >-
+        About 0.507. With 48.6% volatility for two years, the lognormal is so skewed that its median, 31.6, sits below the
+        floor even though its mean is the forward, 40.04. It is a pricing weight, not a forecast, but it says how much work
+        the put is expected to do.
+
+capability:
+  id: option_pricing_engine
+  name: Option pricing engine
+  description: >-
+    European options priced by Black-Scholes and cross-checked by a binomial tree and by Monte Carlo with a stated
+    standard error; historical volatility and the curve's zero rate as inputs, applied without look-ahead; any payoff,
+    including path-dependent ones, priced by risk-neutral simulation.
+
+debrief:
+  - who: eleanor
+    text: "At our volatility, Isobel's put is worth 5.86 and the call she sells 7.85. The bank's sheet had them at 6.68 and 7.37."
+  - who: eleanor
+    text: "Three million euros, not one, on our numbers, and a range around it that I can show the bank without embarrassment."
+  - who: eleanor
+    text: "The bank has moved the cap to fifty, still at no premium. Isobel signed this afternoon, on Monday's prices."

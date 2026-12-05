@@ -1,0 +1,98 @@
+id: C7.6.master
+title: "Assessment: does the bank's sheet hang together?"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [deriv.put_call_parity, deriv.option_strategies, deriv.option_payoffs]
+revisits: [deriv.forward_pricing, ds.numpy_vectorisation]
+brief: |
+  With the term sheet the bank sent its indicative prices for every two-year Halcyon option it would write today,
+  10 August 2026, expiring 10 August 2028: `bank_quotes.csv`, `strike,call,put`, EUR per share, mid prices rounded to
+  the cent. Halcyon closed at 38.07 and pays no dividend; the two-year EUR zero rate is 0.025135, continuously
+  compounded, over `years = 731 / 365`.
+
+  > Before Isobel signs, I want any dealer's sheet read for what parity alone can tell us: no model, no view on
+  > volatility. How you do it is yours; I will try it on sheets you have not seen.
+  >
+  > **`implied_forwards(quotes, rate, years)`**: a Series indexed by strike, in the sheet's order: the forward price
+  > each call-put pair implies through put-call parity.
+  >
+  > **`inconsistent_strikes(quotes, rate, years, tolerance)`**: the strikes, as a sorted list, whose pair implies a
+  > forward more than `tolerance` (EUR) away from the forward the rest of the sheet agrees on. A sheet may contain more
+  > than one bad pair.
+  >
+  > **`zero_cost_cap(quotes, put_strike)`**: the call strike at which a call would cost exactly what the put at
+  > `put_strike` costs, joining the quoted call prices of neighbouring strikes by straight lines. If no two quoted
+  > strikes bracket that price, raise `ValueError`.
+  >
+  > Then `FINDINGS` for this sheet: `"sheet_forward"` (the forward the consistent pairs agree on), `"carry_forward"`
+  > (what carrying a share with no dividend at the EUR rate gives, C7.5), `"borrow_charge"` (the yearly income yield
+  > q, continuously compounded, that the sheet's forward implies: `rate - ln(sheet_forward / spot) / years`),
+  > `"inconsistent_strike"` (the one bad strike, as a number), `"zero_cost_cap"` (for the 32 put),
+  > `"cap_shortfall"` (that cap less the bank's 48), `"zero_cost_is_fair"` (bool: is the bank's 32/48 collar fair at
+  > its own prices?) and `"explanation"` (a sentence or two for Isobel).
+  >
+  > Use a tolerance of 0.05 EUR for this sheet. E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there.
+acceptance:
+  - "Every pair but one implies a forward of about 39.24, below the carry forward of about 40.04"
+  - "The 44 strike is out of line with the rest of the sheet"
+  - "At the bank's own prices a zero-cost collar with the 32 put has a cap of 50.60, not 48"
+  - "On sheets you have not seen, including ones with two bad pairs, your functions find exactly the bad strikes"
+hints:
+  - "Parity holds strike by strike, with no model in it. If every pair on one sheet must imply the same forward, how would you find that forward when some pairs are wrong, and how would you spot the wrong ones?"
+  - "F = K + (C - P) e^{rT} for each row. The forward the sheet agrees on should not be moved by the bad rows themselves: a median is not, a mean is. For the cap, find the two neighbouring strikes whose call prices straddle the put's price and interpolate the strike linearly between them."
+  - "Implied forwards: one vectorised line on the columns. Inconsistent strikes: compare each implied forward with their median and keep those further away than the tolerance. Zero-cost cap: walk the strikes in order; where call(K_i) >= target >= call(K_{i+1}), the cap is K_i + (K_{i+1} - K_i) (call(K_i) - target) / (call(K_i) - call(K_{i+1})). The borrow charge is C7.5's implied income, from the sheet's forward."
+understanding:
+  - id: u1
+    type: mcq
+    concept: deriv.put_call_parity
+    prompt: "Every pair on the bank's sheet but one satisfies parity to the cent. Does that show the bank's option prices are fair?"
+    options:
+      - "Yes: parity is the test of fair option prices"
+      - "No: parity ties each call to its put and to the forward, and Black-Scholes at any volatility satisfies it, so a sheet priced at a volatility far too high, or too low, passes as easily as a fair one; whether the level is fair needs a model and a view on volatility, which C7.7 brings"
+      - "No: parity only holds for American options"
+      - "Yes, as long as the forward is above spot"
+    answer: 1
+    explain: >-
+      Parity is a consistency test. It catches typos, stale quotes and arbitrage between calls and puts, and it reveals the
+      forward the dealer assumes. It cannot say whether options as a whole are dear or cheap: that is a statement about
+      volatility, and the next lesson makes it.
+  - id: u2
+    type: mcq
+    concept: deriv.option_strategies
+    prompt: "The sheet implies a forward of about 39.24 where carrying the shares at the EUR rate gives about 40.04. What does that do to Isobel's collar?"
+    options:
+      - "Nothing: the forward does not affect a collar"
+      - "A lower forward makes every put dearer and every call cheaper, so the call that pays for her put has a lower strike: the bank's charge of about 1% a year for borrowing Halcyon shares to hedge, passed to Isobel through a lower cap; it may be a genuine cost, but it should be shown and evidenced, not buried"
+      - "It means the bank expects Halcyon to fall to 39.24"
+      - "It makes the collar cheaper for Isobel"
+    answer: 1
+    explain: >-
+      To hedge the calls it buys from Isobel the bank sells Halcyon shares short, and borrowing them costs a fee, which acts
+      like a dividend in the carry. The fee may be real; a lock-up holder's shares are hard to borrow. But it is part of the
+      price, and a client is entitled to see it, just as a forward is not a forecast.
+  - id: u3
+    type: mcq
+    concept: deriv.option_strategies
+    prompt: >-
+      At the bank's own prices, a zero-cost collar with the 32 put should have a cap of 50.60; the bank offers 48. What is
+      the most useful thing to tell Isobel?
+    options:
+      - "That the collar is a bad product and she should not hedge"
+      - "That on the bank's own numbers the 32/48 collar transfers about 0.69 a share, EUR 1,035,000, to the bank, so she can ask for a cap of about 50.60 at zero cost, or be paid the difference; and that this says nothing yet about whether the bank's volatility is fair, which an independent valuation will"
+      - "That she will make EUR 3.9 million more if the share reaches 50.60"
+      - "That the bank has made an arithmetic error"
+    answer: 1
+    explain: >-
+      The finding is a negotiating point built from the bank's own prices, so it needs no model to defend. It is not a
+      forecast of gains, and it is not the whole story: the bank's volatility could still be generous or mean, which is the
+      next question.
+debrief: >-
+  You read the bank's sheet with nothing but parity, and found three things. One quote is a typo: the 44 call is 8.06 where
+  the rest of the sheet says 8.60. Every other pair implies a forward of 39.24, not the 40.04 that carrying Halcyon at the
+  EUR rate gives: a borrow charge of 1.0% a year, priced into every option. And on the bank's own prices, the collar it
+  calls zero-cost should have its cap at 50.60, not 48. None of that needed a view on volatility, which is why it is hard to
+  argue with; whether the bank's volatility is fair is the next lesson's question.

@@ -1,0 +1,71 @@
+id: C7.2.implement
+title: Duration, DV01 and convexity for every bond
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [fi.macaulay_duration, fi.modified_duration, fi.convexity, fi.duration_approximation]
+revisits: [fin.price_yield, calc.derivative, calc.second_derivative, calc.numerical_diff]
+datasets: [v1/finance/bonds.csv]
+brief: |
+  Before any family gets a number, Naledi wants each bond's sensitivity to rates measured exactly, on the firm's
+  conventions, and checked two independent ways.
+
+  > Use C7.1's engine and conventions: payment k after `settle` is `t = (w + k) / f` years away, yields compound
+  > f times a year, prices are per 100 of face value and dirty unless I say otherwise.
+  >
+  > **`risk_measures(ytm, coupon_rate, coupons_per_year, maturity, settle)`**: a dict with
+  > - `"dirty"`: the dirty price at `ytm`;
+  > - `"macaulay"`: the present-value-weighted average time to the payments, in years;
+  > - `"modified"`: the Macaulay duration over `1 + ytm / f`, which is -P'(y) / P;
+  > - `"convexity"`: P''(y) / P, in years squared;
+  > - `"dv01"`: the price lost for a one basis point rise, modified x dirty x 0.0001.
+  >
+  > **`macaulay_closed_form(coupon_rate, coupons_per_year, periods, ytm)`**: the Macaulay duration in years of a
+  > bond on a coupon date with `periods` whole periods left, from the closed form in the Understand tab rather
+  > than a sum over its payments. `ytm` is above zero.
+  >
+  > **`price_change_estimate(modified, convexity, shift, order=2)`**: the proportional price change for a yield
+  > change of `shift`: `order=1` uses duration alone, `order=2` adds convexity. Any other order raises
+  > `ValueError`.
+  >
+  > **`risk_table(bonds, settle)`**: for `bonds.csv` as read, a DataFrame indexed by `bond_id` in file order with
+  > the columns `ytm` (from the clean price, as in C7.1), `macaulay`, `modified`, `convexity` and `dv01` (per 100).
+  > Do not change `bonds`.
+  >
+  > N.D.
+
+  Check your durations against finite differences of the price before you trust them, as B2.2 taught.
+acceptance:
+  - "The 1.5% gilt of 2046 (VHB021) at its yield has a Macaulay duration of about 16.47 years, modified 16.17 and convexity 303.4"
+  - "A zero-coupon bond's Macaulay duration equals its time to maturity"
+  - "The closed form gives 8.2556 years for a 10-year 4% semi-annual bond at 5%, as the sum does"
+  - "Modified duration and convexity agree with central differences of the price"
+hints:
+  - "Duration and convexity are both averages over the bond's payments, weighted by each payment's share of the price. Which power of time does each weight, and what does the derivative add?"
+  - "With the arrays `times` and `flows` from C7.1, `pv = flows * (1 + y / f) ** (-f * times)` gives every payment's present value; Macaulay duration is `(times * pv).sum() / pv.sum()`. The closed form uses `i = y / f` and `c / f`."
+  - "Compute `pv` once and derive everything from it: the price is its sum; Macaulay weights it by `times`; modified divides by `1 + y / f`; convexity weights by `times * (times + 1 / f)` and divides by the price and by `(1 + y / f) ** 2`. For the table, solve each yield first and loop over the bonds."
+  - |
+    ```
+    risk_measures(y, terms):
+        times, flows = cash_flows(terms)
+        growth = 1 + y / f
+        pv = flows * growth ** (-f * times)
+        price = sum(pv)
+        macaulay = sum(times * pv) / price
+        modified = macaulay / growth
+        convexity = sum(times * (times + 1/f) * pv) / price / growth^2
+        dv01 = modified * price * 0.0001
+    ```
+  - |
+    ```python
+    def macaulay_closed_form(coupon_rate, coupons_per_year, periods, ytm):
+        i, c = ytm / coupons_per_year, coupon_rate / coupons_per_year
+        in_periods = (1 + i) / i - (1 + i + periods * (c - i)) / (c * ((1 + i) ** periods - 1) + i)
+        return in_periods / coupons_per_year
+    ```
+debrief: >-
+  The table says something the coupon and the maturity alone do not. The 2057 gilt matures in thirty years but
+  its money arrives, on average, in eighteen; the 2028 gilt's DV01 per 100 is a sixth of the 2046 gilt's. Two checks
+  stand behind every number: the analytic derivative agrees with a numerical one, and the closed form agrees with
+  the sum. When two independent methods give the same answer, a wrong convention is very unlikely to be hiding in
+  both.

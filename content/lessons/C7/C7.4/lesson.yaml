@@ -1,0 +1,154 @@
+id: C7.4
+title: "Credit spreads"
+npc: eleanor
+location: markets
+estimated_minutes: 85
+
+ticket:
+  subject: Three points over Treasuries, for what?
+  summary: >-
+    An adviser proposes Fenland Electric's BB-rated 2033 bond, three points above Treasuries, for a cautious
+    client. Eleanor wants to know what chance of default that extra yield is paying for, and what else it pays
+    for.
+  dialog:
+    - who: eleanor
+      text: "One of our advisers wants Fenland Electric's 2033 bond for the Prescotts. Seven per cent, he says, three points over Treasuries."
+    - who: eleanor
+      text: "Nobody pays three points for nothing. I want to know what chance of default that extra yield is paying for."
+    - who: player
+      text: "It depends on what a bondholder gets back if Fenland fails."
+    - who: eleanor
+      text: "Then say what you assumed. And tell me whether the number you give me is a forecast, because the adviser will treat it as one."
+    - who: eleanor
+      text: "Every corporate bond on our list, please, against its own government's curve. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: fi.default_probability
+    prompt: >-
+      A bond's spread over the government curve is 300 basis points and the recovery rate is assumed to be 40%. Using
+      the credit triangle, what annual hazard rate does the spread imply? Give a decimal to three places.
+    answer: 0.050
+    tolerance: 0.0005
+    explain: >-
+      lambda = s / (1 - R) = 0.03 / 0.6 = 0.05. A lender who loses 60% of the money when default arrives at 5% a year
+      loses about 3% a year, which is what the spread pays. With 20% recovery the same spread implies only 3.75%.
+  - id: q2
+    type: numeric
+    concept: fi.default_probability
+    prompt: "At a constant hazard rate of 5% a year, what is the probability of default within five years? Give a decimal to four places."
+    answer: 0.2212
+    tolerance: 0.00005
+    explain: >-
+      Survival to five years is e^(-0.05 x 5) = e^(-0.25) = 0.7788, so default within five years has probability
+      0.2212. Not 5 x 5% = 25%: a company can default only once, and the hazard applies only to survivors.
+  - id: q3
+    type: mcq
+    concept: prob.conditional
+    prompt: "With a constant hazard of 5% a year, an issuer has survived its first two years. What is the probability it defaults during the third?"
+    options:
+      - "1 - e^(-0.05), about 4.9%: the same as in the first year, because a constant hazard has no memory"
+      - "1 - e^(-0.15), about 13.9%, because three years have passed"
+      - "e^(-0.10) x (1 - e^(-0.05)), about 4.4%"
+      - "15%"
+    answer: 0
+    explain: >-
+      P(default in year 3 | survived 2) = (S(2) - S(3)) / S(2) = 1 - e^(-0.05) = 4.88%. The unconditional probability
+      of defaulting in the third year, seen from today, is e^(-0.10) x (1 - e^(-0.05)) = 4.4%: smaller, because the
+      issuer might already have defaulted. Mixing the two is the commonest error in credit arithmetic.
+  - id: q4
+    type: predict
+    concept: prob.expectation
+    prompt: "A one-year zero-coupon bond pays 100 if the issuer survives and 40 if it defaults. What does this print? Type the output exactly."
+    code: |
+      import math
+
+      survive = math.exp(-0.05 * 1)          # hazard 5% a year, one year
+      expected = 100 * survive + 40 * (1 - survive)
+      print(round(expected, 2))
+    answer: "97.07"
+    explain: >-
+      Survival probability e^(-0.05) = 0.9512; the expected payment is 100 x 0.9512 + 40 x 0.0488 = 95.12 + 1.95 =
+      97.07. Discounting that expected payment on the government curve gives the bond's risk-neutral price: each
+      possible payment weighted by its probability, as in B3.
+  - id: q5
+    type: mcq
+    concept: fi.default_probability
+    prompt: >-
+      Fenland's spread implies a 22% chance of default within five years. Long-run agency studies put BB issuers'
+      annual default rate near 0.8%. What explains the gap?
+    options:
+      - "The agency studies are wrong"
+      - "The spread is not only expected loss: investors also demand payment for bearing a risk that strikes in recessions, all at once, and for illiquidity; the spread-implied (risk-neutral) probability therefore overstates how often companies actually default"
+      - "Fenland is certain to default"
+      - "The recovery rate should be 100%"
+    answer: 1
+    explain: >-
+      At 0.8% a year and 60% loss, expected loss is about 0.5% a year; the spread pays 3.0%. The difference is a risk
+      premium and a liquidity premium. Risk-neutral probabilities are the right inputs for pricing; they are not
+      forecasts of default.
+  - id: q6
+    type: mcq
+    concept: fi.spread_duration
+    prompt: >-
+      Fenland's spread duration is 5.43 years. Treasury yields are unchanged, but Fenland's spread widens by 50
+      basis points after poor results. Roughly what happens to the bond?
+    options:
+      - "Nothing: its duration is measured against Treasury yields"
+      - "It falls by about 5.43 x 0.005 = 2.7%"
+      - "It falls by 50%"
+      - "It rises, because the yield is now higher"
+    answer: 1
+    explain: >-
+      Spread duration is the proportional price change per unit change in the spread, with the government curve
+      held fixed. For a fixed-coupon bond it is close to the modified duration, because a rise in yield hurts the
+      same way whichever part of the yield it comes from.
+
+explore:
+  intro: |
+    **One bond, one spread, one hazard rate.** The playground rebuilds Fenland Electric's 2033 bond from its
+    terms, discounts its payments on the dollar government curve, solves for the Z-spread, and turns it into a
+    default probability with the credit triangle under a recovery assumption you can change.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `recovery = 0.20` and run again. What happens to the implied hazard rate?"
+      insight: >-
+        It falls from 5.0% to 3.8% a year. The spread is fixed by the market; if bondholders lose more in a default,
+        fewer defaults are needed to justify it. Every implied default probability carries its recovery assumption
+        with it, and should be quoted with it.
+    - id: e2
+      prompt: "Set `bond_id = \"VHB063\"`, Yarrow Provisions' A-rated rand bond, and run."
+      insight: >-
+        148 basis points over the rand government curve, and an implied hazard of 2.5% a year. That curve belongs to
+        a government the firm rates BB, so Yarrow's spread is a premium over a borrower that is itself risky. Spreads
+        compare an issuer with its own government, not with a risk-free rate.
+    - id: e3
+      prompt: "Back on Fenland with 40% recovery, create `pd_10y`: the probability of default within ten years at the triangle's hazard rate."
+      insight: >-
+        About 40%. Not ten times 5%: survival compounds, e^(-0.503) = 0.60. Over long horizons, a constant hazard
+        builds up to probabilities that sound alarming; they are risk-neutral, and so larger than history suggests.
+    - id: e4
+      prompt: "Create `spread_dv01`: the dollars a holder of USD 1,000,000 face of Fenland's bond loses if its spread widens by one basis point."
+      insight: >-
+        About USD 528: spread duration 5.43 times the dirty value of USD 973,659 times 0.0001. A risk system keeps
+        this apart from the rate DV01, because spreads and government yields often move in opposite directions in
+        a crisis.
+
+capability:
+  id: credit_spread_analysis
+  name: Credit spread analysis
+  description: >-
+    Every corporate bond's Z-spread over its own government's curve, its spread duration, and the default
+    probability its price implies under a stated recovery, with the risk-neutral and real-world readings kept apart.
+
+debrief:
+  - who: eleanor
+    text: "Five per cent a year, if we believed the price was only about defaults. Our historical tables say nearer one."
+  - who: eleanor
+    text: "So most of Fenland's three points pays for taking risk that arrives in a recession, and for a bond that is hard to sell when it does. That is a fair trade for some clients. Not for the Prescotts."
+  - who: eleanor
+    text: "The adviser has the numbers now, with the recovery assumption written on them."

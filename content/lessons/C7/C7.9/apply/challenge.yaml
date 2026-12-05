@@ -1,0 +1,63 @@
+id: C7.9.apply
+title: Two smiles, a year apart
+type: data
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.vol_smile, deriv.implied_vol]
+revisits: [prob.fat_tails, deriv.risk_neutral, ds.matplotlib_basics]
+datasets: [v1/market/index.csv]
+brief: |
+  The bank's one-year quotes on the universe index for the Goldfarbs' protection: `index_quotes_2025.csv` (30 October
+  2025, expiring 30 October 2026) and `index_quotes_2026.csv` (30 October 2026, expiring 29 October 2027), each
+  `strike,kind,price` in index points, out-of-the-money puts below the index and calls at and above it. `index.csv` is
+  the index's daily level (`date,level`). The index pays no income in the model.
+
+  | Sheet | Index | `years` | USD zero rate to expiry (C7.3) |
+  |---|---|---|---|
+  | 2025 | 1,211.80 | `365 / 365` | 0.043636 |
+  | 2026 | 1,139.57 | `364 / 365` | 0.033952 |
+
+  > Bring your Implement's `black_scholes` and `implied_vol`.
+  >
+  > **`smile(quotes, spot, years, rate)`**: a DataFrame indexed by strike, in the sheet's order, with the columns `kind`,
+  > `price`, `moneyness` (strike over spot) and `vol` (the implied volatility of each quote).
+  >
+  > Then `FINDINGS`: `"vol_90_2025"` and `"vol_90_2026"` (the implied volatility of each year's 90% put, the strike
+  > nearest 90% of that day's index), `"atm_2025"` and `"atm_2026"` (at the strike nearest the index), `"skew_2025"` and
+  > `"skew_2026"` (the 90% volatility less the 110%), `"realised_2025"` and `"realised_2026"` (the index's historical
+  > volatility on each date: the last 252 daily log returns to that date, `ddof=1`, times `sqrt(252)`),
+  > `"repriced_put"` (today's 90% put at last year's 90% volatility, as a fraction of today's index),
+  > `"share_from_volatility"` (`(6% - repriced_put) / (6% - 3%)`, the 90% put having cost 3% and 6% of the index) and
+  > `"market_forecasts_a_fall"` (bool).
+  >
+  > Draw both smiles on one matplotlib chart, volatility against moneyness, with a title. E.V.
+acceptance:
+  - "The 90% put implies about 21.90% last year and 30.55% today"
+  - "At the money: about 19.07% and 26.59%; realised: about 15.70% and 18.30%"
+  - "At last year's volatility today's put would cost about 3.24% of the index: about 92% of the rise is volatility"
+  - "The chart shows two smiles sloping down from the low strikes"
+hints:
+  - "One implied volatility per quote, then read the curve: where is the 90% strike, where is the money, and how do the two sheets compare once each is measured against its own index?"
+  - "`[implied_vol(p, k, spot, K, years, rate) for p, k, K in zip(q['price'], q['kind'], q['strike'])]` gives the smile. The strike nearest 90% of the index is `(smile.index.to_series() - 0.9 * spot).abs().idxmin()`. Realised volatility: `np.log(level).diff()` up to the date, the last 252."
+  - "Build both smiles, look up the vols at the strikes nearest 90%, 100% and 110% of each index, compute the realised volatilities from index.csv, then price today's 1,026 put at last year's 90% volatility and divide by today's index. Plot `vol` against `moneyness` for both, label and title the chart."
+  - |
+    ```
+    s25, s26 = smile(q25, 1211.80, 1.0, 0.043636), smile(q26, 1139.57, 364/365, 0.033952)
+    vol_at(s, x) = s.loc[strike nearest x * spot, "vol"]
+    skew = vol_at(s, 0.9) - vol_at(s, 1.1)
+    repriced = black_scholes("put", 1139.57, 1026, 364/365, 0.033952, vol_90_2025) / 1139.57
+    share = (0.06 - repriced) / (0.06 - 0.03)
+    ```
+  - |
+    ```python
+    def smile(quotes, spot, years, rate):
+        vols = [implied_vol(p, k, spot, K, years, rate) for p, k, K in zip(quotes["price"], quotes["kind"], quotes["strike"])]
+        return pd.DataFrame({"kind": quotes["kind"].to_numpy(), "price": quotes["price"].to_numpy(),
+                             "moneyness": quotes["strike"].to_numpy() / spot, "vol": vols}, index=quotes["strike"].to_numpy())
+    ```
+debrief: >-
+  A year of the market's opinion in two curves. The whole smile rose, by about seven and a half points at the money and
+  nearly twelve at the 70% strike, and the skew steepened from 5.2 to 7.3 points. Priced at last year's volatility, today's
+  put would cost 3.24% of the index; nine tenths of the doubling is the volatility the market now charges. Both years'
+  implied volatility sits well above what the index actually did. None of that is a forecast of a fall: it is the price of
+  insurance against one, and that price has risen.

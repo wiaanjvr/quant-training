@@ -1,0 +1,47 @@
+id: C4.B1.part1
+title: "Part 1: The record"
+type: boss
+brief_mode: open
+npc: naledi
+xp: 50
+datasets: [v1/market/index.csv, v1/finance/yield_curves.csv]
+limits: {check_s: 8}
+concepts: [port.arithmetic_geometric, port.sharpe]
+revisits: [port.twr, stat.block_bootstrap, stat.confidence_intervals, se.unit_tests]
+brief: |
+  The record first, measured the two ways the briefing fixes. `model_portfolios_daily.csv` has the flagship's daily
+  returns (column `flagship`). Naledi's specification:
+
+  > **`record(returns, benchmark, risk_free)`**: three Series of daily returns indexed by date (the portfolio, the
+  > benchmark, the daily risk-free return); use the dates all three share, n of them. Return a dict:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"total_return"`, `"benchmark_total_return"` | compound returns over the record, $\prod (1 + r) - 1$ |
+  > | `"annual_geometric"`, `"benchmark_annual_geometric"` | $(1 + R)^{252/n} - 1$ |
+  > | `"annual_arithmetic"`, `"benchmark_annual_arithmetic"` | the mean daily return times 252 |
+  > | `"volatility"`, `"benchmark_volatility"` | the sample standard deviation times $\sqrt{252}$ |
+  > | `"active_arithmetic"` | the mean daily active return (portfolio minus benchmark) times 252 |
+  > | `"sharpe"`, `"sharpe_se"` | the portfolio's Sharpe ratio on daily excess returns, and its standard error $\sqrt{(252 + S^2/2)/n}$ |
+  >
+  > **`active_interval(returns, benchmark, block, resamples, level, rng)`**: a percentile interval `(low, high)` at
+  > `level` for `active_arithmetic`, from a circular block bootstrap of the daily active returns on the common dates
+  > (each resample: `ceil(n / block)` blocks of `block` consecutive days from uniform starting days, wrapping round,
+  > cut to n). Draw only from `rng`.
+  >
+  > **Tests**: at least two `test_` functions. I will run them against faulty versions of `record` that annualise the
+  > compound return by multiplying the mean by 252, and that report the difference of the compound returns as the
+  > active return.
+  >
+  > Nothing you are given may change. N.D.
+
+  Then print the flagship's record against the index with the USD risk-free rate, and its 90% active interval (blocks
+  of 21, 5,000 resamples, `np.random.default_rng(20261201)`).
+acceptance:
+  - "Compound: the flagship 0.148 against the index's 0.140; geometric 0.0455 a year against 0.0430"
+  - "Arithmetic: 0.0481 against 0.0559, an active return of about -0.0078 a year, with a 90% interval of about -0.091 to 0.079"
+  - "Volatility 0.085 against 0.166; Sharpe about 0.03 with a standard error of about 0.57"
+hints:
+  - "The two ways of measuring disagree in sign here. Before coding, what does volatility do to a compound return that it does not do to an arithmetic mean?"
+  - "Align the three series with `pd.concat(..., axis=1).dropna()`. The geometric annual return uses the exponent 252 / n; the arithmetic one multiplies the mean by 252. For the bootstrap, B4.9's circular blocks: `rng.integers(0, n, size=(resamples, k))` starts, plus `np.arange(block)`, modulo n."
+  - "For the tests, take two days of returns you can do by hand: +10% then -10% against a flat benchmark has an arithmetic mean of zero and a compound return of -1%. A test that checks `active_arithmetic` is zero there, and that `annual_geometric` follows from the compound return, catches both faults."

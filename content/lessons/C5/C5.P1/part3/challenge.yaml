@@ -1,0 +1,94 @@
+id: C5.P1.part3
+title: "Part 3: The run"
+type: research
+brief_mode: open
+npc: naledi
+xp: 50
+datasets: [v1/market/transactions.csv, v1/market/prices.csv, v1/market/securities.csv, v1/market/fx_rates.csv]
+concepts: [opt.mandate_constraints, opt.tax_aware]
+revisits: [opt.rebalancing_simulation, opt.calendar_threshold, opt.infeasibility, se.assertions]
+limits: {check_s: 40, run_s: 30, cpu_s: 120, wall_s: 150}
+brief: |
+  Every morning the engine runs over the whole register. Run daily, it is C5.8's tolerance-band policy applied to every
+  rule at once: an account trades only when a rule is broken, and only back to the rule's edge. One account's problem
+  must never stop the others, a proposal must be checked before anyone acts on it, and the partners want one page on
+  what the run found. Naledi's
+  specification:
+
+  > **`run_engine(transactions, prices, securities, costs, mandates)`**: for every account in `mandates` (the register,
+  > an account id to its mandate), build the book (Part 1), propose trades (Part 2) and **check the proposal against
+  > the mandate** before accepting it. Return a DataFrame indexed by account id in sorted order with columns:
+  > - `currency`;
+  > - `status`: `"trades"` (at least one trade worth more than 0.0001 of the account), `"none"` (nothing to do),
+  >   `"infeasible"` (no trades can meet the mandate) or `"rejected"` (the proposal failed the check: a bug to
+  >   investigate, never to execute);
+  > - `trades` (how many trades worth more than 0.0001 of the account), `turnover` (their value over the account's,
+  >   buys and sales both counted), `cost` and `tax` (account currency; zero unless the status is `"trades"`);
+  > - `message`: why an account is infeasible or rejected, empty otherwise.
+  >
+  > Then, for the register `mandates.json` at the closes of 2026-10-30, `FINDINGS` with `"accounts_trading"`,
+  > `"accounts_infeasible"`, `"total_cost_usd"` and `"total_tax_usd"` (each account's figures converted at that day's
+  > `usd_per_unit` in `fx_rates.csv`), `"largest_tax"` (the account id with the largest tax in USD) and `"advice"`; and
+  > `report.md` with sections headed **Summary**, **Accounts**, **Method** and **Limitations** (at least 30 words each)
+  > stating the number of accounts trading, the total cost and the total tax in USD, written from your computed values.
+  >
+  > Change nothing you are given. N.D.
+
+  This part is an independent assessment. Your free text is checked only for being there.
+acceptance:
+  - "Every account's status and cheapest total of cost and tax match the engine's reference, on the register and on a changed register and another day's prices"
+  - "A proposal that breaks its mandate is rejected, not accepted; an infeasible account is recorded and the run goes on"
+  - "31 accounts trade and two are infeasible; about USD 43,100 of costs and USD 422,200 of tax, the largest bill the Nakamura Family Trust's"
+hints:
+  - "The run is a loop with three outcomes per account. Which exception means the mandate cannot be met, which means the proposal cannot be trusted, and where must each be caught so that the loop carries on?"
+  - "Write `check_proposal(book, mandate, proposal, securities)` that asserts every rule on the proposal's weights (with the same 0.0002 tolerance), call it after `propose_trades`, and catch `ValueError` as infeasible and `AssertionError` as rejected. Count trades from the trades table, keeping those worth more than 0.0001 of the book's value."
+  - "For the USD totals take the last date in fx_rates.csv, `usd_per_unit` by currency (USD is 1), and map each account's currency to its rate. Build the report with an f-string from FINDINGS so that the figures and the text cannot disagree."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.infeasibility
+    prompt: >-
+      The Vale Charitable Foundation's account comes back infeasible: it must sell its mining share, may not buy a new
+      one, and four shares capped at 20% cannot hold the account with cash below 8%. What should happen next?
+    options:
+      - "The engine should relax the cap until it solves"
+      - "The adviser takes the conflict to the trustees with its options priced: a new holding chosen by a person, a higher cap, or more cash. The engine reports the conflict; it does not choose which rule to break, because that is the client's decision"
+      - "Keep the mining share until the conflict goes away"
+      - "Buy the cheapest share in sterling"
+    answer: 1
+    explain: >-
+      C5.4's rule holds here too: infeasibility is a property of the rules, and a quiet relaxation changes a client's
+      mandate without consent. Opening a new position is an investment decision the engine is deliberately not allowed to
+      make.
+  - id: u2
+    type: mcq
+    concept: se.assertions
+    prompt: "Why does the run check every proposal against the mandate after the optimiser has produced it?"
+    options:
+      - "It is redundant: the optimiser already enforces the rules"
+      - "Because the check is independent of the optimiser: a formulation bug, a solver that stops early or a change made later to the engine shows up as a rejected proposal instead of trades that break a client's mandate. In a system that acts on money, the cheap check is what makes the clever code safe to run unattended"
+      - "To make the run slower"
+      - "Because cvxpy requires it"
+    answer: 1
+    explain: >-
+      An assertion on the output tests what matters, the mandate, whatever produced it. The checks on this part replace the
+      optimiser with a broken one and expect the run to reject its proposals rather than pass them on.
+  - id: u3
+    type: mcq
+    concept: opt.tax_aware
+    prompt: "The run's tax bill is about USD 422,000, ten times its spreads. What should the partners take from that?"
+    options:
+      - "That the engine is wasting money"
+      - "That restoring mandates mostly costs tax, because the shares that have outgrown their caps are the ones with large gains; the engine already sells the lots that cost least. The bill is the price of the rules on this day, and whether a cap is worth a tax bill is a conversation with each client, not something the engine can settle"
+      - "That spreads do not matter"
+      - "That the figures are exact forecasts of the year's tax"
+    answer: 1
+    explain: >-
+      Positions breach their caps by rising, so the forced sales are of winners. Under the firm's simplified rule the tax
+      is also overstated where a client has losses elsewhere to offset it; the report says so.
+debrief: >-
+  The engine ran over all 72 accounts: 31 need trades, about USD 43,100 of spreads and commission and USD 422,200 of
+  tax, most of it from a few families whose winners have outgrown their caps; two mandates cannot be met by trading
+  alone and go back to their advisers with the reason. Every proposal was checked against its mandate before it was
+  accepted, so a broken optimiser produces rejected proposals, not broken mandates. The figures rest on the desk's
+  proportional costs and the firm's simplified tax rule, and the engine restores rules: it does not judge them.

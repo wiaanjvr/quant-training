@@ -1,0 +1,67 @@
+id: C8.1.implement
+title: The hurdle and the power, before the data
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [qr.preregistration, qr.research_hypothesis]
+revisits: [stat.power, stat.multiple_testing, stat.null_alternative]
+brief: |
+  Eleanor wants every research plan at the firm to carry two numbers worked out before any data is opened: the hurdle
+  that the number of variations implies, and the smallest effect the sample can find. Her specification:
+
+  > Every test is **two-sided**, at an overall level `alpha`, with **Bonferroni's** correction for the number of
+  > variations the plan allows (each variation is tested at `alpha / variations`). Use the normal distribution
+  > (`scipy.stats.norm`).
+  >
+  > **`hurdle(variations, alpha=0.05)`**: the |t| a single variation must exceed, $z_{1 - \alpha / (2m)}$ with $m$
+  > the number of variations.
+  >
+  > **`required_months(ic, ic_sd, alpha=0.05, power=0.8, variations=1)`**: the number of monthly observations needed
+  > to detect a true mean information coefficient `ic` with probability `power`, when the monthly ICs have standard
+  > deviation `ic_sd`: $\left((h + z_{\text{power}})\, \sigma / \mu\right)^2$ with $h$ the hurdle, **rounded up** to a
+  > whole number of months, returned as an integer.
+  >
+  > **`detectable_ic(months, ic_sd, alpha=0.05, power=0.8, variations=1)`**: the smallest true mean IC that `months`
+  > observations detect with probability `power`: $(h + z_{\text{power}})\, \sigma / \sqrt{n}$.
+  >
+  > Raise `ValueError` if `ic`, `ic_sd` or `months` is not positive, if `power` or `alpha` is not strictly between 0
+  > and 1, or if `variations` is less than 1. E.V.
+
+  Then print, for Tobias's plan of ten variations with an assumed IC standard deviation of 0.05 and the database's 65
+  formation months: the hurdle, the months needed to detect an IC of 0.02, and the smallest detectable IC.
+acceptance:
+  - "`hurdle(1)` is 1.960 and `hurdle(10)` is about 2.807"
+  - "`required_months(0.02, 0.05)` is 50, and 84 with ten variations"
+  - "`detectable_ic(65, 0.05)` is about 0.0174, and about 0.0226 with ten variations"
+  - "Impossible inputs raise `ValueError`"
+hints:
+  - "Both questions come from the same picture: the test statistic must clear the hurdle, and with the stated power it does when the true effect is (hurdle + z for the power) standard errors away from zero. What is one standard error of a mean of n monthly ICs?"
+  - "`scipy.stats.norm.ppf(q)` is the z with probability q below it. Bonferroni tests each variation at alpha / m; two-sided puts half of that in each tail. The standard error of the mean IC is ic_sd / sqrt(n)."
+  - "`hurdle` is `norm.ppf(1 - alpha / (2 * variations))`. Set the true mean equal to (hurdle + `norm.ppf(power)`) standard errors and solve: for n in `required_months` (then round up with `math.ceil` and convert to `int`), for the mean in `detectable_ic`. Validate the inputs first."
+  - |
+    ```
+    hurdle(m, alpha):
+        check 0 < alpha < 1 and m >= 1
+        return z quantile at 1 - alpha / (2 m)
+
+    required_months(ic, sd, alpha, power, m):
+        check ic > 0, sd > 0, 0 < power < 1
+        k = hurdle(m, alpha) + z quantile at power
+        return the smallest whole number at or above (k * sd / ic) squared
+
+    detectable_ic(n, sd, alpha, power, m):
+        return k * sd / sqrt(n)
+    ```
+  - |
+    ```python
+    def hurdle(variations, alpha=0.05):
+        if not 0 < alpha < 1 or variations < 1:
+            raise ValueError("alpha must be between 0 and 1 and variations at least 1")
+        return stats.norm.ppf(1 - alpha / (2 * variations))
+    ```
+debrief: >-
+  Tobias's plan now has its two numbers. Ten variations raise the hurdle from 1.96 to 2.81, and with it the sample the
+  test needs: an IC of 0.02 would take 84 months to find reliably, and the database has 65, in which the smallest IC the
+  plan can detect is 0.0226. Those numbers are not discouraging; they are honest. If the founder effect is as small as
+  most published signals, the plan says in advance that this data may not be able to see it, and nobody can later
+  read a failure to find it as proof that it is not there. Next, the plan itself.

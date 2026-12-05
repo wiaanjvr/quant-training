@@ -1,0 +1,140 @@
+id: C5.3
+title: Equal weighting and risk parity
+npc: naledi
+location: portfolio
+estimated_minutes: 95
+
+ticket:
+  subject: Equal risk instead of equal capital
+  summary: >-
+    Ingrid's risk report shows a 60/40 portfolio taking more than all of its risk from equities. She wants risk
+    contributions computed properly, the portfolio in which each asset class carries an equal share of the risk, and a
+    view on whether the idea scales to sixty shares.
+  dialog:
+    - who: naledi
+      text: "Ingrid came by. Her report says our 60/40 takes a hundred and six per cent of its risk from equities, and she wants to know whether that is a typo."
+    - who: player
+      text: "It can be right. If the bonds hedge the equities, their share of the risk is negative."
+    - who: naledi
+      text: "That is what I told her. Her real question is what a portfolio looks like if each asset class carries an equal share of the risk instead of the capital."
+    - who: naledi
+      text: "No expected returns this time; she does not trust ours, and after last week neither do I. Risk parity, checked by the contributions themselves."
+    - who: naledi
+      text: "Then the sixty shares. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: opt.risk_contributions
+    prompt: >-
+      Two uncorrelated assets have volatilities 0.20 and 0.10 and are held 50/50. What share of the portfolio's
+      variance comes from the first asset? Give a decimal to two places.
+    answer: 0.8
+    tolerance: 0.005
+    explain: >-
+      With no correlation, (Sigma w)_i = w_i sigma_i^2, so the shares are w_i^2 sigma_i^2 / sigma_p^2:
+      0.25 x 0.04 = 0.01 against 0.25 x 0.01 = 0.0025, a share of 0.01 / 0.0125 = 0.80. Equal capital in an asset with
+      twice the volatility is four times the variance.
+  - id: q2
+    type: predict
+    concept: opt.risk_parity
+    prompt: "Inverse-volatility weights for two assets. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      vols = np.array([0.20, 0.05])
+      w = (1 / vols) / (1 / vols).sum()
+      print(np.round(w, 2))
+    answer: "[0.2 0.8]"
+    explain: >-
+      1 / 0.20 = 5 and 1 / 0.05 = 20, so the weights are 5 / 25 and 20 / 25. For two assets these are also the equal risk
+      contribution weights whatever the correlation, because each holding's contribution w_i (Sigma w)_i then has the same
+      covariance term and equal w_i sigma_i.
+  - id: q3
+    type: mcq
+    concept: opt.risk_contributions
+    prompt: "In the 60/40, SGBE's risk share is -5.6%. What does a negative risk contribution mean?"
+    options:
+      - "The calculation is wrong: shares must lie between 0 and 1"
+      - "SGBE's returns moved against the rest of the portfolio, so a little more SGBE would lower the portfolio's volatility: its marginal contribution (Sigma w)_i / sigma_p is negative. It is a hedge, and the shares still sum to one"
+      - "SGBE lost money"
+      - "SGBE has negative volatility"
+    answer: 1
+    explain: >-
+      A contribution is weight times marginal contribution, and the marginal contribution includes covariances. With a
+      correlation of -0.45 with MWEI, SGBE's covariance with the portfolio is negative. Euler's split still adds up exactly
+      to the portfolio's volatility.
+  - id: q4
+    type: mcq
+    concept: opt.equal_weight
+    prompt: "Why does the firm keep equal weighting as a benchmark when it has optimisers?"
+    options:
+      - "Because equal weighting is optimal"
+      - "Because it uses no estimates and so cannot be misled by them: an optimised portfolio has to beat it out of sample to show that its inputs carried information, and many do not once estimation error is counted"
+      - "Because it has the lowest volatility"
+      - "Because clients prefer round numbers"
+    answer: 1
+    explain: >-
+      Equal weighting is the portfolio of someone who admits to knowing nothing about the assets. That makes it the right
+      yardstick: whatever an optimiser adds over it, on data it did not see, is the value of its inputs.
+  - id: q5
+    type: mcq
+    concept: opt.hierarchical_risk_parity
+    prompt: "What does hierarchical risk parity do that equal risk contribution and minimum variance do not?"
+    options:
+      - "It uses expected returns"
+      - "It never inverts the covariance matrix: it clusters similar assets, orders them, and splits weight between halves of the ordered list by their inverse-variance risk, so errors in 1,830 estimated covariances are not amplified"
+      - "It guarantees equal risk contributions"
+      - "It always has the lowest out-of-sample volatility"
+    answer: 1
+    explain: >-
+      HRP trades exactness for stability: its risk contributions are not equal and its volatility is not the minimum, but
+      it uses the covariance matrix only through cluster variances, which are well estimated, rather than through an
+      inverse, which is not.
+
+explore:
+  intro: |
+    **Where the risk comes from.** The playground prints each fund's weight, marginal contribution and risk share for
+    your `weights`, on the whole three years or on C4.3's stress days, and the equal-risk-contribution weights for the
+    same covariance.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv, v1/market/regimes.csv]
+  experiments:
+    - id: e1
+      prompt: "Give the three funds equal capital (`1/3` each) and run."
+      insight: >-
+        Equal capital is far from equal risk: MWEI and KGLD carry about 53% and 49% of the risk and SGBE about -2%,
+        still a hedge. Capital weights say almost nothing about where a portfolio's volatility comes from.
+    - id: e2
+      prompt: >-
+        For the 60/40, create `mrc_mwei`: the change in volatility when MWEI's weight alone rises by a tiny h, divided by
+        h (a central difference, as B2.2 taught).
+      insight: >-
+        About 0.1635, the same as the formula (Sigma w)_i / sigma_p: the marginal contribution is a partial derivative.
+        Times MWEI's 60% weight it is MWEI's contribution, 0.098 of the portfolio's 0.093 of volatility.
+    - id: e3
+      prompt: "Back to the 60/40: set `use_stress = True` and run."
+      insight: >-
+        Volatility rises from 9.3% to 15.4% and equities still take 106% of the risk: the bond hedge held on the stress
+        days (the correlation was -0.50). What changed was the size of equity risk, not where it came from.
+    - id: e4
+      prompt: "Set `weights` to the full-period ERC weights (about 0.1903, 0.6538, 0.1560) with `use_stress = True`."
+      insight: >-
+        Equal shares in an average year become 51%, 35% and 14% on stress days, because equity volatility rose far more
+        than bond volatility. The ERC weights estimated on stress days alone would hold less MWEI (16.9%) and more gold.
+
+capability:
+  id: risk_parity_engine
+  name: Risk parity engine
+  description: >-
+    Risk contributions for any portfolio, equal-weight, inverse-volatility, equal-risk-contribution and hierarchical risk
+    parity portfolios, each verified by its own defining property, and their behaviour out of sample and under stress.
+
+debrief:
+  - who: naledi
+    text: "Ingrid has her answer: equal risk means two-thirds in Treasuries, and equal risk on an ordinary day is half of it in equities on a bad one."
+  - who: naledi
+    text: "The sixty shares were the surprise. Minimum variance was calmest out of sample, and held nineteen names with nearly a fifth in one."
+  - who: naledi
+    text: "Next there is a foundation with a mandate that, the first time we ran it, had no solution at all."

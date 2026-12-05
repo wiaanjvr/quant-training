@@ -1,0 +1,98 @@
+id: C4.2.master
+title: "Assessment: the market or the currency?"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [port.contribution, port.weight_drift, port.portfolio_return]
+revisits: [fin.fx_return, fin.portfolio_weights, la.vectors]
+datasets: [v1/finance/fund_prices.csv, v1/market/fx_rates.csv]
+limits: {check_s: 6}
+brief: |
+  Since the Marchetti report, every client outside the dollar asks Camille the same question each quarter: how much
+  of my return was the markets, and how much was the currency? Naledi's note:
+
+  > One function for every report, whatever the client's currency and whatever the holdings' currencies. Build it how
+  > you like; I will test it on portfolios I have invented, where I know the answer.
+  >
+  > **`attribute(local_returns, currency_returns, targets, rebalance_dates)`**: `local_returns` is a DataFrame of daily
+  > simple returns, one column per holding, each in the holding's own currency. `currency_returns` has the same shape:
+  > each day's change in the client's-currency price of that holding's currency (0.0 for a holding in the client's own
+  > currency). `targets` is a Series of weights summing to one, in any order. The portfolio holds the targets at the
+  > close before the first date, drifts, and is reset to them at the close of each date in `rebalance_dates`. Return a
+  > DataFrame indexed by holding, in column order, with two columns: `market`, the part of the holding's contribution
+  > to the compound return in the client's currency earned by its own local return; and `currency`, the rest of its
+  > contribution (its client-currency return less its local return). The whole table must add up to the portfolio's
+  > compound return in the client's currency. Do not change the inputs.
+  >
+  > Then the flagship model (MWEI 0.40, HAEF 0.15, SGBE 0.35, KGLD 0.10, all dollar funds) for a rand client, the
+  > Nkosi Family Trust, over its whole history (returns dated 2023-11-02 to 2026-10-30), rebalanced at the last date of
+  > each month. `FINDINGS`: `"total"` (the compound return in rand), `"market"` and `"currency"` (the two columns'
+  > sums), `"largest"` (the fund with the largest total contribution: `"MWEI"`, `"HAEF"`, `"SGBE"` or `"KGLD"`) and
+  > `"statement"`, a sentence or two the trustees could read.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Every table adds up to the compound return in the client's currency"
+  - "A holding in the client's own currency has no currency contribution; with no market moves, everything is currency"
+  - "Flagship, rand: a total of about 0.079, made of about 0.148 from markets and about -0.069 from the rand"
+  - "No input is changed"
+hints:
+  - "What does the client's money do on one day, holding by holding? Two growth factors compound into one, and the money gained splits into the part from the market and the part from the currency. The rest is the bookkeeping you built in the Implement challenge."
+  - "Client-currency return: (1 + local) x (1 + currency) - 1. Drift and rebalance with that return. Each day, a holding's gain over the starting value is growth so far x weight x client-currency return; split it as growth x weight x local, and growth x weight x (client-currency return - local)."
+  - "For the rand client, the currency return of a dollar fund is the change in 1 / usd_per_unit for ZAR. Pivot the NAVs, take returns from 2023-11-02, keep each month's last date, and add up the two columns."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.contribution
+    prompt: >-
+      The Nkosi trustees see that their flagship portfolio made about 15% from markets and lost about 7% to the rand's
+      strength. One trustee proposes hedging the dollar exposure from now on. What does the attribution tell them?
+    options:
+      - "That hedging would have added seven points, so it will add seven points over the next three years"
+      - "What the currency did over these three years, and nothing about what it will do next; a hedge removes the currency's effect in both directions and has its own cost (C1.6), so it is a decision about risk the family wants to carry, not a bet the attribution can settle"
+      - "That the rand will keep strengthening"
+      - "Nothing: currency effects cancel out over three years"
+    answer: 1
+    explain: >-
+      An attribution is an audit of the past. In a period when the rand weakens, the same dollar exposure adds
+      return. Whether to hedge depends on what the family spends in, how much currency risk it
+      wants and what the hedge costs, not on which way the last three years went.
+  - id: u2
+    type: mcq
+    concept: port.weight_drift
+    prompt: >-
+      A colleague recomputes the flagship's rand return with the target weights held every day (`returns @ targets`)
+      and gets a slightly different total. Which statement is right?
+    options:
+      - "The colleague's figure is the true one, because the targets are the portfolio"
+      - "Both are correct descriptions of different portfolios: the daily-rebalanced one would have traded every evening; the firm's flagship rebalances monthly, so only the drifting version describes what the clients held"
+      - "The difference is rounding"
+      - "Monthly rebalancing is never different from daily rebalancing"
+    answer: 1
+    explain: >-
+      Holding the targets every day means selling winners and buying losers every evening. The real portfolio drifts
+      for a month at a time, so its weights, and its return, differ. Report the portfolio the client owned.
+  - id: u3
+    type: mcq
+    concept: port.contribution
+    prompt: >-
+      SGBE contributed the most to the flagship's return in rand. Should the firm raise its weight in the model?
+    options:
+      - "Yes: the largest contributor deserves the largest weight"
+      - "Not on this evidence: a contribution measures where three years of return came from, mixing the fund's weight, its luck in this period and the currency; it says nothing about the next three years, and a weight is a decision about risk and the mandate"
+      - "Yes, but only for rand clients"
+      - "No: contributions are always misleading"
+    answer: 1
+    explain: >-
+      SGBE's contribution came from a period in which bond yields fell. Raising a weight because a holding did well is
+      the performance chasing that cost the Rothwells in C4.1, done at the level of the model.
+debrief: >-
+  Your function held up on portfolios with holdings in several currencies, on a holding in the client's own currency,
+  and on a period with no market moves at all, and every table added up. For the Nkosi trust, the flagship made 7.9%
+  in rand over three years: 14.8 points from the funds themselves, minus 6.9 from a rand that strengthened from 18.66
+  to 17.53 to the dollar. Notice how the split depends on a convention: the cross term, the currency's move on the
+  market's gain, goes to the currency column here. Other conventions give it to the market, or split it; any of them
+  adds up, and a report must say which one it uses.

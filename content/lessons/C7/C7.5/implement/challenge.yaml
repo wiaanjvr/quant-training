@@ -1,0 +1,59 @@
+id: C7.5.implement
+title: The cost of carry
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.forward_pricing, deriv.fx_forwards, deriv.futures_margining]
+revisits: [calc.exp_log, fin.fx_quotes, fin.derivative_payoffs]
+brief: |
+  Before Camille answers the Mahlangus, Eleanor wants the firm's forward arithmetic in one place, on one set of
+  conventions, so that a currency forward, a gold future and an index future are priced by the same idea.
+
+  > All rates are decimals.
+  >
+  > **`forward_price(spot, rate, years, income=0.0, storage=0.0)`**: the no-arbitrage forward price of an asset
+  > held for `years`, with `rate` the continuously compounded financing rate, `income` the continuously compounded
+  > yield the asset pays its holder and `storage` the continuously compounded cost of storing it.
+  >
+  > **`continuous_rate(simple_rate, days, basis)`**: the continuously compounded rate, over `days / 365` years,
+  > that grows money as much as the simple money-market rate `simple_rate` over `days` on its `basis` (360 or 365).
+  >
+  > **`fx_forward(spot, rate_quote, rate_base, days, basis_quote, basis_base)`**: covered interest parity with simple
+  > money-market rates (C1.6): `spot` is units of the quote currency per one unit of the base currency.
+  >
+  > **`forward_value(forward_now, strike, rate, years, long=True)`**: today's value of a forward struck at `strike`
+  > when the forward price for the same delivery is now `forward_now`, `years` from delivery, discounting at the
+  > continuously compounded `rate`; negative of that for a short position.
+  >
+  > **`basis(spot, futures)`**: spot minus futures.
+  >
+  > E.V.
+
+  Price the six-month USD/ZAR forward for 30 October 2026 (spot 17.5294 rand per dollar; 6M yields 6.859% rand,
+  ACT/365, and 3.343% dollar, ACT/360; 182 days) both ways and print them.
+acceptance:
+  - "The six-month forward is 17.8276 rand per dollar both ways, about 2,982 points above spot"
+  - "Income lowers a forward price and storage raises it"
+  - "A forward is worth zero when struck at the current forward price"
+  - "The basis is zero when spot and futures prices meet"
+hints:
+  - "A forward buyer can get the same position by buying the asset today and holding it. What does holding it cost, and what does it pay, until delivery?"
+  - "Holding costs financing at `rate` and storage at `storage`, and pays `income`, so the forward is `spot * exp((rate + storage - income) * years)`. A simple rate over `days` grows money by `1 + y * days / basis`; take the log and divide by the years."
+  - "forward_price and continuous_rate are one line each. fx_forward grows the spot by the quote currency's simple interest and shrinks it by the base currency's. forward_value discounts F_now - K from delivery; flip the sign for a short."
+  - |
+    ```
+    forward_price(S, r, T, q, u) = S * exp((r + u - q) * T)
+    continuous_rate(y, days, basis) = log(1 + y * days / basis) / (days / 365)
+    fx_forward(S, rq, rb, days, bq, bb) = S * (1 + rq * days / bq) / (1 + rb * days / bb)
+    forward_value(Fnow, K, r, T) = (Fnow - K) * exp(-r * T), negated for a short
+    ```
+  - |
+    ```python
+    def forward_price(spot, rate, years, income=0.0, storage=0.0):
+        return spot * math.exp((rate + storage - income) * years)
+    ```
+debrief: >-
+  One idea priced everything: a forward is what it costs to buy the asset now and carry it to delivery. For a
+  currency, "carrying" means earning one currency's interest and giving up the other's, which is why covered interest
+  parity and the cost of carry give the same 17.8276 once the rates are converted with care, ACT/365 for the rand and
+  ACT/360 for the dollar. Nothing in the formula asks what anyone expects the rand to do.

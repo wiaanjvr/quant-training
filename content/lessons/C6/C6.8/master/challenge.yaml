@@ -1,0 +1,113 @@
+id: C6.8.master
+title: "Assessment: hedge the rand?"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [risk.currency_exposure, risk.rate_sensitivity, risk.credit_exposure]
+revisits: [fin.fx_hedging_intro, fin.price_yield, fin.credit_ratings]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/yield_curves.csv, v1/finance/bonds.csv,
+           v1/market/holdings.csv, v1/market/accounts.csv, lessons/C6/bond_returns.csv]
+limits: {check_s: 8}
+brief: |
+  The Farringtons (base currency sterling) ask the obvious question: should they hedge? Ingrid wants an answer they
+  can weigh, and a tool every adviser can use for any family and any base currency:
+
+  > How you build it is yours. I will run it on other families, other base currencies, partial hedges and other bonds,
+  > and compare every number with my own.
+  >
+  > **`currency_risk(values, local_returns, currencies, fx_rates, curves, base, hedge)`**: `values` a Series of
+  > today's values in the base currency by holding; `local_returns` daily local-currency returns (it may have gaps and
+  > more columns than `values`); `currencies` each holding's currency; `fx_rates`, `curves` the files as read; `base` a
+  > currency code; `hedge` a dict from currency to hedge ratio between 0 and 1 (a currency not named is unhedged). On
+  > the dates where every held holding has a return, with $h$ the ratio of its currency, each foreign holding earns
+  > $h\,r^H + (1 - h)\,r^B$ (the C6 sheet, section 13). Return a dict:
+  > - `"volatility"`: the portfolio's annual volatility;
+  > - `"currency_share"`: the currencies' share of the linear model's variance, the exposures scaled by $1 - h$;
+  > - `"hedge_cost"`: the hedges' annual cost at the last date's 3M yields, as a fraction of the value (positive for a
+  >   cost);
+  > - `"var_month"`: the 1-month (21-day) 95% parametric VaR, normal, zero mean, as a fraction.
+  >
+  > **`bond_shock(coupon, frequency, maturity, clean, settle, shift)`**: the proportional change in a bond's dirty price
+  > when its own yield moves by `shift` (a decimal), repriced in full.
+  >
+  > Change nothing you are given.
+  >
+  > For the Farringtons, give me `FINDINGS`: `"vol_unhedged"`, `"vol_hedge_rand"`, `"vol_hedge_dollar"` and
+  > `"vol_hedge_both"` (full hedges); `"best_hedge"`, the choice with the lowest volatility (`"none"`, `"rand"`,
+  > `"dollar"` or `"both"`); `"rand_hedge_cost"`; and for a rand sell-off (the rand 15% down against sterling, rand
+  > government yields up 200 bps and Strand Residential's spread up 300 bps), the two bonds' change in sterling value,
+  > `"selloff_unhedged"` and `"selloff_hedged"` (the rand fully hedged: the forward pays the currency's move on today's
+  > value).
+  >
+  > And have your code write the note to `report.md`, with sections headed **Method**, **Results** and
+  > **Limitations** (at least 15 words each). Results must state the volatility unhedged and with the rand hedged, as
+  > your code computed them; Limitations must say what the comparison does not capture.
+  >
+  > I.S.
+
+  `farrington_positions.csv` and `rating_pd.csv` are the files from the last challenge. This is an independent
+  assessment. Hints stop at level 3 and there is no solution to reveal. The report's prose is checked only for being
+  there; its figures are checked against your analysis.
+acceptance:
+  - "Volatility about 13.2% unhedged, 11.8% with the rand hedged, 13.2% with the dollar hedged, 11.9% with both"
+  - "Hedging the rand costs about 0.98% of the family's wealth a year"
+  - "In the rand sell-off the bonds lose about GBP 341,000 unhedged and 203,000 hedged"
+  - "Other families, base currencies and partial hedges give the reference figures; `report.md` states the volatilities"
+hints:
+  - "Each hedge choice is the same portfolio with some currencies' returns swapped from unhedged to hedged. Which days does each figure use, and which exposures remain in the linear model once a currency is hedged?"
+  - "Mix the two return series per holding with its currency's ratio. In the linear model a hedged currency's exposure shrinks to (1 - h) of its weight. The cost is the summed weight in each currency times h times (its 3M yield minus the base's) on the last date. A sell-off repriced in full: `bond_shock(..., 0.05)`, then (1 + change) x 0.85 - 1 unhedged."
+  - "Compare the four choices by their volatility, not by their cost. Write the note with f-strings from the computed dict, so that no figure can disagree with the analysis."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.currency_exposure
+    prompt: >-
+      Hedging the rand alone gives a lower volatility (11.8%) than hedging both currencies (11.9%). How can hedging more
+      give more risk?
+    options:
+      - "It cannot: there must be an error"
+      - "For a sterling investor the dollar has tended to rise when shares fall, so the unhedged dollar exposure partly offsets the equity risk; hedging it removes a diversifier as well as a risk. Whether that pattern holds in the next crisis is not guaranteed"
+      - "Because the dollar hedge is expensive"
+      - "Because the rand bonds are in dollars"
+    answer: 1
+    explain: >-
+      A hedge removes a currency's covariance with everything else, not only its variance. A currency that moves against
+      the assets lowers the portfolio's volatility while unhedged. The decision depends on that correlation, which can
+      change.
+  - id: u2
+    type: mcq
+    concept: fin.fx_hedging_intro
+    prompt: >-
+      Hedging the rand cuts the family's volatility by about 1.4 points and costs about 1% of their wealth a year. A
+      trustee says: "the hedge is a guaranteed loss of one per cent, so it is a bad trade." What is the better framing?
+    options:
+      - "The trustee is right: never pay for a hedge"
+      - "The cost is the interest-rate difference that the rand bonds' higher yield already pays for: hedged, the family earns roughly a sterling yield plus the bonds' credit spread, without the rand's swings. Whether that is worth it depends on whether the family spends in sterling and can bear a rand sell-off like the one in the scenario; it is not a forecast that the rand will fall"
+      - "The hedge always pays for itself in the long run"
+      - "Hedging removes the bonds' credit risk as well"
+    answer: 1
+    explain: >-
+      Covered interest parity (C1.6) means a hedged foreign bond earns about the home interest rate plus its own spread.
+      The "cost" is the part of the yield that was compensation for currency risk. Hedging is a choice about which risk
+      to carry, not a bet on the currency.
+  - id: u3
+    type: mcq
+    concept: risk.credit_exposure
+    prompt: >-
+      In the sell-off the hedged bonds still lose about GBP 203,000. The adviser had said "once hedged, the rand bonds are
+      safe". What did the hedge not remove?
+    options:
+      - "Nothing: the hedge removes all risk from a foreign bond"
+      - "Rate and credit risk: a 500 bps rise in the bonds' own yields cuts their prices by 15 to 22% whatever the currency does, and the spread-implied default rate near 6% a year says the market prices real credit risk in Strand Residential. A currency hedge only removes the currency"
+      - "Only the coupon"
+      - "The hedge cost"
+    answer: 1
+    explain: >-
+      Each risk needs its own measure and, if wanted, its own hedge. The scenario shows them arriving together, which is
+      how emerging-market sell-offs usually behave: currency, rates and spreads moving against the holder at once.
+debrief: >-
+  The Farringtons can now weigh the choice. Hedging the rand takes volatility from 13.2% to 11.8% for about 1% of their
+  wealth a year; hedging the dollar as well adds risk, because the dollar has cushioned sterling investors' equity
+  losses. In a rand sell-off the bonds lose about GBP 341,000 unhedged and still 203,000 hedged, because rates and
+  spreads move too. The note says what the comparison rests on: a window of two years, correlations that can change, a
+  hedge cost that moves with interest rates, and a scenario that is not a forecast.

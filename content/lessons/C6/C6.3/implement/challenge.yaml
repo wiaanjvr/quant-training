@@ -1,0 +1,62 @@
+id: C6.3.implement
+title: The four building blocks of a VaR
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [risk.var_definition, risk.historical_var, risk.parametric_var, risk.var_scaling]
+revisits: [stat.quantiles, prob.common_distributions, port.portfolio_variance]
+datasets: [v1/market/index.csv, v1/finance/fund_prices.csv]
+brief: |
+  Before the family's figures, Ingrid wants the pieces written once, to the C6 sheet, so that every VaR the firm
+  reports is computed the same way.
+
+  > **`historical_var(returns, confidence)`**: `returns` is a list, array or Series of simple returns (decimals) and
+  > `confidence` a decimal such as 0.99. Return the VaR as a positive loss: minus the $\alpha$-quantile of the returns,
+  > $\alpha = 1 - $ `confidence`, by numpy's default (linear) interpolation. Do not floor it at zero: a series that only
+  > rises has a negative VaR.
+  >
+  > **`parametric_var(returns, confidence, horizon=1, with_mean=False)`**: the normal model,
+  > $z_c\hat\sigma\sqrt{h}$, with $\hat\sigma$ the sample standard deviation (`ddof=1`) of the daily returns, $z_c$ the
+  > standard normal quantile at `confidence` and $h$ the horizon in days; with `with_mean=True`, subtract $h\hat\mu$.
+  >
+  > **`horizon_returns(returns, horizon)`**: `returns` is a Series of daily returns by date. Return the overlapping
+  > compounded `horizon`-day returns, $\prod (1 + r) - 1$ over each run of `horizon` consecutive days, as a Series dated
+  > by each run's last day (so it has `len(returns) - horizon + 1` values).
+  >
+  > **`portfolio_returns(asset_returns, weights)`**: `asset_returns` is a DataFrame of daily returns, one column per
+  > asset; `weights` a Series of weights by asset name, in any order, for some or all of the columns. Return the
+  > constant-weight portfolio's daily return, $\sum_i w_i r_{i,t}$, matched by name, on the dates where every weighted
+  > asset has a return. A weight for an asset with no column is a mistake: raise `KeyError`.
+  >
+  > `historical_var` and `parametric_var` raise `ValueError` unless `confidence` is strictly between 0 and 1 (a
+  > confidence of 99 is a percentage, not a decimal). Nothing may change its inputs. I.S.
+acceptance:
+  - "The index's 1-day 99% historical VaR is about 0.0265 and its parametric VaR about 0.0243"
+  - "`parametric_var(r, 0.99, 21)` is sqrt(21) times the 1-day figure; with the mean it is h x mean lower"
+  - "`horizon_returns(r, 21)` has 762 values, the first dated 2023-11-30"
+  - "`portfolio_returns` matches weights by name and drops dates where a weighted asset has no return"
+hints:
+  - "Each function is one formula from the C6 sheet. Which library call gives a quantile with linear interpolation, and which gives the normal distribution's quantile? For the overlapping returns, what does a rolling product of (1 + r) look like?"
+  - "`np.quantile(x, 1 - confidence)` and `scipy.stats.norm.ppf(confidence)`. For horizon returns, `(1 + returns).rolling(horizon).apply(np.prod, raw=True) - 1`, without its first `horizon - 1` empty values. For the portfolio, align with `asset_returns[weights.index]`, drop rows with a missing value, then multiply by the weights."
+  - "Check confidence first: `if not 0 < confidence < 1: raise ValueError(...)`. Parametric VaR: `z * sd * sqrt(h)`, minus `h * mean` when `with_mean` is true. `asset_returns[list(weights.index)]` raises KeyError by itself when a name is missing."
+  - |
+    ```
+    portfolio_returns(asset_returns, weights):
+        held = asset_returns[the names in weights]      (KeyError if one is missing)
+        held = held without rows that have a missing value
+        return held @ weights in the same order as held's columns
+    ```
+  - |
+    ```python
+    def historical_var(returns, confidence):
+        if not 0 < confidence < 1:
+            raise ValueError("confidence is a decimal strictly between 0 and 1")
+        return float(-np.quantile(np.asarray(returns, dtype=float), 1 - confidence))
+    ```
+debrief: >-
+  The four functions are the whole of the C6 sheet's sections 3 and 4, and the details you were held to are the ones
+  that decide a number: the quantile's interpolation, the sample standard deviation, the zero mean unless asked for,
+  overlapping returns dated by their last day, and weights matched by name. For the index the methods already disagree,
+  2.65% historical against 2.43% parametric at 99%: fat tails, before any portfolio is involved. The confidence check is
+  not pedantry: a confidence of 99 instead of 0.99 makes `np.quantile` raise and `norm.ppf` return NaN, and a NaN in a
+  risk report is easy to miss.

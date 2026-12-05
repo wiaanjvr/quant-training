@@ -1,0 +1,76 @@
+id: C8.1.apply
+title: Tobias's plan, written first
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.research_hypothesis, qr.preregistration, qr.alpha_sources]
+revisits: [stat.null_alternative, stat.power, stat.multiple_testing, port.alpha]
+brief: |
+  Eleanor wants the founder test written down today, and opened on Friday. There is no data in your workspace, on
+  purpose: the plan comes first. What you may know without opening anything is in the database's manifest: monthly
+  formation dates run from 31 May 2021 (the first filings are published in April 2021) to 30 September 2026, **65
+  formation months**, on 2,000 companies including those that delisted; `founders.csv` gives, for every company,
+  whether its founder is chief executive and the founding family's stake, each with the day it became true and the day
+  it was published.
+
+  Eleanor's note:
+
+  > How you design the plan is up to you. Your code must produce it in two forms.
+  >
+  > **`plan_numbers(variations, months, ic_sd, alpha=0.05, power=0.8, sided="two-sided")`**: a dict with `"hurdle_t"`,
+  > the |t| a single variation must exceed under Bonferroni's correction for `variations` tests at overall level
+  > `alpha` (`sided` is `"two-sided"` or `"one-sided"`), and `"detectable_ic"`, the smallest true mean IC that `months`
+  > monthly observations with IC standard deviation `ic_sd` detect with probability `power` at that hurdle. Use the
+  > normal distribution.
+  >
+  > **`FINDINGS`**, the plan as a dictionary with exactly these keys:
+  >
+  > - `"hypothesis"`, `"null_hypothesis"`, `"mechanism"`, `"universe"`, `"signal"`, `"failure"`: sentences (text);
+  > - `"alpha_source"`: `"risk"`, `"behaviour"` or `"structure"`;
+  > - `"expected_sign"`: `"positive"` or `"negative"`;
+  > - `"statistic"`: `"mean information coefficient"`, `"quintile spread"` or `"Fama-MacBeth coefficient"`;
+  > - `"sided"`: `"one-sided"` or `"two-sided"`;
+  > - `"alpha"` (the overall level: the firm's 5% or stricter), `"variations"` (how many versions you will try, a
+  >   whole number), `"months"`, `"ic_sd_assumed"`, `"power"` (between 0.5 and 0.99), `"hurdle_t"` and
+  >   `"detectable_ic"`: numbers, the last two from `plan_numbers` with the others.
+  >
+  > **`report.md`**, written by your code, with sections headed **Hypothesis**, **Mechanism**, **Data**, **Test**,
+  > **Failure** and **Limitations**, each at least 20 words, stating the hurdle, the smallest detectable IC and the
+  > number of months, as your code computed them.
+  >
+  > And do not open any data: the plan is not allowed to know the answer. E.V.
+
+  Your sentences are checked only for being there; the numbers are checked for being consistent with each other.
+acceptance:
+  - "`plan_numbers` gives the Bonferroni hurdle (one- or two-sided) and the matching detectable IC for any inputs"
+  - "`FINDINGS` holds the whole plan; its hurdle and detectable IC follow from its own level, variations, sidedness, power, IC standard deviation and the 65 months"
+  - "`report.md` has the six sections and states the plan's numbers"
+  - "The code reads no data"
+hints:
+  - "A plan answers, in order: what do I expect, why would it exist, on which companies, measured how, judged by what number, and what result means no? Which of those does the number of variations change?"
+  - "The hurdle is Bonferroni's: each variation is tested at alpha / variations; two-sided splits that between the tails, one-sided puts it all in one. The detectable IC is (hurdle + z for the power) times ic_sd over the square root of the months, exactly as in the Implement challenge."
+  - "Compute the numbers first with `plan_numbers`, then build `FINDINGS` from them, and write `report.md` with f-strings that use the same values. A mechanism from the table in Understand tells you what the plan should also check: a risk story must survive the known factors."
+  - |
+    ```
+    plan_numbers(m, n, sd, alpha, power, sided):
+        tail = alpha / m, halved when two-sided
+        hurdle = z quantile at 1 - tail
+        detectable = (hurdle + z quantile at power) * sd / sqrt(n)
+
+    numbers = plan_numbers(your variations, 65, your assumed sd, ...)
+    FINDINGS = {every key, with hurdle_t and detectable_ic from numbers}
+    write report.md: one heading per section, sentences with the numbers in them
+    ```
+  - |
+    ```python
+    def plan_numbers(variations, months, ic_sd, alpha=0.05, power=0.8, sided="two-sided"):
+        tail = alpha / variations / (2 if sided == "two-sided" else 1)
+        hurdle = stats.norm.ppf(1 - tail)
+        return {"hurdle_t": hurdle, "detectable_ic": (hurdle + stats.norm.ppf(power)) * ic_sd / months ** 0.5}
+    ```
+debrief: >-
+  The plan exists before the data does. It says what Tobias expects and why, which companies count (the dead ones
+  included), how founder ownership becomes a number on each date from what was published by then, the one statistic
+  that decides, how many versions will be tried and the hurdle that implies, and the result that would mean no. It also
+  says what the sample cannot do: an effect below its detectable IC may be real and still invisible in 65 months. On
+  Friday the data is opened against this page, and whatever it shows, it will mean what the page says.

@@ -1,0 +1,103 @@
+id: C4.P2.part3
+title: "Part 3: The report"
+type: research
+brief_mode: open
+npc: naledi
+xp: 60
+limits: {check_s: 8}
+concepts: [port.factor_models, port.fama_french, port.quality_factor]
+revisits: [ds.heatmaps, stat.multiple_testing, se.reproducibility, port.alpha]
+brief: |
+  The committee's standing analysis, run once on everything. The starter holds the reference engine of part 2
+  (`exposures`, `rolling_exposures`, `holm`). Naledi's specification:
+
+  > Analyse the four equity books on the six style factors (monthly excess returns, 3 Newey-West lags, alphas by 12)
+  > and the five model portfolios on `EQUITY`, `BOND` and `GOLD` (daily excess returns, each model's return minus `RF`
+  > from `asset_factors_daily.csv`, 0 lags, alphas by 252). Run Holm at 5% across the four equity books' alphas, and the
+  > 36-month rolling exposures of each equity book. Then:
+  >
+  > **`FINDINGS`**, a dict with exactly these keys:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"wrenfield_alpha"`, `"wrenfield_alpha_t"` | Wrenfield's six-factor alpha and its t-statistic |
+  > | `"quality_qual_loading"` | Vale Quality Equity's loading on `QUAL` |
+  > | `"quality_qual_range"` | the highest minus the lowest of its 36-month rolling `QUAL` loading |
+  > | `"flagship_equity_loading"`, `"flagship_bond_loading"`, `"flagship_alpha"` | from the flagship's asset-class regression |
+  > | `"holm_survivors"` | how many of the four equity books' alphas Holm rejects at 5% |
+  > | `"least_explained"` | the name of the portfolio, among all nine, with the largest annualised residual volatility |
+  > | `"limitations"` | a few sentences: what this analysis cannot show |
+  >
+  > **`report.md`**, written by your code, with sections headed **Summary**, **Method**, **Exposures**, **Stability**,
+  > **Unexplained** and **Limitations**, each at least 30 words. It must state, as your code computed them,
+  > Wrenfield's six-factor alpha, Vale Quality Equity's `QUAL` loading, the flagship's equity loading and the range of
+  > the rolling `QUAL` loading. The Method section says why the two groups use different factors.
+  >
+  > **A heatmap** of the four equity books' loadings on the six factors (books on one axis, factors on the other), with
+  > the factor names as tick labels, drawn with matplotlib or seaborn (`imshow`, `pcolormesh` or `seaborn.heatmap`).
+  >
+  > N.D.
+
+  `"limitations"` and the report's prose are checked for presence and length only; they are yours, and the committee
+  reads them first.
+acceptance:
+  - "Wrenfield's six-factor alpha about 0.025 (t about 1.95); no alpha survives Holm"
+  - "Vale Quality Equity loads about 0.79 on QUAL, and its rolling loading spans about 0.67"
+  - "The flagship: about 0.553 on equities, 0.249 on bonds, an alpha of about 0.0001"
+  - "`report.md` has the six sections and the four figures; the heatmap shows the books' loadings"
+hints:
+  - "Everything is two loops over portfolios and one call each to `holm` and `rolling_exposures`. The writing is where the time goes: what does each figure mean for the committee, and what can it not show?"
+  - "Build the two groups' excess returns as DataFrames (one column per portfolio), keep each fit in a dict keyed by name, and collect `alpha_p` into a Series for `holm`. The rolling range is `table.max() - table.min()` of each book's rolling exposures. `ax.imshow(matrix)` or `seaborn.heatmap` draws the heatmap; set the tick labels to the factor names."
+  - "Write the report with an f-string built from the computed values, so the text cannot disagree with the analysis: for example `f\"Wrenfield's six-factor alpha is {100 * fit['alpha']:.2f}% a year\"`. A Markdown table per group shows every loading at once."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.factor_models
+    prompt: >-
+      Against the three-factor model, Wrenfield's alpha is about 0.1% a year (C4.8); against the six factors it is about
+      2.5% with t = 1.95. Which reading is right?
+    options:
+      - "The six-factor model has revealed Wrenfield's hidden skill"
+      - "The alpha moved mainly because of the model, not the fund: in this universe momentum lost about 17% a year, and Wrenfield's small positive momentum loading means the six-factor model expects it to have lost about 2.3% a year to momentum, which the alpha then makes up. Alphas depend on the factors chosen, which is why the model is fixed before anyone looks; neither figure survives Holm"
+      - "The three-factor model was wrong and should be discarded"
+      - "The difference is rounding"
+    answer: 1
+    explain: >-
+      Alpha is the return the chosen factors do not explain, so adding a factor with a large mean moves it by the
+      loading times that mean. Searching across models for the one that flatters a fund is multiple testing, and the
+      report should say which model was fixed in advance and why. The two figures also cover different months, which
+      moves an alpha too: compare models on the same sample.
+  - id: u2
+    type: mcq
+    concept: port.fama_french
+    prompt: "What does the analysis say about the five model portfolios?"
+    options:
+      - "That their managers have no skill"
+      - "That each is its asset mix almost exactly: R-squared above 0.99, loadings that follow the mix of equities, bonds and gold it holds (the bond loading sits below the bond weight, because the bond fund is less sensitive to yields than the 10-year factor), and alphas within a fraction of a per cent of zero. There is no manager to judge; what is left is the active fund inside the flagship and the funds' charges. The analysis confirms what was intended, which is its job for a model portfolio"
+      - "That they should be regressed on the style factors instead"
+      - "That their low residual volatility proves they are well managed"
+    answer: 1
+    explain: >-
+      A factor analysis of a portfolio built from index funds is a check that it holds what it claims. Its value is in
+      catching drift and errors, not in finding alpha that was never sought.
+  - id: u3
+    type: mcq
+    concept: stat.multiple_testing
+    prompt: >-
+      A committee member says that since no alpha survives Holm's correction, the four equity books "have been shown to
+      have no skill". How should the report answer?
+    options:
+      - "Agree: a non-significant alpha proves there is none"
+      - "Absence of evidence is not evidence of absence. With 55 months of data and residual volatilities of about 1.5% to 5% a year, the standard errors of these alphas are about 1% to 4% a year: a real edge of one or two per cent could hide in any of them. What the analysis shows is that none of the records is strong enough to call skill after allowing for looking at four"
+      - "Agree, because Holm's procedure is conservative"
+      - "Disagree: Wrenfield's t of 1.95 shows it has skill"
+    answer: 1
+    explain: >-
+      Power, from B4.5: short records can rarely detect the edges that would matter. The honest summary distinguishes
+      "no evidence of skill" from "evidence of no skill", and says how long a record would be needed to tell.
+debrief: >-
+  The committee's analysis now exists in one place and runs the same way every quarter. The equity books are what their
+  rules make them: Wrenfield a small-cap value fund, Quality Equity a quality tilt that drifts within a range of about
+  0.67, Core Equity the large-company market, Defensive Equity a low-volatility tilt. The model portfolios are their asset mixes, with
+  R-squared above 0.99. No alpha survives Holm's correction, and Wrenfield's alpha moves with the choice of model, which
+  your Limitations section says plainly. Every figure in the report was written from the code that computed it.

@@ -1,0 +1,74 @@
+id: B5.6.apply
+title: A bandwidth the data chooses
+type: research
+brief_mode: open
+npc: camille
+concepts: [stat.bandwidth, stat.kde]
+revisits: [stat.quantiles, ds.seaborn_distributions, prob.pmf_pdf_cdf]
+datasets: [v1/market/prices.csv, v1/market/holdings.csv]
+limits: {check_s: 6}
+brief: |
+  Camille Laurent has the estimator. Her note:
+
+  > Silverman's rule is a rule of thumb, and the trustees' adviser will ask why that bandwidth and not another. I
+  > would rather say the data chose it. Build me a way to do that, and draw the picture I will show. How you build
+  > it is up to you; this is what it must do.
+  >
+  > **`loo_log_likelihood(data, bandwidth)`**: the leave-one-out log-likelihood of a Gaussian KDE at that
+  > bandwidth: the sum, over the observations, of the log of the density at each one estimated from all the
+  > others. Return a float.
+  >
+  > **`choose_bandwidth(data, candidates)`**: the candidate bandwidth (the value, not its position) with the
+  > largest leave-one-out log-likelihood. `candidates` may be any sequence of positive numbers in any order.
+  >
+  > Inputs may be lists, arrays or Series and must not be changed.
+  >
+  > Then, for the Okafor Family Trust's daily returns (account `ACC0053`, today's weights applied to each day's
+  > simple returns, constant and rebalanced daily, gross of fees), draw the KDE at the chosen bandwidth with
+  > matplotlib or seaborn, and build `FINDINGS`, using the candidates `np.linspace(0.0005, 0.006, 111)`:
+  >
+  > - `"silverman_h"` and `"cv_h"`: Silverman's bandwidth and the chosen one;
+  > - `"p_worse_2pct"` and `"quantile_1pct"`: the KDE's probability of a day worse than -2%, and its 1%
+  >   quantile, at the chosen bandwidth;
+  > - `"empirical_p_worse_2pct"`: the share of the days that were worse than -2%;
+  > - `"smoother_than_silverman"`: whether the data chose a larger bandwidth than the rule;
+  > - `"note"`: a sentence or two I can say to the trustees about the picture.
+  >
+  > C.L.
+
+  Your `"note"` is checked only for being there.
+acceptance:
+  - "`loo_log_likelihood` leaves each observation out of its own density, and agrees with an independent calculation"
+  - "`choose_bandwidth` returns the best candidate's value, whatever the order of the candidates"
+  - "Okafor: the data chooses a bandwidth of 0.0032, larger than Silverman's 0.00208; the KDE's P(day worse than -2%) is then about 0.025"
+  - "A chart of the KDE at the chosen bandwidth, and `FINDINGS` whose figures reproduce"
+hints:
+  - "A bandwidth that fits the data it was built from always wants to be smaller: why? Leaving each observation out of its own estimate is what stops that, and it turns bandwidth choice into an out-of-sample question."
+  - "With all pairs at once, the (n, n) table of normal densities of (x_i - x_j) / h, divided by h, has the bumps of every observation on every other. Setting its diagonal to zero removes each observation's own bump; each row then sums to n - 1 times the left-out density. Try every candidate and keep the best."
+  - "Convert the data to a float array. For one bandwidth: build the table with broadcasting, `np.fill_diagonal(table, 0.0)`, divide each row's sum by (n - 1), take logs and add them up. For the choice: score every candidate with that function and return `candidates[np.argmax(scores)]`, after converting the candidates to an array. Your Implement functions give the KDE's probability and quantile; `sns.kdeplot(x, bw_method=h / np.std(x, ddof=1))` or `plt.plot(grid, kde(x, grid, h))` draws it."
+  - |
+    ```
+    loo_log_likelihood(data, h):
+        x = data as floats;  n = its length
+        table[i, j] = normal pdf((x_i - x_j) / h) / h
+        set the diagonal to 0
+        return sum over i of log(row i's sum / (n - 1))
+
+    choose_bandwidth(data, candidates):
+        scores = loo_log_likelihood(data, h) for each candidate h
+        return the candidate with the largest score
+    ```
+  - |
+    ```python
+    def choose_bandwidth(data, candidates):
+        candidates = np.asarray(candidates, dtype=float)
+        scores = [loo_log_likelihood(data, h) for h in candidates]
+        return float(candidates[int(np.argmax(scores))])
+    ```
+debrief: >-
+  The data chose a bandwidth of 0.0032, half as wide again as Silverman's 0.00208: the Okafor returns are smoother
+  than the rule of thumb assumes, and the cross-validated KDE keeps one small ripple in the tails where Silverman's
+  showed four. The figures barely move, a 2.51% chance of a day worse than -2% against 2.29% and a 1% quantile of
+  -2.65% against -2.62%, which is itself the reassuring finding: the picture's story no longer depends on a
+  setting. Camille can now say the bandwidth was chosen by asking which smoothing best predicts each day from the
+  others. She should still not quote the far tail from it.

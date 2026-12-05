@@ -1,0 +1,105 @@
+id: B5.3.master
+title: "Assessment: what three years can tell"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.markov_chains, stat.stationary_distribution, stat.absorbing_states]
+revisits: [la.matrix_multiplication, prob.conditional, la.power_iteration]
+datasets: [v1/market/regimes.csv, v1/market/manifest.json]
+limits: {run_s: 20, check_s: 10, cpu_s: 40, wall_s: 60}
+brief: |
+  The firm's regime path spent 41% of its days in bull, where the model's long-run share is 50%, and never once saw a
+  bear market turn into a high-volatility one, which the model allows. Before anyone doubts the model, Ingrid wants to
+  know what three years of it should look like. Her note:
+
+  > Work with the manifest's daily matrix (`manifest.json`, `transition_matrix`), states as positions in its `order`.
+  > How you compute is yours.
+  >
+  > **`simulate_paths(P, start, days, n_paths, rng)`**: `n_paths` paths of `days` states each, as an integer array of
+  > shape (n_paths, days), every path in state `start` on day 0. Draw only from `rng`, which comes last. Four thousand
+  > three-year paths should take seconds, not minutes.
+  >
+  > **`expected_counts(P, start, days)`**: the exact expected number of moves from each state to each state in a path
+  > of `days` days starting in `start`, as a (k, k) array.
+  >
+  > **`prob_never(P, start, days, i, j)`**: the exact probability that such a path never moves from state `i` to
+  > state `j` from one day to the next (`i` may equal `j`).
+  >
+  > Then `FINDINGS`, for paths of 783 days starting in calm (the path's first regime), with simulations from
+  > `simulate_paths(P, calm, 783, 4000, np.random.default_rng(20261240))`:
+  >
+  > - `"expected_bear_to_high_vol"` and `"prob_no_bear_to_high_vol"`: exact;
+  > - `"simulated_no_bear_to_high_vol"`: the share of simulated paths with no such move;
+  > - `"share_incomplete"`: the share of simulated paths in which some regime is never followed by another day, so that
+  >   its row of an estimated matrix cannot be estimated;
+  > - `"bull_share_true"`: the model's stationary bull share; `"bull_share_path"`: the share of days in bull in
+  >   `regimes.csv`; `"bull_share_rank"`: the share of simulated paths whose share of bull days is at or below the
+  >   path's;
+  > - `"bull_spell_low"` and `"bull_spell_high"`: the 5% and 95% quantiles (`np.quantile`'s default) of the estimated
+  >   expected bull spell, $1/(1 - \hat p)$ with $\hat p$ the path's estimated chance of staying in bull, over the
+  >   simulated paths that leave bull at least once;
+  > - `"consistent"`: whether the path's bull share is an ordinary result for the model, a rank between 0.025 and 0.975;
+  > - `"limitations"`: a sentence or two on what one three-year path cannot show.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Simulated paths match the model's distribution day by day and its expected transition counts"
+  - "A bear-to-high-volatility move is expected about 0.46 times in a 783-day path from calm, and is absent with probability about 0.63"
+  - "The path's 41% bull share sits near the middle of what the model produces; about a quarter of simulated paths cannot even estimate every row"
+  - "The estimated bull spell ranges from about 42 to about 390 days across simulated paths"
+hints:
+  - "Each question about a single path is either an expectation, which follows exactly from the day-by-day distribution of the state, or a probability about an event that may never happen, which an absorbing state can count. The rest is what many simulated paths look like."
+  - "The distribution on day t is the start's row of P to the power t; summing its probabilities times P over the days that start a move gives expected counts. For a move that never happens, add an extra absorbing state and send the move from i to j there instead. To simulate every path at once, compare one uniform per path with the cumulative sums of its current row: `(u[:, None] > np.cumsum(P, axis=1)[current]).sum(axis=1)`."
+  - "`expected_counts`: u = one-hot start; repeat days - 1 times: counts += u[:, None] * P, u = u @ P. `prob_never`: a (k + 1) by (k + 1) matrix with P in the corner, entry [i, j] moved to [i, k], [k, k] = 1, and one minus the start's absorbed probability after days - 1 steps. For the findings, count each simulated path's transitions with `np.add.at`, and compare `(paths == bull).mean(axis=1)` with the real path's share."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.stationary_distribution
+    prompt: "The path's 41% bull share ranks near the middle of 4,000 simulated three-year paths. What should Ingrid conclude?"
+    options:
+      - "That the model's long-run share of 50% is confirmed"
+      - "That the path gives no reason to doubt the model; but simulated paths spread from about 14% to 77% bull, so three years could not have told a long-run share of 50% from one of 35% or 65% either"
+      - "That the model is wrong, because 41% is not 50%"
+      - "That the regime path was not generated by the model"
+    answer: 1
+    explain: >-
+      A rank in the middle says the observation is ordinary under the model. It is not confirmation: a test whose
+      ordinary range is that wide has almost no power. Three years hold a handful of spells, and the share of time in
+      each regime is dominated by how long those few spells happened to last.
+  - id: u2
+    type: mcq
+    concept: stat.absorbing_states
+    prompt: "A colleague proposes setting the model's bear-to-high-volatility probability to zero, because it never happened. What is wrong with that?"
+    options:
+      - "Nothing: the data say it never happens"
+      - "Under the model, a three-year path from calm has no such move with probability about 0.63, so its absence is the expected outcome and no evidence against it. Setting it to zero would remove a route to a bad state on the strength of an absence that was likely anyway"
+      - "The probability should be doubled instead"
+      - "The colleague should use more decimal places"
+    answer: 1
+    explain: >-
+      For rare transitions the most likely count in a short history is zero. Absence of evidence is evidence of
+      absence only when the event would probably have shown up, and here it probably would not. Risk models are most
+      often wrong in exactly this way: by deleting the paths to the states nobody has seen recently.
+  - id: u3
+    type: mcq
+    concept: stat.markov_chains
+    prompt: "Across simulated paths the estimated bull spell runs from about 42 to about 390 days. What does that say about the path's own estimate of 108 days?"
+    options:
+      - "That 108 days is accurate to within a few per cent"
+      - "That a three-year path fixes the bull spell only to within a factor of ten: from two or three completed spells, an estimate anywhere from two months to a year and a half is ordinary when the truth is 125 days"
+      - "That the bull spell is longer than 390 days"
+      - "That spells cannot be estimated at all"
+    answer: 1
+    explain: >-
+      A spell estimate is one over a count of exits divided by the days at risk. With two or three exits, a single
+      extra or missing exit moves the estimate by a third or more. The point estimate is a fair summary of the past,
+      but its uncertainty, not its value, is what the report should lead with.
+debrief: >-
+  Under the model, three years of regimes are a noisy thing. A bear-to-high-volatility move is expected less than once
+  in such a path and is missing from 63% of them; a quarter of simulated paths cannot even estimate every row of the
+  matrix; bull shares run from about 14% to 77%; and the estimated bull spell from about 42 to 390 days. The firm's own
+  path, at 41% bull, sits near the middle. That clears the model of the charge, and it also shows how weak the charge
+  could ever have been: one path is one draw, and estimates from it need a statement of what it cannot show.

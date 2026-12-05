@@ -1,0 +1,108 @@
+id: B5.5.master
+title: "Assessment: skilled or not"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.metropolis_hastings, stat.mcmc_diagnostics, stat.hmc_overview]
+revisits: [stat.importance_sampling, stat.prior_sensitivity, stat.posterior_predictive, stat.hierarchical_models]
+limits: {run_s: 30, check_s: 25, cpu_s: 120, wall_s: 150}
+brief: |
+  Eleanor has written her view of managers down as a model. Each manager on the buy list is either unskilled, with a
+  true alpha drawn from N(0, 0.005^2), or skilled, with a true alpha drawn from N(mu_s, 0.02^2); a share pi_s of
+  managers is skilled. Her priors are Beta(1, 4) for pi_s (most managers are not skilled) and N(0.03, 0.02^2) for
+  mu_s. Each alpha in `review_table.csv` is the manager's true alpha plus normal noise with its `alpha_se`, so each
+  record's density is a two-part mixture: (1 - pi_s) N(0, se^2 + 0.005^2) + pi_s N(mu_s, se^2 + 0.02^2). The posterior
+  of (pi_s, mu_s) has no closed form. Ingrid will accept the answer only with proof of convergence. Her note:
+
+  > How you sample is up to you; every draw comes from `rng`, which comes last.
+  >
+  > **`log_posterior(pi_s, mu_s, estimates, ses)`**: the log posterior up to a constant; minus infinity unless
+  > 0 < pi_s < 1.
+  >
+  > **`sample_skill(estimates, ses, n_chains, n_steps, burn_in, rng)`**: `n_chains` chains of `n_steps` steps from
+  > scattered starts, each with its first `burn_in` draws discarded: an array of shape
+  > (n_chains, n_steps - burn_in, 2) of (pi_s, mu_s). I will run it on other groups.
+  >
+  > **`prob_skilled(draws, estimates, ses)`**: `draws` an (N, 2) array of (pi_s, mu_s); a NumPy array of each
+  > manager's posterior probability of being skilled, averaging over the draws its probability given each draw.
+  >
+  > **`prior_weights(pi_draws, c, d)`**: `(weights, effective_number)`: the normalised importance weights that turn
+  > draws made under the Beta(1, 4) prior on pi_s into draws under a Beta(c, d) prior, and one over the sum of their
+  > squares.
+  >
+  > Then, from `sample_skill(alpha, alpha_se, 4, 20_000, 2_000, np.random.default_rng(20261284))`, with every retained
+  > draw pooled: `FINDINGS` with `"pi_mean"`, `"mu_s_mean"`, `"r_hat_pi"`, `"r_hat_mu_s"`, `"ess_pi"` and
+  > `"ess_mu_s"` (R-hat and effective sample sizes as in the Implement, the latter summed over the chains),
+  > `"expected_skilled"` (the sum of every manager's probability of skill), `"greenshank_skilled"`,
+  > `"shearwater_skilled"`, `"expected_skilled_flat"` (the expected number under a flat Beta(1, 1) prior, by
+  > reweighting the same draws), `"reweight_ess"` and `"converged"` (both R-hats below 1.01 and both effective sample
+  > sizes at least 400).
+  >
+  > And `report.md`, written by your code, with sections headed Model, Diagnostics, Results and Limitations (each at
+  > least 30 words), stating both R-hats, the expected number of skilled managers under each prior, and Greenshank's
+  > and Shearwater's probabilities of skill.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Four chains with R-hat below 1.01, here and on a group you have not seen, matching a grid evaluation of the posterior to within Monte Carlo error"
+  - "pi_s about 0.17 and mu_s about 0.030; about 3.2 skilled managers expected"
+  - "Greenshank skilled with probability about 0.999, Shearwater only about 0.51"
+  - "A flat prior on pi_s raises the expected number to about 4.4, by reweighting rather than resampling"
+hints:
+  - "The share pi_s must stay between 0 and 1, and the random walk does not know that. Which transformation keeps it inside, and what does a change of variable do to a density? Then: what would convince a sceptic that four chains have found the same distribution?"
+  - "Sample u = logit(pi_s) and mu_s with random-walk Metropolis; the log target is the log posterior at pi_s = 1 / (1 + exp(-u)) plus log(pi_s (1 - pi_s)), the Jacobian. Steps of about 0.9 for u and 0.015 for mu_s mix well. A manager's probability of skill given a draw is pi_s f1 / (pi_s f1 + (1 - pi_s) f0). The weights for a new prior are the ratio of the two prior densities at each draw's pi_s."
+  - "Compute the record densities with numpy formulas rather than `scipy.stats` inside the sampler: 80,000 steps of `stats.norm.pdf` calls take several seconds. Start four chains at clearly different (u, mu_s), such as (-3, 0), (0, 0.06), (-1, -0.02) and (1, 0.1), discard the burn-in, and pool the rest. The flat-prior figure is `weights @ (each draw's probabilities summed over managers)`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.mcmc_diagnostics
+    prompt: "R-hat is 1.0001 for both parameters and each has over 6,000 effective draws. What has Ingrid's condition been met by?"
+    options:
+      - "Proof that the sampler has converged"
+      - "Evidence that four chains from scattered starts found the same distribution and that the means are known to a small Monte Carlo error; the stronger evidence is that they match a grid evaluation, which only a model this small allows. Diagnostics can reveal failure, never prove success"
+      - "Proof that the model is correct"
+      - "Nothing: R-hat must be exactly 1"
+    answer: 1
+    explain: >-
+      R-hat and the effective sample size are tests a failed sampler usually fails. A sampler stuck in one mode, or one
+      that never reached a region all its chains avoided, can pass them. That is why the check against an answer known
+      another way matters, and why on larger models the diagnostics are necessary but not sufficient.
+  - id: u2
+    type: mcq
+    concept: stat.prior_sensitivity
+    prompt: "Shearwater, with the best record on the list, is skilled with probability 0.51; Greenshank with 0.999. What should Eleanor tell a client who asks about Shearwater?"
+    options:
+      - "That Shearwater is probably skilled"
+      - "That under the firm's model its four bright years are about as likely to come from an unskilled manager with luck as from a skilled one: a coin toss. Greenshank's twenty years leave almost no doubt. Both figures rest on the model and its prior, and the expected number of skilled managers moves from 3.2 to 4.4 when the prior on the share changes"
+      - "That Shearwater has no skill"
+      - "That the probability is meaningless because the posterior has no closed form"
+    answer: 1
+    explain: >-
+      A probability of skill weighs how well each explanation, skill or luck, accounts for the record. Short, noisy
+      records leave both explanations open; long, precise ones do not. The prior on how common skill is matters most
+      for the managers in between, and reporting the figure under more than one prior is what makes it honest.
+  - id: u3
+    type: mcq
+    concept: stat.hmc_overview
+    prompt: "Ingrid asks why the firm does not sample all twenty true alphas along with pi_s and mu_s, using the same random walk. What is the best answer?"
+    options:
+      - "Because twenty alphas cannot be sampled at all"
+      - "Because a random walk in twenty-odd dimensions with strongly varying scales mixes very slowly, and hierarchical posteriors have funnel shapes no single step size suits; integrating the alphas out keeps the sampler two-dimensional. For the full model, Hamiltonian Monte Carlo, which uses the gradient to make long directed proposals, is the standard tool"
+      - "Because Metropolis-Hastings only works in two dimensions"
+      - "Because the alphas have no prior"
+    answer: 1
+    explain: >-
+      Random-walk proposals must shrink as the dimension grows to keep any acceptance, so they explore ever more slowly.
+      Where an integral can be done analytically, doing it removes dimensions and the awkward geometry with them.
+      Where it cannot, gradient-based samplers such as NUTS in Stan or PyMC are the practical route.
+debrief: >-
+  Eleanor's sceptical model, sampled and checked. Four chains agree (R-hat 1.0001), carry over 6,000 effective draws
+  each for pi_s and mu_s, and match a grid evaluation to within their Monte Carlo error. About 3.2 of the twenty
+  managers are expected to be skilled: Greenshank almost certainly, Shearwater with probability about a half, the rest
+  much less. Reweighting the same draws to a flat prior raises the expected number to about 4.4 without another run,
+  which is the prior sensitivity the report must show; reweighting is cheap but leans on the few draws where the two
+  priors disagree most, so its Monte Carlo error is larger than the others'. The posterior of mu_s stays centred on
+  its prior's 0.03 and narrows only from 0.020 to about 0.015, a reminder that twenty records say more about who is skilled than about how skilled the skilled are.

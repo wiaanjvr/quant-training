@@ -1,0 +1,66 @@
+id: C4.5.apply
+title: Five models against the frontier
+type: data
+brief_mode: specified
+npc: naledi
+concepts: [port.efficient_frontier, port.capital_market_line, port.mean_variance]
+revisits: [ds.matplotlib_basics, port.portfolio_variance, la.linear_systems]
+datasets: [v1/finance/fund_prices.csv, v1/finance/yield_curves.csv]
+brief: |
+  The allocation review needs the picture and the table behind it: the four funds' frontier, the capital market line,
+  and the five model portfolios on the same axes. The models (C4's definitions sheet) are:
+
+  | Model | MWEI | HAEF | SGBE | KGLD |
+  |---|---|---|---|---|
+  | cautious | 0.30 | | 0.60 | 0.10 |
+  | income | 0.40 | | 0.55 | 0.05 |
+  | balanced | 0.55 | | 0.35 | 0.10 |
+  | growth | 0.85 | | 0.10 | 0.05 |
+  | flagship | 0.40 | 0.15 | 0.35 | 0.10 |
+
+  > **`optimiser_inputs(nav, curves, funds)`**: `nav` is `fund_prices.csv` pivoted to one column of NAVs per fund,
+  > `curves` is `yield_curves.csv` as read (dates parsed), `funds` a list of fund ids. Return a tuple `(mu, cov, rf)`:
+  > the funds' mean daily NAV return times 252 (a Series), their sample covariance times 252 (a DataFrame), and the
+  > mean of the USD `3M` yield on the same dates as the returns.
+  >
+  > **`model_positions(models, mu, cov, rf)`**: `models` maps a name to a dict of weights (a fund that is missing has
+  > weight zero). Return a DataFrame indexed by model name, in the dict's order, with columns `expected_return`
+  > (weights times mu), `volatility`, `frontier_volatility` (the volatility of the unconstrained frontier portfolio with
+  > the same expected return) and `sharpe` (expected return less rf, over volatility).
+  >
+  > **`fig`**: a matplotlib figure with volatility on the horizontal axis and expected return on the vertical, both as
+  > annual decimals (0.05, not 5): the frontier as a line (at least 20 points, from the minimum-variance portfolio
+  > upwards or across both halves), the capital market line starting at (0, rf), and the five models as points.
+  >
+  > Bring your closed forms. Change nothing you are given. N.D.
+acceptance:
+  - "`rf` about 0.0453; MWEI's mu about 0.0541 and SGBE's about 0.0538"
+  - "Every model's frontier volatility is below its own: about 0.034 against 0.045 for cautious and 0.084 for balanced"
+  - "The figure shows the frontier, the capital market line from (0, rf) and five model points"
+  - "Nothing passed in is changed"
+hints:
+  - "Two numbers place a portfolio on the chart, and one formula gives the frontier's volatility at any expected return. Which closed form from the Understand tab is it, and which three sums does it need?"
+  - "With a = solve(cov, 1), b = solve(cov, mu): A = sum(a), B = sum(b), C = mu @ b, D = A C - B^2, and the frontier's variance at return m is (A m^2 - 2 B m + C) / D. The capital market line runs from (0, rf) through the tangency portfolio with slope sqrt((mu - rf) @ solve(cov, mu - rf))."
+  - "Turn each model's dict into a Series reindexed to mu's index with zeros. For the chart, sweep m from B / A to, say, 0.12, compute the volatilities, `ax.plot(vols, m)`; draw the line `ax.plot([0, x_max], [rf, rf + slope * x_max])`; and `ax.scatter` the models."
+  - |
+    ```
+    model_positions(models, mu, cov, rf):
+        A, B, C, D from two solves
+        for each name, weights:
+            w = weights aligned to mu, zeros elsewhere
+            m = w . mu ; vol = sqrt(w' cov w)
+            frontier = sqrt((A m^2 - 2 B m + C) / D)
+            row: m, vol, frontier, (m - rf) / vol
+    ```
+  - |
+    ```python
+    fig, ax = plt.subplots()
+    ax.plot(frontier_vols, targets, label="efficient frontier")
+    ax.plot([0, 0.15], [rf, rf + slope * 0.15], label="capital market line")
+    ```
+debrief: >-
+  On three years of estimates, every model sits well to the right of the frontier: the cautious model at 4.5%
+  volatility against a frontier 3.4% for the same expected return, the balanced and flagship models at about 8.5%
+  against 3.4%. The picture is honest about the inputs and silent about their uncertainty. The frontier is pinned to
+  SGBE's three-year return, which happened to equal the equity funds' with a quarter of the volatility; nothing in the
+  chart says how far that line would move with other years, which is the Master's question.

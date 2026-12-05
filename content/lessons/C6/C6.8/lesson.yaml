@@ -1,0 +1,145 @@
+id: C6.8
+title: Currency, interest rate and credit risk
+npc: ingrid
+location: risk
+estimated_minutes: 95
+
+ticket:
+  subject: The risks nobody chose
+  summary: >-
+    The Farringtons spend in sterling, hold dollar shares and two rand property bonds bought for their yield. Ingrid wants
+    to show them how much of their risk comes from the pound, rand interest rates and a property company's ability to pay,
+    rather than from the companies they picked.
+  dialog:
+    - who: ingrid
+      text: "The Farringtons chose their shares carefully. Nobody chose the rand. It came with the bonds."
+    - who: player
+      text: "So the risk report should split what they picked from what came along with it."
+    - who: ingrid
+      text: "Three splits. How much of the volatility is currency, and what a hedge would cost. What a rise in rand yields does, in pounds. And what the bonds' twelve per cent is paying them for."
+    - who: ingrid
+      text: "Every figure in sterling, because that is what they spend. The definitions are in the C6 sheet, section 13."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fin.fx_return
+    prompt: "A dollar share rises 5% in dollars while the dollar falls 8% against the pound. What does this print? Type the output exactly."
+    code: |
+      local, currency = 0.05, -0.08
+      print(round((1 + local) * (1 + currency) - 1, 4))
+    answer: "-0.034"
+    explain: >-
+      Returns in two currencies compound: 1.05 x 0.92 = 0.966, a sterling return of -3.4%. Adding them gives -3.0%,
+      which misses the currency's fall on the share's gain, 0.05 x -0.08 = -0.004 (C1.6).
+  - id: q2
+    type: numeric
+    concept: risk.rate_sensitivity
+    prompt: >-
+      A bond holding is worth GBP 2,000,000 including accrued interest and has a modified duration of 6.5. What is its DV01
+      in pounds?
+    answer: 1300
+    tolerance: 0.5
+    explain: >-
+      DV01 = duration x dirty value x 0.0001 = 6.5 x 2,000,000 x 0.0001 = GBP 1,300 lost for each basis point rise in its
+      yield. For 100 bps, about GBP 130,000 before convexity, which makes the true loss a little smaller.
+  - id: q3
+    type: numeric
+    concept: risk.credit_exposure
+    prompt: >-
+      A B-rated bond holding has a face value of GBP 1,000,000 and is worth GBP 1,012,000. The firm's one-year default
+      probability for B is 3.5% and recovery is 40% of face. What is the one-year expected loss in pounds?
+    answer: 21420
+    tolerance: 1
+    explain: >-
+      If it defaults the family loses what the bond is worth less what is recovered: 1,012,000 - 400,000 = 612,000. Times
+      the probability, 0.035 x 612,000 = GBP 21,420 a year. Applying the 60% loss rate to the market value (606,000 x 0.035)
+      gets a different, wrong answer: recovery is a share of face.
+  - id: q4
+    type: mcq
+    concept: risk.currency_exposure
+    prompt: "Why does hedging the rand bonds back to sterling cost the Farringtons about 3.4% a year of the amount hedged?"
+    options:
+      - "It is the bank's fee for the forward contract"
+      - "Covered interest parity: the forward rate builds in the difference between rand and sterling interest rates (6.69% and 3.25% for three months), so a sterling investor selling rand forward gives up that difference. It is the part of the bonds' yield that paid for carrying the rand"
+      - "Because the rand is expected to fall 3.4% a year"
+      - "Because hedged bonds pay lower coupons"
+    answer: 1
+    explain: >-
+      C1.6: the forward is arithmetic about interest rates, not a forecast. Hedged, the family earns roughly sterling rates
+      plus Strand Residential's credit spread; unhedged, it also carries the rand, whose move over a year can be many times
+      the interest difference in either direction.
+  - id: q5
+    type: mcq
+    concept: fin.credit_ratings
+    prompt: >-
+      The 2036 bond pays 372 bps over the rand government curve. On the firm's rating table its expected loss is about
+      0.8% x 60% = 0.48% a year. What is the rest of the spread paying for?
+    options:
+      - "Nothing: the market has mispriced the bond, so it is a bargain"
+      - "For uncertainty about defaults, which cluster in bad years when other assets fall too, and for illiquidity: a high-yield property bond can be hard to sell in a crisis. Investors demand that compensation on top of the average loss"
+      - "For the rand's expected fall"
+      - "For the bond's duration"
+    answer: 1
+    explain: >-
+      A spread is a promise, not an expected return (C1.5). Read as if it paid only for expected loss it implies a 6.2%
+      annual default rate, several times the rating table's; the gap is the price of bearing credit risk, not free money.
+  - id: q6
+    type: mcq
+    concept: risk.rate_sensitivity
+    prompt: "For each bond the spread DV01 equals the DV01. Why does the report still show rate risk and spread risk separately?"
+    options:
+      - "It does not need to: they are the same risk"
+      - "The sensitivity is the same because both move the bond's yield, but the causes differ and move differently: in a flight to safety government yields can fall while spreads widen, partly cancelling; in a rand sell-off both rise together and the losses add"
+      - "Because spreads are measured in a different currency"
+      - "Because convexity applies only to rates"
+    answer: 1
+    explain: >-
+      A risk report separates risks by what drives them, so that scenarios can move them together or apart. Two
+      sensitivities that are equal today can deliver very different losses depending on how their drivers move.
+
+explore:
+  intro: |
+    **The Farringtons in sterling.** The playground values the family's shares and rand bonds in pounds, measures the
+    portfolio's volatility with any hedges you choose, and the bonds' rate and credit risk.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/finance/yield_curves.csv, v1/finance/bonds.csv,
+             lessons/C6/bond_returns.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `hedge = {\"ZAR\": 1.0}` to hedge the rand bonds back to sterling."
+      insight: >-
+        Volatility falls from 13.22% to 11.80%, for about 0.98% of the family's wealth a year: the rand's interest
+        differential on the 29% held in rand. The bonds still carry their rate and credit risk.
+    - id: e2
+      prompt: "Now set `hedge = {\"USD\": 1.0}` instead: hedge the dollar shares and leave the rand."
+      insight: >-
+        Volatility barely moves, 13.16%. For a sterling investor the dollar has tended to rise when shares fell, so the
+        dollar exposure partly cushions the equity risk; hedging it removes a risk and a diversifier at once.
+    - id: e3
+      prompt: "Back without hedges, set `shock = 0.03`: a 300 bps rise in rand yields."
+      insight: >-
+        Repriced, the bonds lose GBP 129,321; duration and convexity say 128,352, and duration alone would say 141,692.
+        The convexity term, about GBP 1,500 at 100 bps, is about 13,300 here, nine times larger for three times the move:
+        it grows with the square of the shock, so large moves need convexity or repricing.
+    - id: e4
+      prompt: "Create `rand_vol`: the annual volatility of the rand's daily move against sterling over the family's window."
+      insight: >-
+        About 13.7% a year, three times the bonds' own volatility in rand (4.1% and 5.9%). The family bought the bonds for
+        their yield and took on a currency far riskier than the bonds themselves.
+
+capability:
+  id: currency_rate_credit_risk
+  name: Currency, rate and credit risk
+  description: >-
+    Any portfolio's risk split into the assets and the currencies, hedged against unhedged with the hedge's cost; bond
+    rate risk in money through duration, convexity and DV01; credit spreads, spread risk and expected loss.
+
+debrief:
+  - who: ingrid
+    text: "A sixth of the Farringtons' risk is currency, and most of it is a rand they never chose. Hedging it costs a point a year and leaves the dollar, which helps them."
+  - who: ingrid
+    text: "Their bonds lose about forty-six thousand pounds for every point on rand yields, and the spread pays them for far more than the expected defaults. Now they know what the twelve per cent is."
+  - who: ingrid
+    text: "Next, the question every client asks after a bad year: what would another crisis do to us?"

@@ -1,0 +1,67 @@
+id: C8.10.apply
+title: Where the money was made
+datasets: [v1/market/index.csv, v1/market/regimes.csv, v1/finance/yield_curves.csv, v1/environments/regime_change_market.csv]
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [qr.regime_conditional, qr.regime_caveats]
+revisits: [prob.conditional, qr.time_series_momentum, qr.backtest_engine, qr.look_ahead_bias]
+brief: |
+  By the hindsight labels, the firm's index made its money in bull and calm markets and gave much of it back in the bear
+  spells. Ingrid wants to know whether a flag the firm could have raised at the time would have helped. Your workspace
+  has `index.csv`, `regimes.csv`, `yield_curves.csv`, `engine.py` (the reviewed `backtest`) and `regimes.py` (the
+  reviewed `regime_indicators` and `conditional_rates`). Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`switch_weights(levels, vol_window=21, trend_window=63, vol_limit=0.20)`**: a DataFrame with one column, `INDEX`,
+  > indexed by the dates of `regime_indicators(levels, ...)`: 1 (hold the index) at a close without a stress flag, 0
+  > (cash) at a close with one. Each weight may use levels up to its own date only; the checks cut the levels at several
+  > dates. Do not change the levels.
+  >
+  > Then `FINDINGS`, with the index's daily simple returns:
+  >
+  > - `"ret_bull"`, `"ret_calm"`, `"ret_bear"`, `"ret_high_vol"`: the mean return times 252 on the days with each
+  >   hindsight label (each return labelled by its own date);
+  > - `"ret_after_flag"`, `"ret_after_no_flag"`: the mean return times 252 on the day after a close with the flag up, and
+  >   after a close with it down (what the firm could have acted on);
+  > - `"switch_annual"`, `"switch_sharpe"`, `"switch_max_drawdown"`: the switching weights through the engine on the
+  >   index's returns from the day after the first indicator date, cash and the Sharpe ratio at the same-date USD 3M
+  >   yield / 252; `"hold_annual"`, `"hold_sharpe"`, `"hold_max_drawdown"`: holding the index over the same days (one
+  >   target of 1 decided on that first date);
+  > - `"flag_protects"`: whether the index returned less after flagged closes than after unflagged ones;
+  > - `"explanation"`: what the flag could and could not have done. I.S.
+
+  Your explanation is checked only for being there.
+acceptance:
+  - "By hindsight label: bull about +0.245 a year, calm +0.155, bear -0.755, high volatility -0.024"
+  - "After a flag about +0.030 a year, after no flag +0.027: the flag did not pick out worse days"
+  - "Switching: about 0.031 a year, Sharpe -0.095, maximum drawdown -0.120; holding: 0.014, Sharpe -0.097, -0.214"
+hints:
+  - "Two different questions hide here: how did the index do in each kind of market, as we now know them, and how did it do after the days the firm would have called stressed? Only one of them could have been used at the time."
+  - "Group the daily returns by the label of their date for the first. For the second, take the flags from `regime_indicators`, and pair each close's flag with the next day's return (`shift(-1)` on the returns aligned to the flags' dates). The switching weights are 1 minus the flag; the engine handles the timing."
+  - "`returns.groupby(labels.reindex(returns.index)).mean() * 252`. For the engine, `returns[returns.index > weights.index[0]].to_frame('INDEX')` and `risk_free=rf`; for holding, `pd.DataFrame({'INDEX': [1.0]}, index=[weights.index[0]])` on the same returns."
+  - |
+    ```
+    switch_weights(levels, ...):
+        flags = regime_indicators(levels, ...)["stress"]
+        return DataFrame INDEX = 1 - flags
+
+    by_label = mean return per hindsight label * 252
+    next_day = returns on the flags' dates, moved one day earlier
+    after_flag = mean next_day where flag is 1, * 252;  after_no_flag likewise
+    switch = backtest(weights, returns after the first indicator date, risk_free = rf)
+    ```
+  - |
+    ```python
+    def switch_weights(levels, vol_window=21, trend_window=63, vol_limit=0.20):
+        flags = regime_indicators(levels, vol_window, trend_window, vol_limit)["stress"]
+        ...
+    ```
+debrief: >-
+  Ingrid has her answer, and it is a careful one. By the hindsight labels the index earned 24.5% a year in bull markets
+  and 15.5% in calm ones and lost at a rate of 75.5% a year in the bear spells. But the flag the firm could have raised
+  did not pick out worse days: the index returned about 3.0% a year after a flagged close and 2.7% after an unflagged one.
+  Switching to cash when flagged roughly halved the worst fall (12.0% against 21.4%) with the same Sharpe ratio, because
+  it held the index half the time, not because it knew the regime. The labels describe what happened; the flag is what
+  could be known, and the gap between them is the lesson.

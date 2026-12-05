@@ -1,0 +1,49 @@
+id: C5.P1.part1
+title: "Part 1: The book"
+type: data
+brief_mode: open
+npc: naledi
+xp: 50
+datasets: [v1/market/transactions.csv, v1/market/prices.csv]
+concepts: [opt.tax_aware]
+revisits: [se.unit_tests, port.weight_drift, fin.trading_costs]
+brief: |
+  The engine's first layer is the book: what each account holds, lot by lot, and its cash, rebuilt from the
+  transaction records rather than from the custodian's pooled average cost. Naledi's specification (the definitions
+  sheet, section 9):
+
+  > **`build_book(transactions, account, prices)`**: `transactions` as read from `transactions.csv` (every account);
+  > `account` an account id; `prices` a Series of each share's latest close by ticker, in its listing currency. Return a
+  > dict:
+  > - `"account"` and `"currency"` (the account's currency, from its transactions);
+  > - `"lots"`: a DataFrame with columns `ticker`, `acquired` (the purchase date, as written in the file), `quantity`
+  >   and `cost` (the purchase price), one row for each lot still held. Every BUY opens a lot; every SELL is matched
+  >   against that share's **oldest** open lots first (first in, first out), a lot partly sold keeping the rest. Sort by
+  >   ticker, then `acquired`; number the rows from 0;
+  > - `"cash"`: the sum of the account's `amount` column (deposits, withdrawals, purchases, sales, dividends, fees);
+  > - `"prices"`: the latest close of each share still held, a Series indexed by ticker in sorted order;
+  > - `"value"`: the shares held at those prices plus the cash.
+  >
+  > **`book_weights(book)`**: a Series of each held share's value over the book's value, plus `"CASH"`, summing to one.
+  >
+  > **Tests**: at least two `test_` functions of your own, built on small transaction tables you write. I will run them
+  > against your `build_book` and against two faulty versions of it: one that matches sales against the newest lots
+  > first, and one whose cash leaves out dividends and fees.
+  >
+  > Change nothing you are given. N.D.
+
+  Then print the Goldfarb Family Office's book (`ACC0013`): its value, cash and weights, with `prices` the last row of
+  the closes in `prices.csv`. This part is an independent assessment.
+acceptance:
+  - "Lots, cash and value match the records for the firm's accounts and for hidden histories with partial sales"
+  - "Goldfarb: 29 lots, cash about USD 539,956, value about USD 17.81 million"
+  - "Your tests pass on your book and catch both faulty versions"
+hints:
+  - "A book is a replay of the account's history in order. What does each transaction type do to the lots and to the cash, and in what order must sales consume the lots?"
+  - "Keep, per ticker, a list of open lots [acquired, quantity, cost] in purchase order; a SELL takes from the front of the list until its quantity is used up, trimming the last lot it touches. Cash is simply the sum of `amount` for the account: every type already carries its sign."
+  - "For the tests: three transactions are enough. Buy 100 at 10 on one date, 100 at 20 later, sell 150: first in, first out leaves 50 shares at 20, while newest first leaves 50 at 10. A deposit, a dividend and a fee make a cash test that the second fault fails."
+debrief: >-
+  The book is now built from the records, lot by lot: the Goldfarb account's 29 lots, USD 539,956 of cash and USD 17.81
+  million in all. The custodian's average cost would have given the same quantities and a different cost for every
+  sale, because it pools purchases that are taxed lot by lot; your tests now guard the two places where a book quietly
+  goes wrong, the order sales consume lots and the cash that income and fees move.

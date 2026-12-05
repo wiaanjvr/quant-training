@@ -1,0 +1,143 @@
+id: C5.4
+title: Position, sector and factor constraints
+npc: eleanor
+location: portfolio
+estimated_minutes: 95
+
+ticket:
+  subject: A mandate with no solution
+  summary: >-
+    The Kloofwater Foundation's mandate excludes fossil fuels, caps any company at 15% and any sector at 25%, and asks
+    for a beta between 0.95 and 1.05. The first optimisation run says no such portfolio exists. Eleanor wants to know
+    why, and what each way out would cost, before anyone touches the trustees' rules.
+  dialog:
+    - who: eleanor
+      text: "The Kloofwater trustees signed with us last month. Rand account, education charity, careful people."
+    - who: eleanor
+      text: "Naledi ran their mandate through the optimiser this morning and it says there is no portfolio. Someone suggested we loosen the sector cap until it runs."
+    - who: player
+      text: "That would hide the problem. Something in the mandate conflicts, and we should find out what."
+    - who: eleanor
+      text: "Exactly. I want to go back to the trustees with the conflict named and each way out priced. They will choose."
+    - who: eleanor
+      text: "The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: opt.linear_constraints
+    prompt: >-
+      A portfolio holds 40%, 35% and 25% in three shares whose vendor betas are 1.2, 0.8 and 0.5. What is the
+      portfolio's vendor beta? Give a decimal to three places.
+    answer: 0.885
+    tolerance: 0.0005
+    explain: >-
+      A loading on a factor is linear in the weights: 0.40 x 1.2 + 0.35 x 0.8 + 0.25 x 0.5 = 0.48 + 0.28 + 0.125 = 0.885.
+      That linearity is what lets a beta band be written as two linear constraints. Volatility is not linear in the
+      weights, which is why a volatility limit is a different kind of constraint.
+  - id: q2
+    type: predict
+    concept: opt.infeasibility
+    prompt: "A feasibility test by linear programme. What does this print? Type the output exactly."
+    code: |
+      from scipy.optimize import linprog
+
+      result = linprog([0, 0, 0], A_eq=[[1, 1, 1]], b_eq=[1], bounds=[(0, 0.3)] * 3, method="highs")
+      print(result.status)
+    answer: "2"
+    explain: >-
+      Three holdings of at most 30% each can hold at most 90%, so no fully invested portfolio exists, and HiGHS reports
+      status 2 (infeasible). With a zero objective the programme asks only whether the constraints can all hold at once,
+      which is exactly the question an optimiser's failure raises.
+  - id: q3
+    type: mcq
+    concept: opt.mandate_constraints
+    prompt: "How should the exclusion of Avalon Petroleum and the beta floor of 0.95 be written?"
+    options:
+      - "Delete Avalon from the data; add a penalty to the objective when beta is low"
+      - "Avalon's weight bounded to exactly zero (its upper bound is 0), and the floor as the linear inequality -beta'w <= -0.95, so the rules stay visible as constraints and can be reported, tested and priced"
+      - "A cap of 1% on Avalon and beta'w <= 0.95"
+      - "Both as equalities: Avalon's weight zero and beta'w = 0.95"
+    answer: 1
+    explain: >-
+      An exclusion is a bound, and keeping the share in the universe with a zero bound means the report can show it was
+      considered and excluded. A floor is an inequality written in the solver's "less than or equal" form by changing
+      sign. A penalty or an equality would change what the trustees asked for.
+  - id: q4
+    type: mcq
+    concept: opt.infeasibility
+    prompt: "The optimiser reports the mandate infeasible. What should the analyst do first?"
+    options:
+      - "Raise the sector cap until it solves"
+      - "Find which rules conflict (attainable ranges, and a deletion filter to an irreducible conflicting set), then price the smallest change to each rule that would restore feasibility, and take the options to the client"
+      - "Switch to a different solver"
+      - "Drop the beta band, since it is the vendor's number"
+    answer: 1
+    explain: >-
+      Infeasibility is a property of the rules, not of the solver or the objective. Loosening at random changes a client's
+      mandate without their consent and may loosen the wrong rule; a named conflict and priced options let the trustees
+      decide which rule matters least to them.
+  - id: q5
+    type: mcq
+    concept: opt.bounds_constraints
+    prompt: >-
+      With the floor lowered to 0.90, the beta floor's shadow price is 0.056 and Amberley Mining's 15% cap has a
+      positive price too. What do the prices say?
+    options:
+      - "That the constraints are wrong"
+      - "How much the minimum variance would fall per unit of loosening each binding rule: 0.056 of variance per unit of beta, about 0.18 points of volatility for each 0.01 off the floor; a slack rule's price is zero. They hold only while the same rules bind"
+      - "The return each rule costs"
+      - "That the beta floor costs 5.6% of volatility"
+    answer: 1
+    explain: >-
+      A shadow price is a KKT multiplier: the derivative of the optimal value with respect to the constraint's limit. Here
+      the optimal value is variance, so dividing by twice the volatility (the chain rule) turns it into volatility per unit
+      of the rule. It is local: move the floor far and other constraints start or stop binding.
+
+explore:
+  intro: |
+    **The Kloofwater mandate as linear programmes.** The playground builds the twelve rand-listed shares' constraints
+    from `mandate`, tests feasibility, finds the range of beta the other rules allow, and runs the deletion filter.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/market/securities.csv]
+  experiments:
+    - id: e1
+      prompt: "Lower the beta floor: set `mandate[\"beta\"] = (0.92, 1.05)` and run."
+      insight: >-
+        Feasible: the other rules allow betas up to 0.929, so any floor at or below that works. The trustees' 0.95 asked
+        for something the rest of their mandate rules out.
+    - id: e2
+      prompt: "Restore the floor of 0.95 and set `mandate[\"exclude\"] = []`."
+      insight: >-
+        Feasible again, with beta up to 1.015: Cinder Gas (1.07) is what made the band reachable. The conflict is real and
+        is about which shares the foundation will hold, which is why it goes back to the trustees rather than being fixed
+        in code.
+    - id: e3
+      prompt: "With the original mandate, set `mandate[\"max_position\"] = 0.10`."
+      insight: >-
+        No portfolio meets even the other rules now, and the deletion filter names a different conflict: position cap,
+        sector cap and beta floor. Change one rule and the conflict can change, so the diagnosis is rerun after every
+        change rather than reasoned from the last one.
+    - id: e4
+      prompt: >-
+        Create `max_beta`: the highest beta allowed by every rule of the original mandate except the beta band (one
+        linear programme maximising beta).
+      insight: >-
+        About 0.9285, which is also the smallest relaxation of the floor. An attainable range is the quickest way to see
+        whether one rule is out of reach of the others.
+
+capability:
+  id: mandate_constraints
+  name: Mandate constraint engine
+  description: >-
+    A client's mandate translated into bounds and linear constraints, tested for feasibility, its conflicts named and the
+    smallest relaxation of each rule priced, and its binding rules priced by their shadow prices once it solves.
+
+debrief:
+  - who: eleanor
+    text: "Four reasonable rules and one rand account, and together they rule out every portfolio. Good. That is a sentence the trustees will understand."
+  - who: eleanor
+    text: "I will give them the three options with their prices. My guess is they lower the beta floor; they care about the exclusion and the caps."
+  - who: eleanor
+    text: "And next, my own views. I have strong opinions on six companies and I want them in the portfolio in proportion to how sure I am."

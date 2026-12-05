@@ -1,0 +1,149 @@
+id: C7.10
+title: "Hedging"
+npc: eleanor
+location: markets
+estimated_minutes: 95
+
+ticket:
+  subject: "\"Hedge all the risk\""
+  summary: >-
+    After a difficult year the Okafor Family Trust's trustees want all the risk hedged: their shares, their Treasury and
+    their euros. Eleanor wants them shown what each hedge removes, what it costs every year and what return is left.
+  dialog:
+    - who: eleanor
+      text: "The Okafor trustees have written. After this year they would like 'all the risk hedged'. Their words."
+    - who: player
+      text: "It can be done. They would own something very like a dollar deposit."
+    - who: eleanor
+      text: "Then they should see that before they pay for it. Every hedge, what it takes away, what it costs each year, and what is left."
+    - who: eleanor
+      text: "And I want to know how well a hedge works when the market does not behave as its price assumed. The bank that sells us puts has the same problem."
+    - who: eleanor
+      text: "Use the firm's alternative histories. They are less forgiving than our own. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: deriv.duration_hedging
+    prompt: >-
+      The Okafors' 2034 Treasury position has a DV01 of USD 5,129 a basis point. The 2056 Treasury has a DV01 of 0.1707 per
+      100 of face. What face value of the 2056 Treasury must be sold to make the position's DV01 zero? Give the nearest
+      dollar.
+    answer: 3004687
+    tolerance: 2
+    explain: >-
+      Face = 100 x 5,129 / 0.1707 = USD 3,004,687. DV01s add (C7.2), so a short with the opposite DV01 cancels the
+      position's sensitivity to a parallel move. It does not cancel a change in the curve's shape: the 2056 bond moves with
+      long yields, the 2034 one with yields nearer seven years.
+  - id: q2
+    type: mcq
+    concept: deriv.delta_hedging
+    prompt: "A delta hedge rebalanced daily leaves an error with a standard deviation of 4.8% of the premium. Rebalanced weekly instead, about what would you expect?"
+    options:
+      - "The same: the delta is the same either way"
+      - "About 4.8% x sqrt(5), roughly 10.7%: the error comes from the moves between rebalancings, and its spread grows like the square root of the time between them; the simulation gives 10.4%"
+      - "About five times as large, 24%"
+      - "Smaller, because there are fewer trades"
+    answer: 1
+    explain: >-
+      Each interval contributes an independent error whose variance is proportional to its length. Five times fewer
+      rebalancings make each interval five times longer, so the total variance grows about five times and the standard
+      deviation about sqrt(5). Daily hedging buys accuracy with trading costs.
+  - id: q3
+    type: mcq
+    concept: deriv.delta_hedging
+    prompt: "A bank sells a one-year index put at 21.9% volatility and hedges it daily. The index's realised volatility turns out to be 25.1%. What happens to the bank?"
+    options:
+      - "Nothing: a delta hedge removes all risk"
+      - "It tends to lose: a seller of options is short gamma, and every move larger than the price assumed costs it about half gamma times the squared move, which the premium was not set to cover; on the high-volatility history it lost 16% of the premium daily and 78% weekly"
+      - "It gains, because the put is more likely to be exercised"
+      - "It loses only if the put ends in the money"
+    answer: 1
+    explain: >-
+      Delta hedging removes the exposure to the direction of moves, not to their size. The seller collected a premium for
+      21.9% volatility and paid out, through rebalancing, for 25.1%. That gap is the volatility risk every option seller
+      keeps.
+  - id: q4
+    type: numeric
+    concept: deriv.hedge_cost
+    prompt: >-
+      The Goldfarbs' one-year 90% put on the index (strike 1,026, index 1,139.57) costs 68.37 points. By how much must the
+      index fall over the year before the put has paid for itself? Give the fall as a decimal to four places.
+    answer: 0.1597
+    tolerance: 0.0001
+    explain: >-
+      The put pays 1,026 - S_T, so it returns its premium when S_T = 1,026 - 68.37 = 957.63, a fall of 1 - 957.63 / 1,139.57
+      = 0.1597. A smaller fall leaves the family poorer by the premium than it would have been without protection. That is
+      the honest description of insurance: it pays in the years you hope never to have.
+  - id: q5
+    type: mcq
+    concept: deriv.fx_forwards
+    prompt: "The Okafors' euro hedge, selling euros a year forward, comes out above today's rate: they lock in more dollars than at spot. What is that?"
+    options:
+      - "A profit the bank is giving away"
+      - "The interest differential of C7.5: dollar deposits pay more than euro deposits, so dollars for euros later cost more euros; the hedge earns the gap instead of a fee, and gives up any gain if the euro rises"
+      - "A forecast that the euro will rise"
+      - "A mistake in the forward"
+    answer: 1
+    explain: >-
+      Covered interest parity makes the forward the spot rate carried at the two interest rates. A hedge's 'cost' or 'gain'
+      in the forward points is that differential, known today; the risk removed is the euro's move, in both directions.
+  - id: q6
+    type: mcq
+    concept: deriv.hedge_cost
+    prompt: "If the Okafors hedge their equity with futures, their bonds to zero DV01 and their euros forward, what return should they expect?"
+    options:
+      - "Their old expected return with no risk"
+      - "Roughly the dollar cash rate, less the costs of the hedges: with every market risk removed, what is left is economically a dollar deposit"
+      - "Nothing at all"
+      - "A guaranteed equity return"
+    answer: 1
+    explain: >-
+      A return above cash is payment for bearing risk. Remove the risk and the payment goes with it. Hedging everything is a
+      legitimate choice; it should be made knowing it is a costly way to hold cash.
+
+explore:
+  intro: |
+    **A delta hedge, rebalanced at different intervals, on simulated and alternative histories.** The playground sells a
+    one-year at-the-money index call, hedges it with the index, and reports the hedging error on simulated paths and on
+    one of the firm's alternative markets.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/environments/high_volatility_market.csv, v1/environments/calm_bull_market.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `every = 21` (rebalance monthly) and run again. Compare the spread of the error with daily hedging."
+      insight: >-
+        About 21% of the premium against about 5%: roughly sqrt(21) times larger. The mean stays near zero, so the price is
+        right on average; what changes is how far any one hedge can end from it.
+    - id: e2
+      prompt: "Set `hedge_vol = 0.20`, keeping the paths at 26.59%, and run again. What happens to the mean error?"
+      insight: >-
+        It turns clearly negative: the option was sold for 20% volatility and hedged through 26.59%. Rebalancing more often
+        does not help; it only makes the loss more certain. The volatility an option is sold at is the bet.
+    - id: e3
+      prompt: "Create `face_2056`: the face value of the 2056 Treasury (DV01 0.1707 per 100) to sell against the Okafors' DV01 of USD 5,129 a basis point."
+      insight: >-
+        About USD 3.0 million, against USD 21.9 million of the 2029 Treasury for the same DV01. Both hedges remove a
+        parallel move; they leave opposite exposures to the curve's shape, which the Master tests.
+    - id: e4
+      prompt: "Set `environment = \"high_volatility\"` and run again. Compare the real-path error with the calm one."
+      insight: >-
+        On the calm history the seller of the put, hedged at 21.9%, kept most of the premium; on the high-volatility one it
+        lost. Same strike, same price, same hedging rule: the difference is the volatility the market actually delivered.
+
+capability:
+  id: hedging_desk
+  name: Hedge design and costing
+  description: >-
+    Delta hedges simulated and replayed on the firm's alternative histories, with their error as the rebalancing interval
+    changes; DV01 hedges with their residual curve risk; and every hedge stated as what it removes, what it costs each
+    year and what it leaves behind.
+
+debrief:
+  - who: eleanor
+    text: "The trustees read the table twice. Six per cent a year to insure the shares, a hedge on the Treasury that only works if the curve moves in parallel, and a euro hedge that earns the interest gap."
+  - who: eleanor
+    text: "And all of it together is a dollar deposit with costs. They have decided to keep most of their equity and buy protection on a third of it."
+  - who: eleanor
+    text: "A good decision, because it was theirs and they knew what it cost. Isobel Penrose's family is next, and it is the hardest yet."

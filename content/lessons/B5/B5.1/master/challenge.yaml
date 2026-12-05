@@ -1,0 +1,98 @@
+id: B5.1.master
+title: "Assessment: do the bad days come together?"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.likelihood, stat.mle, stat.fisher_information, stat.model_comparison]
+revisits: [stat.estimators, calc.gradient, prob.common_distributions]
+datasets: [v1/market/index.csv]
+limits: {check_s: 6}
+brief: |
+  Ingrid's second question. If the index's bad days arrived independently, the wait from one to the next would have no
+  memory: an exponential wait, as likely to end tomorrow after a quiet month as after a bad day. If bad days cluster,
+  short waits are more common than that. Her note:
+
+  > I want a test I can run on any series and any threshold. How you build it is yours.
+  >
+  > **`exceedance_gaps(returns, threshold)`**: `returns` are daily returns in date order and `threshold` a negative
+  > decimal. An exceedance is a day whose return is at or below the threshold. Return a NumPy array of the gaps, in
+  > business days, between consecutive exceedances, in order (none if there are fewer than two): a bad day followed
+  > by another the next day is a gap of 1.
+  >
+  > **`duration_test(gaps)`**: positive waiting times. Fit an exponential and a Weibull with location zero (shape
+  > $\kappa$ and scale $\eta$, as `stats.weibull_min(kappa, 0, eta)`) by maximum likelihood. Return a dict with
+  > `"rate"` and `"rate_se"` (the exponential), `"shape"`, `"shape_se"` and `"scale"` (the Weibull, with the standard
+  > error from the observed information in (shape, scale)), `"loglik_exponential"`, `"loglik_weibull"`, `"lr"`,
+  > `"p_value"` (chi-squared with one degree of freedom), `"aic_exponential"` and `"aic_weibull"`. I will try it on
+  > waits you have not seen, in other units.
+  >
+  > Then `FINDINGS` for the index's daily simple returns with a threshold of -0.015: `"exceedances"` (the number of
+  > bad days), `"mean_gap"`, `"rate"`, `"rate_se"`, `"shape"`, `"shape_se"`, `"lr"`, `"p_value"`, `"clustered"`
+  > (whether the exponential is rejected at 5% with short waits more common than it allows), `"short_gap_share"` (the
+  > share of gaps of 5 business days or fewer), `"short_gap_exponential"` (the fitted exponential's probability of a
+  > wait of 5 days or fewer) and `"caveat"`: a sentence or two on what this test cannot tell me.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "The index has 50 days at or below -1.5%, so 49 gaps averaging about 14.8 business days"
+  - "A Weibull shape of about 0.75 with a standard error of about 0.08; a likelihood ratio of about 7.9 and a p-value of about 0.005"
+  - "Half the gaps are 5 days or fewer, where the exponential allows about 29%"
+  - "The same test reproduces the reference figures on independent and clustered waits and in other units"
+hints:
+  - "The exponential is a Weibull with shape one, so the comparison is a nested one. Which parameter carries the question, how does its maximum likelihood estimate come out, and how sharp is the peak around it?"
+  - "Exceedance positions come from `np.flatnonzero(returns <= threshold)`, and their differences are the gaps. The exponential's MLE is closed-form; the Weibull's needs `scipy.optimize`. Optimise over the logarithms of shape and scale, or use the fact that for a fixed shape the best scale is (mean of t^shape)^(1/shape) and maximise over the shape alone. Your `hessian_se` gives the shape's standard error, and `stats.weibull_min.fit(gaps, floc=0)` is a cross-check."
+  - "The Weibull log-likelihood is the sum of log(shape / scale) + (shape - 1) log(t / scale) - (t / scale)^shape. LR = 2 (loglik_weibull - loglik_exponential), `stats.chi2.sf(lr, 1)` is the p-value, AIC is 2k - 2 log L with k = 1 and 2. The exponential's probability of a wait of at most 5 days is 1 - exp(-5 rate)."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.model_comparison
+    prompt: "The index's waits have a Weibull shape of 0.75, and the exponential is rejected (p = 0.005). What does that mean for how Ingrid reads the days after a bad one?"
+    options:
+      - "Nothing: the shape is close enough to one"
+      - "With a shape below one, the chance that the wait ends falls as the wait goes on: another bad day was most likely soon after the last one, and less likely after a long quiet spell. Bad days arrived in clusters, not one at a time"
+      - "Bad days became rarer over the three years"
+      - "Every bad day is followed by another within five days"
+    answer: 1
+    explain: >-
+      An exponential wait is memoryless: the chance of a bad day tomorrow is the same whatever happened recently. A
+      Weibull shape below one gives a falling hazard: short waits are over-represented (half of the gaps are a week or
+      less, against 29% for an exponential with the same mean) and long ones too, with fewer in between. That is the
+      signature of clustering, the same thing the regime path shows directly.
+  - id: u2
+    type: mcq
+    concept: stat.mle
+    prompt: "A colleague writes: \"The model proves that next quarter's losses will come in clusters.\" What is wrong with that?"
+    options:
+      - "Nothing, because the p-value is 0.005"
+      - "The test describes how 49 gaps in the past three years behaved. It rejects independence for this history, mostly because of the bear and high-volatility spells; it does not say when the next cluster comes, or whether the next three years will have one at all"
+      - "The test proves the opposite"
+      - "Weibull models cannot be used for forecasts of any kind"
+    answer: 1
+    explain: >-
+      A significant result says the data are unlikely under independence, not that a pattern will repeat. The
+      clustering here comes from regimes, and a three-year path contains only a handful of them. Fitted parameters are
+      a description with an error bar, and the error bar itself assumes the future is drawn from the same process.
+  - id: u3
+    type: mcq
+    concept: stat.likelihood
+    prompt: "Why can Ingrid trust the chi-squared p-value of this test, when the p-value of the normal-against-t test was only approximate?"
+    options:
+      - "Because this sample is smaller"
+      - "Because the exponential is the Weibull with shape exactly one, an interior value the estimate can fall either side of; the normal is the t with infinite degrees of freedom, on the edge of the parameter space"
+      - "Because both models here have one parameter"
+      - "Because waiting times are always exponential"
+    answer: 1
+    explain: >-
+      The chi-squared approximation to the likelihood ratio needs the restricted value inside the parameter space. A
+      shape of one is: estimates above and below it are both possible. The approximation still assumes enough data and
+      independent waits, and here the waits are whole business days and the time before the first and after the last
+      bad day is ignored, both of which a fuller analysis would handle (lesson B5.10 treats censored waits).
+debrief: >-
+  Ingrid has her test. On the index at -1.5%, 49 waits between 50 bad days fit a Weibull with shape 0.75 (standard
+  error 0.08), and the exponential is rejected with a likelihood ratio of 7.9 (p = 0.005): half the waits are a week or
+  less, where independence allows 29%. The same code worked unchanged on waits it had never seen, in hours as well as
+  days. What it does not say matters as much. The clustering is the regime path showing through, it is a description
+  of three years rather than a forecast, and the waits are whole days with two censored ends that the model ignores.

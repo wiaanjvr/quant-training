@@ -114,3 +114,20 @@ def test_capstones_take_the_backdrop_of_their_most_advanced_module():
     assert store.environment_of("CAP01") == "markets"  # A3 (tier 1), A5 and C2 (tier 2): C2, the last of the tier
     assert store.environment_of("CAP12") == "ai"  # E6 is the only tier 5 module it requires
     assert store.environment_of("A1.1") == "programming" and store.environment_of("C1.1") == "markets"
+
+
+def test_a_milestone_3_save_imports_and_plays_on(client):
+    """The standing check for this milestone: a save from the end of Milestone 3 imports and plays on."""
+    save = json.loads((Path(__file__).parent / "fixtures" / "save_milestone3_complete.json").read_text())
+    state = client.post("/api/profiles/import", json={"save": save}).json()
+    try:
+        assert state["profile"]["rank"]["name"] == "Junior Analyst"
+        assert next(s for s in state["stages"] if s["id"] == 1)["signed_off"]
+        assert all(state["modules"][m]["mastered"] for m in ("B1", "B2", "B3", "B4", "C1", "C2", "C3"))
+        store = get_store()
+        for module_id in ("C4", "C7", "B5"):
+            first = store.modules[module_id].lessons[0].id
+            if first in store.lessons:
+                assert state["lessons"][first]["status"] == "available", first
+    finally:
+        client.delete(f"/api/profiles/{state['profile']['id']}")

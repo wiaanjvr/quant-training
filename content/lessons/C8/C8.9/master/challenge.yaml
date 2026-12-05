@@ -1,0 +1,108 @@
+id: C8.9.master
+title: "Assessment: free money?"
+datasets: [v1/market/fx_rates.csv]
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.arbitrage_limits, qr.spread_trading, qr.pairs_cointegration]
+revisits: [qr.mean_reversion, qr.stationarity_intro, stat.residual_analysis, qr.cost_models]
+brief: |
+  The adviser calls the Halvard Ostrand discount free money. Eleanor wants to know what could go wrong before it
+  converges, for a firm that would run the trade at USD 25 million a leg on USD 10 million of capital. Your workspace
+  has `dual_listing.csv`, `fx_rates.csv` and `spreads.py` (the reviewed `parity_discount`, `zscores` and
+  `spread_positions` from the earlier challenges). Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`trade_log(discount, positions)`**: `discount` is a Series of the log discount indexed by date; `positions` is a
+  > Series of +1, 0 or -1 indexed by date (it may start later than the discount; use the discount on the positions'
+  > dates). A **trade** opens on a day the position becomes nonzero or changes sign, and closes on the first later day
+  > its position is different (a change of sign closes one trade and opens another that day). Return a DataFrame, one
+  > row per trade in order, with: `entry` and `exit` (dates; `exit` is NaT for a trade still open on the last day),
+  > `side`, `entry_discount`, `exit_discount` (the discount on the exit day, or on the last day for an open trade),
+  > `worst_discount` (the most adverse close from entry to exit, both included: the lowest for a long, the highest for
+  > a short), `days` (the number of rows from entry to exit, or to the last day), `gain` (side x (exit discount - entry
+  > discount)) and `adverse` (side x (worst discount - entry discount), zero or below). Do not change the inputs.
+  >
+  > Then, for the rule with the firm's parameters, `FINDINGS`:
+  >
+  > - `"trades"`, `"total_gain"`: the number of trades and the sum of their gains (log points of discount);
+  > - `"worst_adverse"`: the most negative adverse move of any trade; `"worst_adverse_on_capital"`: that move as a
+  >   share of capital at USD 25m a leg on USD 10m (times 2.5);
+  > - `"longest_days"`: the longest trade;
+  > - `"carry"`: what holding the trades cost, as a share of one leg: the sum over trades of days x (0.0075 borrow fee on
+  >   the short leg + 0.0050 funding spread on the long) / 252;
+  > - `"pre_episode_df_t"`: the Dickey-Fuller t, with a constant, of the discount on the dates before 2025-10-13 (what
+  >   the firm could have known before the widening);
+  > - `"free_money"`: whether the adviser is right;
+  > - `"explanation"`: what I tell the adviser.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Risks** and **Limitations** (30 words each at
+  > least), stating the worst loss on capital, the carry, the Dickey-Fuller t before the widening and the total gain.
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your sentences are
+  checked only for being there.
+acceptance:
+  - "Eight trades gaining about 0.166 in all; every one closed with a gain"
+  - "The worst: opened on 2025-11-03 at about -0.113, the discount widened to about -0.181, an adverse move of about -0.068, or -0.170 of capital"
+  - "Carry about 0.011 of a leg; before the widening the Dickey-Fuller t was about -2.72, short of -2.86"
+  - "`trade_log` handles flips and open trades on spreads it has never seen; the verdict and `report.md` follow from the evidence"
+hints:
+  - "A trade that ends with a gain can still end the firm first. What happened to each position between its entry and its exit, and what did holding it cost while it waited?"
+  - "Walk the positions in order keeping the open trade, if any: on each day update its worst discount (the lowest for a long, the highest for a short), close it when the position changes, and open a new one when the new position is nonzero. A trade still open on the last day is marked at the last discount with no exit date."
+  - "Index the discount by the positions' dates with `reindex`. The days of a trade are the difference between the row numbers of its exit and its entry. For the Dickey-Fuller t before the widening, filter the discount to dates before 2025-10-13 and reuse C8.5's regression with a constant."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.arbitrage_limits
+    prompt: "What should Eleanor tell the adviser who calls the discount free money?"
+    options:
+      - "That he is right: every trade made money"
+      - "That every trade did close with a gain in this history, but the trade opened in November 2025 went 6.8 points against the firm first, 17% of capital at the planned leverage, while borrow and funding costs ran; the discount reverted to its own average of about 7%, never to parity; and before the widening the data could not even confirm that it reverts. Free money needs a guaranteed, riskless convergence, and none of that is guaranteed"
+      - "That the discount will close to parity within a year"
+      - "That dual listings should never be traded"
+    answer: 1
+    explain: >-
+      Limits to arbitrage: a mispricing can widen before it closes, and the arbitrageur must survive the widening with
+      finite capital, borrowed shares and funding that can be withdrawn. A positive end result in one history says
+      nothing about the path the next one takes.
+  - id: u2
+    type: mcq
+    concept: qr.spread_trading
+    prompt: >-
+      The rule's stop at a z-score of -4 never fired, although the discount went from about -11% to -18% while a long
+      position was open. Why, and what follows?
+    options:
+      - "Because the stop was badly coded"
+      - "Because the z-score is measured against a trailing mean that fell with the discount: as the widening went on, the window absorbed it, so the z-score understated how far the discount had moved from where the trade began. A z-score stop protects against unusual days, not against a regime that shifts the average; a stop on the loss itself (say, five points) would have fired, and would have crystallised the loss just before the recovery"
+      - "Because a stop of -4 is too wide for any spread"
+      - "Because stops never work on spreads"
+    answer: 1
+    explain: >-
+      Every stop answers a question. A z-score stop asks 'is today unusual against recent history?'; a loss stop asks
+      'can we afford this?'. In a widening episode the first goes quiet and the second fires at the worst time. Both are
+      choices with costs, which is why limits to arbitrage are about capital, not cleverness.
+  - id: u3
+    type: mcq
+    concept: qr.pairs_cointegration
+    prompt: >-
+      Over the whole history the discount's Dickey-Fuller t is -3.14, beyond -2.86; on the data before the widening it
+      was -2.72. Which statement is right?
+    options:
+      - "The discount became stationary in October 2025"
+      - "Both are statements about samples. With 500 days of a slowly reverting series the test has little power, so failing to reject then did not mean a random walk; and passing over the whole history does not guarantee the reversion will continue. The economic link, the equalisation agreement, is the reason to believe it, and it is also the thing that could change"
+      - "The full-sample result proves the discount will always revert"
+      - "The test should use Engle-Granger's -3.34 because there are two prices"
+    answer: 1
+    explain: >-
+      A known contractual ratio makes the discount itself the spread, so the ordinary Dickey-Fuller hurdle applies. But
+      a statistical test measures what a sample shows; a reason in the world is what makes the sample worth trusting,
+      and the firm should watch the reason, not only the statistic.
+debrief: >-
+  Eleanor has the answer for the adviser. The rule made eight trades and every one closed with a gain, 0.166 of
+  discount in all; but the trade opened on 3 November 2025 at a discount of 11.3% watched it widen to 18.1%, 6.8 points
+  against the firm, 17% of capital at USD 25m a leg on USD 10m. Borrowing the Amsterdam shares and funding the London
+  ones cost about 1.1% of a leg over the trades. And before the widening, the Dickey-Fuller t was -2.72: the data could
+  not even confirm that the discount reverts. Your `trade_log` handled flips and open trades it had never seen. The
+  discount is a trade with a reason behind it and a path that can hurt, which is not what free means.

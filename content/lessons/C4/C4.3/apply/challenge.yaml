@@ -1,0 +1,63 @@
+id: C4.3.apply
+title: Ingrid's four figures, rebuilt
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [port.estimation_window, port.portfolio_variance]
+revisits: [la.covariance_matrix, la.quadratic_forms, fin.fx_return, stat.annualisation]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv]
+brief: |
+  Ingrid wants her four figures for the Okafor Family Trust rebuilt from the data in one table, each with the number
+  of returns behind it and its standard error, so that the trustees can see which differences are bigger than the
+  uncertainty. `okafor_weights.csv` holds the trust's 25 holdings (`ticker`, `weight`): today's weights, valued in
+  dollars across its three accounts. `prices.csv` has each share's daily close in its listing currency, `securities.csv`
+  its `currency`, and `fx_rates.csv` the dollars per unit of EUR, GBP and ZAR on each date (the dollar is 1).
+
+  > **`usd_closes(prices, fx_rates, securities, tickers)`**: the three tables as read from the files (dates parsed) and
+  > a list of tickers. Return a DataFrame of those shares' closes in dollars, each close times the `usd_per_unit` of its
+  > listing currency on the same date, indexed by date, one column per ticker in the order given.
+  >
+  > **`risk_table(closes, weights)`**: `closes` is such a DataFrame, `weights` a Series of weights by ticker. Return a
+  > DataFrame indexed by `"daily, 3 years"`, `"daily, last year"`, `"weekly, 3 years"` and `"monthly, 3 years"`, with
+  > three columns: `volatility`, the annualised volatility of the portfolio with these weights (sample covariance,
+  > ×252, ×52 or ×12); `returns`, the number of returns it used; and `standard_error`, volatility / sqrt(2 x (returns -
+  > 1)). "3 years" uses every return; "last year" uses the daily returns dated after the same calendar date one year
+  > before the last date. Weekly and monthly returns are as in your `period_returns`.
+  >
+  > Bring your three functions from the last challenge. Change nothing you are given. I.S.
+
+  Print the table for the trust.
+acceptance:
+  - "Daily over three years: about 0.153 from 782 returns; the last year: about 0.169 from 261"
+  - "Weekly about 0.152 from 156 returns; monthly about 0.172 from 35, with a standard error near 0.021"
+  - "A sterling share's dollar close is its close times that day's GBP rate"
+  - "Nothing passed in is changed"
+hints:
+  - "Each row of the table is the same calculation on a different set of returns. What changes from row to row: the returns, the annualising factor, or the weights?"
+  - "Pivot `prices` to dates by tickers and `fx_rates` to dates by currencies (add a USD column of 1.0); map each ticker to its currency with `securities.set_index(\"ticker\")[\"currency\"]` and multiply column by column. For each row, take returns with your `period_returns`, a covariance with your `annualised_covariance`, and a volatility with your `portfolio_volatility`."
+  - "The last year starts after `closes.index[-1] - pd.DateOffset(years=1)`. Build a dictionary from row name to (returns, periods per year), loop over it, and collect volatility, `len(returns)` and the standard error into a DataFrame with `pd.DataFrame.from_dict(rows, orient=\"index\")`."
+  - |
+    ```
+    usd_closes:
+        closes = prices pivoted, columns = tickers
+        rates = fx_rates pivoted ; rates["USD"] = 1
+        for each ticker: closes[ticker] * rates[currency of ticker]
+
+    risk_table:
+        daily = period_returns(closes, "daily")
+        cases = {"daily, 3 years": (daily, 252),
+                 "daily, last year": (daily after last date - 1 year, 252),
+                 "weekly, 3 years": (weekly returns, 52), "monthly, 3 years": (monthly returns, 12)}
+        for each case: vol, n, vol / sqrt(2 * (n - 1))
+    ```
+  - |
+    ```python
+    rates = fx_rates.pivot(index="date", columns="currency", values="usd_per_unit").assign(USD=1.0)
+    currency = securities.set_index("ticker")["currency"]
+    ```
+debrief: >-
+  Four honest figures, and the standard errors say how to read them: 15.3% plus or minus 0.4 from three years of days,
+  16.9% plus or minus 0.7 from the last year, 15.2% from weeks and 17.2% plus or minus 2.1 from months. The monthly
+  figure is not evidence of anything; the last year's is about two standard errors above the three-year figure and
+  reflects a rougher market. What none of them shows is the range the portfolio has lived through, from about 10% in
+  calm spells to 33% in volatile ones, which is the subject of Ingrid's last request.

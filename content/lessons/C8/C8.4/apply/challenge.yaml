@@ -1,0 +1,80 @@
+id: C8.4.apply
+title: Size, value and quality, held fixed
+datasets: [lessons/C8/signal_panel.parquet]
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.fama_macbeth, qr.information_coefficient, qr.signal_decay]
+revisits: [stat.coefficient_inference, stat.autocorrelated_errors, stat.economic_significance, qr.alpha_sources, qr.quantile_portfolios]
+brief: |
+  Eleanor's question, answered at the level of companies. Your workspace has `signal_panel.parquet` and
+  `evaluation.py`, whose `ic_series` and `ic_summary` are the reviewed functions from the Implement challenge. Her note:
+
+  > How you build it is up to you; this is what it must do. The controls are `size` = $\ln(\text{mcap})$, `value` =
+  > $\ln(\text{bm})$ and `quality` = `roe`. On each date, they enter as **z-scores**: winsorised at the date's 1st and
+  > 99th percentiles, then minus the mean over the sample standard deviation (`ddof=1`), computed among the rows that
+  > have the signal (or the dependent variable) and every control. A date enters a regression only if at least **50**
+  > rows have everything.
+  >
+  > **`neutralise(frame, column, controls)`**: `frame` has `date`, `column` and the raw control columns named in the
+  > list `controls`, any order. On each date, regress `column` on an intercept and the z-scored controls by ordinary
+  > least squares and keep the residuals. Return a Series with the frame's index: the residual where it was computed,
+  > NaN elsewhere.
+  >
+  > **`fama_macbeth(frame, y, xs, lags=3)`**: on each date, among rows with `y` and every column in `xs`, regress `y` on
+  > an intercept and the `xs` **as given** (the caller standardises them). Return a DataFrame indexed by `"const"` and
+  > then the names in `xs`, with columns `"coef"` (the mean of the monthly coefficients), `"t"` (classical: mean over
+  > $s/\sqrt{n}$, `ddof=1`), `"nw_t"` (Newey-West, `lags` lags, as `ic_summary`) and `"months"`.
+  >
+  > Do not change what you are given. Then `FINDINGS`, for `signal`:
+  >
+  > - `"signal_ic"`, `"signal_ic_nw_t"`: its one-month mean IC and Newey-West t;
+  > - `"neutral_ic"`, `"neutral_ic_nw_t"`, `"neutral_months"`: the same for `signal` neutralised against size, value and quality;
+  > - `"neutral_spread"`, `"neutral_spread_t"`: C8.3's equal-weighted quintile sort on the neutralised signal (rank with
+  >   `method="first"` in the panel's row order, `pd.qcut` into five, top minus bottom each month): the mean monthly
+  >   spread times 12 and its classical t;
+  > - `"fm_signal"`, `"fm_signal_nw_t"`: the Fama-MacBeth coefficient on `signal` (as it is) and its Newey-West t, in a
+  >   regression of `next_return` on `signal` and the three z-scored controls;
+  > - `"fm_size_nw_t"`, `"fm_value_nw_t"`, `"fm_quality_nw_t"`: the controls' Newey-West t in that regression;
+  > - `"beyond_known_tilts"`: whether the founder signal shows predictive power beyond size, value and quality;
+  > - `"explanation"`: a few sentences.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations** (30 words each at
+  > least), stating the signal's IC, the neutralised IC and the neutralised t, as your code computed them. E.V.
+
+  Your sentences are checked only for being there.
+acceptance:
+  - "`neutralise` and `fama_macbeth` match independent regressions on frames they have never seen"
+  - "The IC falls from about 0.0098 (t 2.25) to about 0.0043 (t 0.70) over 56 months once size, value and quality are held fixed, and the neutralised quintile spread is not distinguishable from zero"
+  - "In the Fama-MacBeth regression the signal's t is about 0.98, value's about 3.7 and quality's about 2.7"
+  - "The conclusion follows from the evidence; `report.md` states the three figures beside its Limitations"
+hints:
+  - "Two routes to one question: take the known tilts out of the signal and see what the remainder predicts, or put the signal beside the tilts in one regression and see which ones earn a premium. Both are done date by date."
+  - "Write one helper that z-scores a column within a date (winsorise with `quantile(0.01)` and `quantile(0.99)` and `clip`, then subtract the mean and divide by `std(ddof=1)`). Each date's regression is `np.linalg.lstsq` on a design with a column of ones. The Newey-West t of a coefficient series is the same calculation as `ic_summary`'s."
+  - "Build `size`, `value` and `quality` as new columns of a copy of the panel. For the Fama-MacBeth findings, keep the rows with `signal`, `next_return` and every control, z-score the controls per date among those rows, and pass the z-scored columns as `xs`. For the neutralised IC, put the residual in a new column and use `ic_series` on it."
+  - |
+    ```
+    zscore within a date(x): w = x clipped to its 1st and 99th percentiles; return (w - mean(w)) / sd(w)
+
+    neutralise(frame, column, controls):
+        for each date: rows with column and all controls; skip if fewer than 50
+            X = ones beside the z-scored controls;  b = least squares of column on X
+            residual = column - X b   (stored at those rows' index)
+
+    fama_macbeth(frame, y, xs, L):
+        for each date with at least 50 complete rows: b_t = least squares of y on [1, xs]
+        for each coefficient: mean, classical t, Newey-West t over the months
+    ```
+  - |
+    ```python
+    def zscore(x):
+        w = x.clip(x.quantile(0.01), x.quantile(0.99))
+        return (w - w.mean()) / w.std(ddof=1)
+    ```
+debrief: >-
+  Held fixed at the level of companies, the known tilts take most of the signal away. Its IC of 0.0098 (t 2.25) falls to
+  0.0043 (t 0.70) once size, value and quality are removed from it, its quintile spread to 0.7% a year (t 0.3), and in the Fama-MacBeth regressions value (t 3.7) and
+  quality (t 2.7) earn their premia while the founder signal earns a t of 0.98. The founder signal is mostly a small,
+  cheap, profitable company. That is not proof that founders do not matter: the interval around what is left is wide.
+  It is proof that this record cannot tell them from what the firm already owns. One question remains, at the level of
+  portfolios: is a founder factor new?

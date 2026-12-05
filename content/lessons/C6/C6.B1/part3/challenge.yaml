@@ -1,0 +1,100 @@
+id: C6.B1.part3
+title: "Part 3: The recommendation"
+type: boss
+brief_mode: open
+npc: ingrid
+xp: 60
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/regimes.csv, v1/market/index.csv,
+           v1/finance/fund_prices.csv, v1/finance/bonds.csv, lessons/C6/bond_returns.csv,
+           v1/environments/regime_change_prices.parquet, v1/environments/bear_prices.parquet]
+limits: {check_s: 8}
+concepts: []
+revisits: [risk.single_stock, risk.liquidity_horizon, risk.currency_exposure, risk.reverse_stress, risk.credit_exposure,
+           risk.hypothetical_scenarios, risk.sensitivity_analysis]
+brief: |
+  The partners meet on Thursday. The starter holds the reference code of parts 1 and 2. Ingrid's specification:
+
+  > **`replay(values, currencies, history, fx_rates, start, end, base)`**: the P&L in the base currency of a history's
+  > window on today's holdings (C6.9): holdings it prices move by their closes, compounded with their currency's move
+  > against the base over the same dates; the rest are held. Change nothing you are given.
+  >
+  > **`FINDINGS`**, a dict with exactly these keys, fractions of today's value unless stated:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"turn_pnl"` | the turn (`regime_change`, 2025-05-15 to 2026-07-16) replayed; bond and gold held |
+  > | `"rand_crisis_pnl"` | repriced: the index 20% down (each share by its beta to `index.csv`, local currency), the rand 20% down against the dollar (a dollar holding's rand value rises by 1/0.8 - 1), rand yields up 300 bps on the bond, gold up 10% in dollars |
+  > | `"wrw_days"` | days to sell Windrush Water at 20% of its 20-day average volume (C1.3) |
+  > | `"bond_expected_loss"` | the bond's one-year expected credit loss in rand, the rating table's PD (C6.8) |
+  > | `"dollar_exposure"` | the weight held in dollars |
+  > | `"k_third_year"` | the distance to losing a third in a year: sensitivities to the index (sum of value x beta) and to the dollar's rand price (the dollar holdings' value), their daily covariance x 252 |
+  > | `"recommendation"` | your recommendation in a sentence or two |
+  >
+  > **`report.md`**, written by your code, with sections headed **Summary**, **Three markets**, **The record**, **Stress
+  > and liquidity**, **Recommendation** and **Limitations**, each at least 20 words, stating as your code computed them the
+  > stressed 1-day 99% historical VaR, the number of exceedances, the turn's P&L, Windrush Water's days and the distance
+  > to a third.
+  >
+  > I.S.
+
+  `"recommendation"` and the report's prose are checked for presence and length only; the partners will read them.
+acceptance:
+  - "The turn costs about 40.9%; the designed rand crisis only about 1.6%, because the dollar holdings gain as the rand falls"
+  - "Windrush Water takes 31 days; the bond's expected loss about ZAR 272,520; 47.4% in dollars; a third in a year about 3.7 standard deviations away"
+  - "`report.md` has the six sections and the five figures"
+hints:
+  - "Every figure is a tool from C6.7, C6.8 or C6.9 on the trust's holdings. Which of them are statistical, which are designed, and which describe something no market move would show?"
+  - "Betas are Cov(r, m) / Var(m) of each share's local return on the index. The bond reprices at its own yield plus 0.03 (C6.8). For k: s = [sum(V beta), dollar holdings' value], S = the covariance of [index return, USD-in-rand return] x 252, k = (V / 3) / sqrt(s' S s)."
+  - "Write the report as f-strings from the computed values, using the part 1 and 2 functions for the stressed VaR and the record, so that no figure can disagree with the analysis."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.currency_exposure
+    prompt: >-
+      The designed rand crisis costs the trust only about 1.6%, while the turn costs about 41%. A partner concludes the
+      trust is "safe from a rand crisis". What is the honest answer?
+    options:
+      - "Agree: the dollar holdings make it safe"
+      - "Safer from that particular crisis, because 47% of the trust is in dollars, whose rand value rises as the rand falls. But the protection depends on the rand falling when shares fall; in a global sell-off with a strong rand, like the turn's replay, the same dollar holdings lose in both ways. The scenario shows the hedge working in one story, not in every one"
+      - "Disagree: the rand crisis must be worse than the turn"
+      - "Agree, as long as gold rises"
+    answer: 1
+    explain: >-
+      A currency exposure is a hedge only for the crises in which the currency moves the right way. Stress tests are most
+      useful when they include the story in which a cushion fails.
+  - id: u2
+    type: mcq
+    concept: risk.var_backtesting
+    prompt: >-
+      The 99% VaR was exceeded on 11 days, Kupiec rejects it, and ES under the crisis covariance is about 5.3%. Eleanor
+      asks for "the most the trust can lose in a day". What should Ingrid say?
+    options:
+      - "5.3%, the crisis ES"
+      - "That no figure is a maximum: the VaR is passed one day in a hundred under its model, and ours has been passed twice as often; ES says how bad those days are on average under each condition. The honest answer is a range by condition, with the record beside it, and the warning that the next crisis can be worse than any condition we modelled"
+      - "2.2%, the stressed VaR"
+      - "Nothing can be said"
+    answer: 1
+    explain: >-
+      VaR is not a worst case, ES is an average, and a model's record says how far to trust either. A review states each
+      figure with its condition, confidence and horizon, and says what none of them covers.
+  - id: u3
+    type: mcq
+    concept: risk.liquidity_horizon
+    prompt: >-
+      Windrush Water is under 9% of the trust but takes 31 days to sell. Why does the recommendation single it out?
+    options:
+      - "Because it has the largest weight"
+      - "Because the 1-day figures assume it can be sold tomorrow; it cannot. Its exit takes six weeks at today's volumes and would take longer in a crisis, so its risk while being sold, and the cost of selling, are larger than its weight suggests. A gradual reduction now is cheaper than a forced sale later"
+      - "Because its volatility is the highest"
+      - "Because it is a utility"
+    answer: 1
+    explain: >-
+      Concentration is about weight; liquidity is about time. The same weight in a thinly traded share carries more risk
+      than its VaR shows, and the time to act is before the market thins.
+debrief: >-
+  The review the partners asked for. The trust's 1-day 99% VaR runs from 1.4% on calm days to 2.2% stressed and about
+  4% in the crisis covariance under fat tails; the model behind it was exceeded twice as often as it promised, and the
+  review says so. The turn would cost about 41%; a rand crisis barely 2%, because half the trust is in dollars; a third
+  in a year is 3.7 standard deviations away, which crises have a habit of shortening. The recommendation keeps what works,
+  fixes what the record shows, and names the holding that would be hard to leave. The Limitations say what no figure
+  in the review can promise.

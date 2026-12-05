@@ -1,0 +1,105 @@
+id: B5.2.master
+title: "Assessment: the stress loss under fat tails"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.monte_carlo_design, stat.variance_reduction, stat.correlated_sampling, stat.importance_sampling]
+revisits: [prob.monte_carlo_error, la.cholesky, se.reproducibility, ds.numpy_vectorisation]
+datasets: [v1/finance/fund_prices.csv]
+limits: {check_s: 10}
+brief: |
+  The firm's stress test asks how often the balanced sleeve loses 2% or more in a day. The normal model says once in
+  about forty years; the sleeve has done it three times in three years. Ingrid wants the answer under fat tails, to a
+  precision she names, at a tenth of the plain cost. Her note:
+
+  > The model: one-day returns are multivariate Student t with `df` degrees of freedom and covariance `cov`. A day is
+  > `mean + sqrt((df - 2) / W) * (z @ L.T)`, where `z` is a row of independent standard normals, `L` the Cholesky
+  > factor of `cov`, and `W` one chi-squared draw with `df` degrees of freedom for that day, shared by every asset.
+  > How you estimate the probability is up to you.
+  >
+  > **`t_scenarios(mean, cov, df, n, rng)`**: n days from that model, for any number of assets, as an array of shape
+  > (n, number of assets).
+  >
+  > **`stress_probability(weights, mean, cov, df, loss, target_se, rng)`**: the probability that the portfolio's
+  > one-day return is at or below `-loss`. Return a dict with `"estimate"`, `"se"` (at most `target_se`, and honest:
+  > I will compare it with the scatter of repeated runs) and `"paths"`: every scenario you drew, pilot runs included,
+  > which must be at most a tenth of what plain sampling needs for `target_se`. I will try other portfolios, degrees of
+  > freedom and losses.
+  >
+  > Both take `rng` last and draw only from it.
+  >
+  > Then, for the balanced sleeve (MWEI 0.40, HAEF 0.15, SGBE 0.35, KGLD 0.10, with the sample mean and covariance of
+  > the funds' 782 daily NAV returns), 4 degrees of freedom, a loss of 0.02, a target of 0.00015 and
+  > `np.random.default_rng(20261230)`: `FINDINGS` with `"t_probability"`, `"se"`, `"paths"`, `"plain_paths_needed"`
+  > (for your standard error, from your estimate), `"normal_probability"` (the normal model's, in closed form),
+  > `"years_between_t"` and `"years_between_normal"` (one over 252 times each probability) and `"explanation"`.
+  >
+  > And `report.md`, written by your code, with sections headed Method, Results and Limitations (each at least 30
+  > words), stating the t model's probability, its standard error, the paths used and the normal model's probability.
+  >
+  > I.S.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "Scenarios whose assets and portfolios have t-shaped tails, so W is shared within each day"
+  - "The 2% loss has probability about 0.0031 under the t, once in about 1.3 years, against 0.00009 (once in 42 years) under the normal"
+  - "Every run meets its target, within a tenth of the plain cost, with a standard error that matches the scatter of repeated runs, including on portfolios and degrees of freedom you have not seen"
+  - "report.md has Method, Results and Limitations, and states the figures from the computed values"
+hints:
+  - "Under a t, how does a big loss usually happen: an extreme normal draw on an ordinary day, or an ordinary draw on a day when W is small? Importance sampling can move any variable you draw, as long as each draw is weighted by the ratio of its densities."
+  - "Shift the normals along the exposure a = L' w and draw W from a gamma with shape df / 2 and a scale smaller than 2, multiplying in `stats.chi2.pdf(W, df) / stats.gamma.pdf(W, df / 2, scale=...)`. A good target is the most likely point of the loss region: maximise the joint log density of (z along a, W) on the boundary z = c sqrt(W / (df - 2)), with c = (-loss - w . mean) / |a|. Then a pilot run's standard deviation of the weighted values tells you how many paths the target needs."
+  - "On the boundary, maximising -c^2 W / (2 (df - 2)) + (df / 2 - 1) log W - W / 2 gives W* = (df - 2)^2 / (df - 2 + c^2) and a normal shift of c sqrt(W* / (df - 2)) along a / |a|. A gamma whose mode (df - 2) x scale / 2 is W* works well. Size the run as 1.2 (pilot sd / target)^2 and add paths while the standard error is above the target. The t model's exact answer, for checking, is `stats.t.cdf((-loss - w @ mean) / sqrt(w @ cov @ w (df - 2) / df), df)`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.importance_sampling
+    prompt: "Shifting the normal draws alone, which worked so well for the normal model, cuts the variance by a factor of only about 5 under the t. Why?"
+    options:
+      - "Because the t model has no closed form"
+      - "Because under fat tails a 2% loss mostly happens on days when W is small, so that ordinary normal draws are scaled up; shifting the normals targets the wrong cause, while also shifting W towards small values gives a factor of about 90"
+      - "Because importance sampling only works for normal distributions"
+      - "Because the t's variance is infinite"
+    answer: 1
+    explain: >-
+      Importance sampling pays off when the proposal puts its draws where the event's probability really comes from.
+      In a scale mixture, the most likely way to a large loss is a moderately bad draw on a high-volatility day: the
+      most likely point of the loss region has W about 0.25, against a typical value of 2 to 4, and a normal shift of
+      only -1.3 standard deviations. Shift both, and nearly every path is informative.
+  - id: u2
+    type: mcq
+    concept: stat.monte_carlo_design
+    prompt: "The report gives the probability as 0.0031 with a standard error of 0.00015. A partner says the firm now knows the stress probability to within 5%. What should Ingrid say?"
+    options:
+      - "Yes: the standard error is 5% of the estimate"
+      - "The standard error covers only simulation noise, given the model. The model's own inputs are far less certain: moving the degrees of freedom from 3 to 5, about two standard errors either side of 4, moves the answer from about once a year to once in 20 months, and the covariance is three years of history"
+      - "No: the standard error should be doubled"
+      - "Yes, because importance sampling is unbiased"
+    answer: 1
+    explain: >-
+      Monte Carlo error is the only error more paths can remove, so it is the one a simulation reports. It says how
+      well the run reproduced the model's answer, not how right the model is. Here parameter uncertainty is many times
+      larger than the simulation's, and the report's Limitations section is where that belongs.
+  - id: u3
+    type: mcq
+    concept: stat.correlated_sampling
+    prompt: "A colleague draws a separate W for each fund on each day instead of one shared W. What changes?"
+    options:
+      - "Nothing: each fund still has t-shaped tails and the same covariance"
+      - "Each fund still has a t marginal with the same variance, but the funds' extreme days no longer coincide, so portfolios have thinner tails than a t and the stress probability is understated: the shared W is what makes bad days arrive for every asset at once"
+      - "The covariance doubles"
+      - "Every fund becomes normal"
+    answer: 1
+    explain: >-
+      A shared W is a market-wide volatility shock: on a high-volatility day every asset's moves are scaled up together.
+      Separate shocks keep each fund's tail but break that joint behaviour, and averaging independent shocks across a
+      portfolio thins its tail: for the balanced sleeve the 2% loss falls from about 0.0031 to about 0.0021. Separate
+      shocks also shrink every covariance between funds, by about a fifth with 4 degrees of freedom; but even models
+      with the same correlations can differ in how often extremes coincide, which is tail dependence (lesson B5.9).
+debrief: >-
+  Under fat tails the balanced sleeve loses 2% in a day with probability about 0.0031: once in about sixteen months,
+  not once in forty-two years, and in line with the three such days in its history. The estimate met its target with a
+  fraction of the plain cost because the sampler moved both variables, the normal draws and the volatility shock, to
+  the most likely point of the loss region. The report says what the standard error cannot: the degrees of freedom and
+  the covariance are estimates, and moving the degrees of freedom within their uncertainty moves the answer more than
+  any simulation error.

@@ -1,0 +1,75 @@
+id: C5.4.apply
+title: Which rules conflict, and what each way out costs
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [opt.infeasibility, opt.mandate_constraints, opt.linear_constraints]
+revisits: [opt.bounds_constraints, la.matrix_multiplication]
+datasets: [v1/market/securities.csv]
+brief: |
+  Eleanor will take the Kloofwater trustees a named conflict and priced options, not a loosened mandate. The universe
+  is the twelve rand-listed shares of `securities.csv`, base currency ZAR; the mandate is
+  `{"max_position": 0.15, "exclude": ["AVP", "CDG"], "max_sector": 0.25, "beta": (0.95, 1.05)}` (the vendor beta). How
+  you search is yours. The rules come in **groups**, named and meant exactly as follows:
+
+  | Group | Constraints |
+  |---|---|
+  | `"budget"` | the weights sum to one |
+  | `"long_only"` | every weight at least zero |
+  | `"max_position"` | every weight at most the position limit |
+  | `"exclude"` | every excluded weight exactly zero |
+  | `"max_sector"` | every sector's total at most the sector cap |
+  | `"beta_floor"`, `"beta_ceiling"` | the portfolio's vendor beta at least the low end, at most the high end |
+
+  `"budget"` and `"long_only"` always apply; the others only when the mandate has the key. Her note:
+
+  > **`conflicting_rules(universe, mandate)`**: a list of group names, in the order of the table, that together allow no
+  > portfolio while every smaller selection of them does allow one (an irreducible conflicting set); an empty list if the
+  > mandate is feasible.
+  >
+  > **`smallest_relaxation(universe, mandate, rule)`**: `rule` one of `"max_position"`, `"max_sector"`, `"beta_floor"`,
+  > `"beta_ceiling"`. With every other rule unchanged, the new limit nearest the current one at which the mandate becomes
+  > feasible (the lowest cap, the highest floor or the lowest ceiling that works); the current limit if it is already
+  > feasible. If changing that rule alone cannot help, raise `ValueError`. To within 1e-6.
+  >
+  > Then `FINDINGS` for Kloofwater: `"max_beta"` (the highest vendor beta every rule except the band allows),
+  > `"conflict_size"` (how many groups your conflicting set has), `"long_only_in_conflict"`, `"sector_cap_needed"`,
+  > `"position_cap_needed"`, `"beta_floor_needed"` (the three smallest relaxations), and `"recommendation"`, two or three
+  > sentences for the trustees.
+  >
+  > E.V.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "On any mandate the conflicting set is infeasible and every proper subset of it is feasible; Kloofwater's is budget, position cap, exclusion, sector cap and beta floor"
+  - "Kloofwater's other rules allow a beta of at most about 0.929; the sector cap would have to rise to about 28.9%, or the position cap to about 16.4%"
+  - "A rule whose relaxation alone cannot help raises ValueError"
+hints:
+  - "A conflicting set needs two things checked: that it is infeasible, and that removing any one of its groups makes it feasible. Which simple procedure guarantees both, and why does the order in which it tries groups not matter for that guarantee?"
+  - "Write one function that builds and tests (with linprog, a zero objective) any subset of the groups. The deletion filter starts with every group and drops each in turn, keeping it dropped whenever the rest stays infeasible; what is left is irreducible. For a relaxation, make the limit an extra variable: for the sector cap, minimise s with every sector's total minus s at most zero, and the other rules unchanged."
+  - "A floor's smallest relaxation is the highest beta the other rules allow (with the ceiling kept): one linear programme maximising beta. A cap's is a linear programme with the cap as a variable; if that programme is infeasible, the rule alone cannot fix the mandate. Without long-only, bounds become (None, cap) for each weight, and an exclusion stays an equality to zero."
+  - |
+    ```
+    conflicting_rules(universe, mandate):
+        groups = the present groups, in the table's order
+        if feasible(groups): return []
+        keep = groups
+        for g in groups:
+            if not feasible(keep without g): keep = keep without g
+        return keep
+    ```
+  - |
+    ```python
+    def feasible(universe, mandate, groups):
+        n = len(universe)
+        lower = [0.0 if "long_only" in groups else None] * n
+        upper = [mandate["max_position"] if "max_position" in groups else None] * n
+        A_eq, b_eq, A_ub, b_ub = [], [], [], []
+        ...
+    ```
+debrief: >-
+  The conflict has a name: the budget, the 15% position cap, the fossil-fuel exclusion, the 25% sector cap and the beta
+  floor cannot all hold, while dropping any one of them restores a portfolio. Long-only is not part of it. The three
+  priced ways out are a floor of 0.929 instead of 0.95, a sector cap of 28.9% instead of 25%, or a position cap of 16.4%
+  instead of 15%; the exclusion is the trustees' ethics and is not offered. Each option is the smallest change that works,
+  which is what a client should be shown, and the choice between them is theirs.

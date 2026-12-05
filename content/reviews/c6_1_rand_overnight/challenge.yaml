@@ -1,0 +1,32 @@
+id: R.c6_1_rand_overnight
+title: The rand's overnight volatility
+type: review
+brief_mode: specified
+npc: dev
+concepts: [risk.ewma, risk.volatility_estimation]
+brief: |
+  Dev updates the rand's volatility by hand each morning for the rand clients' risk pack, and twice this month he has
+  typed yesterday's annual figure into the daily formula. He wants it done by code.
+
+  > **`ewma_update(annual_vol, daily_return, lam=0.94)`**: yesterday's EWMA volatility of USD/ZAR, annualised, and
+  > today's daily return of the rand (a decimal). Return today's annualised EWMA volatility, using the firm's update
+  > on the **daily** variance: $\hat\sigma^2_t = \lambda\hat\sigma^2_{t-1} + (1 - \lambda) r_t^2$, with
+  > $\hat\sigma^2_{t-1} = \text{annual\_vol}^2 / 252$.
+  >
+  > **`ewma_path(annual_vol, daily_returns, lam=0.94)`**: starting from `annual_vol`, apply the update for each return
+  > in turn and return the list of annualised volatilities after each day (as long as `daily_returns`).
+  >
+  > This week's returns: 0.0042, -0.0118, 0.0213, -0.0035, 0.0009, starting from 14.7%.
+acceptance:
+  - "`ewma_update(0.147, 0.0042)` is about 0.1435"
+  - "The 2.13% day lifts the estimate by almost two points, to about 16.4%"
+  - "`lam` is honoured, and the path has one value per return"
+hints:
+  - "The update mixes yesterday's variance with today's squared return, and both must be in the same units. Which one is annual and which daily?"
+  - "Convert the annual volatility to a daily variance (square it, divide by 252), update, then convert back (multiply by 252, take the square root)."
+  - "`daily = annual_vol ** 2 / 252`; `daily = lam * daily + (1 - lam) * daily_return ** 2`; return `(252 * daily) ** 0.5`. The path calls the update in a loop, feeding each result into the next."
+debrief: >-
+  The week took the rand from 14.7% to about 15.5% a year. The 2.13% day alone lifted it to 16.4%, and the quiet days
+  after it pulled the estimate back only slowly: each day keeps 94% of yesterday's variance. Mixing units, updating the annual
+  variance with a daily squared return, makes every bad day appear to calm the rand down, which is the error Dev found
+  twice this month.

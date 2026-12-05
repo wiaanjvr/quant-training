@@ -1,0 +1,64 @@
+id: C7.7.implement
+title: One option, three prices
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [deriv.black_scholes, deriv.monte_carlo_pricing, deriv.risk_neutral]
+revisits: [prob.common_distributions, prob.lotus, prob.monte_carlo_error, deriv.put_call_parity, se.reproducibility]
+limits: {check_s: 6}
+brief: |
+  Eleanor wants the firm's option prices computed three independent ways, so that a mistake in one shows up in the
+  others.
+
+  > Throughout: `kind` is `"call"` or `"put"` (anything else raises `ValueError`); `years` is the time to expiry;
+  > `rate` and `income` (a dividend yield) are continuously compounded decimals; `vol` is the annual volatility of log
+  > returns. All three are European options.
+  >
+  > **`black_scholes(kind, spot, strike, years, rate, vol, income=0.0)`**: the Black-Scholes-Merton price.
+  >
+  > **`binomial_price(kind, spot, strike, years, rate, vol, steps, income=0.0)`**: the Cox-Ross-Rubinstein tree with
+  > `steps` steps of `dt = years / steps`: `u = exp(vol sqrt(dt))`, `d = 1 / u`,
+  > `p = (exp((rate - income) dt) - d) / (u - d)`; payoffs at the last step, then work back, each step's value the
+  > probability-weighted average of the two values after it, discounted by `exp(-rate dt)`.
+  >
+  > **`monte_carlo_price(kind, spot, strike, years, rate, vol, n, rng, income=0.0)`**: draw `n` standard normals from
+  > `rng` (a `numpy.random.Generator`, and no other source of randomness), set
+  > `S_T = spot exp((rate - income - vol^2 / 2) years + vol sqrt(years) Z)`, and return the tuple
+  > `(price, standard_error)`: the mean discounted payoff and the discounted payoffs' sample standard deviation
+  > (`ddof=1`) over `sqrt(n)`.
+  >
+  > E.V.
+
+  Price Isobel's two legs on 10 August 2026 each way and print them: spot 38.07, strikes 32 (put) and 48 (call),
+  `years = 731 / 365`, rate 0.025135, vol 0.4860, no income, 500 steps and 100,000 paths from
+  `np.random.default_rng(20261201)`.
+acceptance:
+  - "The 32 put is worth about 5.859 and the 48 call about 7.850 at 48.60% volatility"
+  - "Call minus put equals S e^{-qT} - K e^{-rT} to rounding"
+  - "The tree agrees with the formula to about 0.005 at 500 steps"
+  - "The simulated price lies within a few standard errors of the formula, and the same seed gives the same answer"
+hints:
+  - "Each method prices the same thing: the discounted risk-neutral expectation of the payoff. The formula integrates it exactly, the tree approximates the distribution with a lattice, and simulation averages draws from it."
+  - "`scipy.stats.norm.cdf` is N. For the tree, the prices at the last step are `spot * u**(steps - j) * d**j` for j = 0 .. steps; step back with `values = disc * (p * values[:-1] + (1 - p) * values[1:])`. For the simulation, `rng.standard_normal(n)`."
+  - "black_scholes: compute d1 and d2, then the call or the put formula. binomial_price: build the terminal prices and payoffs as arrays, then loop `steps` times backwards. monte_carlo_price: simulate S_T, compute discounted payoffs, and return their mean and their standard deviation over sqrt(n)."
+  - |
+    ```
+    d1 = (ln(S/K) + (r - q + vol^2/2) T) / (vol sqrt T);  d2 = d1 - vol sqrt T
+    call = S e^{-qT} N(d1) - K e^{-rT} N(d2);  put = K e^{-rT} N(-d2) - S e^{-qT} N(-d1)
+    tree: values = payoff(S u^(n-j) d^j); repeat n times: values = e^{-r dt} (p values[:-1] + (1-p) values[1:])
+    simulation: paid = e^{-rT} payoff(S_T);  return paid.mean(), paid.std(ddof=1) / sqrt(n)
+    ```
+  - |
+    ```python
+    def black_scholes(kind, spot, strike, years, rate, vol, income=0.0):
+        d1 = (math.log(spot / strike) + (rate - income + vol**2 / 2) * years) / (vol * math.sqrt(years))
+        d2 = d1 - vol * math.sqrt(years)
+        if kind == "call":
+            return spot * math.exp(-income * years) * norm.cdf(d1) - strike * math.exp(-rate * years) * norm.cdf(d2)
+        ...
+    ```
+debrief: >-
+  Three methods that share nothing but the model agree: 5.859 for the put by the formula, within a hundredth by the tree,
+  and within a standard error by simulation. That agreement is what makes the numbers usable in front of a bank. The
+  formula is the fastest; the tree will also price early exercise; simulation is the only one of the three that prices a
+  payoff depending on the whole path, which the Master needs.

@@ -1,0 +1,105 @@
+id: C5.6.master
+title: "Assessment: the stability report"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [opt.shrinkage_inputs, opt.resampling]
+revisits: [port.estimation_error, opt.implied_returns, stat.bootstrap, se.reproducibility]
+datasets: [v1/market/prices.csv, v1/market/securities.csv, v1/market/fundamentals.csv, v1/environments/regime_change_prices.parquet]
+limits: {check_s: 40, run_s: 60, cpu_s: 120, wall_s: 150}
+brief: |
+  The committee will choose a method for the US equity sleeve on one piece of evidence: how much each method's
+  recommendations move from one quarter to the next, measured on quarters each recommendation was not fitted to.
+  Base currency USD; the 24 USD-listed shares; daily simple returns of the `prices.csv` closes. The firm's optimiser
+  is the utility problem with $\delta = 4$, long-only, fully invested, no share above 10%. Naledi's note:
+
+  > **`recommendations(returns, priors, method, rng=None, n_resamples=100)`**: `returns` is a DataFrame of daily
+  > returns (dates by tickers); `priors` a DataFrame of prior expected returns indexed by date, one column per ticker.
+  > Return a DataFrame with one row per **quarter end**, indexed by its date, and one column per ticker in `returns`'
+  > order. A quarter end is the last business day of a calendar quarter that is in `returns`' index with at least 252
+  > returns up to and including it; each row uses only the 252 returns ending that day. `method` is one of:
+  > - `"naive"`: historical means ×252 and the sample covariance ×252, then the firm's optimiser;
+  > - `"shrunk"`: the means shrunk towards that date's row of `priors` (B4.11, $\tau = 0.02$, standard errors the
+  >   annual volatilities over $\sqrt{\text{years}}$) and the covariance shrunk towards constant correlation with
+  >   intensity 0.5, then the firm's optimiser;
+  > - `"resampled"`: the average of the firm's optimiser over `n_resamples` resamples of the window's days, drawn
+  >   with replacement, as many as the window has, whole rows, re-estimated as for `"naive"`. Draw only from `rng`.
+  >
+  > Each row's weights must meet every constraint to within 0.0002, with a utility no more than 0.0001 (a basis
+  > point) below the best for that row's inputs. Change nothing you are given.
+  >
+  > Then `FINDINGS` for the sleeve, with `priors` from `equilibrium_quarterly.csv` (`date`, `ticker`,
+  > `expected_return`, the point-in-time equilibrium returns) and, for `"resampled"`,
+  > `rng=np.random.default_rng(20261201)` and 100 resamples:
+  > - `"turnover_naive"`, `"turnover_shrunk"`, `"turnover_resampled"`: each method's mean quarterly turnover (the mean
+  >   over the quarter-to-quarter moves of $\sum_i |\Delta w_i|$);
+  > - `"replaced_shrunk"`: the share of the sleeve the `"shrunk"` method replaces in an average quarter;
+  > - `"holdings_shrunk"`: how many shares weigh more than 1e-4 in the `"shrunk"` recommendation for 2026-09-30;
+  > - `"most_stable"`: `"naive"`, `"shrunk"` or `"resampled"`, whichever turns over least;
+  > - `"advice"`: two or three sentences for the committee, including what the stable recommendation rests on.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there. Resampling solves 100 problems for each quarter: keep each solve small.
+acceptance:
+  - "Every quarter's weights are feasible and optimal for that quarter's inputs, on the firm's history and on a market it never saw"
+  - "No recommendation changes when later data is added; resampled weights agree with what 20,000 resamples give, within sampling error"
+  - "Mean quarterly turnover about 0.54 naive, about 0.19 shrunk (about 9% of the sleeve replaced) and about 0.38 resampled at 100 resamples"
+hints:
+  - "One loop over quarter ends, three ways to turn a window into inputs, one optimiser. Which quarter ends can a window of 252 returns support, and what must stay out of a quarter's inputs for the turnover to count as out of sample?"
+  - "Quarter ends: group the index by (year, quarter), take the last date, keep it if it equals `date + pd.offsets.BQuarterEnd(0)` and at least 252 returns lead up to it. The window is `returns.loc[:q].iloc[-252:]`. Write the optimiser once (cvxpy: `cp.Maximize(m @ w - 2 * cp.quad_form(w, cp.psd_wrap(S)))` with the budget, `w >= 0`, `w <= 0.10`) and feed it the three kinds of inputs."
+  - "Shrunk: B = s^2 / (s^2 + 0.02^2) with s the annual volatility over sqrt(years) (one year here), the prior `priors.loc[q]` aligned to the tickers, then (1 - 0.5) S + 0.5 F with F the constant-correlation target. Resampled: `rng.integers(0, 252, 252)` row positions per resample, the naive inputs of those rows, the optimiser, the mean of the weights. Turnover: `recs.diff().abs().sum(axis=1).iloc[1:].mean()`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.estimation_error
+    prompt: >-
+      The shrunk method replaces about 9% of the sleeve a quarter against the naive method's 27%. A committee member
+      concludes that the shrunk portfolio will also earn more. What is the right answer?
+    options:
+      - "Agree: lower turnover means lower costs, so it must earn more"
+      - "Stability is what was measured, not return. The shrunk portfolio is mostly the committee's equilibrium prior, so it is stable because the prior moves slowly; whether it earns more depends on whether the prior is closer to the truth than a year of means, which this evidence cannot show. It does trade less, which saves costs that can be counted"
+      - "Disagree: low turnover means the method has stopped learning from the data"
+      - "Agree, because the backtest shows it"
+    answer: 1
+    explain: >-
+      The evidence is turnover on unseen quarters, a property of the method, not of the market. Lower trading costs are a
+      real, countable saving (C5.7 prices them); higher returns would be a forecast, and nothing here measured returns at
+      all. A stable portfolio can be stably wrong.
+  - id: u2
+    type: mcq
+    concept: opt.resampling
+    prompt: >-
+      Resampling holds all 24 shares and still turns over about 0.38 a quarter. Why does averaging 100 solutions not
+      make it as stable as shrinkage?
+    options:
+      - "Because 100 resamples are too few; with 20,000 it would not move at all"
+      - "Because every resample is drawn from the same one-year window, so the average inherits that window's noise: when the window moves on a quarter, the cloud of resamples moves with it. Shrinkage adds information from outside the window (the prior); resampling only describes the uncertainty inside it. More resamples remove the method's own noise (about 0.381 falls to about 0.367) but not the window's"
+      - "Because the bootstrap is biased"
+      - "Because the optimiser is wrong"
+    answer: 1
+    explain: >-
+      Resampling smooths the corner solutions of one window into a spread of weights, which is why it holds every share,
+      but its centre is still the noisy window. Only a prior, or more data, moves the centre towards something stable.
+  - id: u3
+    type: mcq
+    concept: opt.shrinkage_inputs
+    prompt: >-
+      The shrunk method gives the year of returns between 0.2% and 1.2% of the weight. Has the firm stopped using its
+      data?
+    options:
+      - "Yes, so it might as well not estimate anything"
+      - "No: the covariance still comes from the data (shrunk only halfway), the prior is built from today's prices, market weights and covariances, and the means get exactly the weight their precision earns; a year of means with standard errors of 18 to 45 points earns very little. The honest report says the weights rest on the equilibrium prior and on the covariance window"
+      - "Yes, because shrinkage always ignores data"
+      - "No, because tau could be set to make the data matter more"
+    answer: 1
+    explain: >-
+      Shrinkage is weighing, not discarding. Raising tau to make the means matter more would be choosing the answer
+      first; the weights should follow from how precise each source is, and that is what B4.11's formula does.
+debrief: >-
+  On the firm's history the naive optimiser replaces about 27% of the sleeve a quarter, resampling about 19%, and
+  shrinking both inputs about 9%, with every recommendation built only from data up to its own date and the same code
+  holding up on a market it never saw. The shrunk method is stable because its means are almost the committee's
+  equilibrium prior, which moves only with prices and covariances. That is the right description to give the committee:
+  a method that trades less and rests openly on an assumption, not one that has found better forecasts.

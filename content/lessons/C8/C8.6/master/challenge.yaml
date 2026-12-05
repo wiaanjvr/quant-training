@@ -1,0 +1,109 @@
+id: C8.6.master
+title: "Assessment: the calm fifteen"
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/securities.csv, v1/finance/yield_curves.csv, v1/environments/bear_prices.parquet, v1/environments/high_volatility_prices.parquet]
+type: research
+brief_mode: open
+npc: naledi
+concepts: [qr.rebalance_timing, qr.backtest_metrics, qr.backtest_engine]
+revisits: [port.sharpe, fin.drawdown, qr.look_ahead_bias, port.weight_drift]
+brief: |
+  Cautious clients ask Naledi for a defensive equity sleeve, and she has an idea: each month, hold the fifteen of the
+  sixty shares that have been calmest lately. She wants it backtested honestly, including what happens if the desk
+  can only trade the day after the signal. Your workspace has the sixty shares (`prices.csv`, `fx_rates.csv`,
+  `securities.csv`), `yield_curves.csv` and `engine.py` (the reviewed engine). Her note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`low_vol_targets(prices, window=63, n=15)`**: `prices` is a DataFrame of daily closes in US dollars, rows dates in
+  > order, columns tickers. On the last date of each calendar month in `prices`, using only closes up to that date:
+  > each share's trailing volatility is the sample standard deviation (`ddof=1`) of its last `window` daily simple
+  > returns (a share with any of those returns missing is left out); hold the `n` lowest at $1/n$ each and every other
+  > share at 0. Return a DataFrame of target weights indexed by those month ends, with `prices`' columns, leaving out
+  > month ends that do not yet have `window` returns. The checks cut the prices at several dates (the look-ahead
+  > auditor).
+  >
+  > **`evaluate(prices, risk_free, lag=1, cost_bps=10.0)`**: daily simple returns of `prices` from the day after the
+  > first decision in `low_vol_targets(prices)` to the end; run the engine with that `lag`, `cost_bps` and
+  > `risk_free` (per-day rates indexed by date); return a dict of its `"annual_return"`, `"volatility"`, `"sharpe"`,
+  > `"max_drawdown"` and `"average_turnover"`.
+  >
+  > Neither may change what it is given. Then `FINDINGS`, in US dollars (convert with the same day's rate), with
+  > `risk_free` the USD 3M yield / 252 of the same date:
+  >
+  > - the five metrics of `evaluate` at lag 1 and 10 bps, under their own names;
+  > - `"sharpe_lag2"`: the Sharpe ratio when the desk trades a day later (lag 2, 10 bps);
+  > - `"cost_drag"`: the annual return at 0 bps minus at 10 bps (lag 1);
+  > - `"benchmark_sharpe"`: the sixty shares at 1/60, rebalanced at the same month ends from the first decision, lag
+  >   1, 10 bps, over the same days;
+  > - `"sharpe_se"`: the standard error of the lag-1 Sharpe ratio, $\sqrt{(252 + S^2/2)/n}$ with $n$ days (C4.6);
+  > - `"lag_matters"`: whether the day's delay changes the Sharpe ratio by more than that standard error;
+  > - `"explanation"`: what I can tell the clients, and what this cannot tell them.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Results** and **Limitations** (30 words each at
+  > least), stating the Sharpe ratio at lag 1 and at lag 2, the maximum drawdown and the benchmark's Sharpe ratio. N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your sentences are
+  checked only for being there.
+acceptance:
+  - "34 month ends from 2024-01-31; no holding depends on a later close; on markets it has never seen, `evaluate` matches the firm's engine"
+  - "Lag 1, 10 bps: compound about 0.0364 a year, volatility 0.1270, Sharpe about -0.007, maximum drawdown -0.1537; at lag 2 the Sharpe ratio is about 0.035"
+  - "Costs take about 0.0048 a year; the benchmark's Sharpe ratio is about 0.328; the standard error of a Sharpe ratio over these 717 days is about 0.59"
+  - "The verdict on the lag follows from the evidence; `report.md` states the four figures beside its Limitations"
+hints:
+  - "Three dates matter for every month: the close the volatility is measured up to, the close the trade is done at, and the first return it earns. Which of them does `lag` move, and which must never move?"
+  - "A trailing window is pandas' `rolling(window).std()`, labelled by its last day and NaN unless every return is present. Pick the month ends from the dates you are given (the last date per year and month), rank each one's volatilities, and give the n lowest 1/n. `evaluate` trims the returns to the days after the first decision before calling the engine."
+  - "Write the volatilities once, look them up at the month ends with `.loc`, and drop NaN before sorting. For the benchmark, a DataFrame of 1/60 on the month ends from the first decision. The standard error uses the lag-1 Sharpe ratio and the number of daily returns in the backtest."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.backtest_metrics
+    prompt: "What can Naledi tell cautious clients about the calm fifteen?"
+    options:
+      - "That it is a proven defensive strategy, because its volatility was lower than the market's"
+      - "That over these 33 months it was less volatile than the sixty shares equally weighted (12.7% against 16.3% a year) and fell less at worst, but earned less too, with a Sharpe ratio near zero against 0.33. With a standard error near 0.6 on each, the record cannot rank the two, and it is one short path of a simulated market, not a forecast"
+      - "That it lost money and should be abandoned"
+      - "That trading a day later would have made it profitable"
+    answer: 1
+    explain: >-
+      The backtest describes one history: lower volatility, a shallower worst fall, a lower return. Sharpe ratios with
+      standard errors of about 0.6 cannot be told apart at 0.3 apart. A client can be told what the strategy did and how
+      little that proves, never what it will do.
+  - id: u2
+    type: mcq
+    concept: qr.rebalance_timing
+    prompt: >-
+      Trading a day later raised the Sharpe ratio from about -0.007 to 0.035. A colleague proposes always trading a day
+      late. What is the better reading?
+    options:
+      - "Agree: delay improves the strategy"
+      - "The difference, about 0.04, is a small fraction of the Sharpe ratio's standard error of about 0.6: it is noise. A monthly volatility ranking changes little from one day to the next, so the lag barely matters, and choosing the lag because it scored better would be a search on one path"
+      - "The lag-2 result must contain look-ahead"
+      - "The lag should be chosen to maximise the Sharpe ratio on the environments"
+    answer: 1
+    explain: >-
+      How much execution lag costs depends on how fast the signal decays. A one-day momentum rule loses much of its
+      return to a day's delay; a month-end ranking of three-month volatility does not. Either way, a difference smaller
+      than its standard error is not a reason to change anything.
+  - id: u3
+    type: mcq
+    concept: qr.backtest_engine
+    prompt: >-
+      On the deep bear market in `v1/environments`, the same rule loses about 16% a year with a Sharpe ratio of -1.3; on
+      the long calm advance it gains about 25% with a Sharpe ratio of 1.7. What does that say about the firm's own
+      backtest?
+    options:
+      - "That the firm's market is the typical one, so its result is the reliable one"
+      - "That a backtest's result belongs to the history it was run on: the same rule, implemented identically, gives very different numbers on markets that differ only in their path. That is why the engine is checked on markets it never saw, and why one history's Sharpe ratio is evidence about that history, not a property of the rule"
+      - "That the rule has look-ahead in the environments"
+      - "That the environments are badly simulated"
+    answer: 1
+    explain: >-
+      Re-running a strategy on alternative histories is a test of the code (does it behave identically?) and a lesson in
+      humility (how much of the result is the path?). Neither environment is a forecast either.
+debrief: >-
+  Naledi has an honest answer for cautious clients. The calm fifteen, from February 2024, compounded at 3.6% a year with
+  a volatility of 12.7% and a worst fall of 15.4%, against the equally weighted sixty shares' Sharpe ratio of 0.33 with a
+  volatility of 16.3%: steadier, and poorer. Trading a day later moved its Sharpe ratio from about -0.01 to 0.03,
+  against a standard error of 0.59, so the lag does not matter for a slow signal. Costs took half a per cent a year.
+  Your rotation never used a close from after its decision, and your `evaluate` matched the firm's engine on markets it
+  had never seen, where the same rule ranged from a Sharpe ratio of -1.3 to 1.7. The backtest says what one path did.

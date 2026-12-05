@@ -1,0 +1,73 @@
+id: C6.6.implement
+title: The risk model's four tools
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [risk.factor_risk_model, risk.risk_decomposition, risk.marginal_contribution]
+revisits: [port.factor_models, port.beta_estimation, la.covariance_matrix, la.matrix_multiplication]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Before any client's risk is taken apart, Ingrid wants the four tools written once, to the C6 sheet (section 11), and
+  proven on the four funds behind the model portfolios.
+
+  > **`factor_model(returns, factors)`**: `returns` is a DataFrame of daily simple returns (dates by holdings) and
+  > `factors` a DataFrame of daily factor returns (dates by factors). On the dates where every holding and every factor
+  > has a value, regress each holding's return on all the factors together, OLS with an intercept. Return a dict:
+  > - `"loadings"`: a DataFrame of the slopes, one row per holding (in `returns`' column order), one column per factor;
+  > - `"factor_cov"`: the factors' sample covariance (`ddof=1`) on those dates, ×252, labelled by factor;
+  > - `"specific"`: a Series, each holding's specific variance, the sample variance (`ddof=1`) of its residuals ×252;
+  > - `"r_squared"`: a Series, $1 - $ specific variance over the holding's own sample variance ×252.
+  >
+  > **`model_covariance(model)`**: $\mathbf{B}\boldsymbol\Sigma_f\mathbf{B}^\top + \operatorname{diag}(\mathbf{d})$ from
+  > such a dict, a DataFrame labelled by holding on both axes.
+  >
+  > **`risk_contributions(weights, cov)`**: `weights` is a Series of weights by name, in any order, for some or all of
+  > `cov`'s holdings (the rest weigh nothing); `cov` an annualised covariance DataFrame. Return a DataFrame indexed like
+  > `cov` with columns `weight`, `marginal` ($(\boldsymbol\Sigma\mathbf{w})_i/\sigma_p$), `component` (weight times
+  > marginal) and `share` (component over $\sigma_p$). Weights may be negative. A weight for a name `cov` does not have
+  > is a mistake: raise `KeyError`.
+  >
+  > **`factor_contributions(weights, model)`**: the factor split of the model's volatility, a Series indexed by the
+  > factors in order and then `"specific"`: factor $k$'s component $b_{p,k}(\boldsymbol\Sigma_f\mathbf{b}_p)_k/\sigma_M$
+  > with $\mathbf{b}_p = \mathbf{B}^\top\mathbf{w}$, and the specific component $\sum_i w_i^2 d_i/\sigma_M$. Weights as in
+  > `risk_contributions`.
+  >
+  > Nothing may change its inputs. I.S.
+
+  `asset_factors_daily.csv` holds C4's daily factors `EQUITY`, `BOND` and `GOLD` (and `RF`, which is not a factor).
+  `fund_prices.csv` holds the funds' NAVs; their returns are net of each fund's charge.
+acceptance:
+  - "On the four funds, MWEI loads about 1.00 on `EQUITY`, SGBE about 0.735 on `BOND`, KGLD about 1.00 on `GOLD`; HAEF's R-squared is about 0.947"
+  - "Each holding's model variance equals its own sample variance; the components add up to the volatility"
+  - "The flagship's weights (MWEI 0.40, HAEF 0.15, SGBE 0.35, KGLD 0.10) give about 0.0858 a year, and `EQUITY` more than all of it"
+  - "Weights are matched by name; a short position gives a negative component"
+hints:
+  - "Every tool is one formula from the C6 sheet, section 11. What do the regressions need first, so that every holding and every factor is measured on the same days? And what single number does a component get divided by?"
+  - "Join the two frames with `pd.concat([returns, factors], axis=1, join=\"inner\").dropna()`. Put a column of ones in front of the factors and solve all the regressions at once with `np.linalg.lstsq(X, Y, rcond=None)`. Residuals are `Y - X @ coef`; their `var(ddof=1)` times 252 is the specific variance."
+  - "For the contributions, align first: `w = weights.reindex(cov.index).fillna(0.0)`, after checking that every name in `weights` is in `cov.index`. Then `sigma = sqrt(w @ cov @ w)` and `marginal = cov @ w / sigma`. For the factor split, `b = B.T @ w`, and the components are `b * (factor_cov @ b) / sigma_m`."
+  - |
+    ```
+    factor_model(returns, factors):
+        data = returns and factors joined on common dates
+        X = [1, factors];  coef = least squares of every holding's returns on X
+        loadings = coef without its intercept row, transposed
+        specific = residual variances (ddof=1) x 252;  factor_cov = factors' covariance x 252
+        r_squared = 1 - specific / (holdings' variances x 252)
+    ```
+  - |
+    ```python
+    def risk_contributions(weights, cov):
+        unknown = set(weights.index) - set(cov.index)
+        if unknown:
+            raise KeyError(f"no covariance for {sorted(unknown)}")
+        w = weights.reindex(cov.index).fillna(0.0)
+        sigma = float(np.sqrt(w @ cov @ w))
+        ...
+    ```
+debrief: >-
+  The four tools are the whole of section 11. On the funds they behave as their prospectuses promise: MWEI is the
+  `EQUITY` factor almost exactly, SGBE is 0.735 of the 10-year `BOND` factor (a shorter duration), KGLD is gold, and HAEF
+  is the market with 1.04 of beta and 4.1% a year of its own. The flagship's 8.58% comes from `EQUITY` at 104% of its
+  variance, with the bonds taking 5% away: three asset classes, one risk. The checks held you to the details that decide
+  the numbers: common dates, `ddof=1` on both covariance and residuals, weights matched by name, and two splits that each
+  add up exactly to their own volatility.

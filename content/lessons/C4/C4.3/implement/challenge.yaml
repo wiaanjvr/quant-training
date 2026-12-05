@@ -1,0 +1,57 @@
+id: C4.3.implement
+title: The firm's risk arithmetic
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [port.portfolio_variance, port.estimation_window]
+revisits: [la.covariance_matrix, la.quadratic_forms, stat.annualisation]
+brief: |
+  Ingrid's four figures came from four spreadsheets. Before anyone argues about which window is right, Naledi wants one
+  implementation of the arithmetic, so that the only differences left are the ones that were chosen.
+
+  > **`period_returns(prices, frequency)`**: `prices` is a DataFrame of daily closes, one column per asset, indexed by
+  > date (ascending). `frequency` is `"daily"`, `"weekly"` or `"monthly"`. Return the simple returns at that frequency:
+  > daily from consecutive closes; weekly from the last close of each week ending on a Friday; monthly from the last
+  > close of each calendar month. Index each return by the date of the close it ends on, and leave out the first
+  > period, which has no return.
+  >
+  > **`annualised_covariance(returns, periods_per_year)`**: the sample covariance matrix (`ddof=1`) of `returns`,
+  > using only the rows in which every asset has a value, times `periods_per_year`. Return a DataFrame labelled by
+  > asset on both axes.
+  >
+  > **`portfolio_volatility(weights, cov)`**: `weights` is a Series indexed by asset, `cov` an annualised covariance
+  > DataFrame. Assets in `cov` without a weight have weight zero; a weight for an asset that `cov` does not contain is
+  > an error (raise `ValueError`). Return the annualised volatility as a float.
+  >
+  > None of them may change what it is given. N.D.
+acceptance:
+  - "Weekly and monthly returns use the last close of each week or month, dated by that close"
+  - "The covariance matches `np.cov(..., rowvar=False)` times the periods per year, on the rows without gaps"
+  - "Weights are matched to the covariance by name; an unknown asset raises ValueError"
+hints:
+  - "Three steps that each have a single correct answer: which closes start and end each period, which rows a covariance may use, and how a weight finds its row in the matrix. Which pandas tools pick the last row of each week or month, and line up two objects by label?"
+  - "`prices.resample(\"W-FRI\")` groups by weeks ending on Friday; `prices.groupby([prices.index.year, prices.index.month]).tail(1)` keeps each month's last row with its real date. `returns.dropna().cov()` uses `ddof=1`. `weights.reindex(cov.index, fill_value=0.0)` aligns by name."
+  - "For weekly returns, take each week's last close and its real date (the last date in the week, not the label), then `pct_change()` and drop the first row. Check `set(weights.index) - set(cov.index)` before aligning, and raise if it is not empty. The volatility is the square root of w @ cov @ w."
+  - |
+    ```
+    period_returns(prices, frequency):
+        daily: closes = prices
+        weekly: closes = last row of each week ending Friday, at its own date
+        monthly: closes = last row of each calendar month, at its own date
+        return closes.pct_change() without the first row
+
+    portfolio_volatility(weights, cov):
+        if any weight's asset is not in cov: raise ValueError
+        w = weights aligned to cov's rows, zero where missing
+        return sqrt(w . cov . w)
+    ```
+  - |
+    ```python
+    def annualised_covariance(returns, periods_per_year):
+        return returns.dropna().cov() * periods_per_year
+    ```
+debrief: >-
+  Three small functions, and every disagreement about risk can now be traced to a choice: a window, a frequency, a
+  set of weights. Two details carry more weight than they look. Dating a weekly return by its real last close, not by
+  the calendar's Friday, keeps a partial final week honest. And refusing a weight that has no row in the covariance
+  matrix turns a silent mistake (a holding quietly dropped from the risk figure) into an error someone has to fix.

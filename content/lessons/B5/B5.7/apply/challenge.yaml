@@ -1,0 +1,71 @@
+id: B5.7.apply
+title: A correlation one bad day cannot move
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.robust_estimators, stat.breakdown_point]
+revisits: [ds.robust_summaries, stat.pearson_spearman, ds.winsorisation]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv, v1/market/prices.csv]
+brief: |
+  Ingrid Solberg wants a correlation for the overnight run that a bad print cannot carry away. Her note:
+
+  > How you estimate it is up to you; this is how I will test it.
+  >
+  > **`robust_correlation(x, y)`**: `x` and `y` are equal-length sequences of daily returns (lists, arrays or
+  > Series) with no missing values. Return a float between -1 and 1 that:
+  >
+  > - estimates the ordinary correlation of well-behaved data: on a large sample of normal returns with
+  >   correlation 0.6, within 0.07 of it;
+  > - barely notices one bad day: replacing a day in a few hundred by an absurd value moves it by less than 0.05;
+  > - survives a twentieth of the days being garbage: within 0.2 of the good days' correlation;
+  > - behaves like a correlation: symmetric in `x` and `y`, unchanged when either series is rescaled or shifted,
+  >   negated when either is negated, and 1 for an exact positive straight line.
+  >
+  > Do not change what you are given.
+  >
+  > Then, for AMM and Garrowby Bank (GRB) on the days both have a return on the feed (`prices_feed_with_gaps.csv`,
+  > closes as written, missing days left out), and on the clean `prices.csv` for the same days, build `FINDINGS`:
+  >
+  > - `"pearson_feed"` and `"pearson_clean"`: Pearson's correlation on each;
+  > - `"robust_feed"` and `"robust_clean"`: yours on each;
+  > - `"robust_moves_less"`: whether yours moved less between the clean prices and the feed than Pearson's did;
+  > - `"advice"`: a sentence or two for the overnight run's owners.
+  >
+  > I.S.
+
+  Your `"advice"` is checked only for being there.
+acceptance:
+  - "`robust_correlation` passes all four of Ingrid's behavioural tests, on data you have not seen"
+  - "Pearson's correlation of AMM and GRB falls from about 0.47 on clean prices to about 0.06 on the feed"
+  - "Your robust correlation moves far less between the two, and `FINDINGS` reports it from your own function"
+hints:
+  - "Pearson's correlation is built from means and variances, every one of them with a breakdown point of zero. Which summaries in this lesson have a breakdown point of a half, and how could a correlation be built from them? Or: which correlation never looks at the size of a return at all?"
+  - "Two routes: rank correlations (Spearman's, or Kendall's tau turned into a correlation with sin(pi tau / 2)), or a correlation from a robust scale. For the second, standardise each series by its median and MAD, then use the fact that the variance of u + v minus the variance of u - v is four times their covariance, with the MAD in place of the standard deviation."
+  - "Gnanadesikan-Kettenring: `u = (x - median(x)) / mad(x)`, `v` likewise; `a = mad(u + v)**2`, `b = mad(u - v)**2`; return `(a - b) / (a + b)`. Check it on simulated normal data with a known correlation before you trust it on the feed. For the findings, `pivot`, `pct_change(fill_method=None)` and `dropna()` on the two columns give the shared days."
+  - |
+    ```
+    robust_correlation(x, y):
+        x, y = float arrays
+        u = (x - median x) / MAD(x);  v = (y - median y) / MAD(y)
+        a = MAD(u + v)^2;  b = MAD(u - v)^2
+        return (a - b) / (a + b)
+
+    findings:
+        feed pair = AMM and GRB returns from the feed, rows with a missing value dropped
+        clean pair = the same dates from prices.csv
+    ```
+  - |
+    ```python
+    def robust_correlation(x, y):
+        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+        u = (x - np.median(x)) / mad(x)
+        v = (y - np.median(y)) / mad(y)
+        ...
+    ```
+debrief: >-
+  On the feed, Pearson's correlation of AMM and Garrowby Bank is 0.06; on the clean prices it is 0.47. One bad print
+  did that. A robust correlation from the MAD gives 0.36 on both, and Spearman's 0.40 and 0.39. Your estimator passed
+  Ingrid's tests on data it had never seen, which is the evidence that matters for an overnight run. Notice the
+  other gap: on clean data the robust figure is lower than Pearson's, because the largest real days were days the
+  two moved together. The robust estimate is the right tool for spotting a broken feed, and the wrong one for
+  measuring how shares fall together in a crash.

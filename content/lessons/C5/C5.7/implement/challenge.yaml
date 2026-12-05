@@ -1,0 +1,68 @@
+id: C5.7.implement
+title: Costs in the objective
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [opt.cost_aware_objective, opt.turnover_constraint]
+revisits: [fin.trading_costs, fin.bid_ask_spread, opt.linear_constraints, calc.objective_design, opt.bounds_constraints]
+datasets: [v1/market/prices.csv]
+limits: {check_s: 20, run_s: 20, cpu_s: 60, wall_s: 90}
+brief: |
+  Before tax comes into it, Naledi wants the firm's rebalancing objective as tested functions. Base currency USD; the
+  universe is the 24 USD-listed shares; weights are decimals of the invested account. Definitions (the Understand tab):
+  the **tracking utility** $U_T(\mathbf{w}) = -\tfrac{\delta}{2}(\mathbf{w} - \mathbf{w}^\star)^\top\boldsymbol\Sigma(\mathbf{w} - \mathbf{w}^\star)$,
+  and the one-way **cost** of a trade, $c_i$ per unit of value traded.
+
+  > **`tracking_utility(weights, target, cov, delta)`**: `weights` and `target` are Series of weights by ticker, either
+  > of which may leave out tickers (they hold zero); `cov` an annualised covariance DataFrame whose labels are the
+  > universe. Return $U_T$ as a float.
+  >
+  > **`trading_cost(current, proposed, costs)`**: Series by ticker (missing tickers hold zero; `costs` covers every
+  > ticker either holds). Return $\sum_i c_i\,|w_i - w^0_i|$, the cost as a decimal of the account's value, a float.
+  >
+  > **`cost_aware_weights(current, target, cov, delta, costs, cap=1.0, max_turnover=None, horizon=1.0)`**: the weights
+  > that maximise $U_T(\mathbf{w}) - \sum_i c_i |w_i - w^0_i| / H$, fully invested, long-only, none above `cap`, and, when
+  > `max_turnover` is given, $\sum_i |w_i - w^0_i| \le$ `max_turnover`. Return a Series indexed like `cov`. Any solver;
+  > every constraint met to within 0.0002 and an objective no more than 5e-6 below the best plan's. If no plan meets
+  > every rule, raise `ValueError` with a message that begins `"infeasible"`.
+  >
+  > Change nothing you are given. N.D.
+
+  Then print the Goldfarbs' plan with $\delta = 4$, `cap=0.10` and $H = 1$, with no turnover limit and with
+  `max_turnover=0.2`: the tracking utility before and after, the turnover, and the cost in USD. Their lots are in
+  `lots_goldfarb.csv` (`ticker`, `acquired`, `quantity`, `cost`; value each at the last close in `prices.csv`); the
+  target is `target.csv` (`ticker`, `weight`); `cov` is 252 times the sample covariance of the 24 shares' daily returns
+  over the whole file; `costs` are half of each share's `spread_bps` in `cost_model.csv`, in decimals, plus the 10 bp
+  commission.
+acceptance:
+  - "`tracking_utility` and `trading_cost` match their definitions with tickers missing on either side"
+  - "`cost_aware_weights` is feasible and optimal with and without a turnover limit, at other horizons and on shuffled labels, and refuses a limit that the mandate cannot live with"
+  - "The Goldfarbs: tracking utility about -2.66% a year now; with no limit a turnover of about 1.25 for about USD 28,900, ending almost on the target; at a limit of 0.2, about -1.68%"
+hints:
+  - "The objective is a concave quadratic minus a sum of absolute values. How do you write |x| with variables that a quadratic programme accepts, and what does the cap force the account to sell however expensive selling is?"
+  - "Split each trade: w = w0 + buy - sell with buy >= 0 and sell >= 0; then |w - w0| becomes buy + sell (the optimiser never does both in one share, since that only costs). The cost term is costs @ (buy + sell) and the turnover limit is sum(buy) + sum(sell) <= max_turnover. Align current, target and costs to cov's index with `.reindex(index).fillna(0)`."
+  - "cvxpy: `cp.Maximize(-delta / 2 * cp.quad_form(w - t, cp.psd_wrap(S)) - c @ (buy + sell) / horizon)` with `w == w0 + buy - sell`, `cp.sum(w) == 1`, `w >= 0`, `w <= cap`, `buy >= 0`, `sell >= 0`. Check the problem's status: `\"infeasible\"` means no plan exists."
+  - |
+    ```
+    cost_aware_weights(current, target, cov, delta, costs, cap, max_turnover, horizon):
+        index = cov's labels ; w0, t, c = current, target, costs aligned to index, missing as 0
+        variables w, buy, sell (one of each per ticker)
+        rules: w = w0 + buy - sell ; sum(w) = 1 ; 0 <= w <= cap ; buy, sell >= 0
+               if max_turnover is given: sum(buy + sell) <= max_turnover
+        maximise -delta / 2 (w - t)' S (w - t) - c . (buy + sell) / horizon
+        if the solver says infeasible: raise ValueError("infeasible: ...")
+        return w as a Series on index
+    ```
+  - |
+    ```python
+    def tracking_utility(weights, target, cov, delta):
+        index = cov.index
+        d = (weights.reindex(index).fillna(0) - target.reindex(index).fillna(0)).to_numpy()
+        return float(-delta / 2 * d @ cov.loc[index, index].to_numpy() @ d)
+    ```
+debrief: >-
+  Without tax, costs barely hold the Goldfarbs back: the plan trades 1.25 of turnover for USD 28,900 and ends almost on
+  the target, because spreads of 11 to 16 bp are small against a tracking cost of 2.66% a year. The kink in |w - w0|
+  is what makes the optimiser leave a holding alone when the gain at the margin is below its cost, and a turnover limit
+  is just one more linear rule. Set it below 0.17 and the mandate itself, which forces the excess over the cap to be
+  sold and reinvested, becomes impossible; the honest answer is "infeasible", not a quietly broken cap.

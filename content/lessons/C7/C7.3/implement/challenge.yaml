@@ -1,0 +1,67 @@
+id: C7.3.implement
+title: A zero curve from seven quotes
+type: mathematical
+brief_mode: specified
+npc: tobias
+concepts: [fi.bootstrapping, fi.spot_forward_rates]
+revisits: [fin.money_market_instruments, calc.exp_log, fi.bond_pricing, ds.scipy_interpolate]
+datasets: [v1/finance/yield_curves.csv]
+brief: |
+  Tobias wants the firm's government curves built one way, from the quotes in `yield_curves.csv`
+  (`date,currency,tenor,yield`), so that every later price, spread and forward rests on the same curve.
+
+  > `quotes` is a dict from tenor to yield for one currency and date: `{"3M": 0.03303, "6M": 0.03343, "1Y": ...,
+  > "30Y": 0.04126}`.
+  >
+  > **`bootstrap_curve(quotes, currency)`**: a DataFrame with the columns `t` (years, ascending),
+  > `discount_factor` and `zero_rate` (continuously compounded, `-ln P / t`), one row per point:
+  > - **3M and 6M** at t = 0.25 and 0.5: money-market yields, `P = 1 / (1 + y * t * 365 / basis)`, basis 360 for
+  >   USD and EUR and 365 for GBP and ZAR.
+  > - **The coupon grid**: every 1/f years from 1 to 30 (f = 2 for USD, GBP and ZAR; 1 for EUR). At each grid time
+  >   T, the par yield c is the quotes' 1Y, 2Y, 5Y, 10Y and 30Y joined by straight lines in maturity, and a par bond
+  >   paying c/f on every grid time up to T is worth 1:
+  >   `P(T) = (1 - c/f * sum of P on the earlier coupon dates) / (1 + c/f)`. For f = 2 the coupon date at 0.5 is
+  >   the 6M point; for EUR the 6M point is not a coupon date.
+  >
+  > **`discount_factor(curve, t)`**: P at t years (a float, or an array giving an array): log discount factors
+  > joined by straight lines in t, with P(0) = 1; beyond the last point, the last segment's forward rate
+  > continues.
+  >
+  > **`forward_rate(curve, t1, t2)`**: the continuously compounded forward rate from t1 to t2,
+  > `ln(P(t1) / P(t2)) / (t2 - t1)`.
+  >
+  > **`curve_price(curve, coupon_rate, coupons_per_year, maturity, settle)`**: a bond's dirty price per 100, each
+  > payment from C7.1's `cash_flows` discounted at `discount_factor(curve, t)`.
+  >
+  > T.H.
+
+  Build the dollar curve for 30 October 2026 and print its zero rates at the quotes and its 1y1y and 5y5y
+  forwards.
+acceptance:
+  - "Dollar, 30 October 2026: P(1) = 0.966617, P(10) = 0.667109, zero rate at 10 years 4.0480%"
+  - "A par bond at every quoted maturity prices back to exactly 100"
+  - "The euro curve has 32 points; sterling uses 365-day money-market years"
+  - "Dollar 1y1y forward about 3.69% and 5y5y about 4.27%"
+hints:
+  - "Each quote tells you one fact about discount factors. Which can you read off directly, and which need the ones before them?"
+  - "The money-market factors are C1.4's simple interest. For the rest, walk along the grid `k / f` from 1 to 30 years, interpolate the par yield with `np.interp`, and solve the par-bond equation for the one new factor. `np.interp` on the logs of the factors, with (0, 0) added at the front, interpolates between them."
+  - "Keep the factors in a dict from time to factor. Start with 0.25 and 0.5; for each grid time from 1 year, the earlier coupon dates are the grid times before it. Sort into a DataFrame at the end. For times beyond 30 years, use the forward rate of the last segment: ln P falls by that rate times the extra time."
+  - |
+    ```
+    factors = {0.25: mm(3M), 0.5: mm(6M)}
+    grid = [k / f for k in 1 .. 30 f]
+    for each T in grid with T >= 1:
+        c = interp(T, [1, 2, 5, 10, 30], par yields) / f
+        factors[T] = (1 - c * sum(factors[u] for u in grid before T)) / (1 + c)
+    sort by time; zero = -log(P) / t
+    ```
+  - |
+    ```python
+    def forward_rate(curve, t1, t2):
+        return float(np.log(discount_factor(curve, t1) / discount_factor(curve, t2)) / (t2 - t1))
+    ```
+debrief: >-
+  Seven quotes became 61 discount factors, and from them any zero rate, forward rate or bond price the firm needs.
+  Two choices are baked in and both are yours to defend: straight lines between par yields, and straight lines
+  between log discount factors. Neither changes the quotes, which reprice exactly; both change the forwards,
+  which is why the dollar forward curve jumps by 42 basis points at ten years.

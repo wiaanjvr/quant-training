@@ -1,0 +1,94 @@
+id: C7.10.master
+title: "Assessment: what each hedge removes, and what it leaves"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [deriv.duration_hedging, deriv.hedge_cost, deriv.delta_hedging]
+revisits: [fi.modified_duration, fi.macaulay_duration, deriv.option_strategies, fin.fx_hedging_intro]
+datasets: [v1/finance/bonds.csv, v1/environments/rate_shock_market.csv]
+limits: {check_s: 8}
+brief: |
+  The Okafor trustees will see two hedges in detail on 30 October 2026: their USD 8,000,000 face of the 2034 Treasury
+  (VHB035) hedged to zero DV01, and their USD 12,000,000 of equity, which moves one for one with the universe index
+  (1,139.57), protected with the bank's one-year 90% put (strike 1,026, 68.37 index points).
+
+  > Use C7.1's engine and C7.2's measures: each bond at its own yield from its clean price in `bonds.csv` plus ACT/ACT
+  > accrued, settlement on 30 October 2026, DV01 = modified duration x dirty value x 0.0001. How you build it is yours; I
+  > will run it on positions and moves you have not seen.
+  >
+  > **`hedge_face(position_face, position_bond, hedge_bond, bonds, settle)`**: the face value of `hedge_bond` to sell so
+  > that the pair's DV01 is zero.
+  >
+  > **`shock_change(holdings, bonds, settle, move_2y, move_10y)`**: `holdings` maps `bond_id` to face (negative when
+  > sold). The change in the holdings' dirty value, by full revaluation, when each bond's yield moves by `move_2y` if its
+  > last payment is two years away or less, by `move_10y` if ten years or more, and linearly in between, measuring time
+  > to the last payment as `(w + k) / f` (C7.2's rule).
+  >
+  > Then `FINDINGS`: `"face_2029"` and `"face_2056"` (the faces of the 2029 Treasury VHB033 and the 2056 Treasury VHB038
+  > that hedge the position); `"shock_unhedged"`, `"shock_hedged_2029"` and `"shock_hedged_2056"` (the position alone and
+  > with each hedge, under the USD moves of the firm's rate-shock history from 7 August to 6 November 2024, read from
+  > `rate_shock_market.csv`); `"parallel_hedged_2029"` (with the 2029 hedge, every yield up one point); `"put_cost"` (USD
+  > for puts on the whole USD 12,000,000, one put per index unit held); `"loss_unhedged_25"` and `"loss_hedged_25"` (the
+  > change in the equity's value, the hedged one net of the premium, if the index ends the year 25% lower; ignore interest
+  > on the premium); `"breakeven_fall"` (the fall over the year beyond which the put has paid for itself) and
+  > `"explanation"` (a sentence or two for the trustees). Every amount in USD, a loss negative.
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there.
+acceptance:
+  - "About USD 21.95 million face of the 2029 Treasury, or USD 3.01 million of the 2056, hedge the position's DV01"
+  - "In the rate shock the unhedged position loses about USD 1.47 million; hedged with the 2029 bond it gains about USD 0.6 million, with the 2056 bond it loses about USD 0.45 million"
+  - "The puts cost about USD 720,000 and, in a 25% fall, cut the loss from USD 3,000,000 to about USD 1,916,000"
+  - "On holdings and moves you have not seen, your revaluation matches the firm's"
+hints:
+  - "A DV01 hedge is sized for one scenario. Which scenario, and what happens to the hedged pair when two-year yields rise by more than ten-year ones? For the put, what does it pay at the end of a bad year, and what did it cost at the start?"
+  - "Bring C7.1's cash flows and yield solver and C7.2's modified duration. Face to sell = position face x position DV01 per 100 / hedge DV01 per 100. For the shock, find each bond's time to its last payment, interpolate its move between the 2Y and 10Y changes, and reprice its cash flows at its own yield plus that move."
+  - "hedge_face: two DV01s per 100 and a ratio. shock_change: for each holding, the dirty price at its yield and at the moved yield, times face / 100, summed. The rate-shock moves are the 6 November less the 7 August values of yield_usd_2y and yield_usd_10y. Units of the index held = 12,000,000 / 1,139.57; the put pays units x max(1,026 - 0.75 x 1,139.57, 0)."
+understanding:
+  - id: u1
+    type: mcq
+    concept: deriv.duration_hedging
+    prompt: "Both bond hedges make the position's DV01 zero, yet in the rate-shock history they leave very different results. What should the trustees be told?"
+    options:
+      - "That one of the two calculations is wrong"
+      - "That a DV01 hedge removes the risk of a parallel move only: in the shock two-year yields rose more than ten-year ones, so a hedge in short bonds and a hedge in long bonds were each right for a different curve; zero DV01 is not zero rate risk, and the choice of hedge is a bet on the curve's shape"
+      - "That the 2056 hedge is always better"
+      - "That bonds cannot be hedged"
+    answer: 1
+    explain: >-
+      C7.3's key-rate durations say the same thing in another way: a position and its hedge can match in total and differ
+      point by point along the curve. The hedge is only as good as the scenario it was sized for.
+  - id: u2
+    type: mcq
+    concept: deriv.hedge_cost
+    prompt: "The trustees ask whether the put 'loses money' in a year when the index rises. What is the honest answer?"
+    options:
+      - "No: the put never loses money"
+      - "In that year the protected equity ends about USD 720,000, 6% of it, below the unprotected equity, because the premium bought insurance that was not needed; that is the yearly cost of removing falls beyond 10%, and it is paid every year the insurance is held"
+      - "Yes, so it should not be bought"
+      - "Only if the index rises by more than 6%"
+    answer: 1
+    explain: >-
+      Insurance is paid for in the years it does not pay out. Whether 6% a year is worth paying depends on what a fall beyond
+      10% would do to the family, not on whether the put 'makes money'.
+  - id: u3
+    type: mcq
+    concept: deriv.hedge_cost
+    prompt: "If the trustees also sold equity futures, hedged the bonds to zero DV01 and sold their euros forward, what should they expect to earn?"
+    options:
+      - "Their present expected return, with no risk"
+      - "About the dollar cash rate, less the hedges' costs, and with the residual risks the hedges leave: curve shape, basis and counterparties; 'all the risk hedged' is an expensive way to own a deposit"
+      - "Nothing, because hedges cancel all returns"
+      - "The futures' expected return"
+    answer: 1
+    explain: >-
+      Expected returns above cash are paid for bearing risk. A family can choose to bear none, and should know that the choice
+      is cash with costs, and that no hedge removes every risk it is aimed at.
+debrief: >-
+  Two hedges, read honestly. The Treasury hedge removes the parallel risk exactly, but which bond you sell decides what
+  is left: in the firm's rate-shock history, where short yields rose most, the two DV01-neutral hedges ended far apart. The
+  put costs about USD 720,000 a year, pays only beyond a 10% fall, and must see a fall of about 16% before it has paid for
+  itself; in a 25% fall it cuts the loss by about USD 1.1 million. Each hedge removes a named risk at a stated cost, and the
+  trustees can now see both.

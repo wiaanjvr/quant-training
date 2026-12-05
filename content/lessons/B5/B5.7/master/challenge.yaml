@@ -1,0 +1,112 @@
+id: B5.7.master
+title: "Assessment: a beta of 8.8"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [stat.robust_estimators, stat.breakdown_point]
+revisits: [stat.ols, ds.robust_summaries, stat.robust_covariance]
+datasets: [v1/market/exports/prices_feed_with_gaps.csv, v1/market/prices.csv, v1/market/index.csv]
+brief: |
+  Naledi Dube's overnight betas were run on the new feed too, and Sable Therapeutics (SBT) came out with a beta of
+  8.8 to the firm's index. Her note:
+
+  > I need betas that one bad print cannot wreck, and a way to see which ones were wrecked. How you estimate them is
+  > up to you; this is how I will test it.
+  >
+  > **`robust_beta(asset_returns, market_returns)`**: two Series of daily simple returns indexed by date, which may
+  > cover different dates and contain NaN. Use the dates on which both have a value, fit the asset on the market
+  > with an intercept, and return a dict with `"alpha"` (the daily intercept) and `"beta"`. It must:
+  >
+  > - agree with least squares on well-behaved data: within 0.1 in beta on normal returns;
+  > - barely notice one bad print in the asset: its beta moves by less than 0.1;
+  > - survive one asset day in fifty being garbage: beta within 0.2 of the good days';
+  > - be equivariant like a regression: doubling the asset doubles the beta, and adding c times the market to the
+  >   asset adds c to it, both to within 1e-6.
+  >
+  > Do not change what you are given.
+  >
+  > Then `FINDINGS`, from the feed (`prices_feed_with_gaps.csv`, closes as written, missing days left out) and the
+  > index (`index.csv`), with the clean comparison from `prices.csv` on the same days:
+  >
+  > - `"sbt_ols_feed"` and `"sbt_ols_clean"`: SBT's least-squares beta on the feed and on clean prices;
+  > - `"sbt_robust_feed"`: yours, on the feed;
+  > - `"largest_gap"`: the feed ticker whose least-squares and robust betas on the feed differ most;
+  > - `"note"`: a sentence or two for the overnight run.
+  >
+  > N.D.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text is
+  checked only for being there.
+acceptance:
+  - "`robust_beta` passes Naledi's four behavioural tests on data it has not seen, with dates matched"
+  - "SBT: a least-squares beta of about 8.8 on the feed against about 1.10 on clean prices; yours stays near the clean figure"
+  - "`largest_gap` names the holding whose beta the bad prints moved most"
+hints:
+  - "Least squares gives every day a pull proportional to its squared residual. Which loss from this lesson caps a day's pull, and how does iteratively reweighted least squares turn it into a regression? What scale should the residuals be measured in?"
+  - "Huber regression by IRLS: start from least squares; each iteration, measure the residuals' scale with the MAD, give each day the weight min(1, k s / |residual|) with k = 1.345, and refit weighted least squares (multiply each row of X and y by the square root of its weight). Stop when the coefficients stop moving. Theil-Sen (`scipy.stats.theilslopes`) is another robust route."
+  - |
+    ```
+    robust_beta(asset, market):
+        pair = the two series side by side, rows with any NaN dropped
+        X = [1, market];  y = asset;  b = least squares
+        repeat until b stops moving:
+            r = y - X b;  s = MAD(r)
+            w = min(1, 1.345 s / |r|)
+            b = least squares of (sqrt(w) X) on (sqrt(w) y)
+    ```
+understanding:
+  - id: u1
+    type: mcq
+    concept: stat.breakdown_point
+    prompt: >-
+      Suppose the bad print had been in the firm's index instead: one day's index level ten times too high. Would a
+      Huber regression have protected the betas?
+    options:
+      - "Yes: Huber down-weights any day with a large error"
+      - "No. Huber caps the pull of large residuals, but a bad index value is a point with extreme leverage: it drags the fitted line through itself, so its own residual is small and it keeps full weight. Against bad regressors Huber regression has a breakdown point of zero; the index has to be checked separately, or a high-breakdown method used"
+      - "Yes, because the MAD has a breakdown point of 50%"
+      - "No, because Huber regression only works for location"
+    answer: 1
+    explain: >-
+      Robustness is always robustness against something. An M-estimator of regression bounds the influence of the
+      response, not of the regressor; a far-out x value changes the fit so that the point looks ordinary. Knowing
+      an estimator's breakdown point for each kind of contamination is part of using it.
+  - id: u2
+    type: mcq
+    concept: stat.robust_estimators
+    prompt: >-
+      With robust betas in place, a colleague proposes dropping Dev's feed checks: "the estimator handles bad prints
+      now". What is wrong with that?
+    options:
+      - "Nothing: the robust beta of SBT on the feed is within 0.05 of the clean figure"
+      - "A robust estimator limits the damage from bad prints; it does not remove them from every other figure that uses the feed (valuations, returns, a client report), and it cannot tell a bad print from a genuine crash. The gap between the least-squares and robust betas is a detector: it should trigger a check of the data, not replace it"
+      - "Robust estimators are too slow for an overnight run"
+      - "Robust betas are always biased"
+    answer: 1
+    explain: >-
+      The bad prints still sit in the feed and would corrupt anything not built to resist them. Comparing a
+      classical and a robust estimate is one of the cheapest data-quality alarms there is, which is why the
+      findings ask which holding shows the largest gap.
+  - id: u3
+    type: mcq
+    concept: stat.robust_estimators
+    prompt: >-
+      On clean prices the robust and least-squares betas differ a little for some holdings (Crestfall Aerospace:
+      about 0.98 against 1.03). Which should the risk report use?
+    options:
+      - "The robust one, always: it is the more modern estimator"
+      - "On clean data, least squares, or both: the difference comes from the largest real days, and a beta that discounts the market's worst days understates exactly the sensitivity a stress test needs. A robust beta describes ordinary days"
+      - "Whichever is higher, to be prudent"
+      - "Neither, because they disagree"
+    answer: 1
+    explain: >-
+      Once the data is known to be clean, the extreme days are information, not error. A robust estimate is a
+      different summary (the typical day's relationship), and on fat-tailed data it can differ from least squares
+      for real reasons. Choose the estimator for the question being asked.
+debrief: >-
+  On the feed, least squares gives Sable Therapeutics a beta of 8.78; on clean prices it is 1.10, and your robust
+  beta on the feed stays close to that. Two returns out of 245 did the damage. Your estimator passed Naledi's tests
+  on data it had never seen, including one asset day in fifty being garbage, and it behaves like a regression
+  should under rescaling. The comparison is now an alarm: SBT, AMM and PNF are the
+  holdings whose betas the feed moved most. And you know where the protection ends: a bad print in the index would
+  have gone straight through.

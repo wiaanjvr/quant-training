@@ -1,0 +1,114 @@
+id: C6.9.master
+title: "Assessment: the worst quarter in the library, and a crisis matrix"
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [risk.reverse_stress, risk.historical_scenarios, risk.hypothetical_scenarios, risk.sensitivity_analysis]
+revisits: [la.nearest_psd, port.correlation_instability, risk.expected_shortfall, risk.simulation_design]
+datasets: [v1/market/prices.csv, v1/market/fx_rates.csv, v1/market/index.csv, v1/finance/yield_curves.csv,
+           v1/finance/bonds.csv, v1/finance/commodities.csv, v1/finance/fund_prices.csv,
+           v1/environments/bear_prices.parquet, v1/environments/regime_change_prices.parquet,
+           v1/environments/rate_shock_prices.parquet, v1/environments/high_volatility_prices.parquet,
+           v1/environments/liquidity_crisis_prices.parquet, v1/environments/calm_bull_prices.parquet]
+limits: {check_s: 9}
+brief: |
+  The trustees pushed back: the library's windows were chosen by the index's fall, not by theirs, and the reverse stress
+  used ordinary days' correlations. Ingrid wants both answered, for the Iyer Family Trust (base currency US dollars)
+  and for anyone else:
+
+  > How you build it is yours. I will run it on other books, other histories and other matrices, and compare every
+  > number with my own.
+  >
+  > **`worst_window(values, currencies, prices, fx_rates, base, days)`**: today's holdings in the base currency, their
+  > currencies, a history's long price table and the exchange rates. Over every window from the close of one date in
+  > `prices` to the close `days` dates later, replay the window on today's holdings (the last challenge's rule: holdings
+  > not in `prices` are held) and return the worst as a dict: `"start"` and `"end"` (dates) and `"pnl"` (in the base
+  > currency, negative for a loss).
+  >
+  > **`crisis_reverse_stress(sensitivities, vols, correlation, loss)`**: `sensitivities` a Series of P&L per unit move of
+  > each factor; `vols` a Series of the factors' standard deviations over the horizon; `correlation` a DataFrame someone
+  > set by hand, which may not be a valid correlation matrix. If its smallest eigenvalue is negative, repair it by B1.6's
+  > rule (floor $10^{-6}$, unit diagonal); then find the most likely moves that lose `loss`. Return a dict: `"moves"`
+  > (a Series by factor), `"distance"` and `"repaired"` (whether a repair was needed).
+  >
+  > Change nothing you are given.
+  >
+  > For the trust (bonds and gold held in every replay), give me `FINDINGS`: `"worst_environment"`, the library history
+  > (`bear`, `high_volatility`, `regime_change`, `rate_shock` or `liquidity_crisis`) holding its worst 63-day window, and
+  > `"worst_quarter_pnl"`, that window's P&L as a fraction of the trust's value; `"worst_year_pnl"`, the worst 252-day
+  > window across the five; `"third_within_a_year"`, whether any 252-day window loses a third or more; and, for the
+  > committee's crisis matrix (the four factors' full-sample correlations of the last challenge, except equity with rates
+  > -0.5, equity with sterling 0.8, and rates with sterling 0.5), a third of the value and the factors' quarterly
+  > volatilities (daily standard deviation times $\sqrt{63}$): `"k_crisis"` and `"crisis_equity"`, the equity move.
+  >
+  > And have your code write the note for the trustees to `report.md`, with sections headed **Method**, **Results** and
+  > **Limitations** (at least 15 words each). Results must state the worst quarter's loss and the crisis distance as your
+  > code computed them; Limitations must say what a stress test is not.
+  >
+  > I.S.
+
+  `iyer_positions.csv` is the file from the last challenge. This is an independent assessment. Hints stop at level 3
+  and there is no solution to reveal. The report's prose is checked only for being there; its figures are checked
+  against your analysis.
+acceptance:
+  - "The worst 63-day window is in the long bear, about -20.5% of the trust; the worst 252-day window about -34.5%, so a third within a year has happened in the library"
+  - "The committee's matrix has a negative eigenvalue; repaired, a third in a quarter is about 6.3 standard deviations away, with equities down about 52% and yields up about 86 bps"
+  - "Other books, histories, window lengths and matrices give the reference figures"
+  - "`report.md` has Method, Results and Limitations and states the worst quarter and the crisis distance"
+hints:
+  - "The window search is the last challenge's replay done for every start date at once. What does a whole history's worth of `days`-date moves look like as one array, and what must you remember about holdings the history does not price?"
+  - "With the closes and the currency prices as aligned arrays, P[days:] / P[:-days] - 1 gives every window's moves; combine with the currency moves, weight by the values and take the argmin. For the crisis matrix: `np.linalg.eigvalsh` to test, the clip-and-rescale repair, covariance = vols x C x vols, then the last challenge's reverse stress."
+  - "The worst environment is the one whose worst window is lowest. Write the report with f-strings from the computed values, so that no figure can disagree with the analysis."
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.reverse_stress
+    prompt: >-
+      The reverse stress puts a third lost in a quarter about 6 to 7 standard deviations away, a normal probability of
+      order one in a billion or less, yet the library's long bear lost 34.5% in one year. What should the trustees take
+      from that?
+    options:
+      - "That the library is unrealistic and can be ignored"
+      - "That the normal model's probability is not a probability anyone should quote for crises: it is calibrated on ordinary days, while crashes come from regimes it does not describe. The reverse stress is useful for naming the combination that would hurt (a deep equity bear with sterling falling), not for saying how rare it is"
+      - "That a third will be lost within a year"
+      - "That the trust should hold only bonds"
+    answer: 1
+    explain: >-
+      Both numbers are right about what they measure. The disagreement is the lesson of fat tails and regime changes
+      (C6.3, C6.5): a stress test complements a statistical model precisely where the model is weakest.
+  - id: u2
+    type: mcq
+    concept: risk.historical_scenarios
+    prompt: >-
+      A trustee asks: "So in another crisis like the long bear we would lose 21% in the worst quarter?" What is the
+      honest answer?
+    options:
+      - "Yes: the replay is a forecast of the next crisis"
+      - "No: it says what that particular synthetic history would have done to today's holdings, with bonds and gold held still. A real crisis has its own path, can be deeper or shorter, can move the bonds and gold either way, and the trust's holdings will have changed by then. It is a measure of exposure, not a prediction"
+      - "No: the loss would be 42%, the index's fall"
+      - "Yes, but only if sterling also falls"
+    answer: 1
+    explain: >-
+      A stress test is not a forecast (C6 sheet, section 14). Its value is comparative and explanatory: which holdings
+      drive the loss, what a hedge would change, how the answer moves with the assumptions.
+  - id: u3
+    type: mcq
+    concept: la.nearest_psd
+    prompt: >-
+      The committee's crisis matrix had a negative eigenvalue and was repaired before use. Why not use it as it was?
+    options:
+      - "It makes no difference"
+      - "With a negative eigenvalue some portfolio would have a negative variance, so the 'most likely' move and its distance are meaningless; the hand-set correlations were mutually inconsistent. The repair finds a valid matrix close to the committee's intent, and the report should say what it changed"
+      - "Because negative correlations are not allowed in a crisis"
+      - "Because the repair always lowers the distance"
+    answer: 1
+    explain: >-
+      Correlations set one pair at a time need not fit together (B1.6). A stress built on an invalid matrix can produce
+      impossible numbers that look precise. Repair, then report the repair.
+debrief: >-
+  The trustees' pushback was fair, and the answers are sharper for it. Searched window by window, the trust's worst
+  quarter in the library is in the long bear, about -20%, and its worst year about -35%: a third lost within a year has
+  happened in a history the firm keeps. The committee's crisis matrix, with shares and bonds falling together, was not a
+  valid correlation matrix until repaired; repaired, it brings the third-in-a-quarter scenario to about 6.3 standard
+  deviations, with equities down about half and yields up instead of down. The note says what none of this is: a
+  forecast, a probability of disaster, or a promise that the next crisis will look like the library's.

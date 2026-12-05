@@ -1,0 +1,31 @@
+id: R.b5_b1_var_breaches
+title: Did last year's value at risk hold?
+type: review
+brief_mode: specified
+npc: dev
+concepts: [stat.model_comparison]
+datasets: [v1/market/index.csv]
+brief: |
+  Dev's predecessor set a 99% one-day value at risk for the index from its first 261 daily returns, with a normal
+  model, and never revisited it. Dev wants to know whether it held over the days since.
+
+  > **`kupiec(losses, var, level=0.99)`**: the number of losses strictly greater than `var`, the number expected,
+  > $n(1 - \text{level})$, and Kupiec's likelihood ratio
+  > $-2\left[(n - x)\log(1 - p) + x\log p - (n - x)\log(1 - x/n) - x\log(x/n)\right]$ with $p = 1 - \text{level}$ (the
+  > last term zero when $x = 0$), with its $\chi^2_1$ p-value. Return a dict: `"breaches"`, `"expected"`, `"lr"`,
+  > `"p_value"`.
+  >
+  > The value at risk: minus (mean + standard deviation (`ddof=1`) times the normal 1% quantile) of the index's first
+  > 261 daily simple returns. Test it on the losses (minus the returns) of the remaining days and print the result.
+  > D.R.
+acceptance:
+  - "A value at risk of about 0.0222, breached on 13 of the 521 later days where 5.2 were expected: LR about 8.3, p about 0.004"
+hints:
+  - "A correct 99% value at risk is breached on about one day in a hundred. How likely is the count Dev saw if that is true, compared with the best-fitting breach rate?"
+  - "Count `losses > var`; the likelihood ratio compares p = 0.01 with the observed share x / n; `stats.chi2.sf(lr, 1)` gives the p-value."
+  - "`x = int((losses > var).sum())`; `phat = x / n`; `lr = -2 * ((n - x) * np.log(1 - p) + x * np.log(p) - (n - x) * np.log(1 - phat) - (x * np.log(phat) if x else 0.0))`."
+debrief: >-
+  Thirteen breaches where about five were expected: Kupiec's test rejects the normal value at risk with p about 0.004.
+  A figure set on a single year with a thin-tailed model, never revisited, understated the index's daily risk through
+  the more volatile two years that followed. The test cannot say what the right figure is; it says that this one was wrong for the days that
+  followed, which is the question a risk figure must keep answering.

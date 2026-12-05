@@ -1,0 +1,72 @@
+id: B5.5.apply
+title: The contractor's sampler
+type: debugging
+brief_mode: open
+npc: ingrid
+concepts: [stat.metropolis_hastings, stat.mcmc_diagnostics]
+revisits: [se.debugging, stat.hierarchical_models, se.reproducibility]
+limits: {run_s: 20, check_s: 15, cpu_s: 60, wall_s: 90}
+brief: |
+  The risk systems contractor has delivered a sampler for the manager hierarchy of B5.4 (flat prior on mu, half-normal
+  prior on tau with scale 0.02), working on (mu, log tau) with the true alphas integrated out. It is in the starter, as
+  delivered. Run on the review table it reports a population spread tau of about 0.010; the grid in B5.4 said 0.0129.
+  The sampler has **three defects**. Ingrid's note:
+
+  > Find and fix all three, keeping `log_posterior` and the signature of
+  > `sample(estimates, ses, prior_scale, start, steps, n_steps, rng)`, which must return `(draws, acceptance_rate)` with
+  > `draws` a NumPy array of shape (n_steps, 2) of (mu, tau).
+  >
+  > Then **`run_chains(estimates, ses, prior_scale, n_chains, n_steps, burn_in, rng)`**: `n_chains` chains of `n_steps`
+  > steps from starting points spread well apart (the starting mu across at least the standard deviation of the
+  > estimates, and the starting tau across at least a factor of four), each with its first `burn_in` draws discarded,
+  > as an array of shape
+  > (n_chains, n_steps - burn_in, 2). Choose the starts and the step sizes from the data you are given; I will run it
+  > on other groups. Every draw comes from `rng`.
+  >
+  > Then `FINDINGS` from `run_chains(alpha, alpha_se, 0.02, 4, 20_000, 2_000, np.random.default_rng(20261276))` on
+  > `review_table.csv`: `"mu_mean"` and `"tau_mean"` (over all retained draws), `"r_hat_mu"` and `"r_hat_tau"` (R-hat as
+  > in the Implement), `"ess_mu"` and `"ess_tau"` (effective sample sizes as in the Implement, summed over the chains),
+  > `"mu_mcse"` and `"tau_mcse"` (each posterior standard deviation, ddof=1 over all retained draws, over the square root
+  > of its total effective sample size), `"converged"` (both R-hats below 1.01 and both effective sample sizes at least
+  > 400) and `"defects"`: the three defects, in a sentence or two.
+  >
+  > I.S.
+
+  Your free text is checked only for being there.
+acceptance:
+  - "`sample` records one state per step and reproduces a run from its seed"
+  - "Posterior means of about 0.0065 for mu and 0.0129 for tau, matching the grid to within Monte Carlo error"
+  - "Four chains with R-hat below 1.01 for both parameters, here and on a group you have not seen"
+  - "The findings recompute from your own chains"
+hints:
+  - "Read the sampler against the algorithm, line by line: what must happen on a rejected step, what density the random walk is really moving through when it moves on log tau, and where every random number comes from."
+  - "One defect is in what gets appended to the draws, one is in the log density the acceptance step compares, and one is in how the proposal is drawn. If you sample u = log tau, the density of u is the density of tau times d tau / d u = tau, so its log gains + log tau."
+  - "Fix by: recording `(mu, exp(log_tau))` after every step, accepted or not; using `log_posterior(mu, exp(u), ...) + u` as the log target for both the current state and the proposal; drawing the proposal with `rng.standard_normal(2)`. For `run_chains`, spread the starting mu around the estimates' mean and the starting log tau over a few units, use steps of a fraction of the estimates' spread for mu and about 0.4 for log tau, and drop each chain's first `burn_in` rows."
+  - |
+    ```
+    sample(estimates, ses, prior_scale, start, steps, n_steps, rng):
+        mu, u = start                       (u is log tau)
+        current = log_posterior(mu, exp(u), ...) + u
+        repeat n_steps times:
+            proposal = (mu, u) + steps * two standard normals from rng
+            candidate = log_posterior(proposal mu, exp(proposal u), ...) + proposal u
+            if log(uniform from rng) < candidate - current:  move to the proposal
+            record (mu, exp(u)), whether or not the proposal was accepted
+    ```
+  - |
+    ```python
+    def run_chains(estimates, ses, prior_scale, n_chains, n_steps, burn_in, rng):
+        estimates, ses = np.asarray(estimates, dtype=float), np.asarray(ses, dtype=float)
+        centre, spread = estimates.mean(), estimates.std()
+        out = []
+        for k in range(n_chains):
+            start = (centre + spread * (2 * k / max(n_chains - 1, 1) - 1), np.log(spread) + 2 * (k % 2) - 1)
+            ...
+    ```
+debrief: >-
+  The three defects each looked harmless. Dropping rejected proposals threw away the information that the chain
+  should linger; leaving out the Jacobian made the sampler target the density of tau while moving in log tau, which
+  pulled tau towards zero; and drawing from global random state meant no run could be reproduced, so no fix could be
+  checked. Repaired, four chains from scattered starts agree (R-hat 1.00) and reproduce the grid's 0.0065 and 0.0129 to
+  within their Monte Carlo error. The grid was the proof. On a model with no grid, the diagnostics are all there is, and
+  they can only ever show failure.

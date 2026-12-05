@@ -1,0 +1,40 @@
+id: R.c4_9_trailing_roe
+title: Profitability as Tobias knew it
+type: review
+brief_mode: specified
+npc: tobias
+concepts: [port.quality_factor]
+brief: |
+  Tobias is checking a broker's claim that Larkspur Engineering's return on equity "was above 15% at the end of
+  August 2025". He has its filings, including one restatement, and wants the figure as the firm could have known it on
+  given dates.
+
+  > **`trailing_roe(filings, date)`**: `filings` is a list of dicts with the keys `period_end`, `published_on` (ISO
+  > dates as strings), `net_income_m` and `total_equity_m`; `date` is an ISO date string. Using only filings published
+  > on or before `date`, each quarter in the version published last: sum the net income of the latest known quarter and
+  > the three quarters before it, and divide by the latest quarter's equity. Return `None` if those four consecutive
+  > quarters are not all known, or if the equity is not positive.
+  >
+  > | period_end | published_on | net_income_m | total_equity_m |
+  > |---|---|---|---|
+  > | 2024-09-30 | 2024-11-05 | 41.0 | 880.0 |
+  > | 2024-12-31 | 2025-03-03 | 38.5 | 905.0 |
+  > | 2025-03-31 | 2025-05-06 | 36.0 | 921.0 |
+  > | 2025-06-30 | 2025-08-04 | 33.5 | 940.0 |
+  > | 2024-12-31 | 2025-09-15 | 12.5 | 879.0 |
+  > | 2025-09-30 | 2025-11-04 | 30.0 | 955.0 |
+  >
+  > The quarters run March, June, September and December; ISO date strings compare correctly as strings. T.H.
+acceptance:
+  - "On 2025-08-29: (41.0 + 38.5 + 36.0 + 33.5) / 940.0, about 0.1585"
+  - "On 2025-09-30, after the restatement: (41.0 + 12.5 + 36.0 + 33.5) / 940.0, about 0.1309"
+  - "On 2025-06-30 only three quarters are known: None"
+hints:
+  - "Two questions in order: which filings existed on the date, and for each quarter, which version? Only then: are the latest four quarters consecutive?"
+  - "Keep the filings with `published_on <= date`; build a dict from `period_end` to the filing, visiting them in order of `published_on` so that a later version overwrites an earlier one. The latest four quarters are the four largest keys; with quarter ends three months apart, consecutive means the first and fourth are nine months apart."
+  - "`known = sorted((f for f in filings if f[\"published_on\"] <= date), key=lambda f: f[\"published_on\"])`; `latest = {f[\"period_end\"]: f for f in known}`; `quarters = sorted(latest)[-4:]`. Check there are four and that `quarters[0]` is the quarter end nine months before `quarters[-1]`."
+debrief: >-
+  At the end of August 2025 the broker was right: 15.9%, on what the firm knew then. Two weeks later Larkspur restated
+  its fourth quarter of 2024 from 38.5m to 12.5m, and the same trailing figure became 13.1%. A screen run on the
+  restated history would have shown 13.1% for August too, which nobody could have known in August; a screen run in
+  August had to use 15.9%. Point in time means both numbers are right, each on its own date.

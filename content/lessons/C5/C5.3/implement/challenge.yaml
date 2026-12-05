@@ -1,0 +1,64 @@
+id: C5.3.implement
+title: Where the 60/40's risk comes from
+type: mathematical
+brief_mode: specified
+npc: ingrid
+concepts: [opt.risk_contributions, opt.risk_parity, opt.equal_weight]
+revisits: [calc.partial_derivatives, port.portfolio_variance, calc.constrained_solvers]
+datasets: [v1/finance/fund_prices.csv]
+brief: |
+  Ingrid Solberg wants the firm's risk-contribution report and its first risk-parity portfolio, for the asset-class
+  funds MWEI (world equities), SGBE (US Treasuries) and KGLD (gold). Base currency USD. `cov` is an annualised
+  covariance DataFrame labelled by asset; `weights` a Series of weights labelled by asset (its order need not match
+  `cov`'s). Her note:
+
+  > **`risk_contributions(weights, cov)`**: a DataFrame indexed like `weights` with the columns `"weight"`,
+  > `"marginal"` ($\partial\sigma_p/\partial w_i = (\boldsymbol\Sigma\mathbf{w})_i/\sigma_p$), `"contribution"`
+  > ($w_i$ times the marginal; they sum to $\sigma_p$) and `"share"` (contribution over $\sigma_p$; they sum to one and may
+  > be negative).
+  >
+  > **`inverse_volatility_weights(cov)`**: weights proportional to one over each asset's volatility, summing to one, a
+  > Series indexed like `cov`.
+  >
+  > **`equal_risk_weights(cov)`**: the long-only, fully invested weights whose risk shares are all equal, a Series indexed
+  > like `cov`. Any method (root finding, an optimiser, Newton's method), but check it: every share within 1e-6 of one
+  > over the number of assets.
+  >
+  > Change nothing you are given. I.S.
+
+  Then print the report for the 60/40 (60% MWEI, 40% SGBE, nothing in KGLD) and the equal-risk weights of the three
+  funds, with `cov` 252 times the sample covariance of their daily NAV returns in `fund_prices.csv`.
+acceptance:
+  - "60/40: MWEI's share about 1.056 and SGBE's about -0.056; the contributions add up to the volatility, about 0.0929"
+  - "The marginal contributions match a finite difference of the portfolio's volatility"
+  - "Equal risk: about 19.0% MWEI, 65.4% SGBE, 15.6% KGLD, every share within 1e-6 of a third"
+hints:
+  - "Volatility doubles when every weight doubles. What does Euler's theorem say about a function like that, and which partial derivative does the report need?"
+  - "With g = Sigma w and sigma = sqrt(w'g): marginal = g / sigma, contribution = w g / sigma, share = w g / sigma^2. For equal risk, minimise 1/2 y'Sy - (1/n) sum(log y) over y > 0 and scale y to sum to one, or solve w_i (Sigma w)_i = sigma^2 / n with a root finder."
+  - "Align first: `S = cov.loc[weights.index, weights.index].to_numpy()`. Newton's method on the convex problem: gradient S y - 1 / (n y), Hessian S + diag(1 / (n y^2)); start from y = 1 / sqrt(diag(S)) and halve any step that would make a y negative."
+  - |
+    ```
+    equal_risk_weights(cov):
+        S = cov as an array ; n = number of assets
+        y = 1 / sqrt(diag(S))
+        repeat until the step is tiny:
+            gradient = S y - 1 / (n y) ; hessian = S + diag(1 / (n y^2))
+            step = solve(hessian, gradient)
+            halve the step until y - step stays positive ; y = y - step
+        return y / sum(y), labelled like cov
+    ```
+  - |
+    ```python
+    def risk_contributions(weights, cov):
+        S = cov.loc[weights.index, weights.index].to_numpy()
+        w = weights.to_numpy(dtype=float)
+        g = S @ w
+        vol = np.sqrt(w @ g)
+        ...
+    ```
+debrief: >-
+  The report settles Ingrid's question: in the 60/40 equities carry 106% of the risk and Treasuries -6%, a hedge that
+  makes the portfolio calmer at the margin. Equal risk across the three asset classes means 19% equities, 65% Treasuries
+  and 16% gold, at 3.7% volatility, and your check is the one that matters: three shares of exactly a third. The
+  marginal contribution you computed is a partial derivative, and it is what makes the split exact: volatility is
+  homogeneous of degree one, so weight times marginal adds up to the whole.

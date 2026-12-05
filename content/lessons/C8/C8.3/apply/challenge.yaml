@@ -1,0 +1,72 @@
+id: C8.3.apply
+title: What the score sorts
+datasets: [lessons/C8/founder_panel.parquet]
+type: research
+brief_mode: open
+npc: tobias
+concepts: [qr.quantile_portfolios, qr.cross_sectional_standardisation, qr.signal_construction]
+revisits: [port.long_short_factors, port.size_value, ds.pandas_groupby, sql.window_ranking]
+brief: |
+  Tobias wants the portfolios each version of the signal sorts, and who is in them. Your workspace has
+  `founder_panel.parquet` and `signals.py`, whose `founder_score(panel)` is the reviewed score from the Implement
+  challenge (`date`, `company_id`, `score`). His note:
+
+  > How you build it is up to you; this is what it must do.
+  >
+  > **`quantile_returns(frame, column, n=5, weights=None)`**: `frame` has at least `date`, `return_date`,
+  > `next_return` and the signal `column` (and the `weights` column when one is named), in any order. On each `date`,
+  > among the rows with both the signal and a return: rank the signal with `rank(method="first")` and cut the ranks
+  > into `n` equal groups with `pd.qcut` (group 1 lowest, `n` highest); each group's return is the mean `next_return`,
+  > equal-weighted, or weighted by the `weights` column when given. Return a DataFrame indexed by `return_date` (the
+  > month each return is earned), in date order, with integer columns `1` to `n` and a column `"spread"`, group `n`
+  > minus group 1. Do not change what you are given.
+  >
+  > Stakes are rounded to four places, so some tie; `rank(method="first")` breaks ties in row order, so keep the panel's
+  > order (date, then `company_id`) when you build the frame you sort. Then `FINDINGS`, on family companies (a stake
+  > above zero), quintiles, equal weights unless I say otherwise; a
+  > spread's annual figure is the mean monthly spread times 12, and its t the mean over $s/\sqrt{n}$ (`ddof=1`):
+  >
+  > - `"raw_spread"`, `"raw_spread_t"`: sorting on `founder_stake` itself;
+  > - `"score_spread"`, `"score_spread_t"`: sorting on the founder score;
+  > - `"score_spread_vw"`: the score's spread with each quintile weighted by `mcap`;
+  > - `"raw_top_tech_share"`, `"score_top_tech_share"`: the share of top-quintile company-months in Technology, for each;
+  > - `"score_top_small_share"`: the share of the score's top-quintile company-months whose `mcap` is at or below the
+  >   median `mcap` of **every** company in the panel on that date;
+  > - `"monotonic"`: whether the score's five quintile returns (mean monthly, in order) rise from each quintile to the next;
+  > - `"explanation"`: a few sentences.
+  >
+  > And **`report.md`**, written by your code, with sections headed **Findings** and **Limitations** (30 words each at
+  > least), stating the raw spread, the score's spread and the score's top-quintile small share, as your code computed
+  > them. T.H.
+
+  Your sentences are checked only for being there.
+acceptance:
+  - "`quantile_returns` matches an independent sort on frames it has never seen, with any number of groups and with weights"
+  - "Raw stake: about 0.033 a year (t about 1.7); within-sector score: about 0.016 (t about 1.05), value-weighted about 0.049"
+  - "Technology is about 20% of the raw top quintile and about 17% of the score's; about 80% of the score's top quintile are small companies"
+  - "The score's quintiles do not rise steadily; `report.md` states the three figures beside its Limitations"
+hints:
+  - "Before any statistic, look at who the signal picks: which sectors and what sizes fill its top group, and does removing one tilt remove the others?"
+  - "Inside `quantile_returns`, a `groupby(\"date\")` transform of `lambda s: pd.qcut(s.rank(method=\"first\"), n, labels=False) + 1` labels each row; a `groupby([\"return_date\", label])` mean, unstacked, gives the groups' returns. For weights, sum weight times return and divide by the sum of weights in each group."
+  - "Merge the score onto the panel by `date` and `company_id` before sorting on it. For the composition figures, label the quintiles the same way and average a True/False column over the top quintile's rows; the small threshold is each date's median over all rows of the panel."
+  - |
+    ```
+    quantile_returns(frame, column, n, weights):
+        rows = frame rows with column and next_return present
+        label = within each date: qcut(rank first of column, n) + 1
+        if weights: group return = sum(weight * return) / sum(weight) per (return_date, label)
+        else: group return = mean return per (return_date, label)
+        table = one row per return_date, columns 1..n; spread = column n - column 1
+    ```
+  - |
+    ```python
+    d = frame[frame[column].notna() & frame["next_return"].notna()].copy()
+    d["group"] = d.groupby("date")[column].transform(lambda s: pd.qcut(s.rank(method="first"), n, labels=False) + 1)
+    ```
+debrief: >-
+  The raw stake's top quintile beat its bottom by 3.3% a year (t 1.7); within sector, by 1.6% (t 1.05), and the five
+  quintiles do not even rise in order. The composition explains the fall: technology was 20% of the raw top fifth and is
+  17% of the score's, but 80% of the score's top fifth are still smaller than the median company. Value-weighted, the
+  spread is 4.9% with a t of only 1.4: a few large companies decide each month. Your `quantile_returns` sorted frames it
+  had never seen, with any number of groups and with weights. The score has shed a sector tilt and kept a size tilt;
+  whether anything else is left is C8.4's question.

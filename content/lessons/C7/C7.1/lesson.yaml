@@ -1,0 +1,174 @@
+id: C7.1
+title: "Bond pricing and yield to maturity"
+npc: tobias
+location: markets
+estimated_minutes: 90
+
+ticket:
+  subject: The custodian disagrees about every other bond
+  summary: >-
+    The custodian's month-end valuation of the firm's 64 bonds differs from the firm's own on 33 of them, by
+    anything from USD 28 to GBP 54,000. Tobias wants every price rebuilt from its cash flows, so that the firm
+    can say whose number is right and why.
+  dialog:
+    - who: tobias
+      text: "The custodian's month-end bond valuation arrived. It disagrees with ours on thirty-three of sixty-four positions."
+    - who: player
+      text: "By much?"
+    - who: tobias
+      text: "Twenty-eight dollars on one. Fifty-four thousand pounds on another. Dev has been told that both are rounding, which I do not believe."
+    - who: tobias
+      text: "A price is a set of promised payments and a rate. If we rebuild every bond from its cash flows, we can say which side is wrong, and how."
+    - who: tobias
+      text: "Then I want one yield for each client's whole account, because Camille has been averaging yields again. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: predict
+    concept: fi.bond_pricing
+    prompt: "A bond with two payments left, priced at two yields at once. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      t = np.array([0.5, 1.0])            # years to each payment
+      cf = np.array([2.0, 102.0])         # per 100 of face value
+      ys = np.array([0.04, 0.06])         # two yields, compounded twice a year
+      prices = (cf * (1 + ys[:, None] / 2) ** (-2 * t)).sum(axis=1)
+      print(prices.shape, round(prices[0], 2))
+    answer: "(2,) 100.0"
+    explain: >-
+      `ys[:, None]` is a column of two yields; against the row of two times it broadcasts to a 2 x 2 table of
+      discounted cash flows, and summing along each row gives one price per yield, so the shape is (2,). The
+      first price is 2 / 1.02 + 102 / 1.02^2 = 100.0: a 4% coupon discounted at a 4% yield on a coupon date
+      is worth exactly par. One expression prices a bond at any number of yields.
+  - id: q2
+    type: mcq
+    concept: fi.accrued_clean_dirty
+    prompt: >-
+      Lowther Offices' 7.5% sterling bond (VHB029) pays its coupon of 3.75 per 100 on Sunday 1 November 2026.
+      Its yield stays the same from Friday 30 October to Monday 2 November. What happens to its prices?
+    options:
+      - "Both the clean and the dirty price fall by about 3.75"
+      - "The dirty price falls by about 3.75 and the accrued interest resets to almost nothing; the clean price barely moves"
+      - "The clean price falls by about 3.75; the dirty price is unchanged"
+      - "Neither moves, because the yield did not change"
+    answer: 1
+    explain: >-
+      On 30 October the buyer pays 98.686 clean plus 3.709 accrued, because they will receive the whole coupon
+      two days later. After 1 November the coupon has gone to the old holder, so a buyer on 2 November pays
+      98.690 clean plus 0.021 accrued: the dirty price has fallen from 102.395 to 98.710, the coupon. The clean
+      price moved by 0.004, the pull towards par over three days. That smoothness is why markets quote clean.
+  - id: q3
+    type: numeric
+    concept: fi.accrued_clean_dirty
+    prompt: >-
+      Northgate Brewing's 4.875% dollar bond (VHB045) pays 2.4375 per 100 every 1 May and 1 November. On 30
+      October 2026, what is its accrued interest per 100 on the 30/360 basis? Give four decimal places.
+    answer: 2.4240
+    tolerance: 0.00005
+    explain: >-
+      30/360 counts every month as 30 days: from 1 May to 30 October is 5 x 30 + 29 = 179 days of a 180-day
+      period, so accrued = 2.4375 x 179 / 180 = 2.4240. ACT/ACT counts the actual 182 days of an actual
+      184-day period: 2.4110. On USD 1.75 million of face value the two conventions differ by USD 226.68; the
+      custodian's figure, with its accrued interest rounded to six decimals, differs from the firm's by USD 226.66.
+  - id: q4
+    type: numeric
+    concept: fi.ytm
+    prompt: >-
+      Newton's method for the yield of the 1.5% gilt of 2046 starts at its coupon, 0.015. There the dirty
+      price is 30.248 above the market's, and the slope of the price with respect to the yield is -1707.1
+      per unit of yield. What is the next guess for the yield? Give five decimal places.
+    answer: 0.03272
+    tolerance: 0.00001
+    explain: >-
+      Newton follows the tangent to where it reaches the target: y1 = y0 - error / slope = 0.015 - 30.248 /
+      (-1707.1) = 0.015 + 0.01772 = 0.03272. The true yield is 0.036616; the next steps leave errors of 4.58,
+      0.158, 0.0002 and 3.5e-10 in price. Each step roughly squares the error, which is why Newton reaches the
+      yield in about six steps where bisection needs thirty-four.
+  - id: q5
+    type: mcq
+    concept: fi.ytm
+    prompt: >-
+      A EUR zero-coupon bond due on 15 June 2028 is quoted at 101.20 on 30 October 2026. Your yield solver
+      searches between 0% and 100% by bisection. What should happen?
+    options:
+      - "It returns a yield close to 0%, which is near enough"
+      - "No yield in the bracket gives that price, because the price is above the 100 the bond will pay; the true yield is negative (about -0.73%), so the bracket must reach below zero"
+      - "The price is impossible: no bond can trade above the sum of its cash flows"
+      - "It returns a yield above 100%"
+    answer: 1
+    explain: >-
+      A price above the undiscounted sum of the cash flows means the investor accepts getting back less than
+      they pay: a negative yield. Euro-area government bonds traded like that for years between 2015 and
+      2022. Bisection on 0 to 1 would walk to the edge of its bracket and report something near zero. A solver
+      for every bond the firm might hold brackets from well below zero (the price is defined for any y above
+      -f) or uses a method that does not need a bracket.
+  - id: q6
+    type: mcq
+    concept: fin.bond_basics
+    prompt: "A client asks what the 10.17% yield to maturity on Yarrow Provisions' 2032 bond means for them. Which answer is accurate?"
+    options:
+      - "They will earn 10.17% a year whatever happens"
+      - "It is the single rate, compounded twice a year, at which the promised payments are worth today's dirty price: their return if they hold to maturity, every payment is made in full and each coupon is reinvested at 10.17%"
+      - "It is the coupon rate adjusted for inflation"
+      - "It is the return expected over the next year"
+    answer: 1
+    explain: >-
+      A yield to maturity is the internal rate of return of the price paid against the payments promised. It
+      becomes the realised return only if the bond is held to the end, nothing is missed, and coupons are
+      reinvested at the same rate. Sell early and the return depends on the yield on the day you sell; a
+      missed payment and the promise was not kept.
+
+explore:
+  intro: |
+    **One bond across its coupon date, and three ways to look for a yield.** The playground rebuilds the cash
+    flows of Lowther Offices' 7.5% sterling bond (VHB029), which pays a coupon on 1 November 2026, prices it
+    at a fixed yield for a settlement date you choose, and solves for a yield with Newton's method, counting
+    its steps.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/finance/bonds.csv]
+  experiments:
+    - id: e1
+      prompt: "Change `settle` to `\"2026-11-02\"`, the next business day, and run again. Compare the dirty price, the accrued interest and the clean price with Friday's."
+      insight: >-
+        The dirty price falls from 102.395 to 98.710 and the accrued interest from 3.709 to 0.021, because the
+        3.75 coupon was paid on 1 November. The clean price moves from 98.686 to 98.690. A valuation for the
+        wrong settlement date is wrong by a day's interest on most bonds, and by a whole coupon on a bond
+        that pays in between.
+    - id: e2
+      prompt: "Call `newton_yield` for the 1.5% gilt of 2046 (VHB021) on 30 October with `start=0.30` instead of its coupon, and run. Read what happens."
+      insight: >-
+        It fails. At a 30% yield the price curve is almost flat (a slope of -23 per unit of yield, against
+        -1,707 at the coupon), so the first tangent lands at a yield of about -2.49, below -2, where
+        1 + y/2 is negative and the price is not a number. Started at 0.20 it needs 22 steps; at the coupon,
+        six. Newton is fast near the answer and can be thrown a long way from it, so a robust solver guards its
+        steps or falls back on a bracket.
+    - id: e3
+      prompt: "Create `negative_yield`: the yield of a zero-coupon EUR bond (coupon 0, one payment date a year) due 15 June 2028, priced at 101.20 clean on 30 October 2026. `newton_yield` accepts any bond's terms."
+      insight: >-
+        About -0.0073. The bond repays 100 and costs 101.20, so the investor is paying to lend. Yields like
+        this were normal for euro government bonds between 2015 and 2022, and a search that starts at zero
+        never finds them.
+    - id: e4
+      prompt: "Create `accrued_30_360`: Northgate Brewing's 2031 dollar bond (VHB045) accrued interest per 100 on 30 October 2026 on the 30/360 basis, counting every month as 30 days."
+      insight: >-
+        2.423958 against 2.411005 on ACT/ACT: 179 days of 180 against 182 of 184. Per 100 it is a hundredth;
+        on the custodian's USD 1.75 million position it is USD 226.68. Neither convention is wrong, but both
+        books must use the same one.
+
+capability:
+  id: bond_cash_flow_engine
+  name: Bond cash-flow engine
+  description: >-
+    Every bond rebuilt from its cash flows: accrued interest on three day counts, clean and dirty prices at
+    any number of yields at once, yields by Newton's method, the custodian's valuation reconciled position by
+    position, and one yield for a whole account.
+
+debrief:
+  - who: tobias
+    text: "Ten dollar bonds on a different day count, seventeen valued a business day late, three with the accrued counted twice, and three genuine price differences. That is a reconciliation."
+  - who: tobias
+    text: "The day count we can live with. The double-counted accrued is GBP 54,000 on one position, and the custodian is correcting it tomorrow."
+  - who: tobias
+    text: "And Camille's letters now give one yield per account, with the words 'if held to maturity' beside it. I checked."

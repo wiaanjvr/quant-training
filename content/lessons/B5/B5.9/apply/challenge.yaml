@@ -1,0 +1,71 @@
+id: B5.9.apply
+title: Let the data choose the tail
+type: research
+brief_mode: open
+npc: ingrid
+concepts: [stat.copulas, stat.tail_dependence]
+revisits: [stat.mle, prob.joint, la.positive_definite]
+datasets: [v1/market/prices.csv, v1/market/securities.csv]
+limits: {check_s: 10, cpu_s: 60, wall_s: 90}
+brief: |
+  Ingrid wants the t copula's degrees of freedom chosen by the data, and the evidence that it beats the Gaussian.
+  Her note:
+
+  > How you fit it is up to you; this is what it must do.
+  >
+  > **`t_copula_loglik(u, corr, nu)`**: the log-likelihood of an (n, d) array of pseudo-observations `u` under a t
+  > copula with correlation matrix `corr` and `nu` degrees of freedom: the sum over rows of the log of the
+  > multivariate $t_\nu$ density at $x_j = t_\nu^{-1}(u_j)$ minus the sum of the univariate $t_\nu$ log densities. A
+  > float.
+  >
+  > **`fit_t_copula(returns)`**: `returns` an (n, d) array or DataFrame. Take the pseudo-observations (ranks over
+  > n + 1) and the correlation matrix from Kendall's tau, $\sin(\pi\tau/2)$, and choose $\nu$ between 2 and 200 by
+  > maximum likelihood, accurate to a relative $10^{-4}$. Return a dict with `"corr"`, `"nu"` and `"loglik"`.
+  >
+  > I will refit samples of up to 3,000 days, and each fit must take under 10 seconds: evaluate the log-likelihood
+  > for all rows at once, not row by row.
+  >
+  > Do not change what you are given. Then `FINDINGS` for the financials and property sleeves (equal-weighted
+  > averages of each sector's six daily simple returns from `prices.csv`):
+  >
+  > - `"nu"`, `"loglik_t"` and `"loglik_gaussian"` (the Gaussian copula's log-likelihood with the same correlation);
+  > - `"tail_dependence"`: the fitted t copula's;
+  > - `"joint_days_observed"`: days with both pseudo-observations at or below 0.05;
+  > - `"joint_days_gaussian"` and `"joint_days_t"`: how many such days each fitted copula implies over the 782 days,
+  >   by exact integration or from at least 1,000,000 simulated days;
+  > - `"verdict"`: a sentence or two for Ingrid.
+  >
+  > I.S.
+
+  Your `"verdict"` is checked only for being there.
+acceptance:
+  - "`t_copula_loglik` agrees with an independent calculation; `fit_t_copula` recovers a known nu on simulated data and finds a very large nu for Gaussian data"
+  - "Sleeves: nu about 4.1, log-likelihoods about 85.7 (t) against 72.9 (Gaussian), tail dependence about 0.19"
+  - "12 joint bad days observed, against about 6.8 implied by the Gaussian copula and 10.5 by the t"
+hints:
+  - "The copula density is the joint density of the transformed variables divided by the product of their own densities: that division is what removes the marginals. With the correlation fixed by Kendall's tau, the likelihood is a function of one number."
+  - "`stats.multivariate_t(loc=np.zeros(d), shape=corr, df=nu).logpdf(x)` gives the joint log density at x = `stats.t.ppf(u, nu)`; subtract `stats.t.logpdf(x, nu).sum(axis=1)`. Maximise over nu with `optimize.minimize_scalar` on log(nu), bounded, with a tight `xatol`. The Gaussian copula's log density is the same construction with the multivariate normal and `stats.norm`."
+  - "For the expected joint days: the Gaussian copula's probability is the bivariate normal cdf at the 5% normal quantile; for the t copula, simulate a million rows with your Implement `t_copula` and count, or integrate. Multiply each probability by 782."
+  - |
+    ```
+    t_copula_loglik(u, corr, nu):
+        x = t quantiles of u with nu degrees of freedom
+        return sum over rows of (multivariate t log pdf of x - sum of univariate t log pdfs of x)
+
+    fit_t_copula(returns):
+        u = ranks / (n + 1);  corr = sin(pi tau / 2) pairwise
+        nu = argmax over nu in [2, 200] of t_copula_loglik(u, corr, nu)
+    ```
+  - |
+    ```python
+    def t_copula_loglik(u, corr, nu):
+        x = stats.t.ppf(np.asarray(u, dtype=float), nu)
+        joint = stats.multivariate_t(loc=np.zeros(x.shape[1]), shape=corr, df=nu).logpdf(x)
+        ...
+    ```
+debrief: >-
+  The data chose about 4.1 degrees of freedom: a heavy joint tail. The t copula's log-likelihood beats the
+  Gaussian's by 12.8 with a single extra parameter, and it implies a tail dependence of 0.19. Over three years both
+  sleeves fell into their worst 5% together on 12 days; the Gaussian copula implies about 7 and the t about 10.5.
+  The t copula is the better description, and still short, because all 12 days fell in bear or high-volatility
+  spells: three years with a regime switch in them are not one stable dependence structure.

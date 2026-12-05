@@ -1,0 +1,88 @@
+id: C7.9.master
+title: "Assessment: a strike nobody quoted"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [deriv.implied_vol, deriv.vol_smile]
+revisits: [deriv.black_scholes, deriv.risk_neutral, ds.scipy_optimize]
+brief: |
+  Mr Goldfarb would like a put struck at 1,000 index points, which is not on the bank's sheet, and the bank's latest
+  sheet, `index_quotes_dirty.csv` (`strike,kind,price`, one-year options on the universe index), arrived with errors in
+  it. The index is at 1,139.57; `years = 364 / 365`; the USD zero rate is 0.033952; no income.
+
+  > I want a fair price for any strike between the quoted ones, from any sheet the bank sends, whatever is wrong with it.
+  > How you do it is yours; I will try it on sheets you have not seen.
+  >
+  > **`implied_smile(quotes, spot, years, rate)`**: a DataFrame indexed by strike in ascending order, with the columns
+  > `kind`, `price` and `vol`, holding every quote that has an implied volatility; quotes on or outside their
+  > no-arbitrage bounds are left out.
+  >
+  > **`vol_at(smile, strike)`**: `smile` as your `implied_smile` returns it. The implied volatility at `strike`, joining
+  > the volatilities of neighbouring quoted strikes by straight lines in strike (a quoted strike gives its own); raise
+  > `ValueError` for a strike outside the quoted range.
+  >
+  > Then `FINDINGS` for this sheet: `"rejected_count"` (how many quotes had no implied volatility), `"vol_1000"`,
+  > `"put_1000"` (the 1,000 put at that volatility, in index points), `"atm_vol"` (the implied volatility at the 1,140
+  > strike), `"flat_put_1000"` (the 1,000 put priced at that at-the-money volatility, as a model with one volatility would
+  > price it), `"skew_premium"` (`put_1000` less `flat_put_1000`), `"implied_is_forecast"` (bool) and `"explanation"`
+  > (a sentence or two for Mr Goldfarb).
+  >
+  > E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your explanation is
+  checked only for being there.
+acceptance:
+  - "Three quotes have no implied volatility and are left out"
+  - "The 1,000 strike's volatility is about 31.6%, between the 969 and 1,026 quotes"
+  - "Priced at the at-the-money volatility, the 1,000 put would cost about 45 points instead of about 63"
+  - "On sheets you have not seen, every bad quote is dropped and every good one kept"
+hints:
+  - "Which prices can no volatility produce? Find those first, before asking a solver to do the impossible, then read the smile only from what is left."
+  - "A call must lie strictly between max(S - K e^{-rT}, 0) and S, a put between max(K e^{-rT} - S, 0) and K e^{-rT}. `np.interp(strike, strikes, vols)` joins neighbouring points by straight lines once the strikes are sorted; check the range yourself, because np.interp would quietly extrapolate flat."
+  - "implied_smile: for each row, compute the bounds, skip the row if the price is not strictly inside, otherwise solve with brentq; build the frame and sort by strike. vol_at: refuse strikes below the first or above the last, then interpolate. FINDINGS: the number of rows dropped, the volatility at 1,000 and at 1,140, and two Black-Scholes puts."
+understanding:
+  - id: u1
+    type: mcq
+    concept: deriv.vol_smile
+    prompt: "The 1,000 put costs about 39% more at its own smile volatility than at the at-the-money volatility. What should Mr Goldfarb take from that?"
+    options:
+      - "That the bank is overcharging him by 39%"
+      - "That the market prices a fall to 1,000 as more likely, and protection against it as more valuable, than a model with one volatility would; the extra is the price of the skew, which he pays on every put below the money"
+      - "That the index will fall below 1,000"
+      - "That he should use the at-the-money volatility to negotiate"
+    answer: 1
+    explain: >-
+      A flat-volatility price is what Black-Scholes would say if its assumption held. The market says it does not, and puts
+      below the money carry the difference. That is a feature of the market's prices, not of one bank's margin.
+  - id: u2
+    type: mcq
+    concept: deriv.implied_vol
+    prompt: "Your price for the 1,000 put comes from a straight line between two quoted volatilities. How should it be presented?"
+    options:
+      - "As the bank's price for the 1,000 put"
+      - "As the firm's estimate of a fair price, interpolated from the bank's quotes at 969 and 1,026, to compare with whatever the bank actually quotes for 1,000; a different interpolation would give a slightly different number, and only a quote is a price"
+      - "As a forecast of the index"
+      - "As exact, because it reprices the neighbouring quotes"
+    answer: 1
+    explain: >-
+      Interpolation is a modelling choice: straight lines in strike here, other desks use other rules. It is a good reference
+      for negotiating, not a price anyone has offered.
+  - id: u3
+    type: mcq
+    concept: deriv.implied_vol
+    prompt: "Three quotes on the sheet had no implied volatility. What should happen to them?"
+    options:
+      - "Nothing: drop them silently and carry on"
+      - "Leave them out of the smile, and send them back to the bank by name: a zero, a call above the index and a call below its intrinsic value are errors on the bank's side, and a clean-looking smile should not hide that the sheet was wrong"
+      - "Replace each with the nearest valid quote"
+      - "Fit a volatility of 5 to each"
+    answer: 1
+    explain: >-
+      A clean number is not a correct number. Excluding bad quotes protects the smile; reporting them protects the
+      relationship, and the next sheet.
+debrief: >-
+  Three quotes on the bank's sheet had no volatility at all: a zero, a call priced above the index and a call below its
+  intrinsic value. Without them, the smile puts the 1,000 strike at about 31.6%, and the put at about 63 index points, about
+  39% more than the 45 a model with one volatility would charge. That difference is the skew, the market's price for a fall. Your
+  estimate is an interpolation, a reference for the conversation with the bank, and the three bad quotes go back to the
+  bank by name.

@@ -1,0 +1,67 @@
+id: C6.5.apply
+title: The months nobody asked about, and two notes
+type: data
+brief_mode: specified
+npc: ingrid
+concepts: [risk.expected_shortfall, risk.coherence, risk.var_backtesting]
+revisits: [risk.var_definition, prob.conditional_distributions, stat.null_alternative]
+datasets: [v1/environments/regime_change_market.csv, v1/market/index.csv]
+brief: |
+  Two pieces for the partners' meeting: the replay of the firm's monthly VaR model through the regime-change history,
+  with how bad its failures were, and the two-note example that shows why the pack is moving to Expected Shortfall.
+
+  > **`monthly_var_backtest(levels)`**: `levels` is a Series of daily index levels by business date. Month ends are the
+  > last date in each calendar month. For every month whose start (the previous month end) has at least 250 daily
+  > returns up to and including it, the firm's model forecasts a **95% 1-month VaR**, normal with zero mean,
+  > $z_{0.95}\,\hat\sigma\sqrt{21}$, with $\hat\sigma$ the sample standard deviation of the 250 daily returns ending at
+  > the previous month end. Return a DataFrame indexed by month end with columns `var` (that forecast, positive),
+  > `return` (the level at the month end over the level at the previous month end, minus one) and `exceedance`
+  > (`return < -var`).
+  >
+  > **`discrete_var_es(outcomes, probabilities, confidence)`**: a position's P&L outcomes in money (gains positive) and
+  > their probabilities. Return `(var, es)` as positive losses by the C6 sheet's section 7 for a known distribution:
+  > VaR the lower quantile of the loss, $\inf\{\ell : P(L \le \ell) \ge c\}$, and ES the average loss over the worst
+  > $1 - c$ of probability, the outcome at the VaR contributing only the probability needed to make it up. VaR may be
+  > negative.
+  >
+  > Then give me `FINDINGS`:
+  > - for `regime_change_market.csv`, the twelve forecasts for the months ending 2025-06-30 to 2026-05-29:
+  >   `"exceedances"`, `"binomial_p"` (the exact one-sided p-value for that many or more), `"kupiec_p"`,
+  >   `"average_loss"` (the mean loss, positive, in the exceedance months) and `"average_var"` (the mean VaR forecast
+  >   in those same months);
+  > - for one note, EUR 1,000,000, gaining EUR 50,000 with probability 0.96 and losing EUR 600,000 with probability
+  >   0.04, and for two independent such notes held together, at 95%: `"note_var"`, `"note_es"`, `"pair_var"`,
+  >   `"pair_es"`; and `"var_subadditive"`, `"es_subadditive"`: whether each measure of the pair is at most the sum of
+  >   the two notes' own.
+  >
+  > I.S.
+acceptance:
+  - "Four exceedances in the twelve months, a binomial p of about 0.0022 and a Kupiec p of about 0.0020"
+  - "The exceedance months lost 13.4% on average against VaR forecasts averaging 9.6%"
+  - "One note: VaR -50,000 (a gain), ES 470,000; the pair: VaR 550,000, ES 570,800"
+  - "VaR is not subadditive here; ES is"
+hints:
+  - "The backtest is a loop over month ends: for each, which 250 returns were known when the month began, and which two levels make the month's return? For the notes, list the pair's outcomes first: both fine, one loses, both lose, with their probabilities."
+  - "Month ends: `levels.groupby(levels.index.to_period(\"M\")).tail(1).index`. Returns: `levels.pct_change()`; take the 250 ending at the previous month end with `.loc[:previous].iloc[-250:]`. For the known distribution, sort the losses from smallest to largest, accumulate their probabilities, and the VaR is the first loss whose cumulative probability reaches the confidence."
+  - "ES for a known distribution: (sum of loss x probability over losses above the VaR + VaR x (cumulative probability at the VaR - confidence)) / (1 - confidence). The pair's probabilities are 0.96^2, 2 x 0.96 x 0.04 and 0.04^2; its outcomes 100,000, -550,000 and -1,200,000."
+  - |
+    ```
+    discrete_var_es(outcomes, probabilities, c):
+        losses = -outcomes, sorted ascending with their probabilities
+        cumulative = running sum of the probabilities
+        k = first position where cumulative >= c          (allow for rounding: compare with c - 1e-12)
+        var = losses[k]
+        es = (sum of loss x prob for losses > var + var x (cumulative[k] - c)) / (1 - c)
+    ```
+  - |
+    ```python
+    ends = levels.groupby(levels.index.to_period("M")).tail(1).index
+    returns = levels.pct_change()
+    ```
+debrief: >-
+  Four months in twelve against a promised one in twenty: an exact p-value of 0.0022, and Kupiec's approximation
+  agrees. The months that went through lost 13.4% on average where the model had forecast 9.6%: the number nobody
+  had asked for. The two notes make the case for the change of measure in a few lines. Each note's 95% VaR says "a
+  gain", the pair's says "a loss of EUR 550,000", while ES charges each note EUR 470,000 and the pair less than the
+  sum. A risk measure that can be lowered by splitting a book, or by taking risks rare enough to hide beyond its
+  threshold, cannot be the firm's only limit.

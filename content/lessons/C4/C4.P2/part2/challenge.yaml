@@ -1,0 +1,50 @@
+id: C4.P2.part2
+title: "Part 2: The exposure engine"
+type: research
+brief_mode: open
+npc: naledi
+xp: 50
+limits: {check_s: 6}
+concepts: [port.beta_estimation, port.alpha, stat.autocorrelated_errors]
+revisits: [port.factor_models, stat.multiple_testing, ds.pandas_rolling]
+brief: |
+  One engine for every portfolio and every factor set. Your workspace has the factor files and the returns of the nine
+  portfolios (see the briefing). Naledi's specification:
+
+  > **`exposures(excess_returns, factors, periods_per_year, lags)`**: a Series of excess returns and a DataFrame of
+  > factor returns, both indexed by date, with any columns. On the dates where the portfolio and every factor have a
+  > value, regress the portfolio on all the factors at once, with an intercept. Return a dict:
+  >
+  > | Key | Value |
+  > |---|---|
+  > | `"alpha"`, `"alpha_se"` | the intercept and its standard error, times `periods_per_year` |
+  > | `"alpha_t"`, `"alpha_p"` | the intercept over its standard error, and its two-sided p-value on a t distribution with n - k degrees of freedom |
+  > | `"betas"`, `"beta_t"` | dicts from each factor's column name to its coefficient, and to its t-statistic |
+  > | `"r2"` | R-squared |
+  > | `"residual_vol"` | the residual standard deviation, $\sqrt{\text{RSS}/(n - k)}$, times $\sqrt{\text{periods\_per\_year}}$ |
+  > | `"n"` | the number of dates used |
+  >
+  > Standard errors are Newey-West with `lags` lags, Bartlett weights $1 - l/(\text{lags} + 1)$ and no small-sample
+  > factor; with `lags` = 0 that is White's (B4.8).
+  >
+  > **`rolling_exposures(excess_returns, factors, window)`**: on the same common dates, the loadings (not the intercept)
+  > of the ordinary least-squares regression on all the factors over each run of `window` consecutive dates. Return a
+  > DataFrame with one column per factor, dated by the last date of each window. Each row may use data up to its own
+  > date only.
+  >
+  > **`holm(p_values, alpha=0.05)`**: a Series of p-values. Return a Series of booleans with the same index and order:
+  > True for each hypothesis Holm's step-down procedure rejects at family-wise level `alpha`.
+  >
+  > Do not change what you are given. N.D.
+
+  Then print the exposures of the four equity books (monthly, six factors, 3 lags) and of the five model portfolios
+  (daily, three asset-class factors, 0 lags). How you build it is up to you. This part is an independent assessment.
+acceptance:
+  - "Wrenfield on the six factors: alpha about 0.025 a year (t about 1.95, p about 0.057), SMB about 0.91"
+  - "The flagship on the asset-class factors: EQUITY about 0.553, BOND about 0.249, GOLD about 0.100, R-squared about 0.994"
+  - "On simulated portfolios with persistent residuals and misaligned dates, the standard errors match Newey-West"
+  - "`holm` keeps the order it was given"
+hints:
+  - "Three functions, one regression. Which parts of the regression change between a monthly equity book and a daily model portfolio, and which stay the same?"
+  - "Align with `pd.concat([y, factors], axis=1).dropna()`; the scores are `X * residuals[:, None]`; Newey-West adds `(1 - l / (lags + 1)) * (G_l + G_l.T)` for each lag l, where `G_l = scores[l:].T @ scores[:-l]`. For Holm, visit the p-values from smallest to largest and stop at the first one above alpha / (m - k)."
+  - "Keep the column names of the aligned factors for the dicts. For the rolling loadings, slice the aligned arrays `[end - window:end]` for each `end` and drop the intercept from each coefficient vector. In `holm`, build the result with the input's index and fill it as you go."

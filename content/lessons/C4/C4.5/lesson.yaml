@@ -1,0 +1,142 @@
+id: C4.5
+title: Modern Portfolio Theory and the efficient frontier
+npc: naledi
+location: portfolio
+estimated_minutes: 95
+
+ticket:
+  subject: Where do the models sit, and how far does the line move?
+  summary: >-
+    Naledi wants to see where each of the firm's five model portfolios sits against the best trade-off between risk
+    and return that its four funds allow, and how far that best trade-off moves when the inputs are nudged by as much as
+    the data's own uncertainty.
+  dialog:
+    - who: naledi
+      text: "Every allocation review, someone draws an efficient frontier and asks why our models are not on it."
+    - who: naledi
+      text: "This year I want to ask the question first. Draw it properly, put our five models on it, and tell me how far they are from the line."
+    - who: player
+      text: "And if they are a long way from it?"
+    - who: naledi
+      text: "Then I want to know how far the line itself would move if our estimates were a little wrong. I have a suspicion they are."
+    - who: naledi
+      text: "Closed forms first, then the version with no short positions. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: port.mean_variance
+    prompt: >-
+      Two assets have volatilities 0.20 and 0.10 and a correlation of 0.25. What weight in the first asset gives the
+      minimum-variance portfolio (fully invested, shorting allowed)? Give a decimal to three places.
+    answer: 0.125
+    tolerance: 0.0005
+    explain: >-
+      For two assets the minimum-variance weight in the first is (sigma2^2 - sigma12) / (sigma1^2 + sigma2^2 - 2 sigma12),
+      with sigma12 = 0.25 x 0.20 x 0.10 = 0.005: (0.01 - 0.005) / (0.04 + 0.01 - 0.01) = 0.125. It is
+      Sigma^-1 1 scaled to sum to one, written out for two assets.
+  - id: q2
+    type: predict
+    concept: la.linear_systems
+    prompt: "A minimum-variance portfolio from a linear solve. What does this print? Type the output exactly."
+    code: |
+      import numpy as np
+
+      cov = np.array([[0.04, 0.0], [0.0, 0.01]])
+      x = np.linalg.solve(cov, np.ones(2))
+      print(np.round(x / x.sum(), 2))
+    answer: "[0.2 0.8]"
+    explain: >-
+      Solving Sigma x = 1 gives x = [25, 100]; scaled to sum to one, [0.2, 0.8]. With uncorrelated assets the
+      minimum-variance weights are proportional to one over each variance, so the calmer asset gets four times the weight.
+  - id: q3
+    type: mcq
+    concept: port.capital_market_line
+    prompt: "When does the tangency formula w proportional to Sigma^-1 (mu - r_f 1) give the portfolio with the highest Sharpe ratio?"
+    options:
+      - "Always"
+      - "Only when the minimum-variance portfolio's expected return is above the risk-free rate; otherwise the line from r_f touches the lower, inefficient half of the frontier and the formula returns the worst portfolio"
+      - "Only when every weight is positive"
+      - "Only when r_f is zero"
+    answer: 1
+    explain: >-
+      The denominator 1' Sigma^-1 (mu - r_f 1) has the sign of B/A - r_f. When it is negative the scaled weights belong
+      to the lower branch. On the firm's estimates the margin is half a point; a one-standard-error nudge to SGBE's return
+      removes the tangency portfolio altogether.
+  - id: q4
+    type: mcq
+    concept: port.estimation_error
+    prompt: >-
+      MWEI's annualised mean return is 5.41% with a volatility of 16.6%, from 3.1 years of data. Roughly how uncertain is
+      that mean, and what does it imply for an optimiser?
+    options:
+      - "About 0.2 points, so the optimiser's inputs are reliable"
+      - "About 9.4 points (16.6% / sqrt(3.1)), far more than the differences between the funds' means, so the optimiser's weights mostly reflect noise in the inputs"
+      - "About 5.41 points, the size of the mean itself"
+      - "It cannot be estimated from daily data"
+    answer: 1
+    explain: >-
+      The standard error of an annualised mean is the annual volatility over the square root of the years (B4.3).
+      Differences of a few tenths of a point between funds are well inside that, but an optimiser treats them as facts and
+      bets on them.
+  - id: q5
+    type: mcq
+    concept: la.conditioning
+    prompt: "Why does adding MWEF, which tracks the same index as MWEI, make the tangency weights jump to plus and minus 65?"
+    options:
+      - "MWEF has a higher expected return"
+      - "The two funds are almost the same asset, so the covariance matrix is nearly singular (condition number about 24,000): tiny differences in their estimated means and covariances are amplified into huge offsetting positions"
+      - "Because cvxpy was not used"
+      - "Because the risk-free rate changed"
+    answer: 1
+    explain: >-
+      A nearly singular matrix is one whose solve amplifies small input errors enormously (B1.3). The optimiser sees a
+      long-short pair with almost no risk and a small positive average return, and leverages it.
+
+explore:
+  intro: |
+    **The four funds' frontier.** The playground estimates the inputs, computes the minimum-variance and tangency
+    portfolios with linear solves, and, if you set a cap, solves the long-only, capped minimum-variance portfolio with
+    cvxpy.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  datasets: [v1/finance/fund_prices.csv, v1/finance/yield_curves.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `nudge = {\"SGBE\": -1}` to lower SGBE's expected return by one standard error, and run again."
+      insight: >-
+        The minimum-variance return falls to 3.03%, below the 4.53% risk-free rate, and the tangency portfolio
+        disappears: the line from cash now touches the inefficient half of the frontier. A change the data cannot rule
+        out removes the "optimal portfolio" altogether.
+    - id: e2
+      prompt: "Add `\"MWEF\"` to `funds` (back to no nudge) and run again."
+      insight: >-
+        The condition number jumps from 75 to about 24,000 and the tangency portfolio becomes 65 times long MWEI and 65
+        times short MWEF, with a Sharpe ratio of 0.84. Two funds that track one index look like a free lunch to an
+        optimiser, because their tiny differences in average return are measured against almost no risk.
+    - id: e3
+      prompt: "Set `cap = 0.6` (with the four funds and no nudge) and run again."
+      insight: >-
+        No short positions and no fund above 60%: 22% MWEI, 60% SGBE, 18% KGLD and no HAEF, at 4.1% volatility, against
+        3.3% unconstrained. The cap binds on SGBE. Constraints cost a little risk on the estimates and buy a great deal of
+        protection from the estimates being wrong.
+    - id: e4
+      prompt: "Create `mwei_se`: the standard error of MWEI's annualised mean, its annualised volatility over the square root of the years of data."
+      insight: >-
+        About 0.094: nine and a half points of uncertainty on a mean of 5.41%. Every difference between the four funds'
+        means is smaller than that, which is why the optimiser's weights should be read as a description of the sample.
+
+capability:
+  id: efficient_frontier
+  name: Efficient frontier
+  description: >-
+    Closed-form minimum-variance, frontier and tangency portfolios, constrained frontiers checked against optimality
+    conditions, and a measured sense of how far estimation error moves them.
+
+debrief:
+  - who: naledi
+    text: "So the line says hold four-fifths in bonds, and one standard error later the line says nothing at all."
+  - who: naledi
+    text: "I will keep the frontier in the review, with the bootstrap beside it. The committee should see the optimiser's confidence and the data's."
+  - who: naledi
+    text: "Eleanor has two managers she wants compared. Risk-adjusted, she says, and adjusted for luck."

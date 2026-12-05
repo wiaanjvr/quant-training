@@ -1,0 +1,153 @@
+id: C7.5
+title: "Forwards and futures"
+npc: eleanor
+location: markets
+estimated_minutes: 85
+
+ticket:
+  subject: Why is the rate for April not today's rate?
+  summary: >-
+    The Mahlangu Family Trust receives USD 4.5 million in six months and spends in rand. The bank will lock in
+    17.83 rand per dollar against 17.53 today. Camille wants to know where that number comes from, and Ingrid has a
+    dealer's sheet of forwards and futures she wants checked the same way.
+  dialog:
+    - who: eleanor
+      text: "The Mahlangus inherit four and a half million dollars in April. They live in rand, and the rand has swung by a fifth in two years."
+    - who: eleanor
+      text: "The bank will fix the rate today: 17.83. Spot is 17.53. Mrs Mahlangu asked Camille whether the bank expects the rand to fall."
+    - who: player
+      text: "I suspect the bank expects nothing at all. It is interest rates."
+    - who: eleanor
+      text: "Then show me, and show me what the same idea says about gold and oil futures. Ingrid has a dealer's sheet she does not trust."
+    - who: eleanor
+      text: "And if the family used exchange futures instead, I want to know what they would really have locked in. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: deriv.forward_pricing
+    prompt: >-
+      Gold is at USD 1,888.28 an ounce. The one-year dollar rate is 3.3953% and storage costs 0.12% a year, both
+      continuously compounded, and gold pays no income. What is the one-year forward price? Give two decimal places.
+    answer: 1955.84
+    tolerance: 0.005
+    explain: >-
+      F = 1888.28 x e^(0.033953 + 0.0012) = 1888.28 x 1.035778 = 1955.84. Buying gold with borrowed money and storing
+      it for a year costs exactly that, so a dealer quoting a higher forward could sell it and carry the gold, and
+      one quoting a lower forward could be bought against gold lent out today.
+  - id: q2
+    type: predict
+    concept: deriv.fx_forwards
+    prompt: "Covered interest parity for the Mahlangus. What does this print? Type the output exactly."
+    code: |
+      spot = 17.5294                              # rand per dollar
+      r_zar, r_usd, days = 0.06859, 0.03343, 182  # 6M yields: rand ACT/365, dollar ACT/360
+      forward = spot * (1 + r_zar * days / 365) / (1 + r_usd * days / 360)
+      print(round(forward, 4))
+    answer: "17.8276"
+    explain: >-
+      The rand grows by 1 + 0.06859 x 182/365 = 1.034201 and the dollar by 1 + 0.03343 x 182/360 = 1.016901, so a
+      dollar delivered in April is worth 17.5294 x 1.034201 / 1.016901 = 17.8276 rand. Note the two day counts:
+      using 365 for the dollar as well would give 17.8317.
+  - id: q3
+    type: mcq
+    concept: deriv.fx_forwards
+    prompt: "Why is the six-month USD/ZAR forward above today's spot rate?"
+    options:
+      - "Because the bank expects the rand to weaken by 1.7%"
+      - "Because rand deposits pay more interest than dollar deposits: a bank buying dollars forward hedges by borrowing dollars and depositing rand, and the forward passes the interest difference on"
+      - "Because of the bank's fee"
+      - "Because the dollar is the reserve currency"
+    answer: 1
+    explain: >-
+      Covered interest parity is arithmetic about deposits, not a forecast. In the firm's own data, the six-month
+      forward was above the spot rate six months later in 24 of the 30 months from November 2023: as a predictor it
+      did badly, which is exactly what you would expect of a number that was never a prediction.
+  - id: q4
+    type: numeric
+    concept: deriv.futures_margining
+    prompt: >-
+      A family sold USD/ZAR futures at 16.0350 to protect dollars arriving later, and closed the hedge when spot was
+      17.5294 and the future 17.6028. What rate, in rand per dollar, did the hedge deliver? Give four decimal places.
+    answer: 15.9616
+    tolerance: 0.00005
+    explain: >-
+      The dollars are sold at spot, 17.5294, and the futures lose 17.6028 - 16.0350 = 1.5678 per dollar: 17.5294 -
+      1.5678 = 15.9616. Equivalently, the first futures price plus the basis at the close: 16.0350 + (17.5294 -
+      17.6028). Only at expiry, when the basis is zero, would the hedge deliver exactly 16.0350.
+  - id: q5
+    type: mcq
+    concept: deriv.forward_pricing
+    prompt: "Brent for delivery in a year trades below the price of buying oil today and storing it for a year. What does that tell you?"
+    options:
+      - "There is an arbitrage: sell oil now and buy the future"
+      - "Holders of oil value having it now, a convenience yield: they will not sell it today to buy it back more cheaply later, so the futures price can stay below full carry"
+      - "Oil prices will fall"
+      - "Storage is free"
+    answer: 1
+    explain: >-
+      The reverse cash and carry needs someone to sell or lend the commodity today. For gold or a currency there is
+      always someone; for a commodity people consume, those who hold it need it. The futures curve then says how
+      tight supply is, not where the price is going.
+  - id: q6
+    type: mcq
+    concept: fin.leverage_margin
+    prompt: "Futures and a forward for the same date have about the same price. What is the practical difference for the Mahlangus?"
+    options:
+      - "None at all"
+      - "A future is settled every day, so the family must pay variation margin when the rand weakens before April, possibly large sums long before the inheritance arrives; a forward settles once, at delivery, against a credit line with the bank"
+      - "Futures cannot be used for currencies"
+      - "A forward has a basis and a future does not"
+    answer: 1
+    explain: >-
+      Hedging USD 4.5 million with futures from April 2026 to October 2026 would have meant paying about ZAR 7 million
+      of margin as the dollar strengthened, all of it before any dollars arrived. The hedge works, but only for
+      someone who can fund it along the way.
+
+explore:
+  intro: |
+    **The rand forward, and its record as a forecast.** The playground prices the USD/ZAR forward by covered interest
+    parity on the government money-market yields, then compares the forward quoted at every month-end since
+    November 2023 with the spot rate on its delivery date.
+
+    Nothing here is graded. Four experiments are waiting; each is detected when you run code that completes it.
+  datasets: [v1/market/fx_rates.csv, v1/finance/yield_curves.csv]
+  experiments:
+    - id: e1
+      prompt: "Set `months = 3` and run again."
+      insight: >-
+        The three-month forward is 17.6740, closer to spot because the interest difference applies for half as long,
+        and it was above the later spot rate in 20 of 32 months. Shorter or longer, the forward follows the interest
+        rates, not the currency's prospects.
+    - id: e2
+      prompt: "Create `inheritance_rand`: the rand value of USD 4,500,000 at today's six-month forward for 30 April 2027."
+      insight: >-
+        About ZAR 80.22 million, against ZAR 78.88 million at spot. The extra 1.34 million is the rand's higher interest,
+        earned by the bank on the hedge and passed on. Locking it in also gives up any gain if the rand weakens further.
+    - id: e3
+      prompt: "Create `gold_1y`: gold's one-year forward price from spot USD 1,888.28, the 1Y dollar zero rate of 3.3953% and storage of 0.12%, both continuously compounded."
+      insight: >-
+        About USD 1,955.84. Gold pays nothing and costs little to store, so its futures sit almost exactly at spot plus
+        interest: buying it now and holding it is a close substitute for buying it forward.
+    - id: e4
+      prompt: "Create `carry_forward`: the six-month USD/ZAR forward as spot times exp((r_zar - r_usd) T), with each 6M yield converted to a continuous rate by ln(1 + y days / basis) / T and T = 182 / 365."
+      insight: >-
+        17.8276 again. Covered interest parity is the cost of carry for a currency: holding dollars earns the dollar
+        rate, like a dividend, and financing them costs the rand rate. The two formulas agree exactly when each rate
+        is converted on its own day count.
+
+capability:
+  id: forward_pricing_desk
+  name: Forward and futures pricing
+  description: >-
+    Forwards and futures priced from the cost of carry for currencies, gold, oil and equity indices; the rate a family
+    can lock in for money arriving later; daily margin and basis risk on an exchange hedge; and a dealer's quotes
+    checked for arbitrage.
+
+debrief:
+  - who: eleanor
+    text: "Interest rates, not opinions. Mrs Mahlangu was relieved to hear the bank has no view on the rand, and so do we."
+  - who: eleanor
+    text: "They are locking in half the inheritance with a forward and leaving half open. With futures they would have had to fund the margin as they went, which is not a conversation I want to have with a family."
+  - who: eleanor
+    text: "Ingrid has sent the dealer four questions about his sheet. He has already withdrawn the gold quote."

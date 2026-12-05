@@ -1,0 +1,69 @@
+id: C7.3.apply
+title: Four curves, their shapes, and the bonds that sit off them
+type: data
+brief_mode: specified
+npc: tobias
+concepts: [fi.curve_shapes, fi.spot_forward_rates, fi.bootstrapping]
+revisits: [fi.bond_pricing, fi.ytm, fi.accrued_clean_dirty, ds.scipy_interpolate]
+datasets: [v1/finance/yield_curves.csv, v1/finance/bonds.csv]
+brief: |
+  With the curve builder in place, Tobias wants three things from it: the shape of each currency's curve and
+  what it implies, how far each government bond's market price sits from its own curve, and an honest look at the
+  interpolation he says he does not trust.
+
+  > Bring `bootstrap_curve`, `discount_factor`, `forward_rate` and `curve_price` from your Implement, and C7.1's
+  > engine for accrued interest and yields.
+  >
+  > **`curve_shape(quotes)`**: `quotes` holds at least `"3M"` and `"10Y"`. Return `(shape, slope_bp)`: the slope is
+  > 10Y minus 3M in basis points; the shape is `"normal"` above +25, `"inverted"` below -25 and `"flat"` otherwise.
+  >
+  > **`curve_summary(curves, day)`**: `curves` is `yield_curves.csv` as read. A DataFrame indexed by currency in the
+  > order USD, GBP, EUR, ZAR with the columns `slope_bp`, `shape`, `zero_2y`, `zero_10y` (continuously compounded
+  > zero rates at 2 and 10 years) and `forward_5y5y` (the forward from 5 to 10 years).
+  >
+  > **`rich_cheap(bonds, curves, settle)`**: for each government bond in `bonds.csv`, in file order, indexed by
+  > `bond_id`: `currency`, `market_dirty` (clean price plus ACT/ACT accrued), `curve_dirty` (priced off its own
+  > currency's curve on `settle`) and `yield_gap_bp`: the yield to maturity of the market price minus the yield to
+  > maturity of the curve price, in basis points. Positive means cheap to the curve.
+  >
+  > **`spline_curve(quotes, currency)`**: exactly `bootstrap_curve`, except that the par yields between the quotes
+  > come from a natural cubic spline through the five par quotes
+  > (`scipy.interpolate.CubicSpline([1, 2, 5, 10, 30], par_yields, bc_type="natural")`) instead of straight lines.
+  >
+  > T.H.
+
+  Print the summary for 29 December 2023 and for 30 October 2026, the rich-cheap table for today, and the dollar
+  six-month forward jump at 10 years on both curves.
+acceptance:
+  - "On 29 December 2023 the dollar, sterling and euro curves are inverted and the rand curve normal; on 30 October 2026 all four are normal"
+  - "Today's dollar 5y5y forward is about 4.27% and the rand's about 9.93%"
+  - "Every government bond is within a few basis points of its curve, the largest gap about 11 bp (VHB050)"
+  - "On the spline curve the dollar forward jump at 10 years falls from about -42 bp to about +1 bp, and every quote still reprices"
+hints:
+  - "Three different questions: what the quotes say about the curve's slope, where a bond's price sits against a curve built without it, and what changes when only the filling-in between quotes changes. What stays the same in the third case?"
+  - "Filter `curves` by currency and date into a quotes dict for `bootstrap_curve`. For a bond off the curve use `curve_price`; for the yield gap, solve both prices for a yield with C7.1's solver and subtract. A `CubicSpline` object is called like a function: `spline(t)`."
+  - "curve_summary: loop over the four currencies, build each curve, and read the zero rates and the forward from it. rich_cheap: build the four curves once, then loop over the government rows. spline_curve: copy your bootstrap and replace the line that interpolates the par yield."
+  - |
+    ```
+    curve_shape(q):
+        slope = (q["10Y"] - q["3M"]) * 10000
+        shape = normal if slope > 25, inverted if slope < -25, else flat
+
+    rich_cheap(bonds, curves, settle):
+        curves_today = {c: bootstrap_curve(quotes(c, settle), c) for c in currencies}
+        for each government bond:
+            market = clean + accrued;  model = curve_price(curves_today[ccy], terms)
+            gap = (yield(market) - yield(model)) * 10000
+    ```
+  - |
+    ```python
+    par = CubicSpline([1, 2, 5, 10, 30], [quotes[k] for k in ("1Y", "2Y", "5Y", "10Y", "30Y")], bc_type="natural")
+    coupon = float(par(t)) / per_year
+    ```
+debrief: >-
+  The end of 2023 and today are different worlds: three inverted curves, priced for cuts, and now four normal ones,
+  with the rand's the steepest. The government bonds sit within a few basis points of curves built from par
+  quotes, which is what a sensible curve should look like; a gap of eleven basis points, like the rand 2031 bond's,
+  is worth a second look before anyone calls it cheap. And the spline settles Tobias's suspicion: the same quotes,
+  filled in differently, remove a 42 basis point jump in the forward curve and move the 7-year rand zero rate by
+  9 basis points. The quotes are facts; everything between them is a choice.
