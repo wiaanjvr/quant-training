@@ -127,3 +127,19 @@ def test_founders_file_is_pinned():
     """Module C8 hard-codes figures measured on founders.csv (build_founders.py); a rebuilt manifest must not hide a change."""
     assert RESEARCH["files"]["founders.csv"]["sha256"] == FOUNDERS_SHA256
     assert hashlib.sha256((V1 / "research" / "founders.csv").read_bytes()).hexdigest() == FOUNDERS_SHA256
+
+
+def test_ml_panel_matches_manifest():
+    import csv
+    import json
+
+    ml_dir = V1 / "ml"
+    manifest = json.loads((ml_dir / "manifest.json").read_text())
+    entry = manifest["files"]["panel.csv"]
+    path = ml_dir / "panel.csv"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]
+    with path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == entry["rows"] == 45
+    assert manifest["target"] == "next_cut"
+    assert manifest["forbidden_features"] == ["next_cut"]

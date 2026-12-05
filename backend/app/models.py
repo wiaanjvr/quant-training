@@ -39,6 +39,8 @@ class Profile(Base):
     attempts: Mapped[list["Attempt"]] = relationship(back_populates="profile", cascade="all, delete-orphan")
     capabilities: Mapped[list["CapabilityUnlock"]] = relationship(back_populates="profile", cascade="all, delete-orphan")
     events: Mapped[list["Event"]] = relationship(back_populates="profile", cascade="all, delete-orphan")
+    ml_experiments: Mapped[list["MLExperiment"]] = relationship(back_populates="profile", cascade="all, delete-orphan")
+    ml_model_cards: Mapped[list["MLModelCard"]] = relationship(back_populates="profile", cascade="all, delete-orphan")
 
 
 class LessonProgress(Base):
@@ -163,3 +165,44 @@ class Event(Base):
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
 
     profile: Mapped[Profile] = relationship(back_populates="events")
+
+
+class MLExperiment(Base):
+    """A persistent ML run: parameters, metrics, seed and optional lesson context."""
+
+    __tablename__ = "ml_experiments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    challenge_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    parameters: Mapped[dict] = mapped_column(JSON, default=dict)
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tags: Mapped[list] = mapped_column(JSON, default=list)
+    baseline_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    baseline_metric: Mapped[float | None] = mapped_column(Float, nullable=True)
+    validation: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    profile: Mapped[Profile] = relationship(back_populates="ml_experiments")
+
+
+class MLModelCard(Base):
+    """A persistent, evidence-bounded model card linked to a save."""
+
+    __tablename__ = "ml_model_cards"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    challenge_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    intended_use: Mapped[str] = mapped_column(Text)
+    limitations: Mapped[str] = mapped_column(Text)
+    validation: Mapped[str] = mapped_column(Text)
+    baseline: Mapped[str] = mapped_column(String(240))
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    seed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    profile: Mapped[Profile] = relationship(back_populates="ml_model_cards")

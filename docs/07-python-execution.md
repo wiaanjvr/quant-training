@@ -143,7 +143,13 @@ that, the first SciPy import after a reboot can take several seconds.
 | **Processes** | `fork` is refused by default. A challenge that teaches multiprocessing sets `sandbox: {processes: true}`; the audit hook then permits `fork` while the OS sandbox still refuses to execute any program other than the sandbox interpreter. The memory watchdog covers the whole process tree. |
 | **pytest** | Installed in the sandbox and runnable in-process with `pytest.main([...])`. For challenges where the player writes tests, the checks run the player's `test_*` functions against the correct implementation and against deliberately faulty ones. |
 | **Market environments** | Python challenges using the standard daily prices, index or regimes expose six alternative histories in the workstation. An ungraded Run replaces those standard files with the selected history and preserves the baseline schemas, including Parquet date types; Submit always assesses the declared baseline data. SQL assessment stays on its declared database. |
-| **Libraries** | NumPy, pandas, SciPy, matplotlib, seaborn, Plotly, Polars, PyArrow, Pydantic and pytest, pinned in `backend/sandbox/requirements.txt`. |
+| **Libraries** | NumPy, pandas, SciPy, matplotlib, seaborn, Plotly, Polars, PyArrow, Pydantic, pytest, cvxpy,
+scikit-learn, statsmodels, XGBoost, LightGBM, CatBoost and PyTorch, pinned in
+`backend/sandbox/requirements.txt`. XGBoost's native OpenMP runtime is installed by `setup.sh` on macOS with
+Homebrew. |
+| **Milestone 5 ML jobs** | The local API supports tracked, cancellable run jobs. Experiment runs and model
+cards persist against the player save. The DockerExecutor is selectable for heavier ML workloads and uses the
+same runner and assessment contract as the subprocess executor. |
 
 ## 9. Assessment inside the sandbox
 

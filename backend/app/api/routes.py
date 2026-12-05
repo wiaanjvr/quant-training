@@ -18,6 +18,7 @@ from app.db import get_session
 from app.engine import assessment
 from app.engine.executor import Job, get_executor
 from app.engine.progression import Game
+from app.engine.ml_lab import JobRegistry
 from app.models import (
     Attempt,
     CapabilityUnlock,
@@ -25,6 +26,8 @@ from app.models import (
     ConceptMastery,
     Event,
     LessonProgress,
+    MLExperiment,
+    MLModelCard,
     Profile,
     utcnow,
 )
@@ -32,6 +35,7 @@ from app.models import (
 router = APIRouter(prefix="/api")
 
 SAVE_VERSION = 1
+ML_JOB_REGISTRY = JobRegistry()
 
 
 # ----------------------------------------------------------------------------- request bodies
@@ -73,6 +77,29 @@ class AdvanceBody(BaseModel):
 
 class ImportBody(BaseModel):
     save: dict
+
+
+class MLExperimentBody(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    challenge_id: str | None = Field(default=None, max_length=60)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    metrics: dict[str, float] = Field(default_factory=dict)
+    seed: int | None = Field(default=None, ge=0)
+    tags: list[str] = Field(default_factory=list)
+    baseline_name: str | None = Field(default=None, max_length=120)
+    baseline_metric: float | None = None
+    validation: str | None = Field(default=None, max_length=240)
+
+
+class MLModelCardBody(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    challenge_id: str | None = Field(default=None, max_length=60)
+    intended_use: str = Field(min_length=1)
+    limitations: str = Field(min_length=1)
+    validation: str = Field(min_length=1)
+    baseline: str = Field(min_length=1, max_length=240)
+    metrics: dict[str, float] = Field(default_factory=dict)
+    seed: int | None = Field(default=None, ge=0)
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -227,6 +254,115 @@ def advance_clock(profile_id: int, body: AdvanceBody, session: Session = Depends
     game, _ = _game(session, profile_id)
     game.profile.clock_offset_days = (game.profile.clock_offset_days or 0.0) + body.days
     return game.state()
+
+
+# ----------------------------------------------------------------------------- ML laboratory
+
+
+def _experiment_payload(row: MLExperiment) -> dict:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "challenge_id": row.challenge_id,
+        "parameters": row.parameters or {},
+        "metrics": row.metrics or {},
+        "seed": row.seed,
+        "tags": row.tags or [],
+        "baseline_name": row.baseline_name,
+        "baseline_metric": row.baseline_metric,
+        "validation": row.validation,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+def _model_card_payload(row: MLModelCard) -> dict:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "challenge_id": row.challenge_id,
+        "intended_use": row.intended_use,
+        "limitations": row.limitations,
+        "validation": row.validation,
+        "baseline": row.baseline,
+        "metrics": row.metrics or {},
+        "seed": row.seed,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+@router.get("/profiles/{profile_id}/ml/experiments")
+def list_ml_experiments(profile_id: int, session: Session = Depends(get_session)) -> list[dict]:
+    _profile(session, profile_id)
+    rows = session.scalars(
+        select(MLExperiment).where(MLExperiment.profile_id == profile_id).order_by(MLExperiment.created_at.desc(), MLExperiment.id.desc())
+    ).all()
+    return [_experiment_payload(row) for row in rows]
+
+
+@router.post("/profiles/{profile_id}/ml/experiments")
+def record_ml_experiment(profile_id: int, body: MLExperimentBody, session: Session = Depends(get_session)) -> dict:
+    _profile(session, profile_id)
+    row = MLExperiment(
+        profile_id=profile_id,
+        name=body.name.strip(),
+        challenge_id=body.challenge_id,
+        parameters=body.parameters,
+        metrics=body.metrics,
+        seed=body.seed,
+        tags=body.tags,
+        baseline_name=body.baseline_name,
+        baseline_metric=body.baseline_metric,
+        validation=body.validation,
+    )
+    session.add(row)
+    session.flush()
+    return _experiment_payload(row)
+
+
+@router.delete("/profiles/{profile_id}/ml/experiments/{experiment_id}")
+def delete_ml_experiment(profile_id: int, experiment_id: int, session: Session = Depends(get_session)) -> dict:
+    row = session.get(MLExperiment, experiment_id)
+    if row is None or row.profile_id != profile_id:
+        raise HTTPException(404, "No such experiment.")
+    session.delete(row)
+    return {"deleted": experiment_id}
+
+
+@router.get("/profiles/{profile_id}/ml/model-cards")
+def list_ml_model_cards(profile_id: int, session: Session = Depends(get_session)) -> list[dict]:
+    _profile(session, profile_id)
+    rows = session.scalars(
+        select(MLModelCard).where(MLModelCard.profile_id == profile_id).order_by(MLModelCard.created_at.desc(), MLModelCard.id.desc())
+    ).all()
+    return [_model_card_payload(row) for row in rows]
+
+
+@router.post("/profiles/{profile_id}/ml/model-cards")
+def record_ml_model_card(profile_id: int, body: MLModelCardBody, session: Session = Depends(get_session)) -> dict:
+    _profile(session, profile_id)
+    row = MLModelCard(
+        profile_id=profile_id,
+        name=body.name.strip(),
+        challenge_id=body.challenge_id,
+        intended_use=body.intended_use.strip(),
+        limitations=body.limitations.strip(),
+        validation=body.validation.strip(),
+        baseline=body.baseline.strip(),
+        metrics=body.metrics,
+        seed=body.seed,
+    )
+    session.add(row)
+    session.flush()
+    return _model_card_payload(row)
+
+
+@router.delete("/profiles/{profile_id}/ml/model-cards/{card_id}")
+def delete_ml_model_card(profile_id: int, card_id: int, session: Session = Depends(get_session)) -> dict:
+    row = session.get(MLModelCard, card_id)
+    if row is None or row.profile_id != profile_id:
+        raise HTTPException(404, "No such model card.")
+    session.delete(row)
+    return {"deleted": card_id}
 
 
 # ----------------------------------------------------------------------------- lessons
@@ -389,6 +525,49 @@ def run_challenge(profile_id: int, challenge_id: str, body: CodeBody, session: S
         raise HTTPException(422, str(exc)) from exc
     result = get_executor().run(job)
     return {"execution": assessment.execution_payload(result, body.code)}
+
+
+@router.post("/profiles/{profile_id}/challenges/{challenge_id}/jobs/run")
+def start_challenge_job(profile_id: int, challenge_id: str, body: CodeBody, session: Session = Depends(get_session)) -> dict:
+    """Start a tracked Run job that can be polled and cancelled."""
+    game, store = _game(session, profile_id)
+    challenge = _challenge(store, challenge_id)
+    _require_open(game, store, challenge)
+    row = game.challenge_row(challenge_id)
+    row.runs = (row.runs or 0) + 1
+    row.draft = body.code
+
+    def execute(cancel_event):
+        try:
+            job = assessment.job_for(store, challenge, body.code, with_checks=False, environment=body.environment)
+        except ValueError as exc:
+            raise exc
+        job.cancel_event = cancel_event
+        return get_executor().run(job)
+
+    try:
+        job = ML_JOB_REGISTRY.start(profile_id, f"run:{challenge_id}", execute)
+    except RuntimeError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    return ML_JOB_REGISTRY.payload(job)
+
+
+@router.get("/profiles/{profile_id}/ml/jobs/{job_id}")
+def get_ml_job(profile_id: int, job_id: str) -> dict:
+    try:
+        job = ML_JOB_REGISTRY.get(job_id, profile_id)
+    except KeyError:
+        raise HTTPException(404, "No such ML job.")
+    return ML_JOB_REGISTRY.payload(job)
+
+
+@router.delete("/profiles/{profile_id}/ml/jobs/{job_id}")
+def cancel_ml_job(profile_id: int, job_id: str) -> dict:
+    try:
+        job = ML_JOB_REGISTRY.cancel(job_id, profile_id)
+    except KeyError:
+        raise HTTPException(404, "No such ML job.")
+    return ML_JOB_REGISTRY.payload(job)
 
 
 @router.put("/profiles/{profile_id}/challenges/{challenge_id}/draft")

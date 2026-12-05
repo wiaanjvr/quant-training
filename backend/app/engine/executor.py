@@ -68,6 +68,7 @@ class Job:
     setup_sql: str | None = None  # SQL run against the database before the player's script
     allow_processes: bool = False  # multiprocessing lessons: permit fork inside the sandbox
     market_environment: str | None = None  # ungraded run with alternative market files
+    cancel_event: Any | None = None  # external cancellation event used by long-job runs
 
 
 @dataclass
@@ -205,7 +206,8 @@ class SubprocessExecutor:
                         str(self.python),
                         "-I",
                         "-c",
-                        "import numpy, pandas, scipy.optimize, scipy.stats, matplotlib.pyplot, cvxpy",
+                        "import numpy, pandas, scipy.optimize, scipy.stats, matplotlib.pyplot, cvxpy, "
+                        "sklearn, statsmodels, xgboost, lightgbm, catboost, torch",
                     ],
                     env=self._env(self.mpl_cache),
                     capture_output=True,
@@ -298,11 +300,24 @@ class SubprocessExecutor:
         )
         watchdog.start()
         try:
-            raw_out, raw_err = process.communicate(timeout=job.limits.wall_s)
-        except subprocess.TimeoutExpired:
-            killed_for.append("timeout")
-            self._kill(process)
-            raw_out, raw_err = process.communicate()
+            deadline = time.monotonic() + job.limits.wall_s
+            while True:
+                if job.cancel_event is not None and job.cancel_event.is_set():
+                    killed_for.append("cancelled")
+                    self._kill(process)
+                    raw_out, raw_err = process.communicate()
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    killed_for.append("timeout")
+                    self._kill(process)
+                    raw_out, raw_err = process.communicate()
+                    break
+                try:
+                    raw_out, raw_err = process.communicate(timeout=min(0.1, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
         finally:
             stop.set()
         elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
@@ -331,7 +346,13 @@ class SubprocessExecutor:
                     sandbox=sandbox,
                 )
 
-        if "memory" in killed_for:
+        if "cancelled" in killed_for:
+            status = "cancelled"
+            error = {
+                "type": "JobCancelled",
+                "message": "This run was cancelled by the player.",
+            }
+        elif "memory" in killed_for:
             status = "memory"
             error = {
                 "type": "MemoryLimitExceeded",
@@ -399,13 +420,149 @@ class SubprocessExecutor:
                 return
 
 
-_default: SubprocessExecutor | None = None
+_default: SubprocessExecutor | DockerExecutor | None = None
 _default_lock = threading.Lock()
 
 
-def get_executor() -> SubprocessExecutor:
+class DockerExecutor:
+    """Container-based executor for M5-sized ML workloads when Docker is available."""
+
+    def __init__(self, image: str = "quantum-m5-sandbox:latest", work_root: Path = config.WORKSPACE_ROOT):
+        self.image = image
+        self.work_root = Path(os.path.realpath(work_root))
+        self.work_root.mkdir(parents=True, exist_ok=True)
+        if shutil.which("docker") is None:
+            raise RuntimeError("Docker is not installed.")
+        probe = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"],
+            capture_output=True,
+            timeout=10,
+        )
+        if probe.returncode != 0:
+            raise RuntimeError("The Docker daemon is unavailable.")
+        self.seatbelt = False
+
+    def warm(self) -> None:
+        return
+
+    def run(self, job: Job) -> ExecutionResult:
+        workspace = self.work_root / uuid.uuid4().hex
+        workspace.mkdir(parents=True)
+        container = f"quantum-m5-{uuid.uuid4().hex}"
+        try:
+            for name, source in job.files.items():
+                target = workspace / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
+            job_path = workspace / ".job.json"
+            result_path = workspace / ".result.json"
+            job_path.write_text(
+                json.dumps({
+                    "code": job.code,
+                    "checks": job.checks,
+                    "only": job.only,
+                    "limits": job.limits.to_job(),
+                    "inspect": job.inspect,
+                    "check_after_error": job.check_after_error,
+                    "language": job.language,
+                    "database": job.database,
+                    "setup_sql": job.setup_sql,
+                    "allow_processes": job.allow_processes,
+                    "market_environment": job.market_environment,
+                    "write_roots": ["/workspace"],
+                }),
+                encoding="utf-8",
+            )
+            command = [
+                "docker", "run", "--rm", "--name", container,
+                "--network", "none",
+                "--memory", f"{job.limits.memory_mb}m",
+                "--cpus", "1",
+                "--pids-limit", "128",
+                "-v", f"{workspace}:/workspace",
+                "-w", "/workspace",
+                self.image,
+                "python3.12", "-I", "-B", "-u",
+                "/opt/quantum/runner.py",
+                "/workspace/.job.json",
+                "/workspace/.result.json",
+            ]
+            started = time.perf_counter()
+            process = subprocess.Popen(
+                command,
+                cwd=str(workspace),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+            killed_for: list[str] = []
+            deadline = time.monotonic() + job.limits.wall_s
+            while True:
+                if job.cancel_event is not None and job.cancel_event.is_set():
+                    killed_for.append("cancelled")
+                    subprocess.run(["docker", "stop", container], capture_output=True, timeout=10)
+                    process.kill()
+                    raw_out, raw_err = process.communicate()
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    killed_for.append("timeout")
+                    subprocess.run(["docker", "stop", container], capture_output=True, timeout=10)
+                    process.kill()
+                    raw_out, raw_err = process.communicate()
+                    break
+                try:
+                    raw_out, raw_err = process.communicate(timeout=min(0.1, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
+            if result_path.exists() and not killed_for:
+                data = json.loads(result_path.read_text(encoding="utf-8"))
+                return ExecutionResult(
+                    status=data["status"],
+                    stdout=data.get("stdout", ""),
+                    stderr=data.get("stderr", ""),
+                    stdout_truncated=data.get("stdout_truncated", False),
+                    error=data.get("error"),
+                    variables=data.get("variables", []),
+                    figures=data.get("figures", []),
+                    plotly=data.get("plotly", []),
+                    documents=data.get("documents", []),
+                    checks=data.get("checks"),
+                    checks_error=data.get("checks_error"),
+                    duration_ms=data.get("duration_ms", elapsed_ms),
+                    sandbox="docker",
+                )
+            if "cancelled" in killed_for:
+                status = "cancelled"
+                message = "This run was cancelled by the player."
+            else:
+                status = "timeout"
+                message = f"Your code was stopped after {job.limits.wall_s:g} seconds."
+            return ExecutionResult(
+                status=status,
+                stdout=(raw_out or b"").decode("utf-8", "replace"),
+                stderr=(raw_err or b"").decode("utf-8", "replace"),
+                error={"type": "JobCancelled" if status == "cancelled" else "TimeLimitExceeded",
+                       "message": message, "line": None, "offset": None, "text": "",
+                       "function": None, "traceback": "", "phase": "runtime"},
+                duration_ms=elapsed_ms,
+                sandbox="docker",
+            )
+        finally:
+            subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=10)
+            shutil.rmtree(workspace, ignore_errors=True)
+
+
+def get_executor() -> SubprocessExecutor | DockerExecutor:
     global _default
     with _default_lock:
         if _default is None:
-            _default = SubprocessExecutor()
+            mode = os.environ.get("QUANTUM_EXECUTOR", "subprocess").lower()
+            if mode == "docker":
+                _default = DockerExecutor()
+            else:
+                _default = SubprocessExecutor()
         return _default

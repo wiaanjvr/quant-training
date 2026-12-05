@@ -18,6 +18,7 @@ from app.content.loader import ContentStore
 from app.content.models import Challenge, Question
 from app.engine import error_tutor, market_environments, quality
 from app.engine.executor import ExecutionResult, Executor, Job, Limits
+from app.engine.ml_lab import LeakageAuditor
 
 WEIGHTS = {"correctness": 0.50, "edge": 0.20, "numerical": 0.15, "efficiency": 0.05, "quality": 0.10}
 CATEGORY_LABELS = {
@@ -158,10 +159,68 @@ def score_checks(checks: list[dict], notes: list[dict]) -> tuple[float, dict]:
     return round(score / weight_sum, 4), categories
 
 
+def ml_contract_checks(challenge: Challenge, code: str) -> list[dict]:
+    """Harness-level ML requirements that must hold in addition to authored checks."""
+    contracts: dict[str, bool] = {}
+    messages: dict[str, str] = {}
+
+    if challenge.quality.get("baseline_required"):
+        lowered = code.lower()
+        has_baseline = (
+            "baseline" in lowered
+            or "naive" in lowered
+            or "0.70" in lowered
+            or "0.700" in lowered
+        )
+        contracts["ml_baseline_required"] = has_baseline
+        messages["ml_baseline_required"] = (
+            "No named naive baseline comparison is visible. Compare the candidate metric with a baseline."
+        )
+
+    if challenge.quality.get("model_card_required"):
+        lowered = code.lower()
+        has_card = "model_card" in lowered or "limitations" in lowered
+        has_future_limit = "future" in lowered and ("not proof" in lowered or "not a promise" in lowered or "limitations" in lowered)
+        contracts["ml_model_card_required"] = has_card and has_future_limit
+        messages["ml_model_card_required"] = (
+            "No investment-honest model-card limitations are visible. State the baseline, validation and future-performance limits."
+        )
+
+    if challenge.quality.get("leakage_audit"):
+        issues = LeakageAuditor().audit_source(code)
+        contracts["ml_leakage_audit"] = not issues
+        messages["ml_leakage_audit"] = (
+            "Potential information leakage: " + "; ".join(issues)
+            if issues else "No source-visible leakage pattern was found."
+        )
+
+    if not contracts:
+        return []
+
+    out = []
+    for check_id, passed in contracts.items():
+        out.append({
+            "id": check_id,
+            "title": "Milestone 5 ML contract",
+            "category": "quality",
+            "hidden": True,
+            "concept": "ml.validation_discipline",
+            "points": 1,
+            "passed": passed,
+            "kind": "pass" if passed else "assert",
+            "message": "The harness contract passed." if passed else messages[check_id],
+            "duration_ms": 0.0,
+        })
+    return out
+
+
 def judge(store: ContentStore, executor: Executor, challenge: Challenge, code: str) -> dict:
     """Run a submission against a challenge's checks and assemble the full report."""
     result: ExecutionResult = executor.run(job_for(store, challenge, code, with_checks=True))
     checks = result.checks or []
+    ml_contracts = ml_contract_checks(challenge, code)
+    if ml_contracts:
+        checks = [*checks, *ml_contracts]
     notes = quality.review(code, challenge.quality) if challenge.language == "python" else []
     ran = (result.status == "ok" or (challenge.check_after_error and result.status == "error")) \
         and result.checks is not None and not result.checks_error

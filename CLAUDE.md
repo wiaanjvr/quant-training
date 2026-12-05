@@ -32,13 +32,13 @@ cd frontend && npm run build   # type-check and build; FastAPI serves frontend/d
 
 ## Status
 
-Milestones 1 to 3 are built. 130 lessons are authored and playable: A1 (10), A2 (13), A3 (15), A4.1 to A4.3,
-A5 (14), B1 to B3 (10 each), B4 (12), C1 (10), C2 (11), C3 (10), and the capstones CAP01 and CAP02 (under
-`content/lessons/CAP/`). That is 392 graded challenges and 173 review drills, on frozen datasets under
-`content/datasets/v1/` (`market`, `finance`, `screening`, `firm.db`), whose hashes are pinned by
-`tests/test_datasets.py`. Stage 1 can be completed and signed off, and Junior Analyst promotion is reachable.
-The rest of the curriculum map (406 lessons) renders on the skill tree as planned. Next is Milestone 4 (B5,
-C4 to C8; the market environment selector, backtest harness): see `docs/09-roadmap.md`.
+Milestones 1 to 5 are built. 290 lessons are authored and playable, including D1-D9 and the Milestones 4 and 5
+projects and capstones; that is 1,345 graded challenges and drills. Frozen datasets under
+`content/datasets/v1/` (`market`, `finance`, `screening`, `firm.db`, `research`) retain pinned hashes.
+Stage 1 can be completed and signed off, and Junior Analyst promotion is reachable. The sandbox includes the
+Milestone 5 ML stack: scikit-learn, statsmodels, XGBoost, LightGBM, CatBoost and PyTorch. The remaining
+curriculum map (406 planned lessons) renders on the skill tree. Next is Milestone 6 (AI engineering):
+see `docs/09-roadmap.md`.
 
 ## Working notes
 

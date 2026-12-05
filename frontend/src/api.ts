@@ -100,6 +100,39 @@ export interface ChallengeData {
   understanding: Question[]; understanding_pending: boolean
   solution: string | null; passed_code: string | null; debrief: string
 }
+export interface MLExperiment {
+  id: number
+  name: string
+  challenge_id: string | null
+  parameters: Record<string, unknown>
+  metrics: Record<string, number>
+  seed: number | null
+  tags: string[]
+  baseline_name: string | null
+  baseline_metric: number | null
+  validation: string | null
+  created_at: string
+}
+export interface MLModelCard {
+  id: number
+  name: string
+  challenge_id: string | null
+  intended_use: string
+  limitations: string
+  validation: string
+  baseline: string
+  metrics: Record<string, number>
+  seed: number | null
+  created_at: string
+}
+export interface MLJob {
+  id: string
+  kind: string
+  status: 'queued' | 'running' | 'completed' | 'cancelled' | 'error'
+  progress: number
+  error: string | null
+  result?: Execution
+}
 export interface StageInfo { id: string; kind: 'understand' | 'explore' | 'challenge'; label: string; challenge_id: string | null; done: boolean; unlocked: boolean }
 export interface LessonData {
   id: string; module_id: string; module_name: string; track: string; kind: string; title: string; npc: string; location: string
@@ -125,7 +158,7 @@ export interface VariableInfo {
   preview?: { columns: string[]; index: string[]; rows: unknown[][]; dtypes: string[]; total_rows: number }
 }
 export interface Execution {
-  status: 'ok' | 'error' | 'timeout' | 'memory' | 'crashed'
+  status: 'ok' | 'error' | 'timeout' | 'memory' | 'crashed' | 'cancelled'
   stdout: string; stderr: string; stdout_truncated: boolean
   error: ErrorInfo | null; explanation: Explanation | null
   variables: VariableInfo[]; figures: string[]; plotly?: PlotlyFigureJson[]; documents?: { name: string; text: string; truncated: boolean }[]; duration_ms: number; sandbox: string
@@ -231,4 +264,20 @@ export const api = {
   attempts: (id: number, challengeId: string) =>
     request<{ id: number; created_at: string; passed: boolean; score: number; status: string; error_type: string | null; code: string }[]>(
       'GET', `${p(id)}/challenges/${challengeId}/attempts`),
+  mlExperiments: (id: number) => request<MLExperiment[]>('GET', `${p(id)}/ml/experiments`),
+  recordMLExperiment: (id: number, body: Omit<MLExperiment, 'id' | 'created_at'>) =>
+    request<MLExperiment>('POST', `${p(id)}/ml/experiments`, body),
+  deleteMLExperiment: (id: number, experimentId: number) =>
+    request<{ deleted: number }>('DELETE', `${p(id)}/ml/experiments/${experimentId}`),
+  mlModelCards: (id: number) => request<MLModelCard[]>('GET', `${p(id)}/ml/model-cards`),
+  recordMLModelCard: (id: number, body: Omit<MLModelCard, 'id' | 'created_at'>) =>
+    request<MLModelCard>('POST', `${p(id)}/ml/model-cards`, body),
+  deleteMLModelCard: (id: number, cardId: number) =>
+    request<{ deleted: number }>('DELETE', `${p(id)}/ml/model-cards/${cardId}`),
+  startMLJob: (id: number, challengeId: string, code: string, environment?: string) =>
+    request<MLJob>('POST', `${p(id)}/challenges/${challengeId}/jobs/run`, { code, environment }),
+  mlJob: (id: number, jobId: string) =>
+    request<MLJob>('GET', `${p(id)}/ml/jobs/${jobId}`),
+  cancelMLJob: (id: number, jobId: string) =>
+    request<MLJob>('DELETE', `${p(id)}/ml/jobs/${jobId}`),
 }

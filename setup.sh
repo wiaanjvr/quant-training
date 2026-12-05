@@ -11,9 +11,17 @@ echo "== Backend environment"
 
 echo "== Sandbox interpreter (the libraries player code may import)"
 [ -d backend/sandbox/.venv ] || uv venv backend/sandbox/.venv --python 3.12
+if [[ "$(uname -s)" == "Darwin" ]] && command -v brew >/dev/null && [[ -x backend/sandbox/.venv/bin/python ]]; then
+    backend/sandbox/.venv/bin/python -c "import xgboost" >/dev/null 2>&1 || brew install libomp >/dev/null 2>&1 || true
+fi
 uv pip install --python backend/sandbox/.venv/bin/python -r backend/sandbox/requirements.txt
 # Player code runs with -B (no bytecode writes), so compile the libraries once now.
 backend/sandbox/.venv/bin/python -m compileall -q backend/sandbox/.venv/lib >/dev/null 2>&1 || true
+
+if command -v docker >/dev/null && docker info >/dev/null 2>&1; then
+    echo "== M5 Docker sandbox (optional)"
+    docker build -q -t quantum-m5-sandbox:latest backend/sandbox >/dev/null
+fi
 
 echo "== Client"
 (cd frontend && npm install)

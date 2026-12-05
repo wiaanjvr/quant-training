@@ -53,6 +53,28 @@ def test_dataframes_and_figures_are_captured(executor):
     assert len(result.figures) == 1 and len(result.figures[0]) > 1000
 
 
+def test_milestone_5_ml_libraries_are_available(executor):
+    code = (
+        "import sklearn\n"
+        "import statsmodels\n"
+        "import xgboost\n"
+        "import lightgbm\n"
+        "import catboost\n"
+        "import torch\n"
+        "print(sklearn.__version__, statsmodels.__version__, torch.__version__)\n"
+    )
+    result = executor.run(Job(code=code))
+    assert result.status == "ok", result.error
+
+
+def test_m5_docker_executor_manifest_exists():
+    from app.engine.executor import DockerExecutor
+
+    dockerfile = Path(__file__).resolve().parent.parent / "sandbox" / "Dockerfile"
+    assert dockerfile.exists()
+    assert DockerExecutor.__name__ == "DockerExecutor"
+
+
 def test_network_is_blocked(executor):
     result = executor.run(Job(code="import socket\nsocket.create_connection(('1.1.1.1', 80), timeout=2)\n"))
     assert result.status == "error" and result.error["type"] == "PermissionError"
@@ -123,6 +145,22 @@ def test_subprocesses_are_blocked(executor):
     result = executor.run(Job(code="import os\nos.system('echo escaped')\n"))
     assert result.status == "error" and result.error["type"] == "PermissionError"
     assert "escaped" not in result.stdout
+
+
+def test_a_run_can_be_cancelled_from_an_external_event(executor):
+    import threading
+
+    cancel_event = threading.Event()
+
+    def cancel():
+        cancel_event.set()
+
+    timer = threading.Timer(0.05, cancel)
+    timer.start()
+    result = executor.run(Job(code="while True:\n    pass\n", cancel_event=cancel_event))
+    timer.join()
+    assert result.status == "cancelled"
+    assert result.error["type"] == "JobCancelled"
 
 
 def test_infinite_loop_is_stopped_with_location(executor):

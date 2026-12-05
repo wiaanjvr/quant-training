@@ -23,21 +23,22 @@ Requirements: macOS or Linux, [uv](https://docs.astral.sh/uv/), Node.js 20 or la
 Then open http://localhost:5173. `QUANTUM_DEBUG=1 ./dev.sh` adds developer tools to the pause menu
 (advance the clock to exercise spaced repetition).
 
-## What is playable now (Milestones 1 to 3)
+## What is playable now (Milestones 1 to 5)
 
 - The office: walk the floor, talk to Dev, Tobias and Eleanor, collect tickets, and watch the firm grow as
   you build: 130 capabilities, from a second monitor to the Quant Lab's second desk. The Data Engineering
   room opens with the SQL module and the Financial Markets Room with Financial Markets.
 - A workstation with a Monaco editor running real, sandboxed Python 3.12 and SQLite. Installed libraries:
-  NumPy, pandas, SciPy, matplotlib, seaborn, Plotly, Polars, PyArrow, Pydantic and pytest. It has a variable
+  NumPy, pandas, SciPy, matplotlib, seaborn, Plotly, Polars, PyArrow, Pydantic, pytest, cvxpy,
+  scikit-learn, statsmodels, XGBoost, LightGBM, CatBoost and PyTorch. It has a variable
   inspector, DataFrame previews, a SQL result grid, both static and interactive charts, and nine interactive
   demonstrations (compounding to the Central Limit Theorem, matrices acting on the plane, gradient descent and
   discount-rate sensitivity).
-- 130 lessons: all of Python Foundations (A1), Intermediate and Advanced Python (A2), Python for Data Science
+- 290 lessons: all of Python Foundations (A1), Intermediate and Advanced Python (A2), Python for Data Science
   (A3), SQL and Data Engineering (A5), Linear Algebra (B1), Calculus and Optimisation (B2), Probability (B3),
   Statistics (B4), Financial Markets (C1), Financial Statements (C2) and Valuation (C3), the first three
-  Software Engineering lessons (A4.1 to A4.3), and the capstones CAP01 (equity screening engine) and CAP02
-  (fundamental company analysis system). That is 392 graded challenges and 173 spaced-repetition drills.
+  Software Engineering lessons (A4.1 to A4.3), Quantitative Finance (B5 and C4-C8), and Machine Learning
+  (D1-D9), with CAP01-CAP07 as playable capstones and projects. That is 1,345 graded challenges and drills.
 - Stage 1 can be completed: Eleanor signs it off in the Boardroom, and the two capstones make the promotion to
   Junior Analyst reachable.
 - The stock screener is built four times: in plain Python (A1.B1), in pandas (A3.P1), in SQL (A5.B1) and as

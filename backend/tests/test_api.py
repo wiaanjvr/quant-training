@@ -35,6 +35,39 @@ def test_health_and_curriculum(client):
     assert "A1.1" in curriculum["lessons"]
 
 
+def test_ml_experiment_and_model_card_persistence(client, pid):
+    experiment = client.post(url(pid, "/ml/experiments"), json={
+        "name": "ridge_2026",
+        "challenge_id": "D2.4.implement",
+        "parameters": {"alpha": 0.5},
+        "metrics": {"brier": 0.12},
+        "seed": 2026,
+        "tags": ["time_aware"],
+        "baseline_name": "majority",
+        "baseline_metric": 0.18,
+        "validation": "rolling time split",
+    })
+    assert experiment.status_code == 200
+    run = experiment.json()
+    assert run["seed"] == 2026 and run["metrics"]["brier"] == 0.12
+    assert len(client.get(url(pid, "/ml/experiments")).json()) >= 1
+
+    card = client.post(url(pid, "/ml/model-cards"), json={
+        "name": "Dividend cut watch",
+        "challenge_id": "D2.B1.part1",
+        "intended_use": "Research support",
+        "limitations": "Historical performance is not proof of future performance.",
+        "validation": "Time-ordered held-out period",
+        "baseline": "Payout-cover rule",
+        "metrics": {"brier": 0.12},
+        "seed": 2026,
+    })
+    assert card.status_code == 200
+    assert len(client.get(url(pid, "/ml/model-cards")).json()) >= 1
+    assert client.delete(url(pid, f"/ml/experiments/{run['id']}")).status_code == 200
+    assert client.delete(url(pid, f"/ml/model-cards/{card.json()['id']}")).status_code == 200
+
+
 def test_market_environment_choices_are_only_offered_for_replayable_challenges():
     from app.engine import assessment, market_environments
 
@@ -239,6 +272,28 @@ def test_fast_track_needs_a_clean_first_pass_and_never_skips_master(client):
 
     assert play("A1.2", fast=False).status_code == 409  # a wrong first answer closes the fast track
     client.delete(f"/api/profiles/{pid2}")
+
+
+def test_ml_style_run_job_can_report_progress_and_cancel(client):
+    job_pid = client.post("/api/profiles", json={"name": "ML Job Analyst"}).json()["profile"]["id"]
+    client.post(url(job_pid, "/lessons/A1.1/accept"))
+    for question in LESSON.questions:
+        client.post(
+            url(job_pid, "/lessons/A1.1/answer"),
+            json={"question_id": question.id, "answer": question.answer},
+        )
+    client.post(url(job_pid, "/lessons/A1.1/explore/skip"))
+    started = client.post(
+        url(job_pid, "/challenges/A1.1.implement/jobs/run"),
+        json={"code": "while True:\n    pass\n"},
+    )
+    assert started.status_code == 200
+    job = started.json()
+    assert job["status"] in ("running", "cancelled")
+    cancelled = client.delete(url(job_pid, f"/ml/jobs/{job['id']}"))
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    client.delete(f"/api/profiles/{job_pid}")
 
 
 def test_sql_errors_are_explained_as_concepts():

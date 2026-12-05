@@ -680,6 +680,78 @@ class Submission:
         node = self.function_node(name)
         return bool(node and ast.get_docstring(node))
 
+    # ---- ML validation -------------------------------------------------------
+    def expect_baseline(
+        self,
+        candidate: Any,
+        baseline: Any,
+        *,
+        higher_is_better: bool = True,
+        tolerance: float = 1e-12,
+        what: str = "the model",
+    ) -> bool:
+        """A model must be compared with a named, numerical naive baseline."""
+        if not _is_number(candidate) or not _is_number(baseline):
+            raise CheckFailed(
+                f"`{what}` and its baseline must be numbers, but they are "
+                f"{short(candidate)} and {short(baseline)}."
+            )
+        candidate, baseline = float(candidate), float(baseline)
+        difference = candidate - baseline
+        beats = difference > tolerance if higher_is_better else difference < -tolerance
+        if not beats:
+            direction = "higher" if higher_is_better else "lower"
+            raise CheckFailed(
+                f"`{what}` scored {candidate:.6g}, while the naive baseline scored {baseline:.6g}. "
+                f"The brief requires evidence that the model is directionally better ({direction}), "
+                "not merely a result printed beside a score."
+            )
+        return True
+
+    def expect_ordered_split(
+        self,
+        train_end: Any,
+        test_start: Any,
+        *,
+        allow_overlap: bool = False,
+    ) -> None:
+        """The test partition must start after training ends on a chronological split."""
+        try:
+            overlap = test_start <= train_end
+        except TypeError as exc:
+            raise CheckFailed(
+                "The train and test boundaries must be comparable dates or ordered values."
+            ) from exc
+        if overlap and not allow_overlap:
+            raise CheckFailed(
+                "The test partition overlaps or precedes the training partition. "
+                "Validation for ordered data must use a later, unseen period."
+            )
+
+    def expect_leakage_free(
+        self,
+        *,
+        target_columns: list[str] | tuple[str, ...] = (),
+        feature_columns: list[str] | tuple[str, ...] = (),
+        source_markers: tuple[str, ...] = ("train_test_split", "Pipeline"),
+    ) -> None:
+        """Reject obvious target leakage and temporal/preprocessing mistakes visible in source."""
+        leaked = sorted(set(feature_columns) & set(target_columns))
+        if leaked:
+            raise CheckFailed(
+                "Target-derived columns are present in the feature set: " + ", ".join(leaked)
+            )
+        if "train_test_split" in source_markers and "train_test_split" not in self.source:
+            raise CheckFailed(
+                "The submission does not call `train_test_split`; use an explicit time-ordered split "
+                "for financial data."
+            )
+        if "Pipeline" in source_markers and "Pipeline" not in self.source:
+            raise CheckFailed(
+                "The preprocessing step is not shown inside a scikit-learn Pipeline, so fitted "
+                "transformations could leak information across the validation fold."
+            )
+
     # ---- randomness -------------------------------------------------------------------
     # The house convention: a function that draws random numbers takes ``rng``, a numpy Generator made by
     # ``np.random.default_rng(seed)``, and draws only from it. Results are then reproducible and testable.
@@ -853,6 +925,43 @@ class Submission:
                 raise CheckFailed(f"The '{candidates[0][1]}' section of `{path}` is too short to say anything (under {min_words} words).")
         self._report_text = text
         return found
+
+    def model_card(
+        self,
+        path: str = "model_card.md",
+        *,
+        variable: str = "MODEL_CARD",
+        required: tuple[str, ...] = (
+            "Intended use",
+            "Limitations",
+            "Validation",
+            "Baseline",
+            "Metrics",
+            "Reproducibility",
+        ),
+    ) -> dict[str, str]:
+        """The structured or Markdown deliverable for an evaluated model."""
+        card: dict[str, str] = {}
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            card = {"markdown": text}
+        if self.has(variable):
+            found = self.var(variable)
+            if isinstance(found, dict):
+                card.update({str(key): str(value) for key, value in found.items()})
+        if not card:
+            raise CheckFailed(
+                f"There is no `{variable}` dict or `{path}` file. The brief asks for a model card."
+            )
+        text = card.get("markdown", " ".join(card.values()))
+        missing = [heading for heading in required if heading.lower() not in text.lower()]
+        if missing:
+            raise CheckFailed(
+                f"The model card does not state {', '.join(missing)}. "
+                "A model cannot be maintained honestly without those fields."
+            )
+        return card
 
     def expect_figures_reported(self, figures: dict[str, float], path: str = "report.md", rel: float = 0.0) -> None:
         """Each figure (label -> value from the player's own computation or the reference) is written in the

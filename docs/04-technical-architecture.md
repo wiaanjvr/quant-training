@@ -2,7 +2,8 @@
 
 **Read with:** [Database schema](05-database-schema.md) · [Python execution](07-python-execution.md) · [Content authoring](content-authoring.md)
 
-This document describes the system as built (Milestones 1 to 3) and the seams left for what follows.
+This document describes the system as built (Milestones 1 to 5) and the seams left for AI engineering,
+cloud infrastructure and advanced capstones.
 
 ## 1. Principles
 

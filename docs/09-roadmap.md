@@ -146,6 +146,16 @@ rubric grading of section 7.
 | **Verification** | Standing checks; leakage auditors tested against deliberately leaky reference submissions that must fail; reproducibility under fixed seeds. |
 | **Main risk** | Scores presented as success. Mitigation: canon forbids presenting historical predictive performance as proof of profitability; D9 lessons are assessed on evaluation design, not on the score. |
 
+**Status (December 2026): complete.** D1-D9 are authored and playable, with 83 lessons, the stock-classification,
+anomaly-detection, volatility and regime-building projects, and CAP06/CAP07 as independent projects. The
+sandbox ships scikit-learn, statsmodels, XGBoost, LightGBM, CatBoost and PyTorch on CPU. ML validation helpers
+cover ordered splits, in-fold preprocessing, fixed-seed experiments, named baselines and model cards. The
+experiment tracker and model-card registry persist with each save and are exposed in the ML lab UI. Runs can
+report progress and be cancelled through the API. The harness enforces baseline, leakage and model-card
+contracts for M5 challenges. A pinned ML panel dataset ships under `content/datasets/v1/ml/`. The Docker
+executor is available behind the executor protocol and can be selected with `QUANTUM_EXECUTOR=docker`;
+the subprocess executor remains the default on development machines.
+
 ### Milestone 6: AI engineering
 
 | | |

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type ChallengeData, type Execution, type Report } from '../api'
+import { api, type ChallengeData, type Execution, type MLExperiment, type MLJob, type MLModelCard, type Report } from '../api'
 import { castName, useGame } from '../store'
 import { CodeEditor } from './CodeEditor'
 import { Button, Kbd, Meter, Spinner, Tag } from './kit'
@@ -25,7 +25,7 @@ const CATEGORY_TONE: Record<string, string> = {
 }
 
 type LeftTab = 'brief' | 'hints' | 'reference' | 'history'
-type BottomTab = 'checks' | 'output' | 'variables' | 'plots' | 'report' | 'review' | 'interpret' | 'result'
+type BottomTab = 'checks' | 'output' | 'variables' | 'plots' | 'report' | 'review' | 'interpret' | 'result' | 'lab'
 
 interface Props {
   challenge: ChallengeData
@@ -54,6 +54,9 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
   const [confirmReveal, setConfirmReveal] = useState(false)
   const [environment, setEnvironment] = useState('baseline')
   const [history, setHistory] = useState<Awaited<ReturnType<typeof api.attempts>> | null>(null)
+  const [experiments, setExperiments] = useState<MLExperiment[]>([])
+  const [modelCards, setModelCards] = useState<MLModelCard[]>([])
+  const [mlJob, setMlJob] = useState<MLJob | null>(null)
   const codeRef = useRef(code)
   codeRef.current = code
 
@@ -66,6 +69,16 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
     return () => window.clearTimeout(timer)
   }, [code, saved, pid, challenge.id])
 
+  useEffect(() => {
+    if (challenge.type !== 'ml') return
+    Promise.all([api.mlExperiments(pid), api.mlModelCards(pid)])
+      .then(([runs, cards]) => {
+        setExperiments(runs)
+        setModelCards(cards)
+      })
+      .catch(() => undefined)
+  }, [pid, challenge.id, challenge.type])
+
   const edit = (next: string) => {
     setCode(next)
     setSaved(false)
@@ -76,7 +89,23 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
     setBusy('run')
     try {
       const selected = environment === 'baseline' ? undefined : environment
-      const { execution: result } = await api.run(pid, challenge.id, source ?? codeRef.current, selected)
+      let result: Execution
+      if (challenge.type === 'ml') {
+        let job = await api.startMLJob(pid, challenge.id, source ?? codeRef.current, selected)
+        setMlJob(job)
+        while (job.status === 'queued' || job.status === 'running') {
+          await new Promise((resolve) => window.setTimeout(resolve, 200))
+          job = await api.mlJob(pid, job.id)
+          setMlJob(job)
+        }
+        if (!job.result) {
+          throw new Error(job.error ?? 'The ML run ended without an execution result.')
+        }
+        result = job.result
+      } else {
+        const response = await api.run(pid, challenge.id, source ?? codeRef.current, selected)
+        result = response.execution
+      }
       setExecution(result)
       setSaved(true)
       const charts = result.figures.length + (result.plotly?.length ?? 0)
@@ -87,7 +116,56 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
     } finally {
       setBusy(null)
     }
-  }, [busy, pid, challenge.id, challenge.language, environment, fail])
+  }, [busy, pid, challenge.id, challenge.language, challenge.type, environment, fail])
+
+  const cancelRun = useCallback(async () => {
+    if (!mlJob || !['queued', 'running'].includes(mlJob.status)) return
+    try {
+      setMlJob(await api.cancelMLJob(pid, mlJob.id))
+    } catch (error) {
+      fail(error)
+    }
+  }, [pid, mlJob, fail])
+
+  const recordRun = useCallback(async () => {
+    if (!execution) return
+    try {
+      const run = await api.recordMLExperiment(pid, {
+        name: challenge.title,
+        challenge_id: challenge.id,
+        parameters: { seed: 2026 },
+        metrics: { duration_ms: execution.duration_ms },
+        seed: 2026,
+        tags: [challenge.stage, execution.status],
+        baseline_name: 'naive',
+        baseline_metric: null,
+        validation: 'Fixed-seed local run',
+      })
+      setExperiments((current) => [run, ...current])
+      toast('good', 'Experiment recorded', run.name)
+    } catch (error) {
+      fail(error)
+    }
+  }, [pid, execution, challenge, fail, toast])
+
+  const recordModelCard = useCallback(async () => {
+    try {
+      const card = await api.recordMLModelCard(pid, {
+        name: challenge.title,
+        challenge_id: challenge.id,
+        intended_use: 'Research support; not autonomous investment advice or execution',
+        limitations: 'A historical result is not proof of future performance. Costs, regime change and implementation error remain.',
+        validation: 'Time-aware holdout or rolling validation, with preprocessing fitted inside training folds',
+        baseline: 'Named naive baseline on the same held-out period',
+        metrics: {},
+        seed: 2026,
+      })
+      setModelCards((current) => [card, ...current])
+      toast('good', 'Model card recorded', card.name)
+    } catch (error) {
+      fail(error)
+    }
+  }, [pid, challenge, fail, toast])
 
   const submit = useCallback(async (source?: string) => {
     if (busy) return
@@ -373,6 +451,12 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
               ) : (
                 <Button size="sm" variant="quiet" onClick={() => setConfirmReset(true)}>Reset</Button>
               )}
+              {mlJob && ['queued', 'running'].includes(mlJob.status) && (
+                <Button size="sm" variant="danger" onClick={() => void cancelRun()}>Cancel</Button>
+              )}
+              {mlJob && (
+                <span className="font-mono text-[10.5px] text-paper-faint">{mlJob.status} {mlJob.progress}%</span>
+              )}
               <Button size="sm" onClick={() => void run()} disabled={busy !== null} title="Run your code as it stands">
                 {busy === 'run' ? <Spinner /> : null} Run <Kbd>⌘↵</Kbd>
               </Button>
@@ -400,6 +484,9 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
                     { id: 'plots' as const, label: 'Plots', badge: figures.length + plotly.length || undefined },
                     ...(documents.length > 0 ? [{ id: 'report' as const, label: 'Report', badge: documents.length }] : []),
                     { id: 'review' as const, label: 'Code review', badge: notes.length || undefined, tone: 'warn' as const },
+                    ...(challenge.type === 'ml'
+                      ? [{ id: 'lab' as const, label: 'ML lab', badge: experiments.length || undefined, tone: 'good' as const }]
+                      : []),
                   ]),
               ...(interpretationOpen ? [{ id: 'interpret' as const, label: 'Interpretation', badge: challenge.understanding_pending ? 'due' : '✓', tone: challenge.understanding_pending ? 'warn' as const : 'good' as const }] : []),
             ]}
@@ -471,6 +558,70 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
                 {!report && !challenge.passed && (
                   <p className="mt-3 text-[12.5px] text-paper-faint">Submit when you are ready. Hidden checks test cases the brief implies but does not list; if one fails you are told the kind of case, never the input.</p>
                 )}
+              </div>
+            )}
+            {bottom === 'lab' && challenge.type === 'ml' && (
+              <div className="flex flex-col gap-4 p-4">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-display text-[17px] text-paper">ML laboratory</h3>
+                    <p className="mt-1 text-[12.5px] text-paper-dim">Runs, baselines and model cards remain attached to this save.</p>
+                  </div>
+                  <Button size="sm" variant="primary" disabled={!execution} onClick={() => void recordRun()}>
+                    Record this run
+                  </Button>
+                  <Button size="sm" variant="quiet" onClick={() => void recordModelCard()}>
+                    Record model card
+                  </Button>
+                </div>
+                <section>
+                  <h4 className="label mb-2">Experiment runs</h4>
+                  {experiments.length === 0 ? (
+                    <p className="rounded-md border border-dashed border-ink-500 px-3 py-4 text-[12.5px] text-paper-faint">No experiment runs recorded.</p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {experiments.map((run) => (
+                        <div key={run.id} className="flex items-start gap-3 rounded-md border border-ink-600 bg-ink-800 px-3 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[13px] font-medium text-paper">{run.name}</div>
+                            <div className="mt-1 font-mono text-[10.5px] text-paper-dim">
+                              seed {run.seed ?? 'none'} · {Object.entries(run.metrics).map(([key, value]) => `${key}=${value}`).join(' · ') || 'no metrics'}
+                            </div>
+                          </div>
+                          <Button size="sm" variant="quiet" onClick={async () => {
+                            try {
+                              await api.deleteMLExperiment(pid, run.id)
+                              setExperiments((current) => current.filter((item) => item.id !== run.id))
+                            } catch (error) { fail(error) }
+                          }}>Delete</Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+                <section>
+                  <h4 className="label mb-2">Model cards</h4>
+                  {modelCards.length === 0 ? (
+                    <p className="rounded-md border border-dashed border-ink-500 px-3 py-4 text-[12.5px] text-paper-faint">No model cards recorded.</p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {modelCards.map((card) => (
+                        <div key={card.id} className="flex items-start gap-3 rounded-md border border-ink-600 bg-ink-800 px-3 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[13px] font-medium text-paper">{card.name}</div>
+                            <p className="mt-1 text-[12.5px] leading-relaxed text-paper-dim">{card.limitations}</p>
+                          </div>
+                          <Button size="sm" variant="quiet" onClick={async () => {
+                            try {
+                              await api.deleteMLModelCard(pid, card.id)
+                              setModelCards((current) => current.filter((item) => item.id !== card.id))
+                            } catch (error) { fail(error) }
+                          }}>Delete</Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
               </div>
             )}
             {bottom === 'output' && <OutputView execution={execution} />}
