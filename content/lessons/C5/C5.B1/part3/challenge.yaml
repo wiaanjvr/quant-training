@@ -1,0 +1,109 @@
+id: C5.B1.part3
+title: "Part 3: The committee"
+type: boss
+brief_mode: open
+npc: eleanor
+xp: 90
+datasets:
+  - v1/market/prices.csv
+  - v1/finance/yield_curves.csv
+concepts: [opt.pareto, opt.goal_based, opt.scalarisation]
+revisits: [opt.cost_aware_objective, opt.tax_aware, opt.input_sensitivity, port.estimation_error, calc.kkt, opt.mandate_constraints, opt.fractional_kelly, opt.sizing_rules, se.unit_tests]
+limits: {check_s: 35, run_s: 40, cpu_s: 140, wall_s: 180}
+brief: |
+  Eleanor will not receive one "optimal" number. The family needs alternatives, a stated choice and the assumptions
+  that make the alternatives different. The starter carries the target and transition reference from Parts 1 and 2.
+  Your design is yours.
+
+  **`pareto_paths(lots, prices, target, cov, universe, costs, mandate, horizons)`** returns a DataFrame indexed by
+  the numeric horizon in years, in sorted order, with columns `"tax"`, `"cost"`, `"turnover"`,
+  `"tracking_error"`, `"one_off"` and `"objective"`. Use one exact transition per horizon. The rows are alternatives;
+  no row receives marks for a better forecast return.
+
+  **`choose_path(paths, mandate, cost_weight=0.40)`** applies a hard `one_off_budget` first. For the remaining
+  paths, scalarise the two competing numbers:
+
+  $$
+  J(H)=w_c\,\frac{\text{tax}+\text{cost}}{\max(\text{tax}+\text{cost})}
+  +(1-w_c)\,\frac{\text{tracking error}}{\max(\text{tracking error})}.
+  $$
+
+  Return the horizon with the lowest score, breaking exact ties by the shorter horizon. If no path fits the budget,
+  raise `ValueError` beginning `"infeasible"`.
+
+  **`goal_metrics(weights, posterior, covariance, universe, mandate, risk_free=0.03303)`** returns a dict with
+  `"expected_return"`, `"income"`, `"volatility"` and `"goals_met"`. `expected_return` is the latest risk-free rate
+  plus the portfolio's posterior excess return. `goals_met` is true only if the family's income and growth floors
+  and its volatility ceiling hold.
+
+  For the Bellweather target and the horizons 1, 2, 3 and 5 years:
+
+  > produce `FINDINGS` with exactly `"selected_horizon"`, `"selected_tax"`, `"selected_cost"`,
+  > `"selected_turnover"`, `"selected_tracking_error"`, `"expected_return"`, `"income"`, `"volatility"`,
+  > `"goals_met"`, `"assumptions"` and `"limitations"`;
+  >
+  > write `report.md` with sections headed **Family goals**, **Target**, **Transition choices**, **Recommendation**,
+  > **Assumptions** and **Limitations**, each at least 30 words. State the selected horizon, tax, cost, tracking
+  > error, expected return, income and volatility from your computed values.
+
+  `assumptions`, `limitations` and the report's prose are checked only for presence and length. Your report must
+  say that posterior returns are not forecasts and that the volatility figure is not a maximum-drawdown limit.
+  The hidden checks use other horizons and budgets. Change nothing you are given.
+acceptance:
+  - "The path table reproduces from the exact lot-level transition and exposes its Pareto trade-off"
+  - "The hard budget is applied before scalarisation; a three-year path is selected for the Bellweathers at cost weight 0.40"
+  - "Goal checks use the latest USD 3M rate and posterior excess return, and the prose guards against treating either as a promise"
+  - "`report.md` has six sections and every requested figure agrees with the code"
+hints:
+  - "Build the frontier by calling the same transition function for each horizon, then derive `one_off` from tax plus cost. Keep the index in years and never sort by a performance prediction."
+  - "Filter on the hard one-off budget first. For the score, normalise over the feasible rows, then take the argmin; a boolean mask and `sort_index()` make the tie rule explicit."
+  - "Write the report from FINDINGS with f-strings. A number that appears in the dict and the report must come from the same object, or the smallest editing correction can make the two disagree."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.pareto
+    prompt: >-
+      The five-year path is closest to the target, but it exceeds the family's one-off tax and cost budget. What is
+      the correct way to describe it?
+    options:
+      - "Reject it as dominated"
+      - "Keep it in the Pareto table as a mathematically feasible trade-off that violates the family's hard budget, but do not select it"
+      - "Select it because it has the smallest tracking error"
+      - "Lower the tax figure until it fits"
+    answer: 1
+    explain: >-
+      Pareto efficiency and a family's hard constraint answer different questions. The five-year row may trade more
+      tax for less tracking error efficiently, but the hard budget removes it from the selectable set.
+  - id: u2
+    type: mcq
+    concept: opt.goal_based
+    prompt: "The target meets a 7% posterior expected-return floor. What may the adviser tell the family?"
+    options:
+      - "The portfolio will earn 7%"
+      - "The target's expected-return assumption, equal to the risk-free rate plus its posterior excess return, meets the input floor. It is an assumption-dependent model result, not a forecast or a guarantee, and the path still depends on costs and tax"
+      - "Expected return and realised return are the same over three years"
+      - "The growth goal makes the risk constraints unnecessary"
+    answer: 1
+    explain: >-
+      Goals-based allocation separates a family's requirements from market outcomes. A floor on a model input can
+      show consistency with an assumption; it cannot make a realised outcome certain.
+  - id: u3
+    type: mcq
+    concept: port.estimation_error
+    prompt: >-
+      The model volatility is 16.8% while the family asked to avoid a drawdown worse than 15%. What is the honest
+      conclusion?
+    options:
+      - "The volatility ceiling guarantees the drawdown limit"
+      - "Neither measure is the other. A three-year covariance produces a volatility estimate, while a drawdown is a path-dependent extreme; the paper can meet the model's 19% volatility rule but must say that it cannot certify the 15% drawdown preference without an additional stress or path model"
+      - "The drawdown will be 15% because 15 is below 16.8"
+      - "Only returns matter, so ignore the drawdown"
+    answer: 1
+    explain: >-
+      Volatility averages squared variation. Maximum drawdown is one observed path's worst peak-to-trough fall. A
+      covariance optimisation is not a tail or drawdown model and the report must keep those claims separate.
+debrief: >-
+  The committee sees four routes, not one oracle. The family budget removes the most expensive route, and the
+  normalised cost-and-tracking score selects the three-year path, while the other eligible paths remain visible.
+  The paper says that income and growth figures are conditional on assumptions, that volatility is not a drawdown
+  limit and that a model-consistent target is not a promise to earn its posterior return.

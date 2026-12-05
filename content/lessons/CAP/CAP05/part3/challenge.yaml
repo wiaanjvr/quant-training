@@ -1,0 +1,62 @@
+id: CAP05.part3
+title: "Part 3: The model's record and the risk's owners"
+type: boss
+brief_mode: open
+npc: ingrid
+concepts: []
+revisits: [risk.var_backtesting, risk.risk_decomposition, risk.marginal_contribution,
+           risk.concentration, risk.liquidity_horizon, risk.single_stock, risk.currency_exposure,
+           port.effective_bets, stat.null_alternative, stat.p_values, se.unit_tests]
+quality: {docstrings: true}
+limits: {run_s: 12, check_s: 20, cpu_s: 90, wall_s: 90, memory_mb: 1024}
+brief: |
+  Now ask two questions that a percentile cannot answer: how often was this model wrong, and who owns the
+  estimated risk?
+
+  > **`backtest_var(actual_loss, forecast_var, confidence=0.99)`** accepts aligned positive-loss arrays or
+  > Series. A breach is strict `actual_loss > forecast_var`. Return `days`, `breaches`, `breach_rate`,
+  > `expected_breaches`, `kupiec_lr`, `kupiec_p`, `independence_lr`, `independence_p`,
+  > `mean_breach_loss`, and `breach_dates` (the common index, as strings, or an empty list).
+  > A zero-day model is an error. Return the likelihood-ratio tail p-values for the coverage and
+  > independence tests and handle zero or all breaches without `log(0)`.
+  >
+  > **`risk_decomposition(priced, covariance)`** accepts the part-2 marked book and a labelled factor
+  > covariance. It returns `volatility`, plus DataFrames or Series called `holding`, `factor`, `currency`
+  > and `asset_class`. Holding components use
+  > $c_i=\beta_i^\top\Sigma\beta_p/\sigma_p$. They must be signed in GBP per day and sum to
+  > `volatility`. The aggregate `currency` and `asset_class` views sum the holding components.
+  > `factor` uses $b_f(\Sigma b)_f/\sigma_p$. Each view includes a `component` and `share` column;
+  > missing category labels are errors.
+  >
+  > **`concentration_liquidity(priced, book, market, participation=0.20)`** returns
+  > `portfolio_value`, `gross_value`, `hhi`, `effective_holdings`, `top1_share`, `top3_share`,
+  > `currency_weights` and a `liquidity` DataFrame indexed by instrument. Use absolute marked values in the
+  > concentration weights. For equities, liquidation days are
+  > $\lceil |\text{quantity}|/(p\times\text{ADV})\rceil$. Other named instruments use
+  > `market["liquidity_days"][instrument_id]`. `spread_cost` is $|\text{value}|$ times the market
+  > spread in basis points. The dataframe also contains `quantity`, `value`, `participation`,
+  > `advance_volume`, `liquidity_days` and `spread_cost`.
+  >
+  > Nothing passed in may change. Never infer a favourable verdict merely because VaR is small: report the
+  > breach count and p-values beside it. The decomposition is wrong if a view does not reconcile, regardless
+  > of how plausible one row looks.
+  >
+  > I.S.
+
+  Load `cap05_backtest.csv`; run the part-2 robust covariance; compute all three deliverables for the
+  marked fixture. Print the structured results.
+acceptance:
+  - "The 250-day record has nine strict breaches and a Kupiec p-value about 0.00138"
+  - "Holding, factor, currency and asset-class contributions each sum to the same positive daily volatility"
+  - "HHI, effective holdings and top-three share use absolute market values; WRW takes 30 days at 20% of ADV"
+  - "A clustered sequence is visible in the independence test rather than smoothed away by one overall rate"
+  - "Hidden category and covariance cases reconcile without changing the inputs"
+hints:
+  - "The backtests are signed indicators. Preserve the strict inequality, then use the transition counts 00, 01, 10 and 11 for the unrestricted independence likelihood. The restricted probability is the same for both transitions."
+  - "Keep holding rows and factor columns. The portfolio loading is the row sum of the holding matrix; the holding component is the elementwise product of a holding loading row and `Sigma @ beta_p`, divided by sigma. Group only the already-computed signed holding components."
+  - "For liquidity, do not turn a mark into ADV. Keep the quantity for equities and the fixture's stated days for an opaque instrument. Concentration uses gross absolute value; signed value is used in the risk decomposition."
+debrief: >-
+  Nine breaches, clustered and not a good result hidden behind one VaR estimate. At the same time, the same
+  covariance now attributes every pound of daily volatility by holding, factor, currency and asset class.
+  Concentration and the 30-day exit horizon sit beside the risk number, so a large but hard-to-sell position
+  cannot disappear into a lower percentile.

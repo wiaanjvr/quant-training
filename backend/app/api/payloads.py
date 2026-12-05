@@ -8,6 +8,7 @@ from functools import lru_cache
 
 from app.content.loader import ContentStore
 from app.content.models import Challenge, Lesson, Question
+from app.engine import market_environments
 from app.engine.assessment import public_question
 from app.engine.progression import Game
 
@@ -102,6 +103,7 @@ def challenge_payload(store: ContentStore, game: Game, challenge: Challenge) -> 
         "starter": challenge.starter,
         "draft": row.draft if row else None,
         "datasets": [*challenge.datasets, *challenge.files],
+        "market_environments": market_environments.available(store, challenge),
         "checks": list(check_outline(challenge.checks_source)),
         "hints": {
             "total": len(challenge.hints),

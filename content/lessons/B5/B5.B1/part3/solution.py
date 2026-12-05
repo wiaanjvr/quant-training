@@ -9,6 +9,8 @@ def negloglik(params, y):
     xi, sigma = params
     if sigma <= 0 or np.any(1 + xi * y / sigma <= 0):
         return np.inf
+    if abs(xi) < 1e-12:
+        return len(y) * np.log(sigma) + y.sum() / sigma
     return len(y) * np.log(sigma) + (1 + 1 / xi) * np.log1p(xi * y / sigma).sum()
 
 
@@ -43,7 +45,10 @@ def marginal_quantile(returns, fit, u):
     out = np.quantile(np.asarray(returns, dtype=float), probabilities).astype(float)
     p_tail = fit["n_exceed"] / fit["n"]
     tail = probabilities < p_tail
-    loss = fit["threshold"] + fit["sigma"] / fit["xi"] * ((probabilities[tail] / p_tail) ** (-fit["xi"]) - 1)
+    if abs(fit["xi"]) < 1e-12:
+        loss = fit["threshold"] - fit["sigma"] * np.log(probabilities[tail] / p_tail)
+    else:
+        loss = fit["threshold"] + fit["sigma"] / fit["xi"] * ((probabilities[tail] / p_tail) ** (-fit["xi"]) - 1)
     out[tail] = -loss
     return out
 
@@ -138,7 +143,8 @@ def kupiec(losses, var, level=0.99):
     n, breaches, p = len(losses), int((losses > var).sum()), 1 - level
     share = breaches / n
     log_null = (n - breaches) * np.log(1 - p) + breaches * np.log(p)
-    log_fitted = (n - breaches) * np.log(1 - share) + (breaches * np.log(share) if breaches > 0 else 0.0)
+    log_fitted = ((n - breaches) * np.log(1 - share) if breaches < n else 0.0)
+    log_fitted += breaches * np.log(share) if breaches > 0 else 0.0
     lr = -2 * (log_null - log_fitted)
     return {"breaches": breaches, "expected": n * p, "lr": float(lr), "p_value": float(stats.chi2.sf(lr, 1))}
 

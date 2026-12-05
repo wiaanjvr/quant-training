@@ -9,6 +9,8 @@ def negloglik(params, y):
     xi, sigma = params
     if sigma <= 0 or np.any(1 + xi * y / sigma <= 0):
         return np.inf
+    if abs(xi) < 1e-12:
+        return len(y) * np.log(sigma) + y.sum() / sigma
     return len(y) * np.log(sigma) + (1 + 1 / xi) * np.log1p(xi * y / sigma).sum()
 
 
@@ -21,6 +23,8 @@ def gpd_fit(y):
 
 
 def var_from_fit(threshold, xi, sigma, n, n_exceed, q):
+    if abs(xi) < 1e-12:
+        return float(threshold - sigma * np.log(n / n_exceed * (1 - q)))
     return threshold + sigma / xi * ((n / n_exceed * (1 - q)) ** (-xi) - 1)
 
 

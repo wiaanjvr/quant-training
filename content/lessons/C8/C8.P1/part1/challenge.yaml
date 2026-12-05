@@ -1,0 +1,72 @@
+id: C8.P1.part1
+title: "Part 1: write the plan and build the point-in-time factor"
+type: research
+brief_mode: open
+npc: tobias
+xp: 70
+datasets: [lessons/C8/research_panel.parquet, v1/research/founders.csv]
+limits: {run_s: 12, check_s: 18, cpu_s: 35, wall_s: 45}
+concepts: [qr.signal_construction, qr.cross_sectional_standardisation, qr.factor_spanning]
+revisits: [qr.research_hypothesis, qr.preregistration, qr.point_in_time_universe, qr.information_coefficient,
+           sql.point_in_time, stat.multiple_testing, se.reproducibility]
+brief: |
+  Tobias will not look at a factor result until the design exists in code. Your workspace contains the clean monthly
+  point-in-time panel, the publication-dated founder rows and the firm's factor library. Write the plan before any
+  top-level file is read, then build exactly this preregistered definition. How you organise the implementation is up
+  to you.
+
+  > **`RESEARCH_PLAN`**: one dict with exactly `"hypothesis"`, `"mechanism"`, `"universe"`, `"signal"`, `"portfolio"`,
+  > `"evaluation"`, `"costs"`, `"limitations"`, `"cost_bps"` and `"trial_count"`. Every text field needs at least 12
+  > words. State one founder-stake hypothesis, the point-in-time universe, the top-quintile equal-weight portfolio,
+  > the 24-by-6 expanding walk-forward record, the final 12-month holdout, 25 basis points and one preregistered
+  > trial. This project is a demonstration on data explored earlier in the curriculum, not a claim of a fresh
+  > preregistration.
+  >
+  > **`point_in_time_score(panel, founders)`**: `panel` has at least `date`, `company_id` and `sector`; `founders`
+  > has the C8 founder columns. For every panel date, use the row for each company with the latest `effective_on`
+  > among rows whose `published_on <= date` (tie: later `published_on`). A company with no known founder row is
+  > excluded, as is a stake of zero. Over those family companies on that date, winsorise stake at the date's 1st and
+  > 99th percentiles, then z-score within sector with sample standard deviation (`ddof=1`). A sector with fewer than
+  > five companies gets no score. Return exactly `date`, `company_id` and `score`, sorted by date then company_id.
+  >
+  > **`factor_from_score(panel, column="score")`**: on each `date`, use the median `mcap` over every company and the
+  > 30th and 70th percentiles of the named non-missing signal. Form the 2 by 3 small/large and low/high corners,
+  > value-weight each corner by `mcap`, and return $\tfrac12(SH+BH)-\tfrac12(SL+BL)$. The Series is indexed by
+  > `return_date`, ascending, and carries the month's gross price return.
+  >
+  > **`fama_macbeth(panel)`**: on each date, keep companies with `score`, `next_return`, positive `mcap`, positive
+  > `bm`, and finite `roe`. A date needs at least 50 companies. Build `log(mcap)`, `log(bm)` and quality from `roe`;
+  > winsorise the three controls at that date's 1st and 99th percentiles and z-score them with `ddof=1`. OLS
+  > `next_return` on an intercept, `score` and those three controls, and return a Series of the monthly score
+  > coefficient dated by formation date.
+  >
+  > **`spanning(target, factors, lags=3)`**: align finite values and regress the target on an intercept and every
+  > factor together. Return exactly `"alpha"` (times 12), `"alpha_t"`, `"alpha_low"`, `"alpha_high"`, `"r2"`,
+  > `"betas"`, `"beta_t"`, `"months"`. Use Newey-West, Bartlett weights $1-l/(\text{lags}+1)$, no small-sample
+  > factor; the 95% interval uses a t distribution with months minus coefficient count degrees of freedom. Do not
+  > change an argument.
+  >
+  > Load the supplied files and build `FINDINGS` with exactly `"months"`, `"family_companies"`, `"ic_mean"`,
+  > `"ic_nw_t"`, `"factor_mean"`, `"factor_t"`, `"fama_macbeth_coef"`, `"fama_macbeth_t"`, `"alpha"`,
+  > `"alpha_t"`, `"alpha_low"`, `"alpha_high"`, `"r2"`, `"is_new"` and `"limitations"`. `is_new` is true only if
+  > the spanning interval is wholly above zero or wholly below zero. `limitations` is your interpretation. Then
+  > write `report.md` with **Hypothesis**, **Method**,
+  > **Results** and **Limitations**, 30 words each at least. State the IC, its t-statistic, the factor's annual mean
+  > and its spanning alpha from the values you computed. T.H.
+
+  This part is an independent assessment. A file may arrive in another row order, and checks cut dates from the
+  panel and publication dates from the founder rows. All prose is checked for presence and length, not quality.
+acceptance:
+  - "`RESEARCH_PLAN` fixes one test, the 25 basis-point rule and the two temporal evaluation methods"
+  - "The score has 47,199 family company-month rows and 65 formation months, and the auditor finds no published-late founder data"
+  - "The factor's annual mean is about 0.009; the Fama-MacBeth t is about 0.70 and its spanning alpha is about 0.0109 a year with a wide interval around zero"
+  - "All figures in `report.md` reproduce from `FINDINGS` and the report has a substantive Limitations section"
+hints:
+  - "Start by keeping the value dated by knowledge. What is the newest true state among the rows the firm had published by each panel date? Everything after that is cross-sectional and must be recomputed inside one date."
+  - "Build the point-in-time state in a loop over dates, using a sorted copy of the founders and `groupby(...).tail(1)`. Merge that on `date` and `company_id`, filter positive stakes, winsorise, then group by date and sector. For the factor, mask every date and weight the four corners by market capitalisation."
+  - "For `spanning`, concatenate the target and factors, drop non-finite rows, solve the ordinary least-squares system, then form the Newey-West sandwich from the score vectors. For the interval, scale the intercept's t-distribution bounds by 12 and not the factor coefficients."
+debrief: >-
+  The committee's definition now exists before its result: publication-dated founder state, 47,199 scored
+  company-months, a 2 by 3 factor and a fixed spanning model. The factor's mean is about 0.9% a year; its annual
+  spanning alpha is about 1.1% with an interval from about -5.3% to 7.4%. The definition is reproducible, and the
+  interval does not support a claim that the factor is new.

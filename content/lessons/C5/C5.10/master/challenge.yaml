@@ -1,0 +1,109 @@
+id: C5.10.master
+title: "Assessment: the family's allocation and its limits"
+type: research
+brief_mode: open
+npc: camille
+concepts: [opt.goal_based, opt.pareto, opt.scalarisation]
+revisits: [opt.risk_aversion, opt.mandate_constraints, opt.cost_aware_objective, opt.uncertainty_sets, port.efficient_frontier]
+limits: {run_s: 25, check_s: 35, cpu_s: 60}
+brief: |
+  Camille cannot take three anonymous optimiser rows to a family meeting. The client wants the profile it chose
+  translated into weights, income, risk, cost and a statement of what the 15% loss rule does and does not mean. The
+  design is yours. Base currency USD. Expected returns, robust mean standard errors and one-off costs are the Apply's
+  committee case; the annual covariance is the same.
+
+  Build:
+
+  > **`allocate_goal(assets, covariance, current, scenarios, profile, mandate, kappa=1.0)`**.
+  > `assets`, `covariance`, `current` and `profile` use the Apply's schema. `scenarios` is a DataFrame of annual
+  > simple holding returns (scenario rows, assets in columns). `mandate` accepts the Apply's optional keys plus
+  > `"max_scenario_loss"`: every `scenarios @ w` must be at least its negative. The fully invested, long-only
+  > position rules still apply. A missing key means no such rule.
+  >
+  > Solve the same robust, cost-aware scalarisation. Return a dict with:
+  > - `"weights"`: a Series indexed exactly like `assets`;
+  > - `"robust_growth"`: $(\hat{\boldsymbol\mu}-\kappa\mathbf s)^\top\mathbf w$;
+  > - `"income"` and `"volatility"`;
+  > - `"trade_cost"`: one-off cost of the move, before division by `profile["horizon"]`;
+  > - `"score"`: the scalarised objective after division by the horizon;
+  > - `"scenario_returns"`: a Series indexed exactly like `scenarios`, containing every scenario's portfolio return;
+  > - `"worst_scenario_loss"`: $\max(0,-\min_j r_{j,p})$.
+  >
+  > Meet constraints to 0.0002 and the scalar objective to 0.0001 of the optimum. Raise `ValueError` beginning
+  > `"infeasible"` rather than relaxing a goal. Change nothing you are given. C.L.
+
+  Then use the Apply's assets, covariance and current weights with the three scenario rows:
+
+  | scenario | MWEI | HAEF | SGBE | KGLD |
+  |---|---:|---:|---:|---:|
+  | equity sell-off | -0.28 | -0.25 | -0.03 | 0.10 |
+  | rate reversal | -0.12 | -0.10 | 0.02 | -0.05 |
+  | inflation break | 0.05 | 0.04 | -0.08 | 0.15 |
+
+  Apply mandate maximum position 0.55, income floor 0.025 and maximum named-scenario loss 0.15. Use the profiles
+  `"trust"` (0.85/0.15 growth and income, $\delta=0.75$, horizon 3), `"balanced"` (0.60/0.40, $\delta=2$, horizon 2)
+  and `"parents"` (0.25/0.75, $\delta=4$, horizon 1), with $\kappa=1$. The family chose `"balanced"`.
+
+  Create `PLANS` with all three names. `FINDINGS` must have `"trust_mwei"`, `"balanced_income"`,
+  `"balanced_volatility"`, `"balanced_trade_cost"`, `"balanced_scenario_loss"`,
+  `"chosen_profile"` (the fixed client choice above) and `"advice"` (two or three sentences). Write `report.md` with
+  sections **Question**, **Method**, **Results** and **Limitations**, at least 30 words each. It must state the
+  balanced plan's income and worst named-scenario loss as percentages or decimals, computed from `FINDINGS`.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Free text is checked
+  only for presence and length.
+acceptance:
+  - "Every allocation is feasible, robust, cost-aware and no more than 0.0001 below its exact scalar optimum"
+  - "The balanced plan buys about 3.12% income at about 9.64% volatility and costs about 0.61% to trade; its worst named scenario is about -14.25%"
+  - "The report's figures agree with the computation and says that the scenario ceiling is not a guarantee or forecast"
+hints:
+  - "Separate the client's hard rules from the scalar preference. Which terms must be constraints even when a profile would prefer to violate them, and how can a scenario return enter as a linear row?"
+  - "Introduce a weight and an absolute-trade variable per asset. The objective is concave quadratic in weights minus a linear trade-cost term. Add the income floor and each `scenario @ w >= -max_scenario_loss` row to the budget and bounds."
+  - "Build every reported number from the returned weights. For the report, interpolate the `FINDINGS` values rather than typing approximations, and explain that the uncertainty box and scenario rows are model choices, not bounds on reality."
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.mandate_constraints
+    prompt: "The balanced portfolio's worst named scenario is a 14.25% loss. May Camille describe it as a maximum 14.25% drawdown?"
+    options:
+      - "Yes: a scenario is the same as a path of future returns"
+      - "No: it is 14.25% in the listed one-period scenarios. It omits unlisted shocks, path-dependent losses and model error, so the 15% rule is a named-scenario constraint, not a guarantee about future drawdown"
+      - "Yes, because every weight sums to one"
+      - "No, because a constrained optimiser is never accurate"
+    answer: 1
+    explain: >-
+      The scenario calculation is useful exactly because it is testable. It is not a universal worst case and it does
+      not accumulate a real path through time. The report uses "worst named scenario", not "maximum drawdown".
+  - id: u2
+    type: mcq
+    concept: opt.scalarisation
+    prompt: "Why is the 'balanced' profile the answer only after the family chooses it?"
+    options:
+      - "The scalar weights turn the family's preference into a score, but another efficient allocation can be better for another family"
+      - "The optimiser cannot solve it without the label 'balanced'"
+      - "It has the highest income in every possible data set"
+      - "Every Pareto point has the same score"
+    answer: 0
+    explain: >-
+      The profile's weights are an input, not an estimated truth. On a Pareto front, one point buys more of one
+      objective by giving up another. The family selects which price it accepts, after hard constraints have removed
+      unacceptable plans.
+  - id: u3
+    type: mcq
+    concept: opt.goal_based
+    prompt: "The one-off trade cost is 0.61% of the portfolio. What makes a higher or lower holding horizon matter?"
+    options:
+      - "It changes the actual tax bill"
+      - "It compares one-off cost with an annual objective by dividing cost by H: a three-year holding horizon carries one-third of the same cost each year, although the horizon itself is an assumption"
+      - "It removes the income constraint"
+      - "It guarantees the new weights remain optimal"
+    answer: 1
+    explain: >-
+      The actual one-off cost is fixed by the planned trades in the simplified model. Dividing it by a horizon converts
+      it to annual-return units for the scalar score. If the target changes early, the annualisation understates the
+      cost paid for the short-lived benefit.
+debrief: >-
+  The balanced plan meets the 2.5% income floor, the 55% cap and the 15% ceiling in every named scenario. It earns a
+  3.12% stated income yield, takes about 9.64% volatility on the supplied covariance and costs about 0.61% in the
+  simplified model to trade. Its worst named scenario is a 14.25% loss. The report makes clear that every expected
+  return, box haircut, scenario and holding horizon is an assumption, not a guarantee.

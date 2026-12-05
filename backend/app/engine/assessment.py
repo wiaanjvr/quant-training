@@ -16,7 +16,7 @@ from pathlib import Path
 
 from app.content.loader import ContentStore
 from app.content.models import Challenge, Question
-from app.engine import error_tutor, quality
+from app.engine import error_tutor, market_environments, quality
 from app.engine.executor import ExecutionResult, Executor, Job, Limits
 
 WEIGHTS = {"correctness": 0.50, "edge": 0.20, "numerical": 0.15, "efficiency": 0.05, "quality": 0.10}
@@ -79,8 +79,18 @@ def explore_job(store: ContentStore, explore, code: str) -> Job:
     )
 
 
-def job_for(store: ContentStore, challenge: Challenge, code: str, with_checks: bool) -> Job:
+def job_for(
+    store: ContentStore,
+    challenge: Challenge,
+    code: str,
+    with_checks: bool,
+    environment: str | None = None,
+) -> Job:
     files = dataset_files(store, challenge)
+    if environment is not None:
+        if not market_environments.supported(challenge):
+            raise ValueError("This challenge has no standard market data to replace.")
+        files.update(market_environments.source_files(store, environment))
     return Job(
         code=code,
         checks=challenge.checks_source if with_checks else None,
@@ -91,6 +101,7 @@ def job_for(store: ContentStore, challenge: Challenge, code: str, with_checks: b
         setup_sql=challenge.setup_sql or None,
         allow_processes=bool(challenge.sandbox.get("processes")),
         check_after_error=challenge.check_after_error,
+        market_environment=environment,
     )
 
 

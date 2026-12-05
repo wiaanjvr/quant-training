@@ -156,6 +156,8 @@ def check_pack(pack):
     numbers = {k: pack[k] for k in PACK_KEYS if k not in ("currency_exposure", "contributions")}
     bad = [k for k, v in numbers.items() if not np.isfinite(float(v))]
     assert not bad, f"not a number: {bad}"
+    assert all(np.isfinite(float(v)) for v in dict(pack["currency_exposure"]).values()), "a currency exposure is not a number"
+    assert all(np.isfinite(float(v)) for v in dict(pack["contributions"]).values()), "a contribution is not a number"
     assert pack["es_99"] >= pack["var_99"], f"ES {pack['es_99']:.4f} is below VaR {pack['var_99']:.4f}"
     assert -1.0 <= pack["max_drawdown"] <= 0.0, f"a drawdown of {pack['max_drawdown']:.4f} is impossible"
     total = float(pd.Series(pack["contributions"]).sum())

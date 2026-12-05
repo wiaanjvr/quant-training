@@ -1,0 +1,124 @@
+id: C8.B1.part3
+title: "Part 3: Judge the search"
+type: boss
+brief_mode: open
+npc: eleanor
+xp: 50
+concepts: []
+revisits: [qr.walk_forward, qr.data_snooping, qr.backtest_overfitting, qr.out_of_sample_discipline, qr.preregistration, stat.multiple_testing, stat.permutation_tests, stat.block_bootstrap, qr.regime_conditional, qr.regime_indicators, qr.momentum_crashes, se.unit_tests]
+limits: {run_s: 45, check_s: 15, cpu_s: 120, wall_s: 140}
+brief: |
+  Parts 1 and 2 are supplied in `audit_core.py`. The last task is to judge the vendor's selection process and
+  give Eleanor one committee decision. `vendor_variations.csv` contains sixty-five monthly net return paths for
+  thirty point-in-time variations. The vendor selected the first twenty-four months. `vendor_claim.json` records
+  that selected 3.06 Sharpe ratio.
+
+  **`walk_forward(table, train=24, test=6, periods_per_year=12)`** sorts a copy by date. In each full split, select
+  the first column with the highest finite sample Sharpe ratio (`ddof=1`) in `train` rows, earn its next `test`
+  rows, step by `test`, and return the annualised Sharpe ratio of the concatenated earned returns. A zero-variance
+  column is ineligible. Raise `ValueError` if a training block has no eligible column or there is no complete
+  split.
+
+  **`permuted_walk_forward(table, train=24, test=6, trials=4000, rng, periods_per_year=12)`** repeats the same
+  procedure `trials` times. Each draw is one whole-row permutation applied to all columns, with that one row
+  kept contemporaneous across candidates. Draw only from `rng`. Return a one-dimensional NumPy array.
+
+  **`deflated_probability(selected, searched)`** implements Bailey and Lopez de Prado's deflated Sharpe ratio:
+  use the selected monthly return path, all thirty per-period Sharpe ratios in `searched`, the expected maximum
+  threshold, skew and Pearson kurtosis, and return the normal cumulative probability.
+
+  Rebuild the Part 1 evidence counts and Part 2 costed audit. On `vendor_variations.csv`:
+
+  - calculate the vendor's selected first-24 Sharpe ratio and the full-sample winner;
+  - estimate the expected annualised best by luck from at least 8,000 independent normal no-edge strategies using
+    seed 20261216;
+  - run the 24-by-6 walk-forward procedure;
+  - use 4,000 whole-row permutations and seed 20261220, with the one-sided plus-one p-value;
+  - choose once on the first 53 rows and calculate the Sharpe ratio of the final 12 rows;
+  - set `"evidence_of_skill"` true only when the permutation p is at most 0.05, the DSR is at least 0.95 and the
+    locked holdout is finite and positive.
+
+  `FINDINGS` has exactly:
+
+  `"vendor_sharpe"`, `"expected_best_by_luck"`, `"full_sample_sharpe"`,
+  `"honest_net_sharpe"`, `"annual_cost"`, `"missing_delisted_company_months"`,
+  `"premature_fact_company_months"`, `"walk_forward_sharpe"`, `"permutation_p"`,
+  `"deflated_probability"`, `"holdout_sharpe"`, `"evidence_of_skill"`,
+  `"recommendation"` and `"explanation"`. `recommendation` is `"do_not_allocate"` or `"research_only"`.
+
+  Write **`report.md`** with **Hypothesis**, **Method**, **Results** and **Limitations**, at least 30 words per
+  section. Report all FINDINGS figures with f-strings, distinguish the vendor's in-sample maximum from temporal
+  validation, and say what remains unknown. A historical or simulated Sharpe ratio is not a forecast.
+acceptance:
+  - "The 3.061 vendor maximum is close to the maximum a no-edge search can produce; the honest net Sharpe is about 0.171 after 0.65% of annual costs"
+  - "Walk-forward is about -0.559, permutation p about 0.894, DSR probability about 0.420 and the locked holdout about -0.575"
+  - "One shared row permutation preserves candidate dependence; original column order breaks ties and no caller input is changed"
+  - "The report and recommendation follow all evidence hurdles, distinguish hindsight regime labels from a live indicator, and never convert historical backtest figures into a promise of profit"
+hints:
+  - "Treat the whole selection protocol as the observation. Break time order for the candidate set, but keep every candidate on the same permuted row so correlations stay intact."
+  - "Write a small helper that returns the earned test observations. Select on the training block, never on the test block; call the same helper for the observed and permuted tables."
+  - "The DSR threshold is the expected maximum of the searched per-period Sharpes. For each permutation use `rng.permutation(len(table))` once. The plus-one p-value counts permuted results at least as large as the observed walk-forward result."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.backtest_overfitting
+    prompt: "The vendor reports 3.06 after thirty short-history variations. What is the 3.06 evidence for?"
+    options:
+      - "That the rule will earn 3.06 of annual return per unit of risk"
+      - "That the search found one unusually high path under its own construction; it measures the maximum after selection and must be read beside the chance maximum, DSR and returns earned after selection"
+      - "That the thirty variations were independent"
+      - "That costs and publication timing do not matter when the Sharpe ratio is large"
+    answer: 1
+    explain: >-
+      A maximum absorbs the noise of the whole search. A clean audit states the selection and then asks whether
+      the procedure, rather than one hindsight winner, performs on untouched time. It does not relabel the maximum
+      as the expected live result.
+  - id: u2
+    type: mcq
+    concept: qr.out_of_sample_discipline
+    prompt: "The walk-forward Sharpe is negative and the final holdout is negative, although the honest net strategy has a positive in-sample Sharpe of 0.17. What follows?"
+    options:
+      - "Average the three Sharpe ratios and invest if the result is positive"
+      - "The positive historical number did not survive a temporal validation process; report that the evidence does not support allocation and keep the final holdout unopened from any further tuning"
+      - "Choose the in-sample result because costs were already included"
+      - "Increase the number of permutations until the p-value changes"
+    answer: 1
+    explain: >-
+      A validation set is evidence relative to a locked rule. A negative result cannot be averaged away with the
+      in-sample path that selected that rule. More p-value sampling changes Monte Carlo precision, not the evidence
+      that the observed procedure failed to persist.
+  - id: u3
+    type: mcq
+    concept: stat.multiple_testing
+    prompt: "The deflated probability is below 0.95 and the permutation p is about 0.89. What may Eleanor say?"
+    options:
+      - "Both numbers prove every founder strategy is worthless"
+      - "This one searched process does not meet its prewritten skill hurdles; the numbers make the maximum less exceptional, but cannot prove the absence of any possible premium in another design or market"
+      - "The permutation p is the chance the strategy is true"
+      - "The DSR is a forecast of next year's Sharpe ratio"
+    answer: 1
+    explain: >-
+      Statistical controls constrain a claim about this process and this sample. They do not provide an omniscient
+      conclusion about all possible founder ideas. The committee can reject this evidence package without claiming
+      that no founder mechanism could ever exist.
+  - id: u4
+    type: mcq
+    concept: qr.regime_indicators
+    prompt: "A colleague proposes reporting the vendor winner only in hindsight calm-market months and saying that momentum crashes explain the rest. What is the audit response?"
+    options:
+      - "Accept the conditional label if it makes the recommendation easier to explain"
+      - "Regime labels describe the past and momentum exposure can change after a fall, but neither is a live filter available on the decision date. A fixed trailing indicator or a preregistered stress test may be evaluated, but conditioning on hindsight labels after seeing the result is another search"
+      - "A regime label is valid because the vendor included the dates"
+      - "Momentum exposure removes the need for an out-of-sample test"
+    answer: 1
+    explain: >-
+      A hindsight regime is an outcome description, not an orderable signal. The fixed trailing flags of C8.10 can
+      be audited on later time, but selecting calm dates after the result is another form of data snooping. A
+      momentum portfolio's crash exposure is relevant to a stress test, not a reason to relabel the weak months.
+debrief: >-
+  The audit separates four ideas that the vendor combined. The selected 3.06 was an in-sample maximum from thirty
+  short paths. The point-in-time, costed portfolio has a net Sharpe near 0.171 and annual trading cost around 0.65%.
+  Walk-forward validation is negative, the shared-row permutation p is about 0.89, the DSR probability is about
+  0.42 and the locked holdout is negative. No evidence hurdle is met. Eleanor does not allocate capital, and the
+  report says which historical number the committee is declining to turn into a promise.
+

@@ -170,3 +170,16 @@ def inputs(s):
     fitted(s, EXC.tolist(), "a list of exceedances")
     s.expect_no_mutation("gpd_fit", EXC.copy())
     s.expect_no_mutation("gev_fit", MONTHLY.copy())
+
+
+@check("The exponential-tail limits at shape zero", category="edge", concept="stat.peaks_over_threshold",
+       feedback="At xi = 0 the GPD quantile is the exponential limit: the excess is sigma times "
+       "-log((n / N_u)(1 - q)), and expected shortfall adds sigma to value at risk.")
+def zero_shape(s):
+    n, nu, u, sigma, q = 1000, 50, 0.02, 0.006, 0.999
+    ratio = n / nu * (1 - q)
+    var = u - sigma * np.log(ratio)
+    expect.close(s.call("pot_var", u, 0.0, sigma, n, nu, q), var, kind="closed_form",
+                 what="pot_var(..., xi=0, ...)")
+    expect.close(s.call("pot_es", u, 0.0, sigma, n, nu, q), var + sigma, kind="closed_form",
+                 what="pot_es(..., xi=0, ...)")

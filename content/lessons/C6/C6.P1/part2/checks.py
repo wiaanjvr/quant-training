@@ -101,6 +101,15 @@ def no_lookahead(s):
                      what="the forecasts on a shortened history against the full one")
 
 
+@check("Hidden check", hidden=True, category="edge", concept="risk.var_backtesting",
+       feedback="A return exactly at its forecast is not an exceedance: the failure test is strict, a return must be below "
+       "minus the VaR.")
+def boundary(s):
+    r = pd.Series(np.zeros(15), index=pd.bdate_range("2026-01-05", periods=15))
+    got = s.call("var_backtest", r, 0.99, 10)
+    expect.equal(int(got["exceedances"]), 0, what="var_backtest(a return exactly at its forecast)['exceedances']")
+
+
 @check("The crisis library on the family's holdings", concept="risk.historical_scenarios",
        feedback="Each window's two closes for every holding, compounded with its currency's move against the base between "
        "the same two dates, weighted by today's weights.")

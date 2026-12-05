@@ -1,0 +1,56 @@
+id: CAP04.part2
+title: "Part 2: Three construction methods, one default"
+type: boss
+brief_mode: open
+npc: naledi
+xp: 60
+concepts: [opt.black_litterman, opt.uncertainty_sets, opt.input_sensitivity, opt.mandate_constraints]
+revisits: [opt.mvo_formulation, opt.risk_aversion, opt.min_variance, opt.view_confidence, calc.kkt, opt.quadratic_programming, port.estimation_error]
+limits: {run_s: 15, check_s: 30, cpu_s: 90, wall_s: 120}
+brief: |
+  The mandate contract from Part 1 is supplied as `cap04_foundation.py`. Eleanor's four views and the annual
+  covariance are in the files. Use the C5 conventions exactly: the market prior is reverse optimisation,
+  $\tau=0.05$, confidence maps to diagonal Black-Litterman variance, and posterior values are excess returns.
+
+  > **`bl_inputs(covariance, universe, views, erp=0.05, tau=0.05)`** returns a dict with `"delta"`, `"prior"`,
+  > `"posterior"` and `"posterior_variance"` Series or a scalar as named. Market weights are the universe's
+  > `market_weight` column, renormalised over the universe. A Series uses the exact ticker index in `universe`.
+  > `"posterior_variance"` is the covariance of the mean from the C5 update form, not the predictive covariance.
+  >
+  > **`construct_portfolio(expected_returns, covariance, universe, mandate, standard_errors=None,
+  > method="robust_utility", delta=8.0, kappa=1.0)`** returns a Series in universe order. Fully invested and
+  > long-only always apply, together with every rule in the mandate. The methods are:
+  > - `minimum_variance`: minimise $ \mathbf w^\top\Sigma\mathbf w $;
+  > - `utility`: maximise $\mu^\top w-\delta/2\,w^\top\Sigma w$;
+  > - `robust_utility`: the utility less $\kappa\|\mathbf s\circ w\|_2$.
+  >
+  > The robust method is the firm's default. It requires finite, non-negative `standard_errors`; align them by
+  > ticker and never let the penalty turn an expected return into a point forecast. Unknown methods and
+  > infeasible mandates raise `ValueError` beginning `"invalid"` or `"infeasible"` respectively.
+  >
+  > **`portfolio_menu(covariance, universe, views, mandate, erp=0.05, tau=0.05, delta=8.0, kappa=1.0)`**
+  > computes the posterior and returns a dict with exactly the keys `minimum_variance`, `utility`,
+  > `robust_utility` and `default`; `default` is the string `"robust_utility"`. The other values are Series
+  > using the universe's `standard_error` column for the robust method.
+  >
+  > **`risk_contributions(weights, covariance)`** returns a DataFrame with columns `weight`, `marginal`,
+  > `contribution`, `share`, indexed by the covariance labels.
+
+  All constructions must be feasible to $2\times10^{-4}$. The two smooth objectives must satisfy independent
+  KKT conditions; the robust objective may be checked against an independently formulated constrained solve and
+  must be no worse by more than $10^{-4}$ annual certainty-equivalent return. One construction finishes in under
+  five seconds. No construction is graded on historical return, Sharpe ratio or fit. Inputs are never changed.
+acceptance:
+  - "Black-Litterman delta, prior, posterior mean and covariance of the mean follow the C5 equations"
+  - "Three distinct methods obey every mandate; robust_utility is the stated default and is input-uncertainty aware"
+  - "Risk contributions reconcile, KKT holds for the smooth methods, and an independent robust solve confirms optimality"
+  - "Unknown or impossible requests fail honestly; no input is mutated and one portfolio solves under five seconds"
+hints:
+  - "Separate reverse optimisation from portfolio optimisation. Build P and Omega, use the update form for the posterior, and align every return and covariance entry by ticker before any solve."
+  - "cvxpy can formulate all three objectives with the same linear constraints. `cp.psd_wrap` handles numerical PSD noise, and `cp.norm(cp.multiply(standard_errors, w))` is the ellipsoid term. Re-use the Part 1 matrices rather than translating labels twice."
+  - "After solving, do not clip a weight and call it feasible. Measure each original rule, then verify smooth-objective stationarity using the binding-row multipliers. For a tiny negative solver value use only a solver tolerance explicitly allowed by the brief."
+debrief: >-
+  The menu separates the estimate-free minimum-variance question, the committee-view utility question and the
+  default that prices expected-return uncertainty inside the objective. No one number is called best. A risk
+  contribution and an optimality certificate explain what the optimiser actually did, while the default remains
+  conditional on the uncertainty radius and the same three-year covariance.

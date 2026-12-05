@@ -1,0 +1,119 @@
+id: CAP05.part4
+title: "Part 4: Stress, overnight bounds and report"
+type: boss
+brief_mode: open
+npc: ingrid
+concepts: []
+revisits: [risk.historical_scenarios, risk.hypothetical_scenarios, risk.reverse_stress, risk.simulation_design,
+           risk.credit_exposure, risk.currency_exposure, risk.rate_sensitivity, risk.concentration,
+           risk.liquidity_horizon, risk.var_backtesting, se.reproducibility, se.reproducibility]
+quality: {docstrings: true}
+limits: {run_s: 30, check_s: 45, cpu_s: 180, wall_s: 180, memory_mb: 1024}
+brief: |
+  Finish the engine by putting the marks, tails, record and risk owners into one run. The last part also sets
+  a bound that Operations can use in the overnight window.
+
+  > **`stress_results(book, market, scenarios)`** fully reprices each named historical or hypothetical
+  > scenario and returns a DataFrame in file order with `name`, `type`, `pnl` and `pnl_pct`. A scenario's
+  > percentage is its P&L divided by today's portfolio value. Inputs do not change.
+  >
+  > **`reverse_stress(book, market, direction, target_loss_fraction, max_scale=4.0,
+  > tolerance=1e-8)`** scales all factor shocks in `direction` and uses bisection on full repricing to find the
+  > scale whose positive loss equals `target_loss_fraction` of today's value. Return exactly `scale`, `pnl`,
+  > `pnl_pct` and `target_loss`. Raise `ValueError` for a non-positive target or a direction that does not
+  > reach it before the search ceiling or makes an instrument or market invalid.
+  >
+  > **`overnight_risk(client_loadings, covariance, confidence=0.99, n_scenarios=50000, rng=None,
+  > nu=5)`** takes a DataFrame of client rows and named factor columns. Generate one common multivariate
+  > Student $t$ factor matrix, calculate the clients as vector-matrix products one client at a time, and
+  > retain only one client's $n$ P&L values while it is being measured. Return a DataFrame with
+  > `var`, `es` and `volatility` indexed like the clients. Draw only from `rng`.
+  >
+  > **`build_report(book, market, returns, record, scenarios, rng)`** ties the earlier parts into `FINDINGS`
+  > and writes `report.md`. `FINDINGS` has exactly `portfolio_value`, `historical_var`, `historical_es`,
+  > `parametric_var`, `parametric_es`, `monte_carlo_var`, `monte_carlo_es`, `breaches`, `kupiec_p`,
+  > `independence_p`, `daily_volatility`, `hhi`, `effective_holdings`, `wrw_days`, `worst_stress_name`,
+  > `worst_stress_loss`, `reverse_scale`, `overnight_clients`, `overnight_scenarios`,
+  > `overnight_bound_seconds`, `overnight_memory_mb`, `assumptions` and `limitations`.
+  >
+  > `report.md` has sections headed **Scope**, **Pricing and sensitivities**, **VaR and Expected Shortfall**,
+  > **Backtests**, **Decomposition**, **Stress and liquidity**, **Overnight bounds**, **Assumptions** and
+  > **Limitations**, each at least 30 words. State the confidence, horizon and currency; all three VaR and ES
+  > methods; all backtest figures; the daily volatility decomposition; HHI, effective holdings and WRW's
+  > days; the worst stress and its loss; reverse scale; and the overnight bound. Figures must be produced by
+  > the code from the objects it computed.
+  >
+  > Use 100,000 Monte Carlo paths in the report. The overnight bound is for 250 client books of 50 holdings
+  > and 50,000 common scenarios: at most 1,800 seconds and 64 MB retained scenario state, excluding ingestion.
+  > This is a sensitivity-based bound, not a claim that 250 full non-linear repricings of 50,000 scenarios fit
+  > in the same window.
+  >
+  > I.S.
+
+  Run the report from the five fixtures and seed 20261205. The prose is assessed for the required sections
+  and figures, not for whether it agrees with Ingrid's intended recommendation. That part belongs to her.
+acceptance:
+  - "The three designed scenarios are fully repriced, with the rate-credit break costing about GBP 14.61 million"
+  - "A 15% reverse-stress target is solved on the stated direction and verified by full repricing, or declined clearly"
+  - "The VaR record is beside the tail figures, and the worst metric is not selected or hidden"
+  - "The report contains every required section and figure, including assumptions and Limitations"
+  - "The common-path batch design is reproducible and honours the 250-client overnight bounds without a client-by-path matrix"
+hints:
+  - "Stress is a copied-market operation. Run all scenario moves through the part-1 repricing function, then calculate one P&L. A linear factor sum will agree only for a small move and is not a stress reprice."
+  - "For reverse stress, bracket the positive loss after multiplying every direction component by the same scale. Bisect on the sign of `loss-target`; when the market becomes invalid inside the bracket, treat that as a missing bracket rather than a model answer."
+  - "Generate the common t scenarios once, then for each client do `draws @ loading`, quantile and discard. Retaining the full clients x scenarios matrix defeats the overnight design; the function needs only one covariance matrix and a one-client P&L vector at a time."
+debrief: >-
+  The final report has the marks, the three tails, the model's failures, the reconciled owners of the risk,
+  full stress repricing and the time to exit. The overnight bound is sensitivity-based and stated as such.
+  Most importantly, the report does not use a VaR, an ES or a scenario as the "maximum": assumptions and
+  Limitations are part of the engine's output.
+understanding:
+  - id: u1
+    type: mcq
+    concept: risk.expected_shortfall
+    prompt: >-
+      Monte Carlo 1-day 99% VaR is the lowest of the three methods and the rate-credit stress is more than
+      six times larger. A partner asks to headline the Monte Carlo number. What should you do?
+    options:
+      - "Use it because a seeded simulation is more precise than a historical percentile"
+      - "Show all three methods, their assumptions and the actual exceedance record beside the designed stresses. State that none is a maximum loss. A lower model percentile is not evidence that the other figures are wrong"
+      - "Average the three VaR figures because three methods are always better than one"
+      - "Use only historical VaR because observed data cannot be wrong"
+    answer: 1
+    explain: >-
+      Method choice creates several conditional answers, not one independently verified truth. Favourable tail
+      metrics can be an artefact of a thin tail or a short history; the stress covers a deliberately different
+      state. Honest reporting keeps the methods, the backtest and the scenarios visible rather than selecting
+      the most attractive number.
+  - id: u2
+    type: mcq
+    concept: la.nearest_psd
+    prompt: >-
+      Mixed overlapping histories produce a covariance matrix with a small negative eigenvalue. Eigenvalue
+      clipping makes it usable for simulation. What has that repair proved?
+    options:
+      - "That the missing returns have been recovered correctly"
+      - "That the repaired matrix is positive semidefinite. It does not prove that the pairwise observations describe one true joint market, so the repair must be reported as an assumption"
+      - "That the historical VaR is now unbiased"
+      - "That the assets are independent"
+    answer: 1
+    explain: >-
+      The repair solves a numerical existence problem. It does not create observations that were absent, nor
+      does it prove that disjoint samples share one dependence regime. The repaired matrix may be necessary
+      to simulate, but the method and the original negative eigenvalue belong in the report.
+  - id: u3
+    type: mcq
+    concept: se.reproducibility
+    prompt: >-
+      The benchmark completes with one common set of factor scenarios and one client's P&L vector at a time,
+      inside the overnight bound. Does that prove every full nonlinear repricing for every client fits?
+    options:
+      - "Yes, because all risk methods are equivalent in runtime"
+      - "No. The bound is sensitivity-based and covers retained state and the tested workloads. Full non-linear repricing, extra factors, slower ingestion or larger portfolios can change it and must be benchmarked separately"
+      - "Only if the VaR is favourable"
+      - "Yes, provided the same random seed is used"
+    answer: 1
+    explain: >-
+      A benchmark is conditional on the operation measured. Common-path delta-gamma risk is deliberately much
+      cheaper than repricing every bond and option on every client scenario. The report names what the bound
+      covers and keeps the untested workload outside the claim.

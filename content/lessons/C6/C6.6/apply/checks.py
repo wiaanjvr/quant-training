@@ -134,6 +134,16 @@ def marginal(s):
     expect.close(found["sgbe_marginal"], float(REF["marginal"]["SGBE"]), rel=1e-8, what='FINDINGS["sgbe_marginal"]')
 
 
+@check("The note for Naledi", concept="risk.factor_risk_model",
+       feedback="report.md needs Method, Results and Limitations (at least 15 words each); Results must state the sample "
+       "and factor-model volatilities, written from the computed values.")
+def note(s):
+    found = s.findings(FIELDS)
+    s.report(["Method", "Results", "Limitations"], min_words=15)
+    s.expect_figures_reported({"the sample volatility": found["volatility"],
+                               "the factor-model volatility": found["model_volatility"]})
+
+
 @check("Nothing it is given changes", category="quality", concept="la.covariance_matrix",
        feedback="Pivot and convert into new objects; the positions, prices, NAVs and rates must come back unchanged.")
 def no_mutation(s):

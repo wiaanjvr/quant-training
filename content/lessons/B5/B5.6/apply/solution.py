@@ -1,16 +1,17 @@
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import optimize, stats
+from scipy import optimize, special, stats
 
 
 def loo_log_likelihood(data, bandwidth):
     """Sum over the observations of the log of the KDE at each one, estimated from all the others."""
     x = np.asarray(data, dtype=float)
     n = len(x)
-    table = stats.norm.pdf((x[:, None] - x[None, :]) / bandwidth) / bandwidth
-    np.fill_diagonal(table, 0.0)
-    return float(np.log(table.sum(axis=1) / (n - 1)).sum())
+    log_kernel = -0.5 * ((x[:, None] - x[None, :]) / bandwidth) ** 2
+    log_kernel -= np.log(bandwidth * np.sqrt(2 * np.pi))
+    np.fill_diagonal(log_kernel, -np.inf)
+    return float((special.logsumexp(log_kernel, axis=1) - np.log(n - 1)).sum())
 
 
 def choose_bandwidth(data, candidates):

@@ -38,11 +38,17 @@ def gpd_fit(exceedances):
 
 def pot_var(threshold, xi, sigma, n, n_exceed, q):
     """Value at risk at level q from a GPD fitted to the exceedances over the threshold."""
+    if abs(xi) < 1e-12:
+        return float(threshold - sigma * np.log(n / n_exceed * (1 - q)))
     return float(threshold + sigma / xi * ((n / n_exceed * (1 - q)) ** (-xi) - 1))
 
 
 def pot_es(threshold, xi, sigma, n, n_exceed, q):
     """Expected shortfall beyond the value at risk, for xi < 1."""
+    if xi >= 1:
+        return float("inf")
+    if abs(xi) < 1e-12:
+        return float(pot_var(threshold, 0.0, sigma, n, n_exceed, q) + sigma)
     return float((pot_var(threshold, xi, sigma, n, n_exceed, q) + sigma - xi * threshold) / (1 - xi))
 
 

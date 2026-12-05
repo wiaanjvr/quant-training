@@ -1,0 +1,53 @@
+id: C8.B1.part1
+title: "Part 1: Point in time"
+type: boss
+brief_mode: open
+npc: tobias
+xp: 50
+concepts: []
+revisits: [qr.survivorship_bias, qr.look_ahead_bias, qr.point_in_time_universe, qr.signal_construction, qr.cross_sectional_standardisation, sql.point_in_time, se.debugging, se.unit_tests]
+limits: {run_s: 20, check_s: 12, cpu_s: 60, wall_s: 70}
+brief: |
+  Tobias wants the evidence rebuilt before the vendor's code runs another time. The workspace has
+  `audit_panel.csv`, `founder_facts.csv`, `vendor_universe.csv`, `vendor_claim.json` and the submitted
+  `vendor_program.py`. The panel's `date` is a formation date and `return_date` is the following month. Its rows
+  include every company listed on the formation date, including companies that later delist. Base currency is USD.
+
+  How you organise the work is yours, but these behaviours are required.
+
+  **`point_in_time_score(panel, facts)`** returns a DataFrame with exactly `date`, `company_id`, `score`, sorted by
+  date then company id. At each panel date, use only founder rows with `published_on <= date`. Among the known
+  rows for a company, choose the one with latest `effective_on`, then later `published_on` for a tie. Exclude
+  unknown or zero-stake companies. Winsorise the family stakes on that date at the 1st and 99th percentiles,
+  z-score within sector (`ddof=1`) and return NaN where a sector has fewer than five family companies. Do not use
+  `next_return`, `pit_stake`, `effective_stake`, the survivor flag or the vendor score in the signal.
+
+  **`audit_evidence(panel, facts, vendor_universe)`** returns a dict with:
+
+  - `"active_company_months"`: the number of rows in the point-in-time panel;
+  - `"missing_delisted_company_months"`: active rows whose company id is absent from the vendor universe;
+  - `"premature_fact_company_months"`: active rows whose latest fact is different when selected by `effective_on`
+    rather than by the published point-in-time state;
+  - `"score_rows"`: rows returned by `point_in_time_score`;
+  - `"universe_survivors_only"`: a bool that says whether every vendor-universe id has `survivor == True` in the
+    panel.
+
+  Do not change any input. The look-ahead auditor cuts the panel on `date` and the facts on `published_on`.
+
+  Create `FINDINGS` with exactly those five keys plus `"audit_note"` (at least 30 words). It must say what the data
+  can and cannot support. Keep `next_return` out of the signal. This part is an independent, open boss assessment.
+acceptance:
+  - "A dated signal never changes when later panel rows or later-published facts are appended"
+  - "Publication order, effective-date order and ties are handled exactly; unknown or zero stakes are omitted"
+  - "The complete 65-month audit counts 4,083 active rows, 183 company-months missing from the survivor-only universe and 703 facts used before publication"
+  - "The signal has 3,043 rows, labelled and sorted, and the audit treats end-of-sample survivor labels as hindsight"
+hints:
+  - "Separate the two state selections before touching the z-score: what was known by the close, and what was true by the date. Which companies can the score compare with like for like?"
+  - "For every date, filter facts on `published_on`, sort by `effective_on` and `published_on`, and keep the last row per company. Winsorise and standardise after joining, not over the whole history."
+  - "For audit counts, count all active panel rows absent from the vendor's company ids, and compare each active row's published stake with the effective-date state. A merge of only company id is insufficient; the date is a rule."
+debrief: >-
+  The vendor's short file was not merely smaller: it removed 183 company-months belonging to firms that did not
+  survive to the end. On 703 active company-months the vendor's effective-date convention used a founder state
+  nobody had been told about. The signal now has a publication boundary, a live universe and no return in its
+  construction. That is the evidence base the rest of the audit needs.
+

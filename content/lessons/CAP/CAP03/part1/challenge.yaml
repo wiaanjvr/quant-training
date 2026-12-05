@@ -1,0 +1,60 @@
+id: CAP03.part1
+title: "Part 1: The protocol and point-in-time data"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.preregistration, qr.point_in_time_universe, qr.look_ahead_bias]
+revisits: [sql.point_in_time, ds.pandas_merge, stat.multiple_testing, se.reproducibility]
+datasets: [lessons/C8/research_panel.parquet, v1/research/founders.csv]
+limits: {run_s: 30, check_s: 90, cpu_s: 180, wall_s: 240, memory_mb: 1024}
+brief: |
+  Eleanor wants the question and the data rules fixed before the result is examined. How you structure the
+  code is your decision; these are the observables the research register will use.
+
+  Write a module-level `PROTOCOL` dictionary. It must contain exactly:
+
+  - `"hypothesis"`: text naming a predictive founder-ownership signal and the next-month return;
+  - `"null"`, `"alpha"` and `"sided"`: a zero-effect null, `0.05` and `"two-sided"`;
+  - `"primary_signal"`: `"sector_score"`;
+  - `"variations"`: exactly `["sector_score", "winsorised_stake", "sector_rank"]`, in that order;
+  - `"universe"`, `"formation_start"`, `"formation_end"`: the 65-month point-in-time monthly universe from
+    `2021-05-31` through `2026-09-30`, in a string a researcher can read;
+  - `"development_months"` and `"holdout_months"`: `53` and `12`;
+  - `"train_months"`, `"test_months"`, `"aum_usd_m"` and `"seed"`: `24`, `6`, `25`, and `20261205`;
+  - `"decision_rule"` and `"exploratory_rule"`: non-empty text saying that the three declared variations are
+    Holm-adjusted and that anything else is exploratory and needs new data.
+
+  `pre_register(path="protocol.md")` writes the protocol as Markdown with headings **Hypothesis**,
+  **Data and universe**, **Method**, **Multiple testing** and **Locked holdout**. The file states the
+  number of variations, the split, the cost model and the fixed seed. The function returns `PROTOCOL`.
+  Do not put any computed performance in the protocol.
+
+  `build_dataset(panel, founders)` returns a fresh DataFrame with every row of `panel`, the same columns
+  in the same order plus `founder_ceo` and `founder_stake`, sorted by `date` and `company_id` with a fresh
+  index. On each `date`, use the founder row with the latest `effective_on` among rows whose `published_on`
+  is on or before that date; ties go to the later `published_on`. Missing state is `NaN`, never zero. It must
+  not change the inputs or use a founder row that had not been published.
+
+  `audit_dataset(dataset)` returns a dict with exactly `"rows"`, `"months"`, `"companies"`,
+  `"delisted_companies"`, `"delisted_rows"`, `"unknown_founder_rows"` and `"duplicate_keys"`, each an int.
+  `duplicate_keys` counts duplicate `(date, company_id)` pairs. At module level build `DATASET` from
+  `research_panel.parquet` and `founders.csv`, and set `AUDIT` to `audit_dataset(DATASET)`.
+
+  The auditor must show 121,902 rows, 65 months, 2,000 companies, 142 delisted companies, 5,329
+  delisted rows, two unknown founder rows and no duplicate keys. This is one simulated market, not a
+  claim about real markets.
+acceptance:
+  - "`PROTOCOL` exactly fixes the hypothesis, universe, three variations, costs split, 53-by-12 holdout and seed before any result"
+  - "`build_dataset` is point in time on unfamiliar publication dates and does not change either input"
+  - "Every research-panel row is retained and sorted, including the 5,329 rows belonging to later delisted companies"
+  - "The protocol file names every required section and `AUDIT` independently proves the delivered row counts"
+hints:
+  - "Separate chronology from performance. Which values must exist before a score is even possible, and which values are outcome labels? The protocol should contain dates and decisions, not results."
+  - "For each formation date, filter founder rows published by then, sort by (`effective_on`, `published_on`), and keep the last row per company. A left merge from the panel onto that state keeps every historical row and leaves unknown states as NaN."
+  - "Copy the panel, normalise the two date columns in `founders`, loop once over sorted formation dates, and concatenate long state tables. Use `drop_duplicates([\"date\", \"company_id\"], keep=\"last\")` only on the dated founder state, never on the panel."
+understanding: []
+debrief: >-
+  The record now separates what was proposed from what the sample showed. It contains every company-month
+  that had a market capitalisation, includes the 142 companies that later disappeared, and joins each
+  founder fact by publication time. Later files can change the model, but they cannot quietly change this
+  universe or spend its locked holdout.

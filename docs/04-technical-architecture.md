@@ -152,7 +152,7 @@ All routes are under `/api`. Profiles are save slots.
 | World | `POST /profiles/{id}/world`, `/flags`, `/heartbeat`, `/debug/advance` (debug only) |
 | Lessons | `GET /profiles/{id}/lessons/{lesson}`, `POST .../accept`, `.../answer`, `.../understand/complete`, `.../explore/run`, `.../explore/skip`, `.../fast-track` |
 | Stages | `POST /profiles/{id}/stages/{stage}/sign-off` (409 until every module and capstone of the stage is mastered) |
-| Challenges | `GET /profiles/{id}/challenges/{challenge}`, `POST .../run`, `.../submit`, `.../hint`, `.../reveal`, `.../answer`, `PUT .../draft`, `GET .../attempts` |
+| Challenges | `GET /profiles/{id}/challenges/{challenge}`, `POST .../run` (`environment` is optional for an ungraded market replay), `.../submit`, `.../hint`, `.../reveal`, `.../answer`, `PUT .../draft`, `GET .../attempts` |
 | Scratchpad | `POST /profiles/{id}/run` |
 
 ## 7. Technology choices

@@ -13,6 +13,8 @@ def huber_location(x, k=1.345):
     x = np.asarray(x, dtype=float)
     scale = mad_scale(x)
     mu = np.median(x)
+    if scale == 0:
+        return float(mu)
     for _ in range(1000):
         weights = np.minimum(1.0, k * scale / np.maximum(np.abs(x - mu), 1e-300))
         new = np.sum(weights * x) / np.sum(weights)
@@ -32,7 +34,7 @@ def ledoit_wolf(returns):
     target = average_variance * np.eye(p)
     d2 = np.sum((S - target) ** 2) / p
     b2bar = sum(np.sum((np.outer(row, row) - S) ** 2) for row in Xc) / (n**2 * p)
-    delta = min(b2bar, d2) / d2
+    delta = 0.0 if d2 == 0.0 else min(b2bar, d2) / d2
     return delta * target + (1 - delta) * S, float(delta)
 
 

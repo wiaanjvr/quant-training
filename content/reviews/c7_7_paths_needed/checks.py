@@ -14,6 +14,9 @@ def nightly(s):
 def law(s):
     expect.close(s.call("paths_needed", 0.2, 10_000, 0.1), 40_000, tol=0, what="paths_needed(0.2, 10000, 0.1)")
     expect.close(s.call("paths_needed", 0.3, 1_000, 0.07), math.ceil(1000 * (0.3 / 0.07) ** 2), tol=0, what="paths_needed(0.3, 1000, 0.07)")
+    pilot_se = 0.1 * math.sqrt(1 + 4e-11)
+    expect.close(s.call("paths_needed", pilot_se, 10_000, 0.1), 10_001, tol=0,
+                 what="paths_needed(...) just above an integer boundary")
 
 
 @check("The pilot's band", concept="deriv.monte_carlo_pricing",

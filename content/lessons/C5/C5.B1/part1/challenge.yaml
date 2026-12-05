@@ -1,0 +1,65 @@
+id: C5.B1.part1
+title: "Part 1: The target"
+type: boss
+brief_mode: open
+npc: naledi
+xp: 60
+datasets:
+  - v1/market/prices.csv
+concepts: [opt.black_litterman, opt.mandate_constraints, opt.infeasibility]
+revisits: [opt.mvo_formulation, opt.input_sensitivity, opt.risk_parity, opt.shrinkage_inputs, port.estimation_error, calc.kkt, la.nearest_psd, se.unit_tests, opt.equal_weight, opt.risk_contributions, opt.view_confidence, opt.resampling]
+limits: {check_s: 30, run_s: 45, cpu_s: 120, wall_s: 150}
+brief: |
+  Naledi wants the destination before anyone discusses trades. The Bellweather data is in the files. Use Eleanor's
+  four views, the firm's Black-Litterman convention, a sample covariance on the 782 daily returns and the mandate
+  in the briefing. At least one input-robust construction must challenge your chosen method.
+
+  Your code must expose this behaviour:
+
+  **`bl_inputs(cov, universe, views, erp=0.05, tau=0.05)`** returns a dict with `"delta"`, `"prior"`,
+  `"posterior"` and `"long_only_unconstrained"`; the Series follow the universe's ticker index. Market weights are
+  the universe's `market_weight` column, renormalised, and the posterior is an **excess** return.
+
+  **`construction_comparison(cov, universe, views, mandate, erp=0.05, tau=0.05)`** returns a dict with three
+  Series in the exact keys `"equal_weight"`, `"risk_parity"` and `"black_litterman"`. Equal weight removes excluded
+  assets; risk parity does the same and uses risk contributions, not inverse volatilities; Black-Litterman is the
+  mandate-constrained utility optimum using the same delta as reverse optimisation. A rule may stop one of the
+  benchmark constructions meeting the mandate, but Black-Litterman must meet it or raise `ValueError` beginning
+  `"infeasible"`. Every output is indexed like `universe`.
+
+  **`resampled_target(returns, universe, views, mandate, rng, n_resamples=40)`** returns a DataFrame indexed by
+  ticker with columns `"weight"` and `"standard_error"`; it resamples whole rows of the 782 return history with
+  replacement, recomputes the covariance and the Black-Litterman target in every draw, then reports the mean and
+  the sample standard error of that mean (`s / sqrt(n_resamples)`). Draw only from `rng` and do nothing to the
+  inputs.
+
+  > **`nearest_psd(cov, floor=1e-10)`** may be used on a covariance that a cut or resample makes numerically invalid:
+  > clip eigenvalues of the correlation matrix at `floor`, rebuild and restore unit diagonal, then restore the
+  > original standard deviations. Use labels, not a reordered array.
+
+  Use the functions and produce `FINDINGS` with exactly:
+  `"method"`, `"target_volatility"`, `"target_income"`, `"target_beta"`, `"largest_risk_contribution"`
+  (ticker), `"transition_turnover"`, `"resampled_turnover"` and `"advice"`. `advice` is at least 30 words and
+  states what the target depends on. It is checked for presence and length only.
+
+  Add at least two `test_` functions of your own. One must catch a version that pairs days by drawing one
+  resample independently for every column; the other must catch a version of `nearest_psd` that fails to restore
+  the correlation diagonal. They will be run against correct and faulty stand-ins.
+
+  Each target must be feasible to $2\times10^{-4}$ and have utility no more than $10^{-4}$ below the exact optimum.
+  Change nothing you are given. This part is an independent assessment; the method and tests are yours to design.
+acceptance:
+  - "The Black-Litterman prior, posterior and utility portfolio follow the firm's equations and C5 definitions"
+  - "Equal weight and risk parity are genuine challengers; resampling keeps each return row whole and reproduces from a seed"
+  - "The chosen target is feasible, KKT-optimal, under the volatility ceiling and linked to its risk contributions"
+  - "At least two sound tests catch independent-column resampling and a covariance repair that changes the diagonal"
+hints:
+  - "Separate input construction from portfolio optimisation. Which facts follow by linear algebra, which follow by root finding, and which require a constrained quadratic solve?"
+  - "For Black-Litterman build P, Omega and the posterior in the update form; risk parity can solve the strictly convex log problem. The target QP uses `mu @ w - delta / 2 * w' S w` with the budget and every mandate row. Add the volatility ceiling as a convex quadratic constraint."
+  - "Nearest PSD is a conversion to correlation, eigenvalue clipping, unit diagonal restoration and conversion back. For each resample call `rng.integers(0, len(returns), len(returns))`, take the whole-row matrix and average the resulting target weights. Your column-pairing test can use a small stand-in sample where row order matters and assert on the row-preserving covariance."
+debrief: >-
+  The target is not just an optimiser result: its three candidates show the role of views, volatility and capital
+  allocation, and its KKT certificate makes every binding rule visible. The resampled target describes how much
+  the covariance window moves the answer without claiming that the history samples the next regime. The report can
+  therefore say that the chosen weights depend on Eleanor's views, a market prior, the three-year covariance and
+  the family's binding rules.

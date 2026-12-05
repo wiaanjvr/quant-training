@@ -1,0 +1,114 @@
+id: C8.P1.part3
+title: "Part 3: evaluate out of sample and write the committee paper"
+type: research
+brief_mode: open
+npc: eleanor
+xp: 90
+datasets: [lessons/C8/signal_panel.parquet]
+limits: {run_s: 15, check_s: 20, cpu_s: 40, wall_s: 50}
+concepts: [qr.walk_forward, qr.data_snooping, qr.out_of_sample_discipline]
+revisits: [qr.preregistration, qr.backtest_overfitting, qr.net_of_cost, stat.multiple_testing, stat.power,
+           se.reproducibility, qr.fama_macbeth]
+brief: |
+  Eleanor has the point-in-time signal and the costed engine. Part 2's reviewed implementation is in the starter,
+  but the committee paper is still yours. The rule is fixed: no selection on the test rows, no replacement of a
+  disappointing month, and no result without its search count.
+
+  > **`walk_forward_record(portfolio, benchmark, risk_free, train=24, test=6, expanding=True)`**: the three Series
+  > may arrive in another row order. Align their common finite dates, sort them, form complete walk-forward
+  > windows with `train` dates followed by `test` dates, then concatenate the test dates' portfolio and benchmark
+  > returns. `expanding=True` grows the training set from the first row; otherwise use the most recent `train`
+  > dates. The step is `test`, so the windows' test blocks do not overlap. Return exactly `"months"`, `"windows"`,
+  > `"annual_return"`, `"benchmark_annual_return"`, `"sharpe"`, `"active_return"` and `"active_t"`. Returns are
+  > monthly simple returns, `active_return` is the arithmetic active return times 12, `sharpe` is the sample Sharpe
+  > of portfolio net minus the same-date risk-free return times $\sqrt{12}$, and `active_t` uses `ddof=1`.
+  > The rule is already locked: these windows verify temporal performance and do not select a new quintile or cost.
+  >
+  > **`locked_holdout(portfolio, benchmark, risk_free, months=12)`**: on the final `months` aligned dates, return
+  > exactly `"annual_return"`, `"benchmark_annual_return"`, `"active_return"`, `"active_t"` and `"sharpe"`, with the
+  > same definitions. Raise `ValueError` if a complete holdout cannot be formed or a standard deviation is zero.
+  >
+  > **`adjust_p(active_t, n, trials=1)`**: return the two-sided t p-value adjusted by Bonferroni to
+  > $\min(1, pN)$. Require $n>2$ and `trials` a positive integer. Count a trial as one preregistered specification,
+  > not one final result copied from a search.
+  >
+  > Run Part 2's 25-basis-point model, its 24-by-6 expanding walk-forward evaluation and final 12-month holdout.
+  > Build `FINDINGS` with exactly `"cost_bps"`, `"trial_count"`, `"full_annual_return"`, `"full_active_return"`,
+  > `"full_active_t"`, `"walk_forward_months"`, `"walk_forward_windows"`, `"walk_forward_annual_return"`,
+  > `"walk_forward_benchmark_return"`, `"walk_forward_sharpe"`, `"walk_forward_active_return"`,
+  > `"walk_forward_active_t"`, `"adjusted_p"`, `"holdout_annual_return"`, `"holdout_active_return"`,
+  > `"holdout_active_t"`, `"supported"` and `"limitations"`.
+  >
+  > `supported` is true only when `adjusted_p <= 0.05` and the locked holdout active return is positive. The plan
+  > has one trial in this project. Write `report.md` with **Hypothesis**, **Method**, **Results**,
+  > **Multiple testing** and **Limitations**, each at least 30 words. State the cost, full active return, walk-forward
+  > annual return, active return, t-statistic and adjusted p-value, plus the locked holdout active return and
+  > t-statistic. State in the Method which figures are full sample, which preserve temporal order and which are
+  > locked. Say explicitly that the data has already been explored in this curriculum and that a positive figure is
+  > not a forecast. E.V.
+
+  How you write the report and code the metrics is open. Prose is checked only for presence, length and the
+  figures; the final interpretation questions assess what the committee should infer.
+acceptance:
+  - "Six complete walk-forward test blocks yield 36 held-out months, with a Sharpe ratio about 0.559"
+  - "Walk-forward active return is about 0.00309 a year with t about 0.24; the one-trial adjusted p-value is ordinary, not significant"
+  - "The final 12-month active return is positive but its t is about 0.26, so `supported` is false"
+  - "`report.md` separates in-sample, temporal and holdout evidence and does not turn this simulated result into a future claim"
+hints:
+  - "The temporal split is applied to the dated return streams, not to row numbers from an arbitrary file. Align and sort first; test dates begin only after the development dates in each window."
+  - "Build a list of each test block, concatenate the selected portfolio, benchmark and risk-free Series by date, and compute all metrics once from the concatenation. For an expanding run the training index starts at zero; otherwise it moves with the training start."
+  - "For the p-value use `2 * scipy.stats.t.sf(abs(active_t), n - 1)`, because the active-return t uses the $n$ monthly differences and one estimated mean. Multiply by the declared trial count and cap it at one. The holdout decision is separate: a p-value does not rescue a negative holdout."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.walk_forward
+    prompt: >-
+      The 36-month walk-forward record has a positive active return and a Sharpe ratio above 0.5, while its active
+      t-statistic is about 0.24. What should Eleanor write?
+    options:
+      - "The factor is supported because a positive number survived the future windows"
+      - "The fixed rule performed positively over these 36 months, but the mean active return is less than a quarter of its standard error; the record does not provide strong evidence and is still one sample from one simulated market"
+      - "Walk-forward makes the full-sample return significant"
+      - "The final 12-month result should replace the walk-forward result"
+    answer: 1
+    explain: >-
+      Temporal validation removes one source of selection but it does not remove sampling uncertainty. A small
+      t-statistic cannot separate the active mean from zero, and the walk-forward record is not a promise for the
+      next six months.
+  - id: u2
+    type: mcq
+    concept: qr.data_snooping
+    prompt: >-
+      A colleague tries four quintiles, three costs and two weight schemes, then reports only the 5/25/equal-weight
+      version as one test. What is the honest response?
+    options:
+      - "The unreported versions do not count because they failed"
+      - "Every alternative that could have been selected belongs in the trial count; its p-value must be adjusted, and the test windows consumed by that selection cannot be called pristine"
+      - "Use only the most recent p-value"
+      - "Report the best full-sample Sharpe ratio and keep the one-trial label"
+    answer: 1
+    explain: >-
+      The maximum is selected over the whole search. Ignoring rejected alternatives understates the probability of
+      finding something positive by chance, and once a held-out result changes the method that result is no longer
+      out of sample.
+  - id: u3
+    type: mcq
+    concept: qr.out_of_sample_discipline
+    prompt: >-
+      The final 12-month active return is positive, but this factor appeared in earlier C8 lessons and the adjusted
+      walk-forward p-value is not significant. What is the right committee wording?
+    options:
+      - "The factor has passed, because the holdout is positive"
+      - "The code demonstrates a reproducible pipeline on an already explored simulation; one small positive holdout does not overcome the weak temporal evidence and cannot be treated as fresh, independent validation"
+      - "The earlier lessons prove the next period will match"
+      - "A positive holdout proves multiple testing is irrelevant"
+    answer: 1
+    explain: >-
+      A holdout is meaningful only relative to a selection process and a fixed method. Here the educational dataset
+      is already known, so the defensible claim is about the pipeline and its uncertainty, not about a newly
+      discovered investment premium.
+debrief: >-
+  The paper no longer depends on the best full-sample line. Its 36 future-window months produce a 12.66% costed
+  annual return, 0.309% active return, a Sharpe ratio of 0.559 and an active t of 0.24. The final 12 months are
+  positive by 0.76% a year, but their t is 0.26. The one-trial adjusted p-value fails the rule and the report says
+  why neither result is approval or a forecast. The complete pipeline is the deliverable.

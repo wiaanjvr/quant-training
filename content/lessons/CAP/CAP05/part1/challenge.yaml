@@ -1,0 +1,64 @@
+id: CAP05.part1
+title: "Part 1: Instruments and sensitivities"
+type: boss
+brief_mode: open
+npc: ingrid
+concepts: []
+revisits: [fi.bond_pricing, fi.modified_duration, fi.convexity, deriv.forward_pricing, deriv.fx_forwards,
+           deriv.black_scholes, deriv.delta_gamma, deriv.vega_theta_rho, fin.fx_quotes, risk.currency_exposure,
+           se.unit_tests, se.reproducibility]
+quality: {docstrings: true}
+limits: {run_s: 8, check_s: 10, cpu_s: 60, wall_s: 60, memory_mb: 768}
+brief: |
+  Start with the layer everything else must trust: instrument value and P&L. The method is yours, but this is
+  the interface the following parts use.
+
+  > **`price_instrument(instrument, market, base_currency="GBP")`** returns a dictionary. It must contain
+  > `instrument`, `kind`, `asset_class`, `currency`, `value_base`, `dv01`, `quadratic_equity` and a numeric
+  > loading for every factor in `FACTOR_NAMES = ("equity", "rates", "credit", "usd_gbp", "volatility",
+  > "gold", "real_estate")`. The input is a JSON-like dict. It supports the five fixture kinds: `equity`,
+  > `fund`, `bond`, `fx_forward` and `option`.
+  >
+  > **`price_book(book, market, base_currency="GBP")`** accepts the JSON list, returns a DataFrame in book
+  > order indexed by `instrument_id`, with exactly those numeric columns plus `kind`, `asset_class` and
+  > `currency`. The `instrument` key becomes the index name, not a duplicate column.
+  >
+  > **Equities and funds** are quantity times local price times the base conversion. A **bond** is its
+  > discounted dirty value from scheduled coupons, using the market risk-free rate plus its spread and the
+  > coupon frequency; `dv01` is the positive money loss for one basis point up. An **FX forward** is marked
+  > from the quote-amount currency's spot and both currencies' zero rates. A **vanilla option** uses
+  > Black-Scholes-Merton with its maturity in calendar years ACT/365, dividend yield and implied volatility.
+  >
+  > Loadings are P&L in the requested base currency for a one-unit factor move. A `rates` or `credit` move is
+  > a decimal yield change. `usd_gbp` is a relative move in GBP per USD. Equity factor shocks act on the
+  > underlying through its market beta, so the option's equity loading includes beta and its quadratic loading
+  > includes beta squared. Option `quadratic_equity` is the coefficient $g$ in
+  > $\Delta P\&L = bx + \tfrac{1}{2}gx^2$. Bond `dv01` is positive for the rise that produces a loss.
+  >
+  > **`shock_market(market, shocks)`** returns a deep copy with the fixture's named factor shocks applied:
+  > `equity`, `real_estate`, `rates`, `credit`, `usd_gbp`, `volatility` and `gold`. **`scenario_pnl(book,
+  > market, shocks, base_currency="GBP")`** fully reprices the book and returns a Series of P&L by instrument.
+  > The Series follows book order and sums to the change in the book's total.
+  >
+  > Validate no input mutation. Never publish a negative total portfolio value. Raise `ValueError` for an
+  > unknown instrument kind or a maturity on or before valuation.
+  >
+  > I.S.
+
+  Print the ten-row `price_book` and its total for the fixture. Everything is in GBP. A small shock must agree
+  with the sensitivities; a large stress must be fully repriced.
+acceptance:
+  - "The ten instruments total about GBP 84,891,317.65"
+  - "The option and forward use their own curves, strikes and contracts; the bonds use scheduled cash flows"
+  - "Every factor loading is the money P&L for a unit move, and bond DV01 has the stated loss sign"
+  - "A full scenario reprices independently and does not mutate the caller's book or market"
+  - "Small finite-difference changes reconcile to linear exposures, allowing for option gamma only where stated"
+hints:
+  - "Separate the mark from the risk mapping. First produce each instrument's local value and its derivatives; only then translate value and every money sensitivity by the FX rate of the reporting currency."
+  - "Bond terms come backward from maturity by coupon periods. If the next coupon is a fraction w of a period away, its power is w, then w+1, and so on. A forward's GBP present value is quote notional times quote spot and discount factor, less the agreed strike paid in GBP discounted at the GBP factor."
+  - "For an option, keep the raw delta, gamma and vega. The equity factor loading is delta x spot x beta x quantity x FX; quadratic_equity is gamma x spot squared x beta squared x quantity x FX; volatility loading is vega x quantity x FX. Repricing a copied market is the independent test."
+debrief: >-
+  The risk engine now starts from ten marks and money sensitivities that can be checked one instrument at a
+  time. The forward has a present value, the bonds have yield and spread sensitivity, and the put's gamma is
+  visible rather than buried in one delta. The following parts now have a denominator: every loss is pounds
+  against a reconciled GBP book.

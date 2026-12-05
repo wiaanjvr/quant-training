@@ -33,3 +33,33 @@ def bigger_typo(s):
        feedback="With k larger than every scaled distance nothing is capped and the estimate is the mean.")
 def large_k(s):
     expect.close(s.call("huber_fee", FEES, k=1e6), float(np.mean(FEES)), rel=1e-9, what="huber_fee(fees, k=1e6)")
+
+
+@check("A small k approaches the median", category="edge", concept="stat.robust_estimators",
+       feedback="As k approaches zero every non-zero residual has the same capped pull, so the Huber estimate approaches the median.")
+def small_k(s):
+    got = s.call("huber_fee", FEES, k=0.01)
+    expect.true(abs(got - np.median(FEES)) < 0.2, f"With k=0.01 the Huber estimate should be near the median, but it is {got}.")
+
+
+@check("Changing the currency scale is equivariant", concept="stat.robust_estimators",
+       feedback="Multiplying and shifting every fee should multiply and shift the estimate by the same amounts.")
+def equivariant(s):
+    base = s.call("huber_fee", FEES)
+    moved = s.call("huber_fee", 2.0 * np.asarray(FEES) + 5.0)
+    expect.close(moved, 2.0 * base + 5.0, tol=1e-9, what="huber_fee(2 * fees + 5)")
+
+
+@check("The result is a float and the fees are unchanged", category="quality", concept="stat.robust_estimators",
+       feedback="Return one scalar float and iterate on new weights rather than sorting or overwriting the caller's list.")
+def no_mutation(s):
+    data = np.asarray(FEES)
+    got = s.call("huber_fee", data)
+    expect.true(isinstance(got, (float, np.floating)), f"huber_fee(fees) should return a float, but it returned {got}.")
+    s.expect_no_mutation("huber_fee", data.copy())
+
+
+@check("Constant fees have a well-defined estimate", category="edge", concept="stat.robust_estimators",
+       feedback="If every fee is identical the MAD is zero and the Huber estimate is that fee.")
+def constant(s):
+    expect.close(s.call("huber_fee", [12.5] * 8), 12.5, tol=0.0, what="huber_fee([12.5] * 8)")

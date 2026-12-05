@@ -165,6 +165,15 @@ def reverse(s):
     expect.close(found["reverse_equity"], -L * (S @ SENS)[0] / (SENS @ S @ SENS), rel=1e-6, what='FINDINGS["reverse_equity"]')
 
 
+@check("The note for the trustees", concept="risk.hypothetical_scenarios",
+       feedback="report.md needs Method, Results and Limitations (at least 15 words each); Results must state the turn "
+       "and crash P&Ls, written from the computed values.")
+def note(s):
+    found = s.findings(FIELDS)
+    s.report(["Method", "Results", "Limitations"], min_words=15)
+    s.expect_figures_reported({"the turn's P&L": found["turn_pnl"], "the crash P&L": found["crash_pnl"]})
+
+
 @check("Nothing it is given changes", category="quality", concept="port.correlation_instability",
        feedback="Pivot and compute on copies; the values, currencies, prices and rates must come back unchanged.")
 def no_mutation(s):

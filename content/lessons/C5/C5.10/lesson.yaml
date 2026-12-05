@@ -1,0 +1,153 @@
+id: C5.10
+title: Multi-objective optimisation
+npc: naledi
+location: portfolio
+estimated_minutes: 110
+
+ticket:
+  subject: Four wishes, one family portfolio
+  summary: >-
+    A family wants growth for a grandchildren's trust, income for the parents, low tax and a limit on losses in the
+    firm's stress scenarios. Camille needs a set of defensible trade-offs, not one number dressed up as an answer.
+  dialog:
+    - who: camille
+      text: "They have four goals and they insist that none is less important than the others."
+    - who: player
+      text: "That is a preference statement, but it is not a constraint. The optimiser still needs to know what each goal is worth."
+    - who: naledi
+      text: "Show her the frontier. Some mixes are simply dominated; others force a real choice between growth, income, risk and friction."
+    - who: camille
+      text: "And the loss limit must be phrased honestly. A scenario ceiling is not a promise about the next drawdown."
+    - who: naledi
+      text: "Exactly. Give us the plans, the numbers and the assumptions the family would be agreeing to."
+
+questions:
+  - id: q1
+    type: predict
+    concept: opt.pareto
+    prompt: "Two objectives are larger return and smaller risk. Which rows survive this dominance check? Type the list exactly."
+    code: |
+      rows = {"A": (0.05, 0.020), "B": (0.07, 0.030), "C": (0.06, 0.040), "D": (0.08, 0.025)}
+      frontier = []
+      for name, (ret, risk) in rows.items():
+          dominated = any(other_ret >= ret and other_risk <= risk
+                          and (other_ret > ret or other_risk < risk)
+                          for other, (other_ret, other_risk) in rows.items() if other != name)
+          if not dominated:
+              frontier.append(name)
+      print(frontier)
+    answer: "['A', 'D']"
+    explain: >-
+      A has the least risk and D has the highest return. D also has less risk and more return than B and C, so it
+      dominates both. A and D trade one objective against the other and neither dominates the other.
+  - id: q2
+    type: numeric
+    concept: opt.risk_aversion
+    prompt: >-
+      Under the C5 utility scalarisation, a portfolio has expected return 7.0%, variance 0.01 and risk aversion
+      delta = 4. What is its scalar utility? Give the decimal.
+    answer: 0.05
+    tolerance: 0.000001
+    explain: >-
+      The utility is 0.07 - (4 / 2) x 0.01 = 0.05. Expected return and the risk penalty are both in annual-return
+      units after delta is applied; delta is the economic weight that scalarises the two objectives.
+  - id: q3
+    type: mcq
+    concept: opt.scalarisation
+    prompt: "Why can changing one scalarisation weight change the selected portfolio?"
+    options:
+      - "Because a larger weight changes the accounting units"
+      - "Because each weight prices a marginal gain in one objective against a loss in another; changing the weight chooses a different point on the Pareto front"
+      - "Because only one portfolio can ever be Pareto efficient"
+      - "Because the constraints no longer apply"
+    answer: 1
+    explain: >-
+      Scalarisation turns several objectives into one score. It does not turn a client's preference into a fact:
+      different weights choose different efficient compromises, while every mandate constraint remains in force.
+  - id: q4
+    type: mcq
+    concept: opt.goal_based
+    prompt: "What makes an allocation goals-based rather than merely a portfolio with a higher income yield?"
+    options:
+      - "Every goal is assigned a cash-flow or constraint, a horizon and an explicit trade-off; a yield label alone is not enough"
+      - "It owns only income funds"
+      - "It never uses expected returns"
+      - "It ignores tax because goals are personal"
+    answer: 0
+    explain: >-
+      A goals-based plan ties each sleeve or objective to a purpose, a required amount or limit and a horizon. It can
+      use the same asset universe as another portfolio, but the hard goals and their weights determine how capital is
+      divided and which compromises are acceptable.
+  - id: q5
+    type: mcq
+    concept: opt.uncertainty_sets
+    prompt: >-
+      A box uncertainty set lowers each annual expected return by kappa standard errors. What is the resulting
+      worst-case portfolio return when weights are long-only?
+    options:
+      - "The historical portfolio return"
+      - "The weighted ordinary mean plus the largest standard error"
+      - "The weighted difference between the means and kappa times the standard errors: sum of w_i times (mu_i - kappa s_i)"
+      - "The covariance matrix"
+    answer: 2
+    explain: >-
+      Long-only weights choose the lower endpoint for every asset in a box set, because that is the independently
+      adverse corner. The result is a lower bound inside that chosen set, not a forecast bound for the real world.
+  - id: q6
+    type: mcq
+    concept: opt.mandate_constraints
+    prompt: "A 15% loss ceiling holds in four named stress scenarios. What may the adviser say?"
+    options:
+      - "The portfolio cannot ever draw down by more than 15%"
+      - "The portfolio loses at most 15% in every named scenario; an unmodelled shock, a longer path or bad inputs can still produce a larger drawdown"
+      - "Expected return is guaranteed"
+      - "The scenario constraints do not need to be feasible"
+    answer: 1
+    explain: >-
+      The scenario rows define a finite linear constraint set. They are useful and testable, but they do not enumerate
+      future markets or eliminate sequence effects. The honest report names both the modelled limit and the shocks the
+      model did not include.
+
+explore:
+  intro: |
+    **One family, four preference dials.** The playground runs a box-robust, cost-aware portfolio for MWEI, HAEF, SGBE
+    and KGLD, with an income floor, a 55% position cap and a 15% ceiling on loss in named stress scenarios. Change a
+    client's trade-off and watch the allocations and reported metrics move.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `growth_weight = 0.85` and `income_weight = 0.15`, then run."
+      insight: >-
+        The family places more weight on robust growth relative to income. It is a point on the frontier, not a claim
+        that growth will arrive: the mean returns, their uncertainty allowance and the covariance still decide it.
+    - id: e2
+      prompt: "Return those weights to 0.60 and 0.40. Set `kappa = 1.0`."
+      insight: >-
+        The box uncertainty set takes one standard error from each expected return. The portfolio moves away from
+        returns that cost more uncertainty, even when the point estimate looks attractive.
+    - id: e3
+      prompt: "Keep `kappa = 0.0`; set `income_floor = 0.035`."
+      insight: >-
+        Income is now a hard goal. The optimiser may pay in robust growth or variance to meet it, and a scalar weight
+        on income alone could not promise the floor.
+    - id: e4
+      prompt: "Set `income_floor = 0.025`, `horizon = 1.0` and `growth_weight = 0.45` with `income_weight = 0.55`."
+      insight: >-
+        A one-year horizon charges the one-off tax and dealing estimate in full annualised terms. With proportional
+        costs the plan retains an incumbent holding where its expected improvement no longer pays the move.
+
+capability:
+  id: family_tradeoff_planner
+  name: Family trade-off planner
+  description: >-
+    Pareto frontiers, explicit scalarisation, goals-based income and growth constraints, robust expected-return
+    haircuts, scenario loss limits and cost-aware plans whose assumptions can be shown to a family.
+
+debrief:
+  - who: naledi
+    text: "That is the useful table: which plans are dominated, which objectives each surviving plan buys, and which rules are non-negotiable."
+  - who: camille
+    text: "I can ask the family which compromise it wants without implying that the optimiser has found a guaranteed outcome."
+  - who: naledi
+    text: "Now we can connect this trade-off language to the rebalancing engine rather than hiding the client conversation inside one risk setting."

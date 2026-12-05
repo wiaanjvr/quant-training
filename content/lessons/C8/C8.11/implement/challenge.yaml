@@ -1,0 +1,78 @@
+id: C8.11.implement
+title: Three guardrails against a lucky backtest
+type: research
+brief_mode: specified
+npc: tobias
+concepts: [qr.walk_forward, qr.data_snooping, qr.backtest_overfitting, qr.out_of_sample_discipline]
+revisits: [qr.preregistration, stat.multiple_testing, stat.bootstrap, stat.permutation_tests, port.sharpe]
+brief: |
+  Tobias wants the three reusable tests he can run on any research search before Eleanor sees the winner. The workspace
+  has `founder_variations.csv`: 65 monthly return rows dated from 2021-06-30 to 2026-10-30, and 30 strategy
+  variations in columns. The returns are simple returns, gross of costs, and no column is an investable claim. Build:
+
+  > **`max_sharpe_by_luck(n_strategies, n_periods, trials, rng, periods_per_year=12)`**: draw
+  > `trials` independent arrays with shape `(n_periods, n_strategies)` from the supplied NumPy `Generator`, using
+  > independent standard normal returns. In each array, calculate every column's sample mean over sample standard
+  > deviation (`ddof=1`), annualise by $\sqrt{\text{periods per year}}$, keep the maximum, and return the mean of
+  > those maxima as a `float`. Draw only from `rng`; `n_strategies`, `n_periods` and `trials` must be positive.
+  >
+  > **`deflated_sharpe(best_returns, trial_sharpes)`**: `best_returns` is the selected strategy's simple-return
+  > sequence and `trial_sharpes` contains the per-period Sharpe ratios of every variation searched, including failed
+  > attempts. At least two returns and two trial Sharpe ratios are required. Return a dict with exactly `"sr"`,
+  > `"sr0"` and `"dsr"`: respectively the selected per-period Sharpe, the multiple-testing threshold
+  > $\widehat{SR}_0$, and the normal-CDF deflated Sharpe probability. Use sample standard deviation (`ddof=1`),
+  > biased scipy skewness and Pearson kurtosis (not excess), Euler's constant and scipy's normal CDF. Inputs must not
+  > be changed.
+  >
+  > **`walk_forward(table, train, test)`**: `table` is a DataFrame of numeric returns indexed by date, with strategy
+  > columns in the order their choice should break ties. Sort a copy by date. Starting at row zero and moving by
+  > `test`, while a complete `train`-then-`test` pair fits, choose the column with the largest per-period Sharpe
+  > ratio in that training block and return its next `test` rows. `train` and `test` are positive integers, at least
+  > two training rows are required, and a non-finite training Sharpe ratio is ineligible. Tie by the first column.
+  > Raise `ValueError` if no full split fits or every column is ineligible in a training block. Return a DataFrame
+  > with exactly `choice` (the zero-based column position) and `return`, one row per held-out date, indexed by date.
+  > Do not change the table. T.H.
+
+  Then print the simulated mean best of 30 strategies over 65 months, the full-table winner's raw and deflated
+  Sharpe ratios, and the walk-forward Sharpe ratio from 24 months to choose and 6 to hold.
+acceptance:
+  - "The luck simulation is reproducible from the supplied rng and matches an independent standard-normal reference"
+  - "`deflated_sharpe` uses every searched Sharpe ratio, sample moments and Pearson kurtosis"
+  - "`walk_forward` only chooses from training rows, skips flat strategies, breaks ties by first column and does not mutate the table"
+  - "For 30 strategies over 65 months the simulated annual best is about 0.899 on average; the full-table best is about 1.027 and the 24-by-6 walk-forward Sharpe about 0.504"
+hints:
+  - "For luck, what part of one trial is being maximised: a return, a mean, or a sample Sharpe ratio? For validation, which rows may choose the strategy and which rows may judge it?"
+  - "The simulation draws standard normals with shape `(n_periods, n_strategies)` and takes the maximum of the column means over column sample standard deviations. DSR needs scipy's normal quantiles and CDF. Walk forward can use `walk_forward_splits`, with the fixed windows made explicit."
+  - "Use `rng.standard_normal(...)`; take `srs.std(ddof=1)`, then multiply by `(1 - gamma) * norm.ppf(1 - 1/N) + gamma * norm.ppf(1 - 1/(N*e))`; use `stats.skew(x)` and `stats.kurtosis(x, fisher=False)`. In each walk-forward training block, replace non-finite Sharpe ratios by negative infinity before `argmax`."
+  - |
+    ```
+    max_sharpe_by_luck:
+        for each trial: draw no-edge return matrix
+        best[trial] = largest column mean / sample sd
+        return mean(best) * sqrt(periods_per_year)
+
+    deflated_sharpe:
+        sr = selected mean / sample sd
+        sr0 = sample sd(trial sharpes) * multiple-testing factor
+        z = (sr - sr0) * sqrt(T - 1) / nonnormality term
+        return sr, sr0, Phi(z)
+
+    walk_forward:
+        sort a copy; for consecutive training and test windows:
+        choose first eligible column by training Sharpe; append the test returns and that choice
+    ```
+  - |
+    ```python
+    for start in range(0, len(ordered) - train - test + 1, test):
+        past = ordered.iloc[start:start + train]
+        scores = (past.mean() / past.std(ddof=1)).replace([np.inf, -np.inf], np.nan)
+        choice = int(np.nanargmax(scores.to_numpy()))
+        future = ordered.iloc[start + train:start + train + test, choice]
+    ```
+debrief: >-
+  The headline has three honest yardsticks now. Thirty no-edge strategies over 65 months produce an average winner
+  near 0.90 after annualising, the complete table's actual winner is about 1.03, and the deflated calculation
+  separates that maximum from the scale of the search. More importantly, a rolling procedure that chooses only on
+  past time earns about 0.50 on the next six months at each step. None is a forecast, but all three reveal different
+  parts of the flattery that one full-sample Sharpe ratio hides.
+limits: {cpu_s: 20, check_s: 5}

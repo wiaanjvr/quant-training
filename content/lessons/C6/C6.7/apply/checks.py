@@ -128,6 +128,15 @@ def risk(s):
     expect.close(found["bmh_risk_share"], V[i] * (S @ V)[i] / (V @ S @ V), rel=1e-8, what='FINDINGS["bmh_risk_share"]')
 
 
+@check("The note for Ingrid", concept="risk.liquidity_horizon",
+       feedback="report.md needs Method, Results and Limitations (at least 15 words each); Results must state the 1-day "
+       "and liquidity-adjusted VaRs, written from the computed values.")
+def note(s):
+    found = s.findings(FIELDS)
+    s.report(["Method", "Results", "Limitations"], min_words=15)
+    s.expect_figures_reported({"the 1-day VaR": found["var"], "the liquidity-adjusted VaR": found["lvar"]})
+
+
 @check("Nothing it is given changes", category="quality", concept="fin.alternatives",
        feedback="Filter, pivot and compute on copies: the positions and the market table must come back unchanged.")
 def no_mutation(s):

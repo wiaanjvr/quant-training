@@ -1,0 +1,63 @@
+id: CAP03.part2
+title: "Part 2: The signal library and factor-spanning suite"
+type: research
+brief_mode: open
+npc: tobias
+concepts: [qr.signal_construction, qr.cross_sectional_standardisation, qr.factor_spanning]
+revisits: [qr.information_coefficient, qr.fama_macbeth, port.fama_french, stat.multiple_testing, port.long_short_factors]
+datasets: [lessons/C8/research_panel.parquet, v1/research/founders.csv]
+limits: {run_s: 30, check_s: 120, cpu_s: 240, wall_s: 300, memory_mb: 1024}
+brief: |
+  The protocol fixes one idea in three forms. Build them identically from point-in-time inputs and ask
+  whether any can be obtained from factors the firm already knows. How the code is organised is yours.
+
+  `founder_signals(dataset)` takes the part 1 output (do not change it) and returns a fresh long DataFrame
+  with `date`, `company_id`, `winsorised_stake`, `sector_score` and `sector_rank`, sorted by `date` and
+  `company_id` with a fresh index. Only family companies (`founder_stake > 0`) have values. For each
+  formation date: winsorise the stake at its 1st and 99th percentiles (linear interpolation); the sector
+  score is the within-sector z-score of that winsorised value with `ddof=1`, and is `NaN` in a sector with
+  fewer than five family companies. The rank is the within-sector percentile rank of the original stake,
+  with average ranks for ties, and is also `NaN` below five companies. The function may not inspect
+  `next_return`, `return_date` or a future row.
+
+  `factor_from_signal(dataset, signals, column)` applies the firm's 2-by-3 factor construction to that
+  signal on each date. The size breakpoint is the median market capitalisation of every row with an
+  `mcap`; each signal breakpoint is the 30th and 70th percentile among rows with the signal. The four
+  corners are value-weighted by market capitalisation and the factor is
+  $\tfrac12(SH + BH) - \tfrac12(SL + BL)$, dated by `return_date`. Return a `Series` in date order.
+  Raise `ValueError` if any date cannot form the four populated corners.
+
+  `spanning(factor, factors, lags=3)` regresses the factor on every supplied factor column and an intercept.
+  It returns an exact-key dict: `"alpha"` (times 12), `"alpha_t"`, `"p"`, `"alpha_low"`, `"alpha_high"`,
+  `"betas"`, `"betas_t"`, `"r2"` and `"months"`. Use Newey-West standard errors with `lags` Bartlett lags,
+  no small-sample multiplier, and a 95% interval on the t distribution.
+
+  `holm_adjust(p_values)` accepts a column-name-to-p-value dict and returns adjusted p-values under the
+  same keys. Missing or invalid p-values are rejected.
+
+  At module level build `SIGNALS`, evaluate each declared column with `spanning` against
+  `MKT_RF`, `SMB`, `HML`, `QUAL` and `MOM`, and produce:
+
+  - `EVALUATION`: a dict keyed by the three signal names, each holding `ic_mean`, `ic_nw_t`,
+    and the keys returned by `spanning`;
+  - `HOLM`: the adjusted spanning p-values;
+  - `FINDINGS`: the primary score's `ic_mean`, `ic_nw_t`, `alpha`, `alpha_t`, `p`, `holm_p`,
+    `qual_loading`, `smb_loading`, `r2`, `variations_tried`, `is_new` and `explanation`.
+
+  Write `report.md` with headings **Hypothesis**, **Results** and **Limitations**. State the primary IC,
+  its Newey-West t, factor alpha, alpha t, adjusted p-value and quality loading. All performance is
+  a property of this simulated market.
+acceptance:
+  - "All three signals match the firm definitions on the full panel and unfamiliar cross-sections"
+  - "No score changes when future panel rows or founder rows are added"
+  - "The factor's four corners, spanning regression and Holm adjustment reproduce independent calculations"
+  - "`FINDINGS` and report.md agree with the code and do not call an insignificant spanning alpha new"
+hints:
+  - "Build the cross-sectional reference group before standardising. Which rows do the winsor bounds, sector mean and count describe? A percentile of all 2,000 companies is not the same population as a family-company score."
+  - "For each date, use group transforms for the winsor bounds, count, mean and sample standard deviation. In the factor, join only the dated signal to the labelled panel, then value-weight the four corner portfolios from the panel's market capitalisations."
+  - "Spanning is OLS of the new factor on the library with an intercept. Form the sandwich from scores $X_t e_t$, add the symmetric lag cross-products with Bartlett weights, and use the t distribution on $n-k$ degrees of freedom for p-values and the interval."
+debrief: >-
+  The library now produces three deliberate encodings of one economic idea, not three history-dependent
+  numbers. Each is point in time, each uses the same 2-by-3 construction, and the new factor's alpha is
+  tested after market, size, value, quality and momentum. The Holm-adjusted primary result is deliberately
+  read as evidence about this sample, not as a premium to promise.

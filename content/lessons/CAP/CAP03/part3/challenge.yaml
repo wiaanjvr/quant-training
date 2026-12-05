@@ -1,0 +1,71 @@
+id: CAP03.part3
+title: "Part 3: Cost-aware walk-forward validation"
+type: research
+brief_mode: open
+npc: naledi
+concepts: [qr.cost_models, qr.walk_forward, qr.backtest_overfitting, qr.out_of_sample_discipline]
+revisits: [qr.net_of_cost, qr.backtest_engine, qr.rebalance_timing, stat.permutation_tests, stat.multiple_testing]
+datasets: [lessons/C8/research_panel.parquet, lessons/C8/liquidity.parquet, v1/research/founders.csv]
+limits: {run_s: 45, check_s: 240, cpu_s: 360, wall_s: 420, memory_mb: 1536}
+brief: |
+  The committee has three point-in-time signals and now wants the implementation and the trading result,
+  not the factor point estimates. Reuse the reviewed `engine.py` or implement equivalent event ordering.
+  The signal and target decisions are made at formation dates and earn the first monthly return after that
+  date. The three candidate portfolios and the benchmark are in USD.
+
+  Implement the following public functions:
+
+  - `quintile_targets(dataset, signals, column)`: join a one-signal long table to the point-in-time panel;
+    on each formation date use `pd.qcut(score.rank(method="first"), 5, labels=False) + 1`, hold quintile 5
+    at equal weights, and return `date`, `company_id`, `weight` in that order, sorted with a fresh index.
+    The function may not inspect `next_return`.
+  - `trade_cost_bps(trade_usd_m, adv_usd_m, spread_bps, daily_vol, commission_bps=3.0,
+    impact_coef=0.5)`: the dealing-desk convention, $c = \text{commission} + \tfrac12 \text{spread}
+    + 10^4 Y \sigma_d\sqrt{Q/\text{ADV}}$, supporting scalar and NumPy-compatible inputs.
+  - `costed_active_returns(dataset, signals, liquidity, aum_usd_m=25.0)`: return an exact-key dict with
+    `"active"`, `"strategy_net"`, `"benchmark_net"` and `"costs"`. Construct the three signals' top
+    quintiles and an equal-weighted universe benchmark, run the firm's event-ordered monthly engine,
+    cost each target's own trades from the formation date's liquidity row at the stated AUM, and subtract
+    those costs. The first purchase is a trade. `active` has the three candidate columns and is candidate
+    net return minus benchmark net return. Returns are gross of data costs before this deduction and net
+    of costs afterwards.
+  - `walk_forward(table, train=24, test=6)` returns an exact-key dict: `"returns"` as the concatenated
+    selected test returns, `"choices"` as the chosen column at each complete test block, and `"sharpe"` as
+    annualised $\bar r/s_r\sqrt{12}$. A column with zero or non-finite training variation is ineligible.
+    Ties use original column order. Raise `ValueError` if no full block or no selectable candidate exists.
+  - `permuted_walk_forward(table, train=24, test=6, trials=1000, rng, periods_per_year=12)` draws one
+    shared row permutation for each trial, runs the same selection procedure, and returns a 1-D NumPy
+    array. Draw only from `rng` and do not mutate the table.
+  - `validation(active)`: first 53 rows are development, final 12 rows are the locked holdout. Run
+    `walk_forward` on the development rows and 1,000 whole-row permutations with seed `20261205`.
+    Choose the holdout candidate on the 53 development rows only, by highest Sharpe ratio, then score it
+    on the final 12. Return the exact dict keys `"walk_forward_sharpe"`, `"permutation_p"`,
+    `"holdout_candidate"`, `"holdout_sharpe"` and `"evidence_of_skill"`.
+
+  `evidence_of_skill` is true only if the one-sided plus-one permutation p-value is at most 0.05 and
+  the locked holdout Sharpe is finite and positive. At module level run the study at USD 25 million and
+  set `FINDINGS` to the four validation fields plus `"aum_usd_m"`, `"variations_tried"`,
+  `"primary_active_return"` (the mean annualised net active return of `sector_score`) and
+  `"primary_cost"` (its mean annualised trading cost), plus `"explanation"`.
+
+  Write `report.md` with **Hypothesis**, **Method**, **Results** and **Limitations**. State the AUM, the
+  primary active return and trading cost, walk-forward Sharpe, permutation p-value, holdout candidate
+  and holdout Sharpe. Do not optimise the development or holdout result by changing the protocol after
+  seeing it.
+acceptance:
+  - "Targets use only the signal's formation date, and a company without the signal receives no weight"
+  - "Every trade, including the initial purchase, receives commission, half spread and square-root impact from its own formation row"
+  - "Rolling selection sees no test return; one shared row permutation preserves candidate dependence; the final 12 rows are not used in a choice"
+  - "`FINDINGS` and report.md reproduce the costed study and never turn a positive holdout into a claim of future skill"
+hints:
+  - "Weights are decided at formation, trades take effect on the next monthly return, and the liquidity row for a trade is still the formation date. Keep a map from each earned return date to the date that chose it."
+  - >-
+    Run the gross engine with zero flat costs to obtain held weights and trades. Convert non-zero trades
+    to long form, merge liquidity on (`date`, `company_id`), sum each date's cost, and map that cost back
+    to the month in which it is paid.
+  - "Write one helper for the unchanged rolling procedure. For permutations, call `rng.permutation(n)` once and apply the same positions to every column, then pass the shuffled table through exactly that helper."
+debrief: >-
+  The platform now models an order after each signal and charges what that order would plausibly have cost.
+  The historical panel can show a positive full-sample candidate or a positive holdout without hiding the
+  selection record: walk-forward, permutation and a locked final period disagree in useful ways, and the
+  verdict follows the whole preregistered procedure.

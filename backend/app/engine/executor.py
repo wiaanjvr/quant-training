@@ -67,6 +67,7 @@ class Job:
     database: str | None = None  # workspace-relative SQLite file the SQL runs against
     setup_sql: str | None = None  # SQL run against the database before the player's script
     allow_processes: bool = False  # multiprocessing lessons: permit fork inside the sandbox
+    market_environment: str | None = None  # ungraded run with alternative market files
 
 
 @dataclass
@@ -266,6 +267,7 @@ class SubprocessExecutor:
                     "database": job.database,
                     "setup_sql": job.setup_sql,
                     "allow_processes": job.allow_processes,
+                    "market_environment": job.market_environment,
                     "write_roots": [str(self.mpl_cache)],
                 }
             ),

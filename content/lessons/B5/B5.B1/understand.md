@@ -59,7 +59,7 @@ $$
 
 is approximately $\chi^2_1$ under that hypothesis (with $x \log \hat p = 0$ when $x = 0$). It is B5.1's
 likelihood-ratio test applied to a breach count. Too many breaches means the model understates risk; too few, that
-it overstates it.
+it overstates it. If every day breaches, $(n - x)\log(1 - \hat p)$ is also zero by its limiting value.
 
 ## Constraints
 

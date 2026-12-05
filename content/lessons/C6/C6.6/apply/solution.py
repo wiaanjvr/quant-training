@@ -69,3 +69,24 @@ FINDINGS = {
 print(table.sort_values("component", ascending=False).round(4).to_string())
 for key, value in FINDINGS.items():
     print(f"{key:18s} {value:,.4f}" if isinstance(value, float) else f"{key:18s} {value}")
+
+report = f"""# Reyes-Montoya factor risk attribution
+
+## Method
+Today's values set the weights, held constant over the daily US-dollar returns of all nineteen holdings. The sample
+covariance splits volatility by holding; regressions on EQUITY, BOND and GOLD plus specific variance produce a
+second covariance and the factor split.
+
+## Results
+The sample volatility is {FINDINGS['volatility']:.2%} a year and the factor model gives
+{FINDINGS['model_volatility']:.2%}. The three largest components are {FINDINGS['largest']}, {FINDINGS['second']} and
+{FINDINGS['third']}, together {FINDINGS['top_three_share']:.1%} of the sample risk; EQUITY is
+{FINDINGS['market_share']:.1%} of the model's variance.
+
+## Limitations
+The model was fitted and judged on the same three-year window. Its three asset-class factors do not name currency,
+sector or company-specific risks, and the specific returns are assumed independent. Historical covariance and
+factor loadings can change in a sell-off.
+"""
+with open("report.md", "w", encoding="utf-8") as handle:
+    handle.write(report)

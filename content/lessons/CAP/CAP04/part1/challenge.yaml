@@ -1,0 +1,56 @@
+id: CAP04.part1
+title: "Part 1: The mandate contract"
+type: boss
+brief_mode: open
+npc: naledi
+xp: 50
+concepts: [opt.mandate_constraints, opt.infeasibility, opt.linear_constraints]
+revisits: [opt.bounds_constraints, calc.kkt, se.assertions]
+limits: {run_s: 10, check_s: 20, cpu_s: 60, wall_s: 75}
+brief: |
+  Naledi needs one contract that every adviser, solver and diagnostic can read. The Ashcombe universe is in
+  `cap04_universe.csv`; the family mandate is in `cap04_mandate.json`. The prices and weights are already in the
+  USD base. Missing keys mean that rule is absent. Design this contract and expose it in two functions.
+
+  > **`build_constraints(universe, mandate)`** takes a DataFrame indexed by ticker, with `sector`, `currency` and
+  > `vendor_beta`, and returns a dict with:
+  >
+  > - `"A_eq"` and `"b_eq"` for the fully invested row;
+  > - `"A_ub"` and `"b_ub"` for each sector, beta-floor, beta-ceiling and currency cap;
+  > - `"bounds"`, one `(lower, upper)` pair per ticker, including long-only, a position cap and exclusions;
+  > - `"names"` in the exact order: budget first for equality; sector rows alphabetically, then `beta_floor`,
+  >   `beta_ceiling`, then `max_currency:<code>` alphabetically; and `"tickers"` in the universe's row order.
+  >
+  > Bounds are inclusive. The beta floor row is $-\boldsymbol\beta^\top\mathbf w \le -\beta_{\min}$. Every
+  > matrix preserves ticker order, every input is left unchanged, and all arrays are NumPy arrays apart from
+  > `"bounds"` and `"names"`.
+  >
+  > **`diagnose_mandate(universe, mandate)`** returns a dict. A feasible mandate has `"status": "feasible"` and
+  > empty `"conflict"` and `"relaxations"`. An infeasible mandate returns `"status": "infeasible"`, a
+  > `"conflict"` list of the rule groups that is itself infeasible while every proper subset is feasible, and
+  > `"relaxations"` as a DataFrame with columns `rule`, `current`, `required` and `increase`. A group is named
+  > `budget`, `long_only`, `max_position`, `exclude`, `max_sector`, `beta_floor`, `beta_ceiling` or
+  > `max_currency:<code>`. Include a `max_position` relaxation when that group is present: the least cap, to an
+  > absolute tolerance of $10^{-6}$, that makes the otherwise unchanged mandate feasible. If a position cap is
+  > absent there is no such row.
+  >
+  > Feasibility is decided by a zero-objective linear programme. A solver's approximate point is evidence, not
+  > a rule change. Raise `ValueError("invalid ...")` for an unknown constraint key, a non-positive cap, a reversed
+  > beta range, or an exposure column or universe index you cannot evaluate.
+
+  One optimiser run must complete in under five seconds. This part is an independent assessment: the method is
+  yours, and hidden mandates combine the same rule groups in different ways.
+acceptance:
+  - "Matrices, rows, names and bounds exactly represent every stated rule and preserve universe order"
+  - "A feasible mandate returns cleanly; conflicting rules return an irreducible group set rather than a closest portfolio"
+  - "The smallest one-rule position-cap relaxation is correct to 1e-6 and hidden missing-key cases work"
+  - "Invalid mandates fail clearly; nothing supplied is changed; diagnosis stays below five seconds"
+hints:
+  - "Represent each named rule group independently. A constraint-group model, rather than one flattened matrix, lets diagnosis drop one group and ask the same feasibility question again."
+  - "Build the flattened matrices once for normal use. For diagnosis rebuild only from a set of active group names. A zero-objective `scipy.optimize.linprog(..., method=\"highs\")` reports status 2 for infeasibility."
+  - "Use a deletion filter: try dropping one group; keep it dropped if what remains is still infeasible. For the position-cap relaxation, bisect between the current cap and 1 with all other active groups fixed, stopping at a width below 1e-7."
+debrief: >-
+  The mandate is now executable and explainable before an optimiser runs. The normal builder preserves labels and
+  rules; the diagnostic preserves the important distinction between an infeasible model and a bad mandate. The
+  adviser can see the smallest set of rules that conflicts and the least position-cap change that resolves it,
+  while no rule is changed silently.

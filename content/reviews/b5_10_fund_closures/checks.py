@@ -35,3 +35,31 @@ def ties(s):
     y = np.array([2.0, 2.0, 2.0, 3.0, 4.0, 4.0])
     c = np.array([1, 1, 0, 1, 1, 0])
     expect.close(s.call("median_survival", y, c), median(y, c), tol=1e-12, what="median_survival(tied ages)")
+
+
+@check("All funds still open", category="edge", concept="stat.censoring",
+       feedback="With no closures there is no event time and survival never falls to one half; the median is infinite.")
+def all_open(s):
+    expect.true(np.isinf(s.call("median_survival", [2.0, 4.0, 7.0], [0, 0, 0])),
+                "With no closures the Kaplan-Meier median should be infinite.")
+
+
+@check("All funds have closed", concept="stat.censoring",
+       feedback="Without censoring the Kaplan-Meier median is the first time at which no more than half remain open.")
+def all_closed(s):
+    y = np.array([1.0, 2.0, 3.0, 4.0])
+    expect.close(s.call("median_survival", y, [1, 1, 1, 1]), 2.0, tol=0.0,
+                 what="median_survival(four closures)")
+
+
+@check("A list or array gives a float", category="quality", concept="stat.survival_function",
+       feedback="Convert both inputs to new arrays and return the median event time as a float, or infinity.")
+def types(s):
+    got = s.call("median_survival", YEARS.tolist(), CLOSED.tolist())
+    expect.true(isinstance(got, (float, np.floating)), f"median_survival should return a float, but it returned {got}.")
+
+
+@check("Inputs are not changed", category="quality", concept="stat.censoring",
+       feedback="Compute masks and a running survival into new arrays; do not sort or overwrite the caller's data.")
+def no_mutation(s):
+    s.expect_no_mutation("median_survival", YEARS.copy(), CLOSED.copy())

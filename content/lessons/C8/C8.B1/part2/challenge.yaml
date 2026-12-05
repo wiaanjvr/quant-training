@@ -1,0 +1,59 @@
+id: C8.B1.part2
+title: "Part 2: Cost the path"
+type: boss
+brief_mode: open
+npc: naledi
+xp: 50
+concepts: []
+revisits: [qr.rebalance_timing, qr.backtest_engine, qr.backtest_metrics, qr.cost_models, qr.slippage, qr.signal_decay, qr.net_of_cost, port.sharpe, port.weight_drift, se.unit_tests]
+limits: {run_s: 30, check_s: 15, cpu_s: 90, wall_s: 100}
+brief: |
+  Part 1 is in the starter, so this part starts with a reviewed point-in-time score. The workspace adds the
+  dealer's `liquidity.csv`, monthly `risk_free.csv`, the reviewed `engine.py` and `costs.py`. Naledi is considering
+  USD 25 million, not an infinitely divisible paper portfolio.
+
+  **`target_weights(panel, scores)`** builds the long-only founder portfolio: on each formation date, drop NaN
+  scores, rank the scores with `rank(method="first")`, form five quintiles with `pd.qcut`, hold quintile 5, equal
+  weight the names and return a long DataFrame with exactly `date`, `company_id`, `weight`, sorted in that order.
+  Never place a company in the target unless its row exists in `panel` on that date.
+
+  **`costed_backtest(panel, scores, liquidity, risk_free, aum_usd_m=25.0)`** returns a dict. Rebuild monthly
+  simple returns from `return_date` and `next_return`. The targets decided on `date` first earn the return on a row
+  strictly after that decision, with weight drift from the firm's engine. Compute the benchmark on every active
+  company in the point-in-time universe and rebalance it on the same formation dates.
+
+  Run the reviewed engine with zero flat cost. Convert its trades at each return date back to the formation date
+  that decided them, price the trades with `portfolio_costs(..., aum_usd_m)` and subtract each month's per-name
+  cost from that month's gross return. Use the same convention for the benchmark. Costs do not feed back into
+  later weights. A deal with a missing liquidity row is never silently assigned a spread or ADV; the four
+  post-delisting liquidation sales are explicit carried-forward rows in `liquidity.csv`, so every priced trade has
+  a dated input rather than an inner-merge shortcut.
+
+  The dict must contain the `Series` `"gross"`, `"net"`, `"benchmark_gross"`, `"benchmark_net"` and
+  `"turnover"`, plus numeric:
+
+  - `"annual_return"`, `"volatility"`, `"sharpe"`, `"max_drawdown"`, `"average_turnover"`;
+  - `"gross_active"`, `"net_active"`, `"annual_cost"` and `"cost_drag"`.
+
+  All Sharpe ratios use `net - risk_free`; annual return and active returns compound or annualise exactly as the
+  reviewed C8 conventions specify. `cost_drag` is gross compound annual return minus net compound annual return.
+  Do not change any input.
+
+  Produce `FINDINGS` with exactly `"net_sharpe"`, `"gross_sharpe"`, `"net_active"`, `"gross_active"`,
+  `"annual_cost"`, `"cost_drag"`, `"max_drawdown"`, `"vendor_claim_survives"` and `"explanation"`. The boolean is
+  true only if the vendor's 3.06 claim is reproduced by the honest monthly net Sharpe ratio within 0.10.
+acceptance:
+  - "Targets are point-in-time, equal weighted, top-quintile and labelled in the order the look-ahead auditor expects"
+  - "At USD 25m: net Sharpe about 0.171, gross active return about 0.01624 a year and net active about 0.01153"
+  - "The liquidity model's annual cost is about 0.00654 and the geometric cost drag about 0.00692 a year"
+  - "The same rules reproduce on AUM, return and target cases the player never saw, without changing inputs"
+hints:
+  - "Separate three jobs: target construction, gross path from the event engine, and cost subtraction on the trades. Which rows decide the trade, which row earns the return, and which return receives the cost?"
+  - "Map every engine trade row from `return_date` to its formation `date` before calling `portfolio_costs`. Re-map the cost Series back to return dates and subtract it from gross; build the benchmark with the same mapping and costs."
+  - "After the engine's Series, compute sample volatility and Sharpe on `net - risk_free`, annualise by twelve, and compute maximum drawdown from the cumulative net wealth. The cost drag is the difference of two compound annual returns, not the arithmetic cost."
+debrief: >-
+  The honest founder portfolio is not the vendor's 3.06. At USD 25 million its net Sharpe is about 0.171, with a
+  gross active return of 1.62% a year reduced to 1.15% after per-name trading costs. The model spends roughly
+  0.65% of the book a year and pays 0.69% of compound return in drag. The figure is an audited description of one
+  simulated path, not evidence that a founder portfolio is worth buying.
+

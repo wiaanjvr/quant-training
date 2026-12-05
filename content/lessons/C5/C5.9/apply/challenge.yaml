@@ -1,0 +1,64 @@
+id: C5.9.apply
+title: A sizing rule Tobias cannot argue into a larger number
+type: mathematical
+brief_mode: open
+npc: eleanor
+concepts: [opt.fractional_kelly, opt.sizing_rules]
+revisits: [prob.expectation, prob.when_averages_fail, calc.stationary_points, port.estimation_error, opt.kelly]
+brief: |
+  Tobias's evidence is forty successful calls from sixty comparable decisions. The point hit rate is 66.7%, but
+  Eleanor will not use it as if it were known. The rule must work for any comparable ledger the research team
+  supplies, state every input it uses and have no hidden dependence on the answer the firm might prefer. How you
+  solve it is yours.
+
+  > **`wilson_lower(successes, trials, confidence=0.90)`**: `successes` is an integer from 0 to `trials`,
+  > `trials` is a positive integer and `confidence` is in (0, 1). Return the lower end of the two-sided Wilson
+  > interval for the hit rate as a float. Use the normal quantile $z$ at $(1+\text{confidence})/2$.
+  >
+  > **`position_recommendation(successes, trials, upside, downside, max_position, max_portfolio_loss,
+  > kelly_fraction=0.25, confidence=0.90)`**: all outcomes are assumed comparable and independent. Return a dict
+  > with exactly `"hit_rate"`, `"lower_hit_rate"`, `"point_kelly"`, `"lower_kelly"`, `"recommended"` and
+  > `"binding"`:
+  > - `"point_kelly"` and `"lower_kelly"` are the unconstrained long-only binary Kelly sizes at the observed and
+  >   lower-bound hit rates;
+  > - `"recommended"` is the smaller of `kelly_fraction * lower_kelly`, `max_position` and
+  >   `max_portfolio_loss / downside`;
+  > - `"binding"` is `"no_edge"` if `lower_kelly` is zero, otherwise `"kelly"`, `"position"` or `"loss_budget"`
+  >   for whichever bound controls the recommendation (break exact ties in that order).
+  >
+  > Validate the count and confidence ranges, `upside > 0`, `0 < downside <= 1`, and non-negative limits and
+  > fraction in [0, 1]. Raise `ValueError` rather than returning an invented size. E.V.
+
+  Then print the rule for Tobias's ledger with 12% upside and 15% downside, a 15% position cap, a 3% maximum
+  portfolio loss, quarter Kelly and 90% confidence. The recommendation is a policy output, not an estimate of
+  future return.
+acceptance:
+  - "The Wilson bound and every Kelly size are correct at counts near zero, one and the middle of the sample"
+  - "The recommendation is bounded by fractional Kelly, the mandate and the portfolio-loss budget, with the controlling rule named"
+  - "Tobias's record gives a lower hit rate of about 0.5613 and a 2.15% position, controlled by quarter Kelly"
+hints:
+  - "There are two estimates of probability and three caps. Which interval gives a defensible lower estimate without relying on the same normal approximation that fails at a boundary, and how does a full-loss position translate into a portfolio-loss limit?"
+  - "Wilson: p-hat = successes / trials; denominator = 1 + z² / n; centre = p-hat + z² / (2n); radius = z x sqrt(p-hat(1-p-hat)/n + z²/(4n²)); the lower bound is (centre - radius) / denominator. Kelly at a hit rate uses p / d - (1-p) / u, floored at zero."
+  - "Build candidates `[fraction x lower_kelly, max_position, max_portfolio_loss / downside]` and take the minimum. Their names in that order provide the tie rule. If lower_kelly is zero, recommended is zero and binding is no_edge."
+  - |
+    ```
+    position_recommendation(...):
+        p = successes / trials
+        low = wilson_lower(...)
+        point = max(0, p / downside - (1 - p) / upside)
+        robust = max(0, low / downside - (1 - low) / upside)
+        candidates = [fraction x robust, max_position, max_loss / downside]
+        return values and name of the first minimum
+    ```
+  - |
+    ```python
+    from statistics import NormalDist
+
+    z = NormalDist().inv_cdf((1 + confidence) / 2)
+    lower = (p + z*z/(2*n) - z*math.sqrt(p*(1-p)/n + z*z/(4*n*n))) / (1 + z*z/n)
+    ```
+debrief: >-
+  The ledger's 66.7% point estimate becomes a 56.1% lower hit rate at 90% confidence. With 12% upside and 15%
+  downside that leaves lower-bound Kelly at 8.61%; applying one quarter produces a 2.15% recommendation. The 15% cap and
+  3% portfolio-loss budget do not bind. The rule is explicit: a model with a less convincing lower bound could
+  recommend zero, and no recommendation is a forecast.

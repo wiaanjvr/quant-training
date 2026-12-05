@@ -1,0 +1,66 @@
+id: C5.10.implement
+title: Build the return-risk Pareto front
+type: mathematical
+brief_mode: specified
+npc: naledi
+concepts: [opt.pareto, opt.scalarisation]
+revisits: [opt.risk_aversion, opt.mandate_constraints, port.efficient_frontier]
+limits: {run_s: 15, check_s: 20, cpu_s: 30}
+brief: |
+  Camille needs a two-objective front before the family discusses income, tax or stress scenarios: annual expected
+  return (larger is better) and annual variance (smaller is better). Use the C5 mean-variance formulation, base currency
+  USD and a long-only, fully invested portfolio with no holding above a stated cap. Naledi's specification:
+
+  > **`pareto_front(expected, covariance, risk_aversion, cap=1.0)`**: `expected` is a Series of annual expected returns
+  > by asset; `covariance` is the aligned annual covariance DataFrame; `risk_aversion` is a list of positive
+  > $\delta$ values in the required order. For each $\delta$, maximise
+  >
+  > $$
+  > \boldsymbol\mu^\top\mathbf w-\frac{\delta}{2}\mathbf w^\top\boldsymbol\Sigma\mathbf w
+  > $$
+  >
+  > subject to the budget, no shorting and the common position cap. Return a DataFrame, in the same
+  > `risk_aversion` order, with exactly the columns `"risk_aversion"`, the assets in `expected`'s order,
+  > `"expected_return"`, `"variance"` and `"pareto"`. Each row's `"pareto"` is true when no other returned row has at
+  > least as much expected return and no more variance, with one strict improvement. If `len(expected) * cap < 1`,
+  > raise `ValueError` beginning `"infeasible"`.
+  >
+  > Meet every mandate rule within 0.0002. A row's utility must be no more than 0.0001 below the exact optimum.
+  > Change nothing you are given. N.D.
+
+  Then print the front for MWEI, HAEF, SGBE and KGLD with annual expected returns
+  0.082, 0.072, 0.0385 and 0.023; annual covariance from the volatilities 18%, 16%, 7% and 10% with correlations
+  0.82, 0.20, 0.05; 0.15, 0.03; and -0.15 in the order (MWEI-HAEF, MWEI-SGBE, MWEI-KGLD, HAEF-SGBE, HAEF-KGLD,
+  SGBE-KGLD); $\delta$ values 2, 4 and 8; cap 0.55.
+acceptance:
+  - "Rows are in the supplied delta order and every asset is labelled by the Series' order"
+  - "Every portfolio meets the budget, long-only rule and common cap and is optimal for its own delta"
+  - "At delta 2 the expected return is about 7.06% with about 13.63% volatility; at delta 8 they are about 4.57% and 6.40%"
+  - "Pareto flags implement dominance, and an impossible cap raises an informative infeasible error"
+hints:
+  - "A positive delta scalarises expected return and variance into one score. Which objective enters with a positive sign, and which is penalised?"
+  - "Write each delta as a small convex quadratic programme. In cvxpy, maximise `mu @ w - delta / 2 * cp.quad_form(w, S)` with `cp.sum(w) == 1`, `w >= 0`, `w <= cap`."
+  - "Align the covariance by `covariance.loc[expected.index, expected.index]`. Build each row from the solved weights, then calculate return `mu @ w` and variance `w @ S @ w`."
+  - |
+    ```
+    pareto_front(expected, covariance, risk_aversion, cap):
+        align the inputs and reject a cap that cannot fund the budget
+        for delta in the supplied order:
+            solve the long-only capped utility QP
+            record weights, return and variance
+        mark row i pareto only if no row j is at least as good on return and variance, with one strict inequality
+    ```
+  - |
+    ```python
+    dominated = False
+    for j, other in rows.iterrows():
+        if (other["expected_return"] >= row["expected_return"]
+                and other["variance"] <= row["variance"]
+                and (other["expected_return"] > row["expected_return"]
+                     or other["variance"] < row["variance"])):
+            dominated = True
+    ```
+debrief: >-
+  The curve is the efficient return-risk menu for this universe and this mandate. At delta 2 the optimiser buys about
+  7.06% of assumed annual return for 13.63% volatility; at delta 8 it pays about 4.57% of assumed return for 6.40%.
+  None of the rows is a forecast. The front only makes the consequences of different risk aversions visible.

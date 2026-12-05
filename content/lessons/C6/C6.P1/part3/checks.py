@@ -72,7 +72,9 @@ def good_pack():
 def refuses(s):
     expect.true(s.call("check_pack", good_pack()) is None, "check_pack(a sound pack) should return None.")
     broken = [("es_99", 0.01), ("max_drawdown", 0.05), ("volatility", 0.0), ("var_99", float("nan")),
-              ("contributions", pd.Series({"A": 0.6, "B": 0.3}))]
+              ("currency_exposure", {"USD": float("nan")}),
+              ("contributions", pd.Series({"A": 0.6, "B": 0.3})),
+              ("contributions", pd.Series({"A": 0.6, "B": float("nan")}))]
     for key, value in broken:
         pack = good_pack()
         pack[key] = value

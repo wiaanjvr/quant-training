@@ -4,132 +4,170 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from qcheck import check, expect, short, walk_forward_splits
+from qcheck import check, expect, short
 
 TABLE = pd.read_csv("founder_variations.csv", parse_dates=["date"]).set_index("date")
+EULER = 0.5772156649015329
 
 
-def luck_truth(n, t, ppy):
-    """Exact mean and sd of the best of n sample Sharpe ratios of t iid normal returns: each is t_(t-1) / sqrt(t)."""
+def luck_truth(n, periods, periods_per_year):
+    """Mean and standard deviation of the best sample Sharpe, from the t distribution."""
     x = np.linspace(-12, 12, 240001)
-    dens = n * stats.t.cdf(x, t - 1) ** (n - 1) * stats.t.pdf(x, t - 1)
-    m1, m2 = np.trapezoid(x * dens, x), np.trapezoid(x * x * dens, x)
-    scale = math.sqrt(ppy / t)
-    return m1 * scale, math.sqrt(m2 - m1 * m1) * scale
+    density = n * stats.t.cdf(x, periods - 1) ** (n - 1) * stats.t.pdf(x, periods - 1)
+    first = np.trapezoid(x * density, x)
+    second = np.trapezoid(x * x * density, x)
+    scale = math.sqrt(periods_per_year / periods)
+    return first * scale, math.sqrt(second - first * first) * scale
 
 
-def ref_dsr(x, srs):
-    x, srs = np.asarray(x, float), np.asarray(srs, float)
-    n, t = len(srs), len(x)
+def ref_dsr(selected, searched):
+    x = np.asarray(selected, float)
+    srs = np.asarray(searched, float)
     sr = x.mean() / x.std(ddof=1)
-    g = 0.5772156649015329
-    sr0 = srs.std(ddof=1) * ((1 - g) * stats.norm.isf(1 / n) + g * stats.norm.isf(1 / (n * math.e)))
-    m = x - x.mean()
-    skew = (m ** 3).mean() / (m ** 2).mean() ** 1.5
-    kurt = (m ** 4).mean() / (m ** 2).mean() ** 2
-    return sr, sr0, stats.norm.cdf((sr - sr0) * math.sqrt(t - 1) / math.sqrt(1 - skew * sr + (kurt - 1) / 4 * sr * sr))
+    threshold = srs.std(ddof=1) * (
+        (1 - EULER) * stats.norm.ppf(1 - 1 / len(srs))
+        + EULER * stats.norm.ppf(1 - 1 / (len(srs) * math.e))
+    )
+    centred = x - x.mean()
+    skew = (centred**3).mean() / (centred**2).mean() ** 1.5
+    kurtosis = (centred**4).mean() / (centred**2).mean() ** 2
+    z = (sr - threshold) * math.sqrt(len(x) - 1) / math.sqrt(
+        1 - skew * sr + (kurtosis - 1) / 4 * sr * sr
+    )
+    return sr, threshold, stats.norm.cdf(z)
 
 
 def ref_wf(table, train, test):
+    ordered = table.sort_index()
+    if len(ordered) < train + test or train < 2 or test < 1:
+        raise ValueError
     rows = []
-    for tr, te in walk_forward_splits(list(table.index), train, test):
-        past = table.loc[tr]
-        s = past.mean() / past.std(ddof=1)
-        s = s.where(np.isfinite(s))
-        k = int(np.nanargmax(s.to_numpy()))
-        rows.append(pd.DataFrame({"choice": k, "return": table.loc[te].iloc[:, k].to_numpy()}, index=te))
-    return pd.concat(rows)
+    for start in range(0, len(ordered) - train - test + 1, test):
+        past = ordered.iloc[start:start + train]
+        scores = past.mean() / past.std(ddof=1)
+        sds = past.std(ddof=1).to_numpy()
+        candidates = [
+            j for j, value in enumerate(scores.to_numpy())
+            if np.isfinite(value) and sds[j] > 1e-14
+        ]
+        if not candidates:
+            raise ValueError
+        choice = max(candidates, key=lambda j: (scores.iloc[j], -j))
+        future = ordered.iloc[start + train:start + train + test, choice]
+        rows.append(pd.DataFrame({"choice": choice, "return": future.to_numpy()}, index=future.index))
+    return pd.concat(rows)[["choice", "return"]]
 
 
 def same_wf(s, table, train, test, label):
     got = s.call("walk_forward", table, train, test)
     ref = ref_wf(table, train, test)
-    expect.true(isinstance(got, pd.DataFrame) and {"choice", "return"} <= set(got.columns),
-                f"`walk_forward({label})` should return a DataFrame with the columns choice and return; it returned {short(got)}.")
+    expect.true(isinstance(got, pd.DataFrame) and list(got.columns) == ["choice", "return"],
+                f"`walk_forward({label})` should return exactly the columns choice and return; it returned {short(got)}.")
     expect.true(list(pd.DatetimeIndex(got.index)) == list(ref.index),
-                f"`walk_forward({label})` should cover the test months {ref.index[0].date()} to {ref.index[-1].date()} ({len(ref)}); it has {len(got)}.")
-    bad = got["choice"].to_numpy(int) != ref["choice"].to_numpy()
-    expect.true(not bad.any(), f"`walk_forward({label})` chose a different column in {int(bad.sum())} test month(s), the first "
-                f"{ref.index[int(np.argmax(bad))].date() if bad.any() else ''}.")
-    expect.true(np.allclose(got["return"].to_numpy(float), ref["return"].to_numpy()), f"`walk_forward({label})['return']` has the wrong values.")
+                f"`walk_forward({label})` should cover the test dates in chronological order.")
+    expect.true(np.array_equal(got["choice"].to_numpy(int), ref["choice"].to_numpy()),
+                f"`walk_forward({label})` selected the wrong column on at least one test month.")
+    expect.true(np.allclose(got["return"].to_numpy(float), ref["return"].to_numpy()),
+                f"`walk_forward({label})['return']` has the wrong held-out values.")
 
 
-@check("max_sharpe_by_luck: 30 strategies over 33 months", concept="qr.data_snooping",
-       feedback="Each trial draws n_periods independent standard normal returns for each of n_strategies, computes each "
-       "strategy's Sharpe ratio (mean over sd, ddof=1, times sqrt(periods_per_year)) and keeps the largest; return the "
-       "mean of those maxima.")
-def luck_30(s):
-    truth, sd = luck_truth(30, 33, 12)
-    got = s.call("max_sharpe_by_luck", 30, 33, 4000, np.random.default_rng(20261217))
-    expect.estimate(got, truth, sd / math.sqrt(4000), what="max_sharpe_by_luck(30, 33, 4000, rng)")
+@check("The maximum by luck: 30 strategies and 65 months", concept="qr.data_snooping",
+       feedback="For each trial, draw n_periods by n_strategies standard normal returns from rng, take the maximum "
+                "sample Sharpe ratio across columns, then average the maxima and annualise.")
+def luck(s):
+    truth, sd = luck_truth(30, 65, 12)
+    got = s.call("max_sharpe_by_luck", 30, 65, 4000, np.random.default_rng(20261217))
+    expect.estimate(got, truth, sd / math.sqrt(4000),
+                    what="max_sharpe_by_luck(30, 65, 4000, rng)")
 
 
-@check("max_sharpe_by_luck: other sizes and daily data", category="edge", concept="qr.backtest_overfitting",
-       feedback="Use n_strategies, n_periods and periods_per_year as given: more trials push the best up, a longer history "
-       "pulls it down, and daily data annualise with sqrt(252).")
+@check("Other strategy counts, histories and daily returns", category="edge", concept="qr.backtest_overfitting",
+       feedback="Use every argument as given; the number of strategies changes the winner distribution and "
+                "periods_per_year changes only the square-root annualisation.")
 def luck_other(s):
     truth, sd = luck_truth(5, 252, 252)
-    got = s.call("max_sharpe_by_luck", 5, 252, 2000, np.random.default_rng(20261218), periods_per_year=252)
-    expect.estimate(got, truth, sd / math.sqrt(2000), what="max_sharpe_by_luck(5, 252, 2000, rng, periods_per_year=252)")
+    got = s.call("max_sharpe_by_luck", 5, 252, 2000, np.random.default_rng(20261218),
+                 periods_per_year=252)
+    expect.estimate(got, truth, sd / math.sqrt(2000),
+                    what="max_sharpe_by_luck(5, 252, 2000, rng, periods_per_year=252)")
 
 
-@check("The simulation draws only from rng", category="quality", concept="qr.data_snooping",
-       feedback="Draw every number from the rng argument: the same seed must give the same answer.")
+@check("Luck simulation uses only its rng", category="quality", concept="qr.data_snooping",
+       feedback="Draw every no-edge return from the supplied generator; the same seed must reproduce and a different "
+                "seed must differ.")
 def reproducible(s):
     s.expect_reproducible("max_sharpe_by_luck", 10, 24, 300)
-    expect.true(not s.uses_global_random(within="max_sharpe_by_luck"), "`max_sharpe_by_luck` draws from numpy's global random state; use `rng`.")
+    expect.true(not s.uses_global_random(within="max_sharpe_by_luck"),
+                "`max_sharpe_by_luck` draws from a global random source; use the rng argument.")
 
 
-@check("deflated_sharpe: the best of the thirty over 65 months", concept="qr.backtest_overfitting",
-       feedback="sr = mean / sd (ddof=1) of the best's returns; SR0 = sd (ddof=1) of the trials' Sharpe ratios x ((1 - "
-       "gamma) z(1 - 1/N) + gamma z(1 - 1/(N e))); DSR = Phi((sr - SR0) sqrt(T - 1) / sqrt(1 - skew sr + (kurt - 1)/4 "
-       "sr^2)) with scipy's default (biased) skew and Pearson kurtosis.")
+@check("The founder table's best strategy, deflated for thirty trials", concept="qr.backtest_overfitting",
+       feedback="Use the selected per-period Sharpe, the sample standard deviation of all thirty trial Sharpes in the "
+                "multiple-testing threshold, and scipy skewness with Pearson kurtosis in the denominator.")
 def dsr_founders(s):
-    monthly = TABLE.mean() / TABLE.std(ddof=1)
-    best = monthly.idxmax()
-    sr, sr0, dsr = ref_dsr(TABLE[best], monthly)
-    got = s.call("deflated_sharpe", TABLE[best].to_numpy(), monthly.to_numpy())
-    expect.true(isinstance(got, dict), f"`deflated_sharpe(...)` should return a dict; it returned {short(got)}.")
-    expect.close(got["sr"], sr, kind="numerical", what='deflated_sharpe(best, sharpes)["sr"]')
-    expect.close(got["sr0"], sr0, kind="numerical", what='deflated_sharpe(best, sharpes)["sr0"]')
-    expect.close(got["dsr"], dsr, kind="numerical", what='deflated_sharpe(best, sharpes)["dsr"]')
+    searched = TABLE.mean() / TABLE.std(ddof=1)
+    selected = searched.idxmax()
+    sr, threshold, dsr = ref_dsr(TABLE[selected], searched)
+    got = s.call("deflated_sharpe", TABLE[selected].to_numpy(), searched.to_numpy())
+    expect.true(isinstance(got, dict) and set(got) == {"sr", "sr0", "dsr"},
+                f"`deflated_sharpe(...)` should return exactly sr, sr0 and dsr; it returned {short(got)}.")
+    expect.close(got["sr"], sr, kind="numerical", what='deflated_sharpe(...)["sr"]')
+    expect.close(got["sr0"], threshold, kind="numerical", what='deflated_sharpe(...)["sr0"]')
+    expect.close(got["dsr"], dsr, kind="numerical", what='deflated_sharpe(...)["dsr"]')
 
 
-@check("deflated_sharpe on skewed, fat-tailed returns", category="edge", concept="qr.backtest_overfitting",
-       feedback="Skewness and kurtosis enter the denominator: use the selected strategy's own, kurtosis not in excess.")
+@check("Deflated Sharpe on skewed, fat-tailed returns", category="edge", concept="qr.backtest_overfitting",
+       feedback="Skewness and Pearson kurtosis enter the normalised difference: a hidden tail test cannot be answered "
+                "by the normal-return shortcut.")
 def dsr_tails(s):
     rng = np.random.default_rng(20261219)
-    x = 0.01 + 0.03 * rng.standard_t(4, 120) + 0.02 * rng.exponential(1, 120)
-    srs = rng.normal(0.05, 0.1, 50)
-    sr, sr0, dsr = ref_dsr(x, srs)
-    got = s.call("deflated_sharpe", list(x), list(srs))
-    expect.close(got["dsr"], dsr, kind="numerical", what='deflated_sharpe(skewed_returns, fifty_sharpes)["dsr"]')
+    selected = 0.01 + 0.03 * rng.standard_t(4, 120) + 0.02 * rng.exponential(1, 120)
+    searched = rng.normal(0.05, 0.1, 50)
+    ref = ref_dsr(selected, searched)
+    got = s.call("deflated_sharpe", list(selected), list(searched))
+    expect.close(got["dsr"], ref[2], kind="numerical",
+                 what="deflated_sharpe(skewed_returns, fifty_trial_sharpes)[\"dsr\"]")
 
 
-@check("walk_forward: choose on the past, hold the next six months", concept="qr.walk_forward",
-       feedback="Windows as walk_forward_splits makes them: train on rows [s, s + train), test on the next test rows, s = "
-       "0, test, 2 test, ... while a full test window fits; choose the column with the highest train Sharpe (the first on a "
-       "tie) and keep its test returns.")
-def wf(s):
-    same_wf(s, TABLE, 24, 6, "variations, 24, 6")
+@check("Walk forward: 24 months choose, 6 months hold", concept="qr.walk_forward",
+       feedback="Sort by date; in each complete rolling window choose the first column with the largest finite training "
+                "Sharpe and keep only the next test rows.")
+def walk(s):
+    same_wf(s, TABLE, 24, 6, "founder_variations, 24, 6")
 
 
 @check("No look-ahead in the walk-forward choice", concept="qr.out_of_sample_discipline",
-       feedback="The auditor cuts the table at several months: a month's chosen column may depend only on months before it.")
+       feedback="Cutting the input at a test date must not change that date's choice; each choice may see only its "
+                "training rows.")
 def auditor(s):
     s.expect_no_lookahead("walk_forward", TABLE.copy(), 24, 1)
 
 
-@check("A column with no variation in a window", category="edge", concept="qr.walk_forward",
-       feedback="A column whose training returns never vary has no Sharpe ratio: skip it, never choose it.")
-def flat_column(s):
-    t = TABLE.iloc[:, :5].copy()
-    t.iloc[:30, 0] = 0.0
-    t.iloc[:, 3] = t.iloc[:, 4]  # a tie: the first of equal columns wins
-    same_wf(s, t, 12, 3, "five_columns_one_flat, 12, 3")
+@check("Flat columns, ties and rows that arrive out of order", category="edge", concept="qr.walk_forward",
+       feedback="Skip a flat training column, break equal Sharpe ratios by column order, and sort dates into a new "
+                "object without reordering the columns.")
+def flat(s):
+    table = TABLE.iloc[:, :5].copy().iloc[::-1]
+    table.iloc[:10, 0] = 0.0
+    table.iloc[:, 3] = table.iloc[:, 4]
+    same_wf(s, table, 12, 3, "five_columns_one_flat_reversed")
 
 
 @check("Nothing passed in is changed", category="quality", concept="qr.walk_forward",
-       feedback="Read the table; never sort or fill it in place.")
+       feedback="Sort and transform copies; the caller's row order and values must survive every call.")
 def no_mutation(s):
-    s.expect_no_mutation("walk_forward", TABLE.copy(), 24, 6)
+    table = TABLE.copy()
+    s.expect_no_mutation("walk_forward", table, 24, 6)
+    returns = TABLE.iloc[:, 0].to_numpy()
+    sharpes = TABLE.mean().to_numpy()
+    s.expect_no_mutation("deflated_sharpe", returns, sharpes)
+
+
+@check("Every strategy can be flat in one training window", hidden=True, category="edge",
+       concept="qr.walk_forward",
+       feedback="A training block in which every strategy has zero or undefined variation cannot select a rule; raise "
+                "ValueError rather than let nanargmax choose the last or the first column by accident.")
+def all_flat(s):
+    table = TABLE.iloc[:32, :2].copy()
+    table.iloc[:24, :] = 0.0
+    expect.raises(ValueError, s.fn("walk_forward"), table, 24, 6)

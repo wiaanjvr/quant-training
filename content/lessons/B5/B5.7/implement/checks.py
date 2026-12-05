@@ -140,3 +140,14 @@ def inputs(s):
     s.expect_no_mutation("huber_location", AMM.copy())
     s.expect_no_mutation("mad_scale", AMM.copy())
     s.expect_no_mutation("ledoit_wolf", RECENT.copy())
+
+
+@check("Already isotropic covariance needs no shrinkage", category="edge", concept="stat.robust_covariance",
+       feedback="If S already equals the scaled-identity target then d squared is zero. Return S with zero shrinkage, "
+       "rather than dividing zero by zero.")
+def isotropic(s):
+    columns = np.array([[1.0, 1.0], [-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0]])
+    cov, delta = shrunk(s, columns, "an isotropic sample")
+    expect.close(delta, 0.0, tol=0.0, what="ledoit_wolf(an isotropic sample)[1]")
+    expect.true(np.allclose(cov, np.eye(2), rtol=1e-12, atol=1e-12),
+                "ledoit_wolf(an isotropic sample)[0] should equal the identity sample covariance.")

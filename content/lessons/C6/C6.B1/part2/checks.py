@@ -83,6 +83,15 @@ def no_lookahead(s):
                      what="the forecasts on a shortened history against the full one")
 
 
+@check("Hidden check", hidden=True, category="edge", concept="risk.var_backtesting",
+       feedback="A return exactly at its forecast is not an exceedance: the failure test is strict, a return must be below "
+       "minus the VaR.")
+def boundary(s):
+    r = pd.Series(np.zeros(15), index=pd.bdate_range("2026-01-05", periods=15))
+    got = s.call("var_backtest", r, 0.99, 10)
+    expect.equal(int(got["exceedances"]), 0, what="var_backtest(a return exactly at its forecast)['exceedances']")
+
+
 @check("Clustering and the monthly figure", concept="risk.volatility_clustering",
        feedback="Clustering is the lag-1 autocorrelation of squared returns (Series.autocorr). The scaled month is the 1-day "
        "95% historical VaR times sqrt(21); the direct one is minus the 5% quantile of overlapping compounded 21-day returns.")

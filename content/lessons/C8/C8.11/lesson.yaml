@@ -1,0 +1,156 @@
+id: C8.11
+title: "Walk-forward validation, data snooping and overfitting"
+npc: tobias
+location: quant_lab
+estimated_minutes: 120
+
+ticket:
+  subject: Thirty ideas, one encouraging number
+  summary: >-
+    After thirty variations, one founder strategy has an annualised Sharpe ratio near 1.4 on a short history.
+    Eleanor asks what the best of thirty random strategies would have produced, then wants the winner checked on
+    time it did not choose and data it sees only once.
+  dialog:
+    - who: eleanor
+      text: "One point four. That is the number on the slide. I want the number behind it before I see the slide."
+    - who: tobias
+      text: "Thirty variations of the founder idea. Raw stake, sector score, equal or value weights, two to twenty quantiles. The winner was chosen after all thirty had run."
+    - who: player
+      text: "Then 1.4 is the maximum of a search, not a measurement of one rule. I need the search under the same null model, and I need returns after the selection."
+    - who: eleanor
+      text: "Simulate the luck, deflate the number, walk it forward, and leave a final twelve months untouched."
+    - who: tobias
+      text: "And put the answer in a report that says what the backtest did not show. The ticket is on your terminal."
+
+questions:
+  - id: q1
+    type: mcq
+    concept: qr.data_snooping
+    prompt: >-
+      Thirty independent strategy returns have no true edge. Over 65 monthly observations, about what annualised
+      Sharpe ratio should the best of them show on average?
+    options:
+      - "About 0.0, because returns with no edge have no variation"
+      - "About 0.9, because the maximum of thirty noisy sample Sharpe ratios is not near zero"
+      - "Exactly 1.4, because 1.4 is the maximum possible from thirty trials"
+      - "Exactly 30, because every trial adds one unit of Sharpe ratio"
+    answer: 1
+    explain: >-
+      The maximum is not a standard estimate of any one strategy. On 65 monthly observations the expected annualised
+      best of thirty independent standard-normal records is about 0.90. A rule with no edge can still produce an
+      encouraging winner by chance, especially when the winner alone is reported.
+  - id: q2
+    type: predict
+    concept: port.sharpe
+    prompt: "Four monthly returns. What annualised raw Sharpe ratio does this print, to three decimal places?"
+    code: |
+      import numpy as np
+
+      returns = np.array([0.01, -0.02, 0.03, 0.00])
+      print(f"{returns.mean() / returns.std(ddof=1) * np.sqrt(12):.3f}")
+    answer: "0.832"
+    explain: >-
+      The mean is 0.005 and the sample standard deviation is about 0.0208. Dividing and multiplying by the square
+      root of 12 gives about 0.832. The standard deviation uses ddof=1, and twelve is the periods-per-year multiplier
+      for monthly returns.
+  - id: q3
+    type: mcq
+    concept: qr.walk_forward
+    prompt: "A strategy is chosen from months 1 to 24 and held in months 25 to 30. What is the next honest step?"
+    options:
+      - "Choose a new strategy from months 25 to 30 before evaluating it"
+      - "Record months 25 to 30, then choose again from the next training window, with each test month excluded from every choice that earns it"
+      - "Replace weak results with the strategy chosen over all 30 months"
+      - "Average the training and test Sharpe ratios"
+    answer: 1
+    explain: >-
+      A walk-forward test makes the training and test roles repeat, but never overlap in the wrong direction. Months
+      earned as out-of-sample returns must be outside the window that selected their strategy. Looking at the whole
+      record to replace a weak walk-forward choice would put the test set back into the fit.
+  - id: q4
+    type: numeric
+    concept: qr.backtest_overfitting
+    prompt: >-
+      Ignore skew for a moment. With a selected per-period Sharpe ratio of 0.296, a multiple-testing threshold of
+      0.154, 65 observations and Pearson kurtosis 3.679, the deflated-Sharpe z-score is about 1.11. Give the
+      corresponding normal-CDF probability as a decimal to two places.
+    answer: 0.87
+    tolerance: 0.006
+    explain: >-
+      The ordinary normal cumulative probability at z = 1.11 is about 0.867. The deflated statistic is a probability
+      after a correction for the search, not a guarantee that the strategy has economic skill, and its assumptions
+      become weak when returns are dependent or the trials are correlated.
+  - id: q5
+    type: mcq
+    concept: qr.out_of_sample_discipline
+    prompt: "A validation set has been opened and a parameter changed because of what it showed. Is it still a holdout?"
+    options:
+      - "Yes, until the whole data set has been used"
+      - "No: once a result from it influenced a choice, it became part of development. A genuine final holdout is a one-use test, with the code and rule locked first"
+      - "Yes, if the change makes the result worse"
+      - "Yes, if the parameter is written in a report"
+    answer: 1
+    explain: >-
+      Holdout is a property of the research process, not a label on rows. The information crossed the boundary when a
+      result changed the rule. Repeated peeking turns a test set into a training set, even if it is never explicitly
+      passed to the fitting function.
+  - id: q6
+    type: mcq
+    concept: qr.data_snooping
+    prompt: >-
+      A founder variation earned a Sharpe ratio of 1.4 on 24 months, but a locked walk-forward evaluation and its
+      final holdout are near zero or negative. What should the investment note say?
+    options:
+      - "The 1.4 proves the selection method has predictive power"
+      - "The best in-sample variation was encouraging, but it did not survive validation; the evidence is about the sample searched, not a forecast of profit"
+      - "The holdout contains an error because the best rule cannot regress"
+      - "Average the three Sharpe ratios and report the mean"
+    answer: 1
+    explain: >-
+      An in-sample winner is selected precisely because it is good in that window. Out-of-sample performance, costs,
+      uncertainty and implementation are separate evidence. A historical or simulated Sharpe ratio is never proof
+      that a future portfolio will earn the same result.
+
+explore:
+  intro: |
+    **One search, seen three ways.** The playground loads thirty monthly founder-variation returns, gross of costs.
+    It has helpers for the best result by luck, walk-forward selection and a locked holdout. Change nothing first and
+    run: the best short-history number is the one that invited overconfidence. Each experiment asks you to expose
+    the selection without hiding it.
+  experiments:
+    - id: e1
+      prompt: "Create `best_24_name` and `best_24_sharpe`: the column with the highest annualised Sharpe ratio on the first 24 rows and that ratio, using ddof=1."
+      insight: >-
+        On those 24 months the best variation is about 1.47. That is the 1.4-shaped headline Eleanor saw. It is a
+        maximum after looking, not a clean record for a rule chosen in advance.
+    - id: e2
+      prompt: "Create `luck_mean` by calling `max_sharpe_by_luck(30, 65, 2000, np.random.default_rng(20261216))`."
+      insight: >-
+        About 0.90. Even when no return has an edge, thirty noisy sample Sharpe ratios have an impressive winner on a
+        65-month path. The winner's size contains the size of the search.
+    - id: e3
+      prompt: "Create `walk_sharpe` from `walk_forward(variations, 24, 6)[\"return\"]`, annualised."
+      insight: >-
+        About 0.50 over the 36 months that were earned outside each training window. Some of the shine remains, and
+        much does not. The same table now makes the selection part of the evaluation.
+    - id: e4
+      prompt: "Lock the first 53 rows as development and create `holdout_sharpe`: the annualised Sharpe ratio of the development winner on the final 12 rows."
+      insight: >-
+        About -0.63. The final month group is not another window to tune. A locked holdout that contradicts the
+        development record is evidence against launching, not a row that may be averaged away.
+
+capability:
+  id: validation_discipline
+  name: Research validation discipline
+  description: >-
+    A research result is now separated from the search that found it: luck is simulated, Sharpe ratios are deflated
+    for multiple trials, choices are evaluated on later time, and one locked holdout is opened only after the rule is
+    fixed.
+
+debrief:
+  - who: eleanor
+    text: "One point four on twenty-four months, which the best of thirty no-edge paths routinely reaches. On the time after the choices the figure was nought point five; in the final twelve months it was minus nought point six."
+  - who: tobias
+    text: "The deflated probability did not prove a strategy false. It removed the illusion that a search produces evidence for only the winner."
+  - who: eleanor
+    text: "No launch. Keep the validation protocol. The next factor goes through it before anyone makes a slide."

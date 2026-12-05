@@ -77,3 +77,23 @@ FINDINGS = {
 print(table.round(2).to_string())
 for key, value in FINDINGS.items():
     print(f"{key:18s} {value:,.4f}")
+
+report = f"""# The Beaumont family: liquidity and concentration
+
+## Method
+Each holding is valued on 30 October 2026 in US dollars. Shares sell at no more than 20% of their 20-day
+average volume, ETFs and ETCs take one day, and the private fund is not liquidatable. The daily return
+covariance is combined with each holding's remaining exposure through its orderly sale, then selling costs are added.
+
+## Results
+The family's 1-day 99% VaR is USD {FINDINGS['var']:,.0f}; its liquidity-adjusted VaR is USD
+{FINDINGS['lvar']:,.0f}, including USD {FINDINGS['sale_cost']:,.0f} of sale costs. Beaumont Hotels takes
+{FINDINGS['bmh_days']} days to sell, against {FINDINGS['crisis_bmh_days']} in the liquidity-crisis history.
+
+## Limitations
+The model assumes independent normal days, today's volatilities, volumes and spreads, and a fixed selling pace.
+Volumes can fall and spreads can widen together in a crisis; the private fund's smoothed NAV cannot reveal its
+true market or liquidity risk. The figures are measures of exposure, not forecasts of a sale.
+"""
+with open("report.md", "w", encoding="utf-8") as handle:
+    handle.write(report)

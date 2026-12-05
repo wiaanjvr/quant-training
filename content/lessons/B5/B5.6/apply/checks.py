@@ -124,3 +124,17 @@ def series_input(s):
     candidates = [0.006, 0.002, 0.003, 0.0045]
     expect.close(s.call("choose_bandwidth", data, candidates), best(data.to_numpy(), np.array(candidates)), kind="closed_form",
                  what="choose_bandwidth(a Series of returns, a list)")
+
+
+@check("Hidden check", hidden=True, category="numerical", concept="stat.bandwidth",
+       feedback="A leave-one-out score must be computed in log space. Very small bandwidths make the relevant density "
+       "too small for ordinary floating-point exponentiation, even though its logarithm is finite.")
+def log_space(s):
+    data = np.array([-0.03, -0.029, 0.02, 0.021, 0.022])
+    h = 1e-8
+    logk = -0.5 * ((data[:, None] - data[None, :]) / h) ** 2
+    logk -= math.log(h * math.sqrt(2 * math.pi))
+    np.fill_diagonal(logk, -np.inf)
+    want = float((special.logsumexp(logk, axis=1) - math.log(len(data) - 1)).sum())
+    expect.close(s.call("loo_log_likelihood", data, h), want, rel=1e-12, tol=1e-9,
+                 what="loo_log_likelihood(a separated sample, h=1e-8)")

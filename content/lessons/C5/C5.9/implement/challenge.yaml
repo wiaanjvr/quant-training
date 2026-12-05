@@ -1,0 +1,57 @@
+id: C5.9.implement
+title: The binary Kelly toolkit
+type: mathematical
+brief_mode: specified
+npc: eleanor
+concepts: [opt.kelly]
+revisits: [prob.expectation, prob.when_averages_fail, calc.stationary_points, calc.exp_log, port.arithmetic_geometric, calc.jensen]
+brief: |
+  Eleanor wants the firm's binary Kelly arithmetic checked before it is used to recommend a client position.
+  In this lesson's model a position of $f$ earns `upside` on a win and loses `downside` on a loss, so the two
+  portfolio wealth multipliers are $1+fu$ and $1-fd$.
+
+  > **`log_growth(position, probability, upside, downside)`**: return
+  > $p\log(1+fu)+(1-p)\log(1-fd)$, the expected log wealth growth per trial, as a float.
+  > `position` is a non-negative decimal, `probability` is in [0, 1], `upside` is positive and `downside` is
+  > in (0, 1]. Raise `ValueError` when the inputs are outside those ranges or when $1-fd \le 0$.
+  >
+  > **`kelly_size(probability, upside, downside, cap=1.0)`**: return the long-only binary Kelly size,
+  > $\max(0,\ p/d-(1-p)/u)$, limited to `cap`. Use the same parameter ranges and raise `ValueError` when
+  > `cap` is negative. The return must be a float. Leverage and short positions are not part of this function.
+  >
+  > **`fractional_size(full_size, fraction, cap=1.0)`**: multiply a full Kelly size by `fraction`, then limit it
+  > to `cap`. `full_size` and `cap` are non-negative and `fraction` is in [0, 1]. Return a float.
+  >
+  > Change nothing you are given. E.V.
+
+  Then print the unconstrained, capped Kelly size and the quarter-Kelly size for a 56% win probability,
+  12% upside and 15% downside, with a 10% position cap. The numbers are model outputs, not a forecast.
+acceptance:
+  - "The log objective matches the two-outcome formula and rejects a position at or beyond ruin"
+  - "The Kelly size is zero for a non-positive expected edge, matches the stationary point otherwise, and obeys the position cap"
+  - "Fractional Kelly applies a stated fraction and then the same cap"
+hints:
+  - "What variable appears on both a win and a loss? Take expected log wealth, differentiate with respect to the position and solve where the slope is zero."
+  - "Use `math.log1p(position * upside)` and `math.log1p(-position * downside)`. The binary stationary point is `p / downside - (1 - p) / upside`. A negative stationary point means the allowed optimum is zero."
+  - "Validate the ranges before logarithms. Clamp the raw Kelly size between zero and `cap`; for fractional size clamp after multiplying, not before, so every percentage is a fraction of the full size."
+  - |
+    ```
+    log_growth(f, p, u, d):
+        if invalid input or f d >= 1: raise ValueError
+        return p log(1 + f u) + (1 - p) log(1 - f d)
+
+    kelly_size(p, u, d, cap):
+        raw = p / d - (1 - p) / u
+        return min(cap, max(0, raw))
+    ```
+  - |
+    ```python
+    def kelly_size(probability, upside, downside, cap=1.0):
+        raw = probability / downside - (1 - probability) / upside
+        return float(min(cap, max(0.0, raw)))
+    ```
+debrief: >-
+  The toolkit separates three questions that are often blurred: the expected log-growth objective, the
+  stationary full-Kelly size and the constrained policy. A 56% hit rate with 12% upside and 15% downside
+  implies 6.67% unconstrained Kelly, so the 10% cap does not bind; quarter Kelly is 1.67%. Both figures are
+  conditional on an assumed distribution, and neither is a promise about the next idea.

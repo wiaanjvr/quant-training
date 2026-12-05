@@ -10,6 +10,10 @@ def copula_rho(x, y):
 
 def t_tail_dependence(rho, nu):
     """Tail dependence of a t copula with correlation rho and nu degrees of freedom."""
+    if rho <= -1:
+        return 0.0
+    if rho >= 1:
+        return 1.0
     return float(2 * stats.t.cdf(-np.sqrt((nu + 1) * (1 - rho) / (1 + rho)), nu + 1))
 
 

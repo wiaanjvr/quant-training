@@ -44,3 +44,33 @@ def none(s):
        feedback="A breach is a loss strictly greater than the value at risk.")
 def equal(s):
     agree(s, np.r_[np.full(10, 0.02), np.linspace(-0.01, 0.019, 190)], 0.02, "losses equal to the value at risk")
+
+
+@check("Every day breaches", category="edge", concept="stat.model_comparison",
+       feedback="At x = n, the unrestricted breach probability is one; the (n - x) log(1 - x/n) term is zero by limit.")
+def every(s):
+    agree(s, np.full(100, 0.04), 0.02, "100 breaches out of 100")
+
+
+@check("A different VaR level", concept="stat.model_comparison",
+       feedback="The expected breach count and null probability use the level passed to the function, not a hard-coded 1%.")
+def other_level(s):
+    losses = np.linspace(-0.02, 0.06, 200)
+    got = s.call("kupiec", losses, 0.02, level=0.95)
+    x = int(np.count_nonzero(losses > 0.02))
+    expect.equal(int(got["breaches"]), x, what='kupiec(..., level=0.95)["breaches"]')
+    expect.close(got["expected"], 10.0, kind="closed_form", what='kupiec(..., level=0.95)["expected"]')
+
+
+@check("A list is accepted and the result has the four required fields", category="quality", concept="stat.model_comparison",
+       feedback="Convert to a new array and return breaches, expected, LR and p-value in one dictionary.")
+def shape(s):
+    got = s.call("kupiec", LOSSES.tolist(), VAR)
+    expect.true(set(got) == {"breaches", "expected", "lr", "p_value"},
+                f"The Kupiec result should have exactly four fields, but it has {sorted(got)}.")
+
+
+@check("The losses are not changed", category="quality", concept="stat.model_comparison",
+       feedback="Count strict breaches with a comparison; never sort or overwrite the caller's losses.")
+def no_mutation(s):
+    s.expect_no_mutation("kupiec", LOSSES.copy(), VAR)

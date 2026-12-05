@@ -1,0 +1,151 @@
+id: C5.9
+title: Position sizing and the Kelly criterion
+npc: eleanor
+location: portfolio
+estimated_minutes: 95
+
+ticket:
+  subject: Fifteen per cent because he is certain
+  summary: >-
+    Tobias wants a new research idea to occupy 15% of a client portfolio. Eleanor asks what the position
+    would be if its future hit rate resembles its 40 successes in 60 comparable decisions, and if the firm
+    prices the uncertainty in that hit rate before conviction becomes capital.
+  dialog:
+    - who: eleanor
+      text: "Tobias's note says the idea deserves fifteen per cent. The next line says he is certain."
+    - who: tobias
+      text: "I have forty comparable calls that worked out of sixty. The cases I like have tended to gain twelve per cent and the losers have tended to lose fifteen per cent."
+    - who: player
+      text: "The point estimate is not the probability itself. We should see the confidence bound, the loss at a full position and the amount Kelly would choose."
+    - who: eleanor
+      text: "Exactly. Give me an auditable rule that can say 'zero', 'less' or 'no more than the mandate', and say what it assumes."
+    - who: eleanor
+      text: "The numbers must support the recommendation, not the other way round."
+
+questions:
+  - id: q1
+    type: numeric
+    concept: opt.kelly
+    prompt: >-
+      A repeated idea wins with probability 0.56. A win returns 12% of the capital in the position and a loss
+      costs 15%. What unconstrained binary Kelly fraction is implied, as a decimal to four places?
+    answer: 0.0667
+    tolerance: 0.00005
+    explain: >-
+      The stationary point is f* = p / d - (1 - p) / u. Here that is 0.56 / 0.15 - 0.44 / 0.12
+      = 0.0667. It is a fraction of the portfolio, not a rate of expected return.
+  - id: q2
+    type: mcq
+    concept: opt.kelly
+    prompt: "Which quantity does full Kelly maximise for a repeatable independent wager?"
+    options:
+      - "The arithmetic mean wealth after one trial"
+      - "The expected log of wealth per trial, which is the long-run geometric growth rate"
+      - "The probability that the next trial is profitable"
+      - "The Sharpe ratio of the wager's next return"
+    answer: 1
+    explain: >-
+      Log wealth makes multiplicative wealth additive over repeated trials. Maximising its conditional
+      expectation maximises the typical geometric path, not the one-period average and not the chance of a
+      single win.
+  - id: q3
+    type: predict
+    concept: calc.exp_log
+    prompt: "Expected log growth for a 20% position in a balanced 10% win or loss. What does this print?"
+    code: |
+      import math
+
+      p = 0.55
+      position = 0.20
+      growth = p * math.log1p(position * 0.10) + (1 - p) * math.log1p(-position * 0.10)
+      print(round(growth, 4))
+    answer: "0.0018"
+    explain: >-
+      The portfolio grows by 2% on a win and falls by 2% on a loss. With p = 0.55, expected log growth is
+      0.55 ln(1.02) + 0.45 ln(0.98), about 0.0018 per trial. The positive edge is small and logarithms
+      penalise the downside more than a simple arithmetic average does.
+  - id: q4
+    type: mcq
+    concept: opt.fractional_kelly
+    prompt: "Why would a wealth manager use one quarter Kelly rather than full Kelly?"
+    options:
+      - "Because fractional Kelly guarantees the same geometric growth with no drawdown"
+      - "Because the growth advantage is only the input estimate's promise, while a smaller fraction sacrifices some modelled growth for a less violent path and for error in the probability and payoff estimates"
+      - "Because one quarter Kelly always has the highest return"
+      - "Because Kelly can be used only on gambles, never on investments"
+    answer: 1
+    explain: >-
+      Full Kelly is aggressive and depends on inputs that are rarely known. Fractional Kelly remains far from
+      ruin when the inputs are uncertain. It is a policy choice, not a new confidence estimate, and it cannot
+      guarantee an outcome.
+  - id: q5
+    type: numeric
+    concept: opt.sizing_rules
+    prompt: >-
+      Forty of sixty comparable calls were correct. What is the lower end of the 90% Wilson interval for the
+      hit rate, as a decimal to four places?
+    answer: 0.5613
+    tolerance: 0.00005
+    explain: >-
+      With p-hat = 40 / 60 and z = 1.64485, Wilson's lower bound is 0.5613. A plain
+      0.6667 plus-or-minus a normal error is poorly behaved when samples are modest or rates are near a
+      boundary; Wilson also gives a more useful rule for an auditable sizing policy.
+  - id: q6
+    type: mcq
+    concept: port.estimation_error
+    prompt: "A position sized at 15% has an expected Kelly growth rate of 2% a quarter. What may the firm claim?"
+    options:
+      - "It expects a certain 2% quarterly return"
+      - "It has removed all estimation risk by using Kelly"
+      - "The 2% is a model result conditional on the stated probabilities, payoffs and independence; it is not a forecast of future performance"
+      - "Any loss means the model was wrong and the rule is unusable"
+    answer: 2
+    explain: >-
+      Kelly converts assumed repeatable outcomes into a growth-optimal size. The arithmetic expected return and
+      the realised path can differ substantially, and a changed hit rate changes the answer. Modelled growth is
+      not an investment promise.
+
+explore:
+  intro: |
+    **From a hit rate to a capped position.** The playground computes the unconstrained binary Kelly fraction,
+    multiplies it by `kelly_scale`, then applies `max_position`. Change one assumption at a time and watch the
+    expected log growth and the final size.
+
+    Nothing here is graded. Each experiment is detected automatically when you run code that completes it.
+  experiments:
+    - id: e1
+      prompt: "Set `probability = 0.51` and `kelly_scale = 0.25`."
+      insight: >-
+        A one-point edge with symmetric 10% gains and losses has a full Kelly fraction of 20%. One quarter
+        Kelly sizes 5%: much less than the edge's certainty language suggests.
+    - id: e2
+      prompt: "Set `probability = 0.53` and `kelly_scale = 1.0`."
+      insight: >-
+        The unconstrained Kelly fraction is 60%, but the mandate's 15% cap binds. A closed-form answer is
+        never permission to ignore a portfolio rule.
+    - id: e3
+      prompt: "Set `probability = 0.49` and `kelly_scale = 0.25`."
+      insight: >-
+        The expected return is negative, the full Kelly fraction is negative and the investable rule returns
+        zero. The remainder of the portfolio stays outside the idea; Kelly does not prescribe a positive
+        weight just because the conviction is earnest.
+    - id: e4
+      prompt: "Keep `probability = 0.53`, set `kelly_scale = 0.25`, and then set `max_position = 0.02`."
+      insight: >-
+        Fractional Kelly asks for 15%, but the mandate permits 2%. A report should state which limit binds
+        rather than disguise a constrained answer as a new Kelly optimum.
+
+capability:
+  id: kelly_sizing_policy
+  name: Kelly sizing policy
+  description: >-
+    Position recommendations from binary Kelly growth, lower-bound hit rates, fractional Kelly and mandate
+    limits, with the assumptions and binding constraint reported alongside the number.
+
+debrief:
+  - who: eleanor
+    text: "Fifteen per cent was a mandate ceiling, not a research conclusion. Your lower-bound quarter-Kelly rule gives about 2.2 per cent for these payoffs."
+  - who: eleanor
+    text: "I will accept a sizing method that can say no, and that tells the committee how much of the answer depends on sixty comparable calls."
+  - who: eleanor
+    text: "It is a disciplined position, not a forecast. Put that sentence in the report."

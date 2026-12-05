@@ -29,7 +29,15 @@ def kde_quantile(data, q, bandwidth):
     """The value at which the KDE's cdf equals q, by root-finding."""
     data = np.asarray(data, dtype=float)
     low, high = data.min() - 10 * bandwidth, data.max() + 10 * bandwidth
-    return float(optimize.brentq(lambda x: kde_cdf(data, [x], bandwidth)[0] - q, low, high, xtol=1e-12))
+    objective = lambda x: kde_cdf(data, [x], bandwidth)[0] - q
+    width = data.max() - data.min() + 20 * bandwidth
+    while objective(low) >= 0:
+        width *= 2
+        low = data.min() - width
+    while objective(high) <= 0:
+        width *= 2
+        high = data.max() + width
+    return float(optimize.brentq(objective, low, high, xtol=1e-12))
 
 
 prices = pd.read_csv("prices.csv", parse_dates=["date"])

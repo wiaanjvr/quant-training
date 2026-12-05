@@ -1,0 +1,101 @@
+id: C5.P2.part3
+title: "Part 3: The reconciled report"
+type: research
+brief_mode: open
+npc: naledi
+xp: 50
+concepts: [port.brinson_attribution]
+revisits: [port.twr, port.contribution, port.factor_models, port.beta_estimation, ds.pandas_groupby, fin.fx_return]
+limits: {check_s: 10, run_s: 12}
+brief: |
+  Turn the two one-period functions into the standing Marchand report. The starter carries the reference
+  solutions of Parts 1 and 2. `monthly_holdings.csv` contains twelve month-ends, `monthly_fx.csv` gives every
+  month's start and end USD-per-unit rates, and `monthly_factors.csv` holds EQUITY, VALUE and QUALITY factor
+  returns in USD. Build:
+
+  > **`attribute_timeline(rows, fx)`**: run `base_attribution` once per `date`. Return a DataFrame indexed by
+  > ascending date with `portfolio_return`, `benchmark_return`, `active_return`, `allocation`, `selection`,
+  > `interaction` and `currency`. Each row's four effects must sum to that row's active return.
+  >
+  > **`link_effects(periods, columns)`**: `columns` are one complete set of arithmetic period effects, for
+  > example the four structural columns, that sums to active return on every date. Use the briefing's recurrence
+  > $C_{j,t}=(1+R^B_t)C_{j,t-1}+G^P_{t-1}c_{j,t}$, starting at zero. Return a DataFrame with the same sorted
+  > dates and the same component columns, holding each component's **cumulative** contribution. At the end, its
+  > columns sum to portfolio TWR less benchmark TWR. Refuse a set that does not reconcile within `1e-10`.
+  >
+  > **`factor_attribution(periods, factors)`**: align the dates, regress monthly active return on all factor
+  > columns with an intercept, by ordinary least squares, and return a dict with `"betas"` (a Series),
+  > `"intercept"` (the monthly alpha), `"period_effects"` (a DataFrame with `alpha`, every factor and `residual`)
+  > and `"linked"` (the final linked contributions by alpha, factors and residual from `link_effects`).
+  > Require exactly the common dates. No result above is annualised in this function.
+  >
+  > Change nothing you are given. N.D.
+
+  Then compute both linked lenses for the Marchands. Build `FINDINGS` with exactly:
+
+  | Key | Value |
+  |---|---|
+  | `portfolio_total`, `benchmark_total`, `active_total` | their compound returns and their wealth difference |
+  | `allocation`, `selection`, `interaction`, `currency` | the final structural linked contributions |
+  | `factor_alpha`, `factor_equity`, `factor_value`, `factor_quality`, `factor_residual` | the final linked factor-lens contributions |
+  | `largest_decision`, `limitations` | the largest structural line, and at least 12 words on what the report cannot show |
+
+  Write `report.md` with sections **Summary**, **Structural attribution**, **Factor attribution** and
+  **Limitations**, at least 30 words each. Report the portfolio, benchmark and active compound returns, every
+  structural contribution, and every factor-lens contribution from your findings. Label the factor regression
+  in-sample. Do not add the two lenses together. This part is an independent assessment.
+acceptance:
+  - "The twelve-month portfolio return is about 0.088975, benchmark 0.071887 and compound active difference 0.017088"
+  - "Structural linked effects are allocation 0.00000119, selection 0.014517, interaction 0.001110 and currency 0.001460"
+  - "The factor lens reconciles to the same compound active amount, with QUALITY the largest factor contribution; residual remains visible"
+  - "`report.md` contains the computed figures and says what historical attribution cannot establish"
+hints:
+  - "A monthly table is not a list of independent returns to add. What are the cumulative portfolio and benchmark growths before each month, and which one scales a current month's component?"
+  - "In `attribute_timeline`, filter rows and FX by each date, then call Part 2. In `link_effects`, iterate in date order: for each row, multiply the previous linked vector by one plus the benchmark return, then add the prior portfolio growth times that row's components. Reproduce the current portfolio growth after the update."
+  - "Factor regression: `X = [ones, factors]`, `coef = lstsq(X, active)`, then period effects are the intercept, each coefficient times its factor and `active - fitted`. Their linked final contributions come from the same `link_effects`, using portfolio and benchmark from `periods`."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.brinson_attribution
+    prompt: "The structural and factor lenses each reach the same active compound return. Should the adviser add their lines to make one explanation?"
+    options:
+      - "Yes, because two reconciled explanations are independent"
+      - "No. They are two complete decompositions of the same result, organised by decisions in one case and regression factors in the other; adding them would count the same active return twice"
+      - "Yes, but only add the positive lines"
+      - "No, because regression never explains returns"
+    answer: 1
+    explain: >-
+      Each lens starts with the same active monthly returns and links to the same cumulative difference. Use whichever
+      question is being asked, and label the other as a cross-check, not an additional source of return.
+  - id: u2
+    type: mcq
+    concept: port.beta_estimation
+    prompt: "The factor lens assigns a positive linked QUALITY amount. What can a client conclude from that?"
+    options:
+      - "Quality will add that amount next year"
+      - "The quality factor's sample loading helped explain this period's active result under this in-sample regression; it is not a forecast and the estimate may change with the window"
+      - "The portfolio has no other source of return"
+      - "Quality stocks were always the best performers"
+    answer: 1
+    explain: >-
+      Betas describe co-movement in the sample. Their linked fitted effects are an attribution of past data, not a
+      promise. A different window, factor definition or portfolio can change the estimate.
+  - id: u3
+    type: mcq
+    concept: port.factor_models
+    prompt: "Why keep the linked factor residual in the report instead of calling it alpha?"
+    options:
+      - "Because a residual must always be zero"
+      - "Because the residual is what the named factors and intercept did not explain. Calling all of it manager skill would mix missing factors, timing, implementation and noise without evidence that any one caused it"
+      - "To make the total larger"
+      - "Because alpha is only for benchmarks"
+    answer: 1
+    explain: >-
+      The residual is an honest part of the reconciliation. The intercept is one estimated constant; the dated
+      residual may reflect omitted exposures, market frictions, model error or chance. It is not evidence of skill.
+debrief: >-
+  The report now reconciles both ways. The Marchands gained 8.90%, the benchmark 7.19%, and the 1.71-point
+  compound gap links to allocation, selection, interaction and currency without a residual. A separate factor
+  regression reaches the same 1.71 points through alpha, EQUITY, VALUE, QUALITY and an explicitly labelled
+  residual. Selection dominates this window, but the report is a historical explanation, not evidence that the
+  same decisions will work next year.

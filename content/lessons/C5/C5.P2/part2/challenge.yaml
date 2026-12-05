@@ -1,0 +1,49 @@
+id: C5.P2.part2
+title: "Part 2: Currency attribution"
+type: data
+brief_mode: open
+npc: camille
+xp: 50
+concepts: [port.brinson_attribution]
+revisits: [fin.fx_return, port.portfolio_return, port.contribution, ds.pandas_groupby]
+brief: |
+  Camille now needs the quarter in the Marchand Family's USD base currency. Local attribution alone would ignore
+  that some portfolio and benchmark weights are in GBP, EUR and ZAR, and that the cross term between a security's
+  local return and its currency return is real. The starter carries the reference Brinson function from Part 1.
+
+  `base_snapshot.csv` adds `currency`, and `fx_snapshot.csv` gives the start and end USD price of one unit of
+  each currency. It is one period, and all rates are in USD per local-currency unit. Build:
+
+  > **`base_attribution(rows, fx)`**. Return a dict with `"portfolio_return"`, `"benchmark_return"` and
+  > `"active_return"` in the USD base currency; `"effects"` as a sector-indexed DataFrame with `allocation`,
+  > `selection`, `interaction` and `currency`; and `"fx_returns"` as a Series indexed by currency.
+  >
+  > For each currency, $r^{FX}=S_T/S_0-1$; USD has $r^{FX}=0$. For a holding,
+  > $r^{USD}=(1+r^{L})(1+r^{FX})-1$. The allocation, selection and interaction lines use local returns as in
+  > Part 1. A sector's currency effect is its active base-currency return less its active local-currency
+  > return. The four columns must sum to `"active_return"`. Use the dates supplied by the two FX observations;
+  > never round rates before conversion.
+  >
+  > Reject a missing currency, duplicate currency rows, a non-positive FX rate, or invalid weights. Do not
+  > change either input. C.L.
+
+  Then print the quarter's FX returns, four effect totals and the base-currency portfolio, benchmark and active
+  returns. This part is an independent assessment.
+acceptance:
+  - "FX returns use end over start minus one and compound with, rather than add to, each local return"
+  - "The portfolio base return is about 0.032122, benchmark 0.025545 and active 0.006577"
+  - "Allocation 0.0023, selection 0.002883, interaction 0.002517 and currency about -0.001123 reconcile to active"
+  - "Missing or duplicate FX records and changed inputs are handled safely"
+hints:
+  - "Build the four Brinson lines before conversion. Then convert each holding separately, because the currency cross term differs when a holding's local return differs."
+  - "Map each row's currency to its `end_usd_per_unit / start_usd_per_unit - 1`. For each sector, its currency line is the weighted portfolio base return less benchmark base return, minus that sector's three local Brinson lines."
+  - |
+    ```
+    base_portfolio = (1 + rows.portfolio_local_return) * (1 + rows.fx_return) - 1
+    currency_effect_by_sector = sum(wP * base_portfolio - wB * base_benchmark) - sum(local_effects)
+    ```
+debrief: >-
+  Conversion is now part of the attribution, not a footnote. The Marchands returned 3.21% in USD against 2.55%;
+  allocation, selection and interaction were +0.66% in all, while currency took 0.11 points back. The 0.66-point
+  gap reconciles exactly: local decisions explain the active local result, and currency explains the difference
+  between that result and the base-currency outcome.

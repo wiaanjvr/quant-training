@@ -688,6 +688,27 @@ def collect_documents(workspace: str, since: float, limit: int = 3, max_chars: i
     return documents
 
 
+def apply_market_environment(environment: str | None) -> None:
+    """Replace declared base-market files in the workspace for an ungraded run."""
+    if environment is None:
+        return
+    import pandas as pd  # noqa: PLC0415
+
+    root = os.path.join(".market_environment")
+    prices = pd.read_parquet(os.path.join(root, f"{environment}_prices.parquet"))
+    market = pd.read_csv(os.path.join(root, f"{environment}_market.csv"))
+    if os.path.exists("prices.csv"):
+        prices.loc[:, ["date", "ticker", "close", "volume"]].to_csv("prices.csv", index=False)
+    if os.path.exists("prices.parquet"):
+        parquet = prices.loc[:, ["date", "ticker", "close", "volume"]].copy()
+        parquet["date"] = pd.to_datetime(parquet["date"]).dt.date
+        parquet.to_parquet("prices.parquet", index=False)
+    if os.path.exists("index.csv"):
+        market.loc[:, ["date", "index"]].rename(columns={"index": "level"}).to_csv("index.csv", index=False)
+    if os.path.exists("regimes.csv"):
+        market.loc[:, ["date", "regime"]].to_csv("regimes.csv", index=False)
+
+
 def main() -> int:
     job_path, result_path = sys.argv[1], sys.argv[2]
     with open(job_path, encoding="utf-8") as handle:
@@ -722,6 +743,7 @@ def main() -> int:
     started = time.perf_counter()
     started_wall = time.time() - 1.0  # file times have coarse resolution on some filesystems
 
+    apply_market_environment(job.get("market_environment"))
     sys.stdout, sys.stderr = out, err
     _guard["on"] = True
     try:

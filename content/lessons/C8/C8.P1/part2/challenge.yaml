@@ -1,0 +1,60 @@
+id: C8.P1.part2
+title: "Part 2: turn the score into a costed portfolio"
+type: research
+brief_mode: open
+npc: naledi
+xp: 70
+datasets: [lessons/C8/signal_panel.parquet]
+limits: {run_s: 12, check_s: 18, cpu_s: 35, wall_s: 45}
+concepts: [qr.backtest_engine, qr.net_of_cost]
+revisits: [qr.point_in_time_universe, qr.look_ahead_bias, qr.rebalance_timing, qr.backtest_metrics, qr.cost_models,
+           port.sharpe, fin.drawdown, se.reproducibility]
+brief: |
+  Naledi will not carry a factor score into a portfolio decision without an implementation. Part 1's reviewed output
+  is supplied as `score` in `signal_panel.parquet`. The firm's backtest engine and factor file are also in the
+  workspace. Naledi's specification is complete, but the implementation is yours.
+
+  > **`factor_targets(panel)`**: take only finite scores. On every date, sort by (`date`, `company_id`), assign
+  > quintiles with `pd.qcut(score.rank(method="first"), 5, labels=False) + 1`, and hold quintile 5 at equal weight.
+  > Return exactly `date`, `company_id` and `weight`, sorted by date and company_id.
+  >
+  > **`benchmark_targets(panel)`**: return the same three columns, but hold every company at that date, equal
+  > weighted.
+  >
+  > **`costed_model(panel, factors, cost_bps=25.0)`**: form `next_return` as a wide dates-by-companies table indexed
+  > by `return_date`; form the two target tables by formation `date`; then run `engine.backtest` on both with
+  > `periods_per_year=12`, `risk_free` equal to `factors["RF"]` on the earned return dates and the supplied
+  > `cost_bps`. Return a dict with exactly `"portfolio"`, `"benchmark"` and `"active"`: the two engine result dicts
+  > and the monthly portfolio `net` minus benchmark `net` Series.
+  >
+  > Both target functions may use no future return, score, company or `return_date`; they may not change `panel`.
+  > `costed_model` must work on another panel laid out the same way and with any non-negative cost assumption.
+  >
+  > Build `FINDINGS` with exactly `"cost_bps"`, `"portfolio_annual_return"`, `"portfolio_volatility"`,
+  > `"portfolio_sharpe"`, `"portfolio_max_drawdown"`, `"portfolio_turnover"`, `"benchmark_annual_return"`,
+  > `"benchmark_sharpe"`, `"active_return"`, `"active_t"`, `"cost_drag"` and `"limitations"`. Compute the cost drag
+  > as the 0-basis-point annual return minus the 25-basis-point annual return. Write `report.md` with **Hypothesis**,
+  > **Method**, **Results** and **Limitations**, at least 30 words each. Report the portfolio and benchmark annual
+  > returns, active return, t-statistic, maximum drawdown and cost drag from the values your code computed.
+  >
+  > Include at least three `test_` functions on small data: one must pin the top-quintile target, one the next-return
+  > timing, and one the turnover cost. They must pass on the supplied engine and expose an engine that trades on the
+  > decision day's return or ignores cost. N.D.
+
+  The 25 basis points are on buys plus sells, not on the portfolio's average asset value. A missing return is the
+  engine's zero return; a delisted name's sale remains a trade at the next target date. All displayed returns are net
+  of the stated trading cost, and `gross` remains gross of it.
+acceptance:
+  - "The holdings use 145 or so names a month, are sorted, and change no score at an earlier date when later months arrive"
+  - "At 25 basis points the factor portfolio compounds at about 0.09251 a year, against about 0.08871 for the benchmark"
+  - "The annual active return is about 0.00365 with t about 0.32; the cost drag on the factor portfolio is about 0.00444"
+  - "Three focused unit tests pass, catch a same-day trade and an ignored cost, and the report says the backtest is one simulated path"
+hints:
+  - "Make the target tables use formation dates only. The engine is what maps a formation date to the first return after it; do not shift returns inside the target functions."
+  - "Sort `panel` by date and company_id before `rank(method='first')`. In a grouped date, count the selected rows or all rows and assign `1 / count` as the weight. Pivot `next_return` by `return_date`, target weights by `date`, and call the supplied engine with the same arguments for both books."
+  - "The active t-statistic uses the monthly net difference and sample standard deviation: mean divided by standard deviation over the square root of 65. Run the model once at 0 basis points and once at the fixed 25 to measure the annual-return drag."
+debrief: >-
+  Naledi can now see an investable, costed comparison rather than an IC. At 25 basis points the founder-score
+  portfolio compounds at about 9.25% a year against 8.87% for the equal-weighted universe. Its active return of
+  0.365% a year has t 0.32, and the factor portfolio's costs remove about 0.44% from its compound annual return.
+  The implementation does not turn that small historical gap into a forecast.

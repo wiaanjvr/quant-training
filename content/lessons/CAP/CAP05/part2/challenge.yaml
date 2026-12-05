@@ -1,0 +1,58 @@
+id: CAP05.part2
+title: "Part 2: VaR and Expected Shortfall"
+type: boss
+brief_mode: open
+npc: ingrid
+concepts: []
+revisits: [risk.historical_var, risk.parametric_var, risk.var_scaling, risk.monte_carlo_var,
+           risk.expected_shortfall, risk.coherence, risk.volatility_estimation, stat.robust_covariance,
+           stat.correlated_sampling, stat.copulas, stat.tail_dependence, la.nearest_psd,
+           se.reproducibility]
+quality: {docstrings: true}
+limits: {run_s: 12, check_s: 25, cpu_s: 90, wall_s: 90, memory_mb: 1024}
+brief: |
+  The marks and sensitivities are fixed. Ingrid's specification for one-day market risk:
+
+  > **`robust_covariance(returns, trim=0.025, min_pairs=30)`** takes the factor-return DataFrame. Winsorise
+  > each factor separately at `trim` and `1 - trim`, estimate every pair on dates where the pair is present
+  > (sample covariance, `ddof=1`), and return a dict with `covariance` (a labelled DataFrame), `repaired`
+  > (bool), `complete_rows`, `minimum_pair_count`, `min_eigen_before` and `min_eigen_after`. If any pair has
+  > fewer than `min_pairs`, raise `ValueError`. Repair a non-positive-definite matrix by replacing each
+  > negative or zero eigenvalue with $10^{-12}$.
+  >
+  > **`portfolio_pnl(linear, quadratic_equity, returns)`** returns a P&L Series in GBP on complete rows:
+  > factors matched by name, $\sum b_f r_f + \tfrac12 g r_{\text{equity}}^2$. The inputs do not change.
+  >
+  > **`historical_var_es(pnl, confidence=0.99)`** returns exactly `var` and `es` as positive losses. Both
+  > **`parametric_var_es(linear, covariance, confidence=0.99, horizon_days=1)`** and
+  > **`monte_carlo_var_es(linear, quadratic_equity, covariance, confidence=0.99, n_scenarios=100000,
+  > rng=None, nu=5, horizon_days=1)`** return `var` and `es`. Parametric is zero-mean delta normal. Monte
+  > Carlo shares one chi-square variate across all factors in a path, scales by $\sqrt{(\nu-2)/\nu}$ so the
+  > covariance is preserved, includes the quadratic equity term and draws only from `rng`.
+  >
+  > **`risk_methods(book, market, returns, confidence=0.99, n_scenarios=100000, rng=None, nu=5)`** uses the
+  > part-1 prices, returns `portfolio_value`, `complete_rows`, `minimum_pair_count`, `repaired` and nested
+  > `historical`, `parametric` and `monte_carlo` dicts. The risk horizon is one day. VaR and ES are pounds,
+  > with fractions available as `historical_pct`, `parametric_pct` and `monte_carlo_pct`.
+  >
+  > Never fill a gap with zero or yesterday's factor return. An ES is not the VaR quantile. If `confidence` is
+  > outside `(0, 1)`, an invalid covariance shape is passed, or `nu <= 2`, raise `ValueError`.
+  >
+  > I.S.
+
+  Run `risk_methods` on the fixture with `np.random.default_rng(20261205)`. Print all nested figures.
+acceptance:
+  - "The data leaves 314 complete rows; the pairwise covariance's minimum pair count and repair state are exposed"
+  - "Historical VaR is about GBP 1,903,119 and ES about GBP 2,456,441"
+  - "Parametric VaR is about GBP 1,378,423 and ES about GBP 1,579,210"
+  - "Monte Carlo 1-day 99% VaR is about GBP 1,536,538 and ES about GBP 2,029,946 with seed 20261205"
+  - "Hidden gappy and invalid covariance inputs are handled without changing the input; no random global state is used"
+hints:
+  - "The hard part is not the quantile. Keep a complete-case factor panel for historical P&L, and a pairwise covariance for mixed histories. Winsorise before both kinds of covariance estimate, but count the observations after masking each pair."
+  - "Use eigenvalues of the symmetric pairwise matrix. If the minimum is above a numerical zero tolerance, use the matrix. If not, rebuild from clipped eigenvalues. For Monte Carlo, one normal vector and one chi-square scalar per row produce the multivariate t; multiplying the Student draws again by the wrong marginal variance is a common error."
+  - "Student t paths are `z @ chol.T * sqrt((nu-2)/nu) / sqrt(w/nu)`, with one `w` per row. Historical and Monte Carlo take the alpha quantile of the P&L below, then the mean at or below it; change signs only when returning a positive loss."
+debrief: >-
+  The engine has three answers for one question and a reason for every difference. Historical risk reflects the
+  observed joint dates, delta normal trusts its variance, and Monte Carlo explicitly adds a fat-tailed common
+  dependence and the option's curvature. The covariance's repair and the number of retained rows can no longer
+  be mistaken for model confidence.

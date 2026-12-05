@@ -124,3 +124,24 @@ FINDINGS = {
 }
 for key, value in FINDINGS.items():
     print(f"{key:18s} {value:,.4f}")
+
+report = f"""# The Iyer Family Trust: historical and designed stress tests
+
+## Method
+The library windows are replayed on today's values, compounding each holding's local move with its currency.
+Bonds are repriced through the remaining cash flows in the rate shock and hypothetical crash. The reverse stress
+uses the four factors' common-date daily covariance scaled to the stated horizon.
+
+## Results
+The turn costs {FINDINGS['turn_pnl']:.1%} of today's value. The committee's crash costs
+{FINDINGS['crash_pnl']:.1%} repriced in full, against {FINDINGS['crash_linear']:.1%} from linear sensitivities.
+A loss of one third over 63 days is {FINDINGS['k_quarter']:.2f} standard deviations away, and
+{FINDINGS['k_quarter_stress']:.2f} on stressed days' covariance.
+
+## Limitations
+A stress test is neither a forecast nor a probability of the event. The synthetic histories are incomplete,
+bonds and gold are held in the historical replays, and the covariance and factor sensitivities can change.
+Reverse stress identifies one linear combination, not a worst case.
+"""
+with open("report.md", "w", encoding="utf-8") as handle:
+    handle.write(report)

@@ -39,3 +39,32 @@ def below(s):
        feedback="With one observation the probability below a threshold is the normal cdf at (threshold - observation) / h.")
 def single(s):
     expect.close(s.call("kde_below", [0.002], -0.001, 0.002), stats.norm.cdf(-1.5), rel=1e-9, what="kde_below([0.002], -0.001, 0.002)")
+
+
+@check("The probability rises with the threshold", concept="stat.kde",
+       feedback="A cdf is monotone: a higher threshold contains every lower threshold, so its KDE probability cannot fall.")
+def monotone(s):
+    h = rule(GBP)
+    lower = s.call("kde_below", GBP.to_numpy(), -0.02, h)
+    upper = s.call("kde_below", GBP.to_numpy(), 0.0, h)
+    expect.true(0 <= lower <= upper <= 1, "The KDE probability should rise with the threshold and stay between zero and one.")
+
+
+@check("Lists and Series are accepted", category="edge", concept="stat.kde",
+       feedback="Convert the data to a new float array and use its values; a pandas index is not part of the density.")
+def series(s):
+    h = rule(GBP)
+    want = s.call("kde_below", GBP.to_numpy(), -0.01, h)
+    expect.close(s.call("kde_below", GBP, -0.01, h), want, rel=1e-12, what="kde_below(a Series, -0.01, h)")
+
+
+@check("Inputs are not changed and both results are floats", category="quality", concept="stat.kde",
+       feedback="Bandwidth and probability helpers should work on new arrays and return scalar floats.")
+def inputs(s):
+    data = np.array([-0.01, 0.0, 0.02, 0.03])
+    h = s.call("silverman_bandwidth", data)
+    p = s.call("kde_below", data, 0.0, h)
+    expect.true(isinstance(h, (float, np.floating)) and isinstance(p, (float, np.floating)),
+                "Both helpers should return floats.")
+    s.expect_no_mutation("silverman_bandwidth", data.copy())
+    s.expect_no_mutation("kde_below", data.copy(), 0.0, h)

@@ -1,0 +1,116 @@
+id: CAP03.part4
+title: "Part 4: One command, a reproducible research report"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.backtest_overfitting, qr.out_of_sample_discipline, qr.factor_spanning]
+revisits: [se.unit_tests, se.reproducibility, qr.preregistration, qr.net_of_cost, stat.multiple_testing]
+datasets: [v1/screening/screening.db, lessons/C8/liquidity.parquet, v1/research/founders.csv]
+limits: {run_s: 60, check_s: 300, cpu_s: 540, wall_s: 600, memory_mb: 1536}
+quality: {docstrings: true}
+brief: |
+  The three prior parts have been reviewed. `cap03_platform.py` and `engine.py` are the reviewed
+  implementations in this final workspace, so your last task is to make the whole study one reproducible
+  command, produce the deliverables and prove that the important guards remain guarded.
+
+  Implement `run_study(output_dir=".")`. It reads raw `screening.db`, `founders.csv`,
+  `factors_monthly.csv` and `liquidity.parquet`; it calls `pre_register` before building the data; it then
+  builds the point-in-time dataset, three-signal library, factor-spanning suite, costed active-return table
+  and validation procedure. It writes:
+
+  - `protocol.md` from `pre_register`;
+  - `research_dataset.parquet`, indexed false, with the point-in-time founder fields;
+  - `audit.json` containing `audit_dataset`'s exact dict;
+  - `report.md` with headings **Hypothesis**, **Data and point in time**, **Method**, **Results**,
+    **Limitations** and **Reproducibility**.
+
+  `report.md` is at least 180 words. It must state the universe row counts, the 142 later-delisted
+  companies, all three variation names, the primary IC and Newey-West t, the spanning alpha, alpha t and
+  Holm-adjusted p-value, the USD 25 million primary net active return and trading cost, the rolling
+  walk-forward Sharpe, the permutation p-value, the chosen holdout candidate and its Sharpe. Say which
+  figures are development evidence and which belong to the one locked final-12-month holdout. Name the
+  simulated market and explicitly say that no historical, walk-forward, permuted or holdout figure is a
+  forecast or investment instruction.
+
+  Return `FINDINGS`, a dict with exact keys:
+
+  - `"rows"`, `"months"`, `"companies"`, `"delisted_companies"`, `"variations_tried"`;
+  - `"primary_ic"`, `"primary_ic_t"`, `"factor_alpha"`, `"factor_alpha_t"`, `"holm_p"`,
+    `"qual_loading"`;
+  - `"aum_usd_m"`, `"primary_active_return"`, `"primary_cost"`;
+  - `"walk_forward_sharpe"`, `"permutation_p"`, `"holdout_candidate"`, `"holdout_sharpe"`;
+  - `"evidence_of_skill"` and `"explanation"`.
+
+  `REPRODUCIBILITY` at module level records `"seed": 20261205`, `"inputs"` as the four input file names,
+  and `"artifacts"` as the four output file names in that order. A repeated execution from the same raw
+  files must produce the same `FINDINGS` and figures.
+
+  Write at least three no-argument `test_` functions. They are evaluated against a correct platform and
+  deliberate faults: a founder joined by `effective_on` rather than publication, a survivor-only panel,
+  and trading costs that omit the half spread. The suite must pass on the correct functions and catch all
+  three faults.
+
+  At module level call `run_study()` once. The submission is the command: the raw inputs produce every
+  deliverable, and the report contains the result and its honest limits.
+acceptance:
+  - "One top-level run writes the protocol, point-in-time data, audit and complete report from the four frozen inputs"
+  - "Every reported figure comes from `FINDINGS` and agrees with the reviewed computations"
+  - "The report separates in-sample spanning, temporal walk-forward and the final locked holdout, with Limitations"
+  - "Tests pass on the correct platform and catch publication dating, survivorship and omitted-spread faults"
+hints:
+  - "Make the call order the protocol: protocol first, clean dataset second, results third, output last. The output functions do not need to know any decision that was not made in the protocol."
+  - "Return one findings mapping from the run, then format the same values into the report and JSON. This prevents the prose, audit and table from drifting apart after one part is changed."
+  - "The smallest publication test uses two dates around the founder row's `published_on`; the survivor test checks that a false `survivor` row is retained; the spread test computes the stated bps formula with impact zero."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.out_of_sample_discipline
+    prompt: >-
+      A colleague sees the positive final holdout and proposes testing all three encodings there until the
+      strongest one is chosen for the committee. What is the right response?
+    options:
+      - "Agree, because the holdout exists to choose the final winner"
+      - "The proposal spends the holdout as development data. Once it selects a method, that period is no longer a holdout; a further claim needs another genuinely unopened sample"
+      - "Agree, provided the three signals are Holm adjusted"
+      - "Reject it because the holdout is too short, but allow testing after it"
+    answer: 1
+    explain: >-
+      Out of sample is a relationship between one fixed decision and a dataset. Searching the final 12
+      months consumes them for selection and invalidates the same period as confirmation. New tests need a
+      new sample, and the original three-variation search must still be counted.
+  - id: u2
+    type: mcq
+    concept: qr.backtest_overfitting
+    prompt: >-
+      The locked candidate has a positive holdout Sharpe while the shared-row permutation p-value is about
+      0.92 and the Holm-adjusted spanning p-value is about 0.99. What can the platform report?
+    options:
+      - "Evidence of future skill, because the holdout was positive"
+      - "One short positive holdout is compatible with the weak historical signal and failed validation hurdles. It does not offset the small walk-forward record or the multiple-testing-adjusted spanning result, and none of the figures is a forecast"
+      - "No factor can ever be useful"
+      - "The 0.92 p-value means the strategy earns a return in 92% of future years"
+    answer: 1
+    explain: >-
+      The positive holdout is one outcome and is not a veto over the preregistered evidence hurdles. A
+      permutation p-value describes the statistic under its exchangeability null; it is not a future
+      success probability. The honest report preserves every figure and the tension between them.
+  - id: u3
+    type: mcq
+    concept: se.reproducibility
+    prompt: "The full run reproduces every figure from the same frozen files. What does that prove?"
+    options:
+      - "That the research conclusion is correct"
+      - "That the process is deterministic and auditable: another analyst can follow the same decisions and obtain the same answer. It does not establish the accuracy of an input, the economic validity of the factor or its future performance"
+      - "That the factor survives all market regimes"
+      - "That the point-in-time data has no uncertainty"
+    answer: 1
+    explain: >-
+      Reproduction removes an accidental dependence on order, hidden state or an undocumented spreadsheet.
+      It does not validate the economic story or turn a short simulated record into a law. The report must
+      remain a record of assumptions and limitations beside a reproducible computation.
+debrief: >-
+  A single execution now leaves a protocol, the 121,902-row point-in-time dataset, its audit and a committee
+  report with the figures all other analysts can reproduce. The tests protect the three easy-to-miss
+  mistakes that make a plausible backtest dishonest. Most important, the report does not resolve the
+  tension by choosing the best-looking number: it records the weak spanning evidence, the failed temporal
+  test, the short positive holdout and the limits of every one.

@@ -1,0 +1,60 @@
+id: C5.B1.part2
+title: "Part 2: The transition"
+type: boss
+brief_mode: open
+npc: naledi
+xp: 70
+datasets:
+  - v1/market/prices.csv
+concepts: [opt.cost_aware_objective, opt.tax_aware, opt.fractional_kelly]
+revisits: [opt.turnover_constraint, opt.mandate_constraints, opt.infeasibility, opt.sizing_rules, opt.kelly, se.unit_tests, opt.bounds_constraints, opt.input_sensitivity]
+limits: {check_s: 35, run_s: 35, cpu_s: 120, wall_s: 150}
+brief: |
+  The Bellweathers' current book and the Part 1 target are in the briefing and the files. A mandate restoration is
+  not an instruction to sell every appreciated lot today. Design the path yourself, but expose the functions below
+  so the desk can test and reuse it.
+
+  **`fractional_kelly(win_probability, upside_ratio, downside_ratio, fraction=0.25, cap=0.10)`** returns the
+  lesser of the cap and the firm's fractional Kelly size. If the original Kelly fraction is not positive, return
+  zero. Here `upside_ratio` is the gain on one unit when the view is right and `downside_ratio` is the positive
+  loss on one unit when it is wrong. The calculation may size a conviction overlay; the Black-Litterman confidence
+  is not a win probability.
+
+  **`transition_plan(lots, prices, target, cov, universe, costs, mandate, horizon=3.0)`** returns a dict with:
+
+  - `"weights"`: the after-trade Series, indexed like `cov`;
+  - `"sales"`: lot-level DataFrame with `ticker`, `acquired` and `quantity`;
+  - `"cost"`, `"tax"`, `"turnover"` and `"tracking_error"` as numbers;
+  - `"objective"`: tracking utility $-\frac{4}{2}(\mathbf w-\mathbf t)^\top\boldsymbol\Sigma(\mathbf w-\mathbf t)$
+    less the sum of one-way trading cost and simplified tax divided by `horizon`.
+
+  Weights are shares of the invested book before trading. A sale variable is one per lot, and the tax is the
+  family's 20% of its positive gain at each lot. Sales of BSA and KMP are mandatory. The transition must obey the
+  same long-only, position, sector, vendor-beta, income and turnover rules as the mandate. If no plan exists, raise
+  `ValueError` beginning `"infeasible"`; never silently relax a rule.
+
+  Costs are one-way cost by ticker (decimals); `horizon` is in years. Sell high-basis and loss lots first when the
+  optimiser has a choice, report the actual quantities and make every dollar of cost and tax reproduce from the
+  lot sales. Feasibility is within $2\times10^{-4}$ of $V$ and objective within $10^{-4}$ of the best.
+
+  Then produce `FINDINGS` with exactly:
+  `"kelly_size"`, `"one_year_tax"`, `"one_year_cost"`, `"one_year_turnover"`, `"three_year_tax"`,
+  `"three_year_tracking_error"`, `"captured_gap"` and `"advice"`. `"advice"` is at least 30 words and must say what
+  is required by the mandate and what depends on the target, horizon, cost model and tax convention.
+
+  Add one `test_` function that catches a FIFO-only plan which ignores the family lot bases. The test and the
+  hidden cases are run independently. Change nothing you are given.
+acceptance:
+  - "Kelly fractions are mathematical growth weights, bounded by the firm's fraction and position cap"
+  - "The transition is mandate-feasible, lot-consistent and cost/tax optimal, with high-basis lots sold first"
+  - "Tighter turnover or a cap that conflicts with the exclusions raises an infeasible result"
+  - "One-year and three-year findings reproduce from the same plan code and show the family the moving trade-off"
+hints:
+  - "Write the Kelly derivative for the binary gain and loss, then solve for the fraction where the expected log-growth derivative is zero. The fractional cap is applied after that."
+  - "For the plan, variables are after-trade weights, one buy per share and one sale per lot. The account is fully invested: w = w0 + buy - M sell. The objective's one-off term is costs on buys and lot-specific costs plus tax on sales, divided by the horizon."
+  - "Check the plan after solving. Recreate the sale weights from the reported lot quantities, the new weights from the trades and tax from positive gains. If the solver status is infeasible, raise before any clipping can hide a breach."
+debrief: >-
+  The transition restores the exclusions and caps while letting the target's optional moves pay their own way. The
+  one-year path stops short of the long-run target where tax is dear; the three-year path buys more tracking risk
+  reduction because its one-off tax is spread across more of the holding period. Neither rule chooses a permanent
+  mandate change, and neither outcome makes the simplified tax figure a forecast.

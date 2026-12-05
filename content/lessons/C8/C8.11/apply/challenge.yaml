@@ -1,0 +1,73 @@
+id: C8.11.apply
+title: One holdout, locked before the choice
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.out_of_sample_discipline, qr.data_snooping, qr.walk_forward]
+revisits: [qr.preregistration, stat.multiple_testing, port.sharpe, qr.backtest_engine]
+brief: |
+  Eleanor has reserved the last 12 months of the thirty-variation founder table. The research team may examine the
+  first 53 months, choose one rule, and open the last 12 only after the selection and report template are fixed. The
+  workspace has `founder_variations.csv`. Its columns are monthly simple returns, gross of costs, and its rows are
+  formation periods in the order supplied by the firm.
+
+  > How you build it is up to you; this is what the locked procedure must do.
+  >
+  > **`locked_holdout(table, development_rows=53, periods_per_year=12)`**: sort a copy of `table` by its date index.
+  > The first `development_rows` form the development set; the rest are the holdout. Use sample Sharpe ratios
+  > (`ddof=1`), annualised by $\sqrt{\text{periods per year}}$, to choose the development column with the largest
+  > finite value. Column order breaks a tie. Return a dict with exactly:
+  >
+  > - `"choice"`: the chosen column name;
+  > - `"development_sharpe"` and `"holdout_sharpe"`: the annualised selected-rule figures;
+  > - `"development_months"` and `"holdout_months"`: integer row counts.
+  >
+  > There must be at least two rows in each part and at least one finite development Sharpe ratio. Raise
+  > `ValueError` if those conditions fail. A selected holdout with zero standard deviation returns
+  > `float("nan")` for `"holdout_sharpe"`, not an invented zero or infinite value. Do not change the table.
+  >
+  > Then build `FINDINGS` with exactly:
+  >
+  > - `"choice"`, `"development_sharpe"`, `"holdout_sharpe"`: the locked procedure's figures;
+  > - `"all_sample_sharpe"`: the selected rule's Sharpe ratio over all 65 months;
+  > - `"holdout_positive"`: whether its holdout Sharpe ratio is finite and greater than zero;
+  > - `"explanation"`: what Eleanor may and may not conclude.
+  >
+  > Write **`report.md`** with sections headed **Hypothesis**, **Method**, **Results** and **Limitations**. State
+  > the selected column, the development, holdout and full-sample Sharpe ratios, and the fact that the rule and
+  > threshold are locked before the holdout is opened. The prose is checked only for section presence, length and
+  > the figures; the game does not assess the quality of its wording. E.V.
+
+  This is an independent challenge. The 53-month development period is the preregistered split, not a
+  hyperparameter to search. Hints stop at level 3 and there is no solution to reveal.
+acceptance:
+  - "The chosen variation is `signal_q10_vw`: development Sharpe about 1.145, final-12-month holdout about -0.634 and full-sample Sharpe about 0.712"
+  - "The selection uses only development rows; row order does not affect it because a copy is sorted by date; column order breaks ties"
+  - "`FINDINGS` and `report.md` reproduce from the function's figures and reject a future-profit claim"
+hints:
+  - "A holdout can test a selection process only if the first selection function cannot see the held-out rows. Which return set belongs to the choice, and which only to the selected rule?"
+  - "Split after sorting a copy by date. Compute the development column Sharpe ratios, pick the first eligible maximum, then use only its column in the untouched tail. `np.nanargmax` is helpful only after undefined column ratios have been identified."
+  - "Make a fresh sorted DataFrame, slice it by position, compute `mean / std(ddof=1) * sqrt(periods_per_year)`, and store the five required output fields. A selected holdout with zero standard deviation gets NaN. Write `report.md` from those exact values rather than retyping rounded prose."
+  - |
+    ```
+    locked_holdout(table, development_rows, periods_per_year):
+        ordered = sorted copy
+        development, holdout = position slices
+        development scores = mean / sample sd, annualised
+        choice = first finite maximum by column order
+        holdout score = chosen column on only the final rows
+        return the five required fields
+    ```
+  - |
+    ```python
+    scores = development.mean() / development.std(ddof=1) * np.sqrt(periods_per_year)
+    eligible = np.flatnonzero(np.isfinite(scores.to_numpy()))
+    position = int(eligible[np.argmax(scores.iloc[eligible].to_numpy())])
+    ```
+debrief: >-
+  The development data selected `signal_q10_vw`, with a Sharpe ratio of 1.145 over 53 months. Its full-sample figure,
+  0.712, is still written in the notebook, but the last 12 months that the choice never saw return -0.634. The
+  holdout did its job by denying the winner rather than rescuing it. The report therefore records a failed
+  validation, not an investable signal and not a forecast. Reopening the final 12 to choose a different column would
+  destroy the only holdout in the table.
+limits: {run_s: 10, wall_s: 15, cpu_s: 20, check_s: 5}

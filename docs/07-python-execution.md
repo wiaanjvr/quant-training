@@ -132,7 +132,7 @@ The sandbox libraries are byte-compiled at setup (player code runs with `-B`), a
 scientific stack once at start-up to warm the operating system's cache of their shared libraries; without
 that, the first SciPy import after a reboot can take several seconds.
 
-## 8. Beyond single-file Python (Milestone 2)
+## 8. Beyond single-file Python
 
 | Capability | How it works |
 |---|---|
@@ -142,6 +142,7 @@ that, the first SciPy import after a reboot can take several seconds.
 | **Charts** | matplotlib figures are rendered to PNG in the house style. Plotly figures are captured as JSON when the code calls `fig.show()` (patched so that it never tries to open a browser) or leaves a figure in a top-level variable, and are drawn interactively in the client. |
 | **Processes** | `fork` is refused by default. A challenge that teaches multiprocessing sets `sandbox: {processes: true}`; the audit hook then permits `fork` while the OS sandbox still refuses to execute any program other than the sandbox interpreter. The memory watchdog covers the whole process tree. |
 | **pytest** | Installed in the sandbox and runnable in-process with `pytest.main([...])`. For challenges where the player writes tests, the checks run the player's `test_*` functions against the correct implementation and against deliberately faulty ones. |
+| **Market environments** | Python challenges using the standard daily prices, index or regimes expose six alternative histories in the workstation. An ungraded Run replaces those standard files with the selected history and preserves the baseline schemas, including Parquet date types; Submit always assesses the declared baseline data. SQL assessment stays on its declared database. |
 | **Libraries** | NumPy, pandas, SciPy, matplotlib, seaborn, Plotly, Polars, PyArrow, Pydantic and pytest, pinned in `backend/sandbox/requirements.txt`. |
 
 ## 9. Assessment inside the sandbox

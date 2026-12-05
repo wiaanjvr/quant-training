@@ -1,0 +1,115 @@
+id: C8.11.master
+title: "Assessment: audit the winner, including the search"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [qr.walk_forward, qr.data_snooping, qr.backtest_overfitting, qr.out_of_sample_discipline]
+revisits: [qr.preregistration, stat.multiple_testing, stat.power, stat.bootstrap, stat.permutation_tests, port.sharpe, qr.pairs_cointegration, qr.spread_trading]
+brief: |
+  Eleanor's research committee will not approve a factor because its best variation looked good. The final audit must
+  preserve the search, model how much the winner could be luck, and make the selection part of the out-of-sample test.
+  The workspace has `founder_variations.csv`, with 65 rows of monthly simple returns and 30 correlated strategy
+  variations, gross of costs. Her note:
+
+  > How you build the audit is up to you; this one function is required.
+  >
+  > **`permuted_walk_forward(table, train=24, test=6, trials=4000, rng, periods_per_year=12)`**: sort a copy by
+  > date. On each trial, draw one row permutation of `table` from the supplied `rng`, apply that same permutation to
+  > all columns, then run the fixed rolling walk-forward procedure on the permuted rows: choose the first column
+  > with the largest finite sample Sharpe ratio (`ddof=1`) in `train` rows, earn the next `test` rows, step by `test`
+  > rows, and annualise the complete concatenated test-return series. Return a one-dimensional NumPy array of length
+  > `trials`. Draw only from `rng`; each development and test part needs at least two and one rows; raise `ValueError`
+  > when a window has no finite strategy or no full walk-forward split. A column with zero variation is ineligible.
+  > Do not change the table.
+  >
+  > Run the same walk-forward procedure on the untouched table. Use the one-sided, plus-one permutation p-value:
+  > $(1+\#\{\text{permuted Sharpe} \ge \text{observed Sharpe}\})/(\text{trials}+1)$.
+  >
+  > Then produce `FINDINGS` with exactly:
+  >
+  > - `"full_sample_sharpe"`: the largest annualised Sharpe ratio of the 30 original columns over all 65 months;
+  > - `"expected_best_by_luck"`: the mean annualised best of 30 independent no-edge strategies over 65 months,
+  >   estimated with the selected simulation seed and at least 8,000 trials;
+  > - `"deflated_probability"`: Bailey and Lopez de Prado's DSR for the full-sample winner and all 30 per-period
+  >   Sharpe ratios;
+  > - `"walk_forward_sharpe"`: the 24-by-6 annualised result on the untouched table;
+  > - `"permutation_p"`: the 4,000-trial plus-one p-value, using seed 20261220 and the whole walk-forward procedure;
+  > - `"holdout_sharpe"`: choose on the first 53 rows, then score the chosen column on the locked final 12;
+  > - `"evidence_of_skill"`: true only when the permutation p is at most 0.05, the holdout is finite and positive,
+  >   and the DSR probability is at least 0.95;
+  > - `"explanation"`: what the committee may and may not infer.
+  >
+  > Write **`report.md`** with sections headed **Hypothesis**, **Method**, **Results** and **Limitations**. State the
+  > full-sample winner, the expected best by luck, the walk-forward Sharpe ratio, the permutation p-value, the
+  > deflated probability and the holdout Sharpe ratio. Say explicitly which figures are in-sample, which preserve
+  > temporal ordering and what remains unknown. Prose is checked only for presence, length and figures. E.V.
+
+  A higher historical return never earns marks. The audit assesses whether the code performs the stated search,
+  preserves contemporaneous strategy relationships in the permutation, keeps the test months out of each choice, and
+  refuses to turn a backtest into a forecast. Hints stop at level 3; there is no solution reveal.
+acceptance:
+  - "On the untouched data, full-sample Sharpe about 1.027, expected best by luck about 0.899 and DSR probability about 0.868"
+  - "Walk-forward Sharpe about 0.504; seed 20261220 gives a 4,000-trial plus-one permutation p about 0.362; locked final-12-month holdout about -0.634"
+  - "`permuted_walk_forward` uses one shared row permutation per trial, draws only from rng, breaks ties by original column order, and does not mutate the table"
+  - "`FINDINGS` and report.md follow the evidence: no claim of skill, and no historical or simulated figure is called a forecast"
+hints:
+  - "Do not compare each full-sample strategy with its shuffled twin in isolation. The thing under audit is the whole
+    selection procedure. Break the time ordering while retaining the same rows across the correlated candidate columns."
+  - "Use `rng.permutation(len(ordered))` once per trial and index every column with it. For each shuffled table run
+    the same fixed rolling training and test loop as on the observed table. Preserve the original columns so a tie
+    always chooses the first."
+  - "Write a small `_walk_forward_sharpe` helper. It can build a list of test returns after `np.nanargmax` of eligible
+    training scores, then `np.mean / np.std(ddof=1) * sqrt(periods_per_year)`. Reuse it on the untouched table and on
+    every permutation, so the audit cannot quietly use a different rule for the observed result."
+understanding:
+  - id: u1
+    type: mcq
+    concept: qr.backtest_overfitting
+    prompt: "The full-sample winner has a DSR probability of about 0.87 rather than 0.999. What is a fair reading?"
+    options:
+      - "The DSR proves the strategy has no edge"
+      - "Once the 30-trial search and non-normal return shape are allowed for, the winner is less exceptional than 1.03 alone suggests; 0.87 does not meet a preregistered 0.95 threshold and is not proof in either direction"
+      - "The DSR is a forecast of next year's Sharpe ratio"
+      - "The DSR makes the 30 variations independent"
+    answer: 1
+    explain: >-
+      The DSR shrinks a selected statistic for the search and its distribution, but its assumptions and the completeness
+      of the trial log still matter. It does not diagnose economic validity, implementation or the next period. The
+      committee's threshold is a preregistered decision rule, not a natural law.
+  - id: u2
+    type: mcq
+    concept: stat.permutation_tests
+    prompt: "The walk-forward Sharpe is 0.50 and the shared-row permutation p-value is about 0.36. What is the claim?"
+    options:
+      - "The strategy is profitable in 36% of future months"
+      - "A positive number this large or larger appears in about 36% of the permuted procedures when time order is broken; the observed walk-forward sequence does not provide strong evidence of temporal predictiveness"
+      - "The walk-forward procedure has a 36% commission"
+      - "The permutations prove that all 30 strategies are worthless"
+    answer: 1
+    explain: >-
+      A permutation p-value estimates how unusual a statistic is under an exchangeability null. It is not a probability
+      that a strategy is profitable or true. A p of 0.36 is fully compatible with the positive walk-forward result being
+      one relatively ordinary selection path.
+  - id: u3
+    type: mcq
+    concept: qr.out_of_sample_discipline
+    prompt: >-
+      A colleague suggests repeating the locked holdout until one of the 30 columns is positive there, then reporting
+      that column. What is wrong?
+    options:
+      - "Nothing, because every column is held by a different quintile rule"
+      - "The proposed search uses the holdout to select the answer, making it development data; any later result would
+         need another genuinely unopened test, and the original 30-trial search would still have to be counted"
+      - "The holdout has to be averaged with the development data first"
+      - "The column names identify which one is allowed"
+    answer: 1
+    explain: >-
+      An out-of-sample set is not a magic collection of rows. It is out of sample relative to one fixed choice. Reuse for
+      tuning consumes it, and a strategy selected on that set is as in-sample as any other maximised result.
+debrief: >-
+  The audit no longer shows a 1.4 Sharpe ratio without context. The complete table's winner is 1.03, while independent
+  no-edge searches average 0.90 for their best. Deflation gives 0.87, walk-forward gives 0.50, the shared-row
+  permutation test gives p 0.36, and the rule chosen on the first 53 months falls to -0.63 in the last 12. None proves
+  that every founder variation is useless; together they fail every preregistered evidence hurdle for this one.
+  The report records exactly that, and it never turns the sample into a promise of future profit.
+limits: {run_s: 30, wall_s: 40, cpu_s: 35, check_s: 7}

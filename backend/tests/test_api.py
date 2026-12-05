@@ -35,6 +35,30 @@ def test_health_and_curriculum(client):
     assert "A1.1" in curriculum["lessons"]
 
 
+def test_market_environment_choices_are_only_offered_for_replayable_challenges():
+    from app.engine import assessment, market_environments
+
+    base = STORE.challenges["A1.1.implement"]
+    replayable = STORE.challenges["C8.6.implement"]
+    assert market_environments.available(STORE, base) == []
+    choices = market_environments.available(STORE, replayable)
+    assert len(choices) == 6 and {item["id"] for item in choices} == {
+        "calm_bull", "bear", "high_volatility", "regime_change", "rate_shock", "liquidity_crisis"
+    }
+    job = assessment.job_for(STORE, replayable, "pass", with_checks=False, environment="bear")
+    assert job.market_environment == "bear"
+    assert all(path.exists() for path in job.files.values())
+    with pytest.raises(ValueError, match="standard market data"):
+        assessment.job_for(STORE, base, "pass", with_checks=False, environment="bear")
+    with pytest.raises(ValueError, match="Unknown market environment"):
+        assessment.job_for(STORE, replayable, "pass", with_checks=False, environment="not-a-market")
+    sql = STORE.challenges["A5.B1.part3"]
+    assert sql.language == "sql"
+    assert market_environments.available(STORE, sql) == []
+    with pytest.raises(ValueError, match="standard market data"):
+        assessment.job_for(STORE, sql, "SELECT 1", with_checks=False, environment="bear")
+
+
 def test_new_player_starts_with_one_available_ticket(client, pid):
     state = client.get(url(pid, "/state")).json()
     assert state["profile"]["xp"] == 0 and state["profile"]["rank"]["name"] == "Apprentice"

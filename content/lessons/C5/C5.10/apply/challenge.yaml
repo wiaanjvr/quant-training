@@ -1,0 +1,94 @@
+id: C5.10.apply
+title: The family's competing goals
+type: research
+brief_mode: open
+npc: camille
+concepts: [opt.goal_based, opt.scalarisation, opt.pareto]
+revisits: [opt.risk_aversion, opt.mandate_constraints, opt.cost_aware_objective, opt.uncertainty_sets, port.efficient_frontier]
+limits: {run_s: 20, check_s: 30, cpu_s: 45}
+brief: |
+  Camille has three ways the family might express its compromise: trust-first, balanced and parents-first. She wants
+  each preference turned into one allocation, then a table that shows which trade-offs remain. The method is yours.
+  Base currency USD. The committee's expected returns are assumptions; the covariance is annualised from a stated
+  historical window; `trade_cost` is one-off cost per unit of absolute weight change, including the family's
+  simplified tax estimate.
+
+  `assets` is a DataFrame indexed by asset, with columns `"expected_return"`, `"income"`, `"return_se"` and
+  `"trade_cost"`. `covariance` is annualised; `current` is the current invested weights. `profiles` is a dict of
+  names to dicts with non-negative `"growth_weight"` and `"income_weight"` summing to one,
+  `"risk_aversion"` positive and `"horizon"` positive. `mandate` has optional `"max_position"`, `"income_floor"` and
+  `"exclude"` keys; missing keys mean no such rule. Long-only and fully invested always apply.
+
+  Build the public contract:
+
+  > **`goal_frontier(assets, covariance, current, profiles, mandate, kappa=1.0)`**: for every profile, in dict
+  > order, maximise
+  >
+  > $$
+  > \alpha_g(\hat{\boldsymbol\mu}-\kappa\mathbf s)^\top\mathbf w+
+  > \alpha_y\mathbf y^\top\mathbf w-
+  > \frac{\delta}{2}\mathbf w^\top\boldsymbol\Sigma\mathbf w-
+  > \frac{1}{H}\sum_i c_i|w_i-w_i^0|
+  > $$
+  >
+  > under the mandate. Return a DataFrame in profile order with exactly these columns: `"profile"`, one weight column
+  > per asset in `assets`' order, `"robust_growth"`, `"income"`, `"volatility"`, `"trade_cost"` and `"score"` followed
+  > by `"pareto"`. `"trade_cost"` is the one-off cost before dividing by `H`; `"score"` includes division by `H`.
+  > `"pareto"` is true only if no other **returned profile** has no worse robust growth and income, no larger
+  > volatility or trade cost, and at least one strict improvement. This is a Pareto screen of the table, not a claim
+  > that the whole feasible set has been searched.
+  >
+  > Meet constraints to 0.0002 and utility to 0.0001 of the optimum. Raise `ValueError` beginning `"infeasible"`
+  > when no profile's mandate can be met. Change nothing you are given. C.L.
+
+  Use this small committee case:
+
+  | asset | expected return | income | standard error | trade cost |
+  |---|---:|---:|---:|---:|
+  | MWEI | 0.082 | 0.018 | 0.060 | 0.012 |
+  | HAEF | 0.072 | 0.010 | 0.080 | 0.030 |
+  | SGBE | 0.0385 | 0.042 | 0.040 | 0.003 |
+  | KGLD | 0.023 | 0.002 | 0.050 | 0.008 |
+
+  Annual volatilities are 0.18, 0.16, 0.07 and 0.10. Correlations in the order (MWEI-HAEF, MWEI-SGBE,
+  MWEI-KGLD, HAEF-SGBE, HAEF-KGLD, SGBE-KGLD) are 0.82, 0.20, 0.05, 0.15, 0.03 and -0.15. Current invested
+  weights are 0.45, 0.15, 0.30 and 0.10. Use profiles:
+  `"trust"` (0.85 growth, 0.15 income, $\delta=0.75$, horizon 3),
+  `"balanced"` (0.60, 0.40, $\delta=2$, horizon 2) and
+  `"parents"` (0.25, 0.75, $\delta=4$, horizon 1), mandate maximum position 0.55 and income floor 0.025, and
+  $\kappa=1$.
+
+  Create `FINDINGS` with `"trust_mwei"`, `"balanced_income"`, `"parents_trade_cost"`,
+  `"lowest_cost_profile"` (the returned profile with the least one-off trade cost) and `"advice"` (two or three
+  sentences). Free text is checked only for being present and long enough.
+acceptance:
+  - "Every profile matches its scalarisation, robust box haircut, mandate and cost horizon and inputs remain unchanged"
+  - "All three returned profiles are Pareto survivors on the four reported objectives"
+  - "The balanced plan buys about 3.12% income and costs about 0.61% of the invested portfolio to trade; the parents' profile costs about 0.38%"
+hints:
+  - "Hard goals and soft goals have different homes. Which terms belong in the objective, and which belong in constraints? How does the box uncertainty set change the growth term for long-only weights?"
+  - "Use a variable for each weight and for each absolute trade. For example `t >= w - current` and `t >= current - w`, then use `cost @ t` with the profile's horizon. The covariance and return means are aligned by asset."
+  - "After solving each profile, calculate robust growth, income, volatility and one-off cost from the returned weights themselves, so the reported metrics cannot disagree with the allocation. Mark a row dominated only if another row is no worse in all four reported objectives."
+  - |
+    ```
+    for name, preference in profiles:
+        w, t = variables
+        robust = mu - kappa * se
+        score = growth x robust'w + income_weight x yield'w - delta/2 x w'Sw - cost't / horizon
+        solve with budget, bounds, exclusions and income floor
+        record metrics
+    compare all profile pairs for pareto
+    ```
+  - |
+    ```python
+    no_worse = (other_robust >= robust and other_income >= income
+                and other_volatility <= volatility and other_cost <= trade_cost)
+    strictly_better = (other_robust > robust or other_income > income
+                       or other_volatility < volatility or other_cost < trade_cost)
+    pareto = not (no_worse and strictly_better)
+    ```
+debrief: >-
+  The trust-first profile spends more of the portfolio on MWEI, the balanced profile funds 3.12% of income and the
+  parents-first profile keeps more of the incumbent holdings because the tax horizon is short and HAEF's sale is
+  dear. The three returned rows survive on different grounds; one is not declared the client's answer. The table
+  exposes the preference choices and the hard income rule before the meeting.

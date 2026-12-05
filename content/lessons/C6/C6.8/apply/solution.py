@@ -111,3 +111,24 @@ FINDINGS = {
 }
 for key, value in FINDINGS.items():
     print(f"{key:20s} {value:,.5f}")
+
+report = f"""# The Farrington family: currency, rate and credit risk
+
+## Method
+Today's sterling values set constant weights over the 586 dates on which every holding has a return. Foreign
+returns are compounded with currency moves when unhedged, or combined with the same-date 3M interest
+differential when hedged. Bond yield shocks are repriced from the remaining cash flows.
+
+## Results
+Annual volatility is {FINDINGS['volatility_unhedged']:.2%} unhedged and
+{FINDINGS['volatility_hedged']:.2%} when both foreign currencies are fully hedged. The hedge cost is
+{FINDINGS['hedge_cost']:.2%} of value. A 100 bp rise in rand yields costs GBP {-FINDINGS['loss_100bp']:,.0f}
+when repriced; the two bonds' expected credit loss is GBP {FINDINGS['expected_loss']:,.0f}.
+
+## Limitations
+The window and its currency correlations are historical, the interest-rate differential can change, and
+duration describes small parallel moves. Full repricing does not remove credit or recovery uncertainty, and
+the rating table is an assumption rather than a forecast of default.
+"""
+with open("report.md", "w", encoding="utf-8") as handle:
+    handle.write(report)

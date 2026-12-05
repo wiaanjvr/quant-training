@@ -174,6 +174,16 @@ def credit(s):
     expect.close(found["implied_pd_2036"], spread / 0.6, tol=1e-8, what='FINDINGS["implied_pd_2036"]')
 
 
+@check("The note for the adviser", concept="risk.currency_exposure",
+       feedback="report.md needs Method, Results and Limitations (at least 15 words each); Results must state the "
+       "unhedged and hedged volatilities, written from the computed values.")
+def note(s):
+    found = s.findings(FIELDS)
+    s.report(["Method", "Results", "Limitations"], min_words=15)
+    s.expect_figures_reported({"the unhedged volatility": found["volatility_unhedged"],
+                               "the hedged volatility": found["volatility_hedged"]})
+
+
 @check("Nothing it is given changes", category="quality", concept="port.contribution",
        feedback="Pivot and compute on copies: the returns, currencies, rates and curves must come back unchanged.")
 def no_mutation(s):

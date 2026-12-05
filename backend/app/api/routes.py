@@ -43,6 +43,7 @@ class NewProfile(BaseModel):
 
 class CodeBody(BaseModel):
     code: str = Field(max_length=200_000)
+    environment: str | None = None
 
 
 class AnswerBody(BaseModel):
@@ -380,7 +381,13 @@ def run_challenge(profile_id: int, challenge_id: str, body: CodeBody, session: S
     row = game.challenge_row(challenge_id)
     row.runs = (row.runs or 0) + 1
     row.draft = body.code
-    result = get_executor().run(assessment.job_for(store, challenge, body.code, with_checks=False))
+    try:
+        job = assessment.job_for(
+            store, challenge, body.code, with_checks=False, environment=body.environment
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result = get_executor().run(job)
     return {"execution": assessment.execution_payload(result, body.code)}
 
 

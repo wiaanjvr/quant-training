@@ -3,7 +3,10 @@ import math
 
 def paths_needed(pilot_se, pilot_paths, target_se):
     """The smallest number of paths with a standard error at most target_se."""
-    return math.ceil(round(pilot_paths * (pilot_se / target_se) ** 2, 6))
+    paths = max(1, math.floor(pilot_paths * (pilot_se / target_se) ** 2))
+    while pilot_se * math.sqrt(pilot_paths / paths) > target_se:
+        paths += 1
+    return paths
 
 
 def band(price, se, z=1.96):

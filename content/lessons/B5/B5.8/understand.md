@@ -72,6 +72,10 @@ The expected shortfall $\text{ES}_q$ is the average loss on the days beyond $\te
 $\hat\xi < 1$. At the 95% threshold, the 99% VaR is 2.80% (the empirical quantile is 2.65%), and the one-in-fifty-year
 loss is 9.25%, with an expected shortfall beyond it of 11.8%.
 
+At $\xi = 0$ the GPD is its exponential limit. The value-at-risk formula is
+$u - \sigma\log\!\big((n/N_u)(1-q)\big)$ and its expected shortfall is VaR plus $\sigma$. Code should use these
+limits rather than divide by zero. When $\xi \ge 1$, expected shortfall is infinite.
+
 ## Choosing the threshold, and how few points there are
 
 Too low a threshold and the GPD approximation is poor (bias); too high and there are too few exceedances (variance).

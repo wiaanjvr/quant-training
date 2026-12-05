@@ -9,6 +9,8 @@ def negloglik(params, y):
     xi, sigma = params
     if sigma <= 0 or np.any(1 + xi * y / sigma <= 0):
         return np.inf
+    if abs(xi) < 1e-12:
+        return len(y) * np.log(sigma) + y.sum() / sigma
     return len(y) * np.log(sigma) + (1 + 1 / xi) * np.log1p(xi * y / sigma).sum()
 
 
@@ -43,7 +45,10 @@ def marginal_quantile(returns, fit, u):
     out = np.quantile(np.asarray(returns, dtype=float), probabilities).astype(float)
     p_tail = fit["n_exceed"] / fit["n"]
     tail = probabilities < p_tail
-    loss = fit["threshold"] + fit["sigma"] / fit["xi"] * ((probabilities[tail] / p_tail) ** (-fit["xi"]) - 1)
+    if abs(fit["xi"]) < 1e-12:
+        loss = fit["threshold"] - fit["sigma"] * np.log(probabilities[tail] / p_tail)
+    else:
+        loss = fit["threshold"] + fit["sigma"] / fit["xi"] * ((probabilities[tail] / p_tail) ** (-fit["xi"]) - 1)
     out[tail] = -loss
     return out
 

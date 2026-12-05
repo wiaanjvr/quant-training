@@ -8,8 +8,10 @@ def kupiec(losses, var, level=0.99):
     losses = np.asarray(losses, dtype=float)
     n, breaches, p = len(losses), int((losses > var).sum()), 1 - level
     share = breaches / n
-    lr = -2 * ((n - breaches) * np.log(1 - p) + breaches * np.log(p)
-               - (n - breaches) * np.log(1 - share) - (breaches * np.log(share) if breaches else 0.0))
+    log_null = (n - breaches) * np.log(1 - p) + breaches * np.log(p)
+    log_fitted = (n - breaches) * np.log(1 - share) if breaches < n else 0.0
+    log_fitted += breaches * np.log(share) if breaches else 0.0
+    lr = -2 * (log_null - log_fitted)
     return {"breaches": breaches, "expected": n * p, "lr": float(lr), "p_value": float(stats.chi2.sf(lr, 1))}
 
 

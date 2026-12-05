@@ -1,0 +1,58 @@
+id: CAP04.part3
+title: "Part 3: Weight error bars, without pretending to forecast"
+type: boss
+brief_mode: open
+npc: ingrid
+xp: 60
+concepts: [opt.input_sensitivity, opt.uncertainty_sets, port.estimation_error]
+revisits: [opt.shrinkage_inputs, opt.quadratic_programming, opt.mandate_constraints, la.nearest_psd, se.reproducibility]
+limits: {run_s: 45, check_s: 40, cpu_s: 150, wall_s: 180}
+brief: |
+  Ingrid will accept a target only if she can see what it does when the inputs move. The reference mandate
+  translator and construction engine from Parts 1 and 2 are available in `cap04_foundation.py`. Use the firm's
+  Black-Litterman posterior as the base expected-return vector, then exercise input error deterministically.
+
+  > **`scenario_inputs(expected_returns, covariance, standard_errors, shrinkages=(0.25, 0.50, 0.75))`**
+  > returns a list of dicts. Each dict has exactly `"name"`, `"expected_returns"` and `"covariance"`. The list
+  > starts with `base`; then, for every ticker in expected-return order, `ticker_plus` and `ticker_minus`;
+  > then one `corr_shrink_<lambda>` scenario for each shrinkage. In a plus or minus scenario only that asset's
+  > expected return changes by one standard error. A covariance shrink preserves each variance and shrinks the
+  > off-diagonal correlation toward the mean pairwise correlation. Use labels, require a PSD covariance, and
+  > change none of the inputs. Scenario names and order matter.
+  >
+  > **`robustness_analysis(expected_returns, covariance, universe, mandate, standard_errors, method="utility")`
+  > calls the firm's construction method on every scenario, with the same `delta=8.0`. It returns:
+  >
+  > - `"weights"`: DataFrame indexed by scenario name, columns in universe order;
+  > - `"summary"`: DataFrame indexed by ticker with `base_weight`, `min_weight`, `max_weight`, `weight_range`
+  >   and `mean_absolute_change`;
+  > - `"rule_counts"`: DataFrame indexed by rule group with `scenarios` and `share`, counting scenarios in
+  >   which `max_position`, `exclude`, `max_sector`, `beta_floor`, `beta_ceiling` or `max_currency:<code>`
+  >   binds within $2\times10^{-4}$;
+  > - `"largest_turnover"`: largest $\sum_i |w_i-w_i^{base}|$ over the scenarios.
+  >
+  > The same method and mandate are used in every scenario. The base scenario must reproduce a direct
+  > `construct_portfolio`. A covariance label or standard-error order that differs from the expected-return
+  > order is aligned by ticker. Unknown methods, invalid standard errors or a non-PSD covariance raise
+  > `ValueError` beginning `"invalid"`.
+
+  Use the result to define module-level `FINDINGS` with exactly: `"scenarios"`, `"largest_turnover"`,
+  `"most_sensitive"` (a ticker), `"most_frequent_rule"` and `"limitations"`. Limitations are at least 30 words
+  and say what this scenario set does not establish.
+
+  The point of the analysis is sensitivity, not a return or Sharpe ranking. Every scenario must remain inside
+  the mandate. This is an independent assessment with hidden universes.
+acceptance:
+  - "Scenario construction is exact, deterministic, labelled and PSD, with each return error and covariance shrink isolated"
+  - "Every scenario solves the same objective and mandate; weight ranges and rule counts reproduce from the weights"
+  - "FINDINGS reproduce from the analysis and limitations reject the claim that scenario stability proves future performance"
+  - "Inputs are not changed; invalid uncertainty and covariance fail clearly; label order does not matter"
+hints:
+  - "Build scenarios before solving. A helper that changes one aligned Series or covariance is easier to audit than mixing perturbations into an optimisation loop."
+  - "For covariance shrink, convert to correlation, keep the original standard deviations and replace off-diagonal correlations by $(1-\\lambda)\\rho_{ij}+\\lambda\\bar\\rho$. Use an eigensolver only to detect invalid input or roundoff, never to hide a different covariance."
+  - "Store the name and the solved Series for every scenario in a single DataFrame. The summary is then ordinary `min`, `max` and absolute differences. A rule binds when its exposure is within tolerance of its active limit."
+debrief: >-
+  The table shows the part of the optimiser that a single target hides: which weights change with one expected-return
+  standard error and how the result changes when correlations shrink. Some rules stay binding across every perturbation,
+  which is a statement about policy. It is not a statement that the weights are correct, nor that the next error will
+  lie inside the chosen set.

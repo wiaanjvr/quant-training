@@ -1,0 +1,106 @@
+id: CAP04.part4
+title: "Part 4: The transition and the adviser paper"
+type: boss
+brief_mode: open
+npc: naledi
+xp: 80
+concepts: [opt.tax_aware, opt.cost_aware_objective, opt.mandate_constraints, opt.pareto]
+revisits: [opt.no_trade_region, opt.turnover_constraint, opt.input_sensitivity, opt.black_litterman, calc.kkt, opt.risk_contributions, se.reproducibility, fin.trading_costs]
+limits: {run_s: 90, check_s: 90, cpu_s: 300, wall_s: 360, memory_mb: 1024}
+brief: |
+  The target is only useful when a family can move to it. The references through Part 3 are in
+  `cap04_foundation.py`. Current open lots, base-currency prices and one-way trading costs are in the files.
+  Prices are already in USD. Costs are funded from dealing cash outside the invested weights, as in C5.7; tax is
+  reported today, not paid from the account. Fractional shares are allowed.
+
+  > **`transition_plan(target, covariance, universe, mandate, lots, prices, costs, tax_rate=0.20, horizon=1.0,
+  > delta=4.0)`** maximises
+  >
+  > $$
+  > -\frac{\delta}{2}
+  > (w-w^\star)^\top\Sigma(w-w^\star)
+  > -\frac{\text{trading cost}+\text{tax}}{horizon}.
+  > $$
+  >
+  > Variables are buys and a sale from each open lot, as weights of the invested book's value. The final `weights`
+  > obey every mandate rule and its turnover cap. A buy is never allowed in an excluded holding. Return a dict
+  > with:
+  > - `"weights"` Series in universe order;
+  > - `"trades"` DataFrame with `ticker`, `side`, `quantity`, `value`, `cost`, `tax`, `reason`;
+  > - `"sales"` DataFrame with `ticker`, `acquired`, `quantity`;
+  > - `"cost"`, `"tax"`, `"turnover"`, `"objective"`, `"naive_objective"`, `"net_cost_tax"` and
+  >   `"improvement"` (objective less the naïve objective).
+  >
+  > The simplified tax rule is positive gain per sold lot, with no loss offset. `quantity` is in shares and
+  > `value`, `cost`, and `tax` in USD. A solver chooses a sale lot; if the same share has lots at different gains,
+  > the result must be the cheapest valid lot choice. Compute the naive challenger by trading straight to
+  > `target` and selling lots FIFO, with the same costs and tax.
+  >
+  > **`binding_explanations(weights, target, covariance, expected_returns, universe, mandate, tolerance=2e-4)`**
+  > returns a DataFrame indexed by ticker with `weight`, `target_weight`, `expected_return`, `volatility_contribution`,
+  > `sector`, `currency`, `binding_constraints` and `explanation`. A binding constraint is named with the C5
+  > groups, and a list is stored as a Python list. The marginal-risk figure uses
+  > $\partial\sigma/\partial w_i$, not the return. Interior weights are described as an objective trade-off; a
+  > binding weight names what actually limits it.
+  >
+  > **`optimiser_run(covariance, universe, views, mandate, lots, prices, costs, tax_rate=0.20, horizon=1.0)`**
+  > computes the menu from Part 2, uses its stated default target, runs Part 3's robustness analysis, calculates
+  > the transition and explanations, writes `report.md`, and returns a dict with `"menu"`, `"robustness"`,
+  > `"target"`, `"plan"`, `"explanations"` and `"FINDINGS"`.
+  >
+  > `report.md` contains `# Portfolio optimiser`, `## Method`, `## Constraints`, `## Results`, `## Trades` and
+  > `## Limitations`. It includes the target volatility, vendor beta, USD trading cost and USD tax, the largest
+  > scenario turnover and the net objective improvement over the naive rebalance. No historical or forecast
+  > performance may be used to justify a choice.
+
+  `FINDINGS` has exactly `target_volatility`, `target_beta`, `cost`, `tax`, `turnover`, `largest_turnover`,
+  `improvement`, `default_method` and `advice`. Advice is at least 40 words and makes the conditional nature of
+  the recommendation clear. Every proposal must be feasible to $2\times10^{-4}$, and no input is changed.
+acceptance:
+  - "The after-tax, cost-aware transition respects the mandate and turnover limit and is at least as good as the naive FIFO rebalance"
+  - "Lot sales, quantities, costs and simplified positive-gain tax reconcile exactly; high-cost loss lots are used before gains where objective-neutral"
+  - "Per-weight explanations distinguish binding mandate rules from objective choices and report risk and expected return correctly"
+  - "The integrated run, figures, report and FINDINGS reproduce; Limitations state the assumptions and what cannot be inferred"
+hints:
+  - "Use separate variables for a buy per holding and a sale per lot. Map each lot to its holding with a matrix M, then w = w0 + buys - M sales. The objective's cost-and-tax terms are linear in those variables."
+  - "For a sale lot, unit gain as a fraction of value sold is `max(0, price - cost) / price`. The cost-aware objective sells loss or high-basis lots first only when the same final holding quantity is needed."
+  - "Build the naive FIFO challenger independently: trade directly to target, consume each ticker's lots in acquired order, and evaluate both plans with the same tracking utility, costs and tax. The report's risk contribution is marginal volatility multiplied by weight, but the explanation column asks for marginal volatility itself."
+debrief: >-
+  The last page joins the destination, the error evidence and the transition. The plan saves cost and tax only
+  under the stated simplified model and the tracking objective; it is not promised to improve future returns.
+  Every exclusion, cap and active exposure is visible beside the trade, so an adviser can explain the client
+  policy rather than repeat that an optimiser chose it.
+understanding:
+  - id: u1
+    type: mcq
+    concept: opt.tax_aware
+    prompt: "The transition solver sells a high-basis loss lot before a low-basis gain lot. Why is that defensible under the firm's model?"
+    options:
+      - "It proves the loss lot will perform worse after the sale"
+      - "For the same position reduction it realises less positive taxable gain, so the same target change costs less under the firm's simplified tax rule, regardless of either lot's future return"
+      - "A loss lot cannot be sold"
+      - "Tax costs determine expected returns"
+    answer: 1
+    explain: "Specific identification chooses among otherwise equivalent units of the same holding. Under the firm's no-offset rule, the high-basis sale realises no gain while the low-basis sale realises a positive gain. This is a cash and tax consequence of the trade, not a prediction about the share."
+  - id: u2
+    type: mcq
+    concept: opt.input_sensitivity
+    prompt: "Every supplied robustness scenario produces nearly the same 18% position-cap weight for ALD. What should Ingrid conclude?"
+    options:
+      - "ALD's expected return is accurate"
+      - "The scenario set contains no uncertainty"
+      - "The mandate cap, not the expected-return precision, may be the reason ALD stays at 18%; the stability is conditional and says nothing about whether the cap or the view is correct"
+      - "The optimiser is independent of the covariance"
+    answer: 2
+    explain: "A cap can force the same answer across scenarios even when unbounded inputs would move the weight substantially. Stability describes the conditional output of the model and mandate. It does not validate either the input or the rule."
+  - id: u3
+    type: mcq
+    concept: opt.cost_aware_objective
+    prompt: "The cost-aware plan has a higher net tracking objective than a direct FIFO rebalance. What may the adviser claim?"
+    options:
+      - "The plan will outperform the market"
+      - "The plan is a preferable trade-off under the stated target, covariance, cost, tax and horizon assumptions; a different target, cost model, tax treatment or horizon can reverse the ranking"
+      - "Tax has been eliminated"
+      - "The target is now a forecast"
+    answer: 1
+    explain: "The comparison is within one stated objective and one simplified model. It says nothing about future market returns and it does not cover market impact, timing or real tax law. The assumptions and the horizon are part of the result."

@@ -52,6 +52,7 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
   const [saved, setSaved] = useState(true)
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmReveal, setConfirmReveal] = useState(false)
+  const [environment, setEnvironment] = useState('baseline')
   const [history, setHistory] = useState<Awaited<ReturnType<typeof api.attempts>> | null>(null)
   const codeRef = useRef(code)
   codeRef.current = code
@@ -74,7 +75,8 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
     if (busy) return
     setBusy('run')
     try {
-      const { execution: result } = await api.run(pid, challenge.id, source ?? codeRef.current)
+      const selected = environment === 'baseline' ? undefined : environment
+      const { execution: result } = await api.run(pid, challenge.id, source ?? codeRef.current, selected)
       setExecution(result)
       setSaved(true)
       const charts = result.figures.length + (result.plotly?.length ?? 0)
@@ -85,7 +87,7 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
     } finally {
       setBusy(null)
     }
-  }, [busy, pid, challenge.id, challenge.language, fail])
+  }, [busy, pid, challenge.id, challenge.language, environment, fail])
 
   const submit = useCallback(async (source?: string) => {
     if (busy) return
@@ -164,6 +166,8 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
   const fileName = sql ? 'query.sql' : 'solution.py'
   const interpretationOpen = challenge.passed && challenge.understanding.length > 0
   const isReview = challenge.stage === 'review'
+  const marketEnvironments = challenge.market_environments ?? []
+  const selectedEnvironment = marketEnvironments.find((item) => item.id === environment)
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(340px,37%)_1fr] gap-3 p-3">
@@ -341,6 +345,25 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
             {sql && <span className="rounded-[3px] border border-ink-500 px-1 font-mono text-[10px] text-paper-faint">SQLite</span>}
             <span className="font-mono text-[10.5px] text-paper-faint">{saved ? 'saved' : 'unsaved'}</span>
             <div className="ml-auto flex items-center gap-1.5">
+              {marketEnvironments.length > 0 && (
+                <>
+                  <label className="sr-only" htmlFor="market-environment">Test market environment</label>
+                  <select
+                    id="market-environment"
+                    value={environment}
+                    onChange={(event) => setEnvironment(event.target.value)}
+                    className="h-7 max-w-44 rounded-[4px] border border-ink-500 bg-ink-800 px-2 font-mono text-[10.5px] text-paper-dim outline-none focus:border-brass"
+                    title={selectedEnvironment
+                      ? `Run only: ${selectedEnvironment.story} Submit always uses the challenge's declared data.`
+                      : "Alternative history for Run only. Submit always uses the challenge's declared data."}
+                  >
+                    <option value="baseline">Base market</option>
+                    {marketEnvironments.map((item) => (
+                      <option key={item.id} value={item.id}>{item.id.replaceAll('_', ' ')}</option>
+                    ))}
+                  </select>
+                </>
+              )}
               {confirmReset ? (
                 <>
                   <span className="text-[12px] text-paper-dim">Discard your code?</span>

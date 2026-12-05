@@ -70,6 +70,55 @@ def test_writes_inside_the_workspace_are_allowed(executor):
     assert result.status == "ok" and result.stdout.strip() == "fine"
 
 
+def test_market_environment_replaces_standard_price_index_and_regime_files(executor):
+    root = Path("../content/datasets/v1")
+    result = executor.run(Job(
+        code=(
+            "import pandas as pd\n"
+            "prices = pd.read_csv('prices.csv')\n"
+            "index = pd.read_csv('index.csv')\n"
+            "regimes = pd.read_csv('regimes.csv')\n"
+            "print(len(prices), list(prices.columns), prices.close.iloc[-1], "
+            "index.level.iloc[-1], regimes.regime.iloc[-1])"
+        ),
+        files={
+            "prices.csv": root / "market/prices.csv",
+            "index.csv": root / "market/index.csv",
+            "regimes.csv": root / "market/regimes.csv",
+            ".market_environment/bear_prices.parquet": root / "environments/bear_prices.parquet",
+            ".market_environment/bear_market.csv": root / "environments/bear_market.csv",
+        },
+        market_environment="bear",
+    ))
+    assert result.status == "ok", result.error
+    assert result.stdout.startswith("46980 ['date', 'ticker', 'close', 'volume']")
+    assert "99.37" in result.stdout and "334.59" in result.stdout
+    assert "calm" in result.stdout and "159.37" not in result.stdout and "1139.57" not in result.stdout
+
+
+def test_market_environment_preserves_parquet_date_schema_for_joins(executor):
+    root = Path("../content/datasets/v1")
+    result = executor.run(Job(
+        code=(
+            "import polars as pl\n"
+            "prices = pl.scan_parquet('prices.parquet')\n"
+            "fees = pl.DataFrame({'fee_date': ['2023-11-01'], 'ticker': ['ABE']})"
+            ".with_columns(pl.col('fee_date').str.to_date())\n"
+            "joined = fees.lazy().join(prices, left_on=['fee_date', 'ticker'], "
+            "right_on=['date', 'ticker']).collect()\n"
+            "print(joined.height, joined.schema['fee_date'], joined['close'][0])"
+        ),
+        files={
+            "prices.parquet": root / "market/prices.parquet",
+            ".market_environment/bear_prices.parquet": root / "environments/bear_prices.parquet",
+            ".market_environment/bear_market.csv": root / "environments/bear_market.csv",
+        },
+        market_environment="bear",
+    ))
+    assert result.status == "ok", result.error
+    assert result.stdout.strip() == "1 Date 90.98"
+
+
 def test_subprocesses_are_blocked(executor):
     result = executor.run(Job(code="import os\nos.system('echo escaped')\n"))
     assert result.status == "error" and result.error["type"] == "PermissionError"

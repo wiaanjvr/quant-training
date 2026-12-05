@@ -120,3 +120,14 @@ def fast(s):
     pts = np.linspace(-0.06, 0.06, 5000)
     seconds = s.seconds("kde", OKAFOR, pts, H)
     expect.true(seconds < 0.25, f"`kde` took {seconds:.2f} s for 782 observations and 5,000 points; a vectorised version takes a few hundredths of a second.")
+
+
+@check("Hidden check", hidden=True, category="numerical", concept="stat.quantiles",
+       feedback="A quantile is any probability strictly between 0 and 1. Extend the initial root bracket until the "
+       "cdf is below q at one end and above it at the other, rather than assuming ten bandwidths always suffice.")
+def deep_tail_quantile(s):
+    data = np.array([-0.02, -0.01, 0.0, 0.01, 0.02])
+    got = s.call("kde_quantile", data, 1e-30, 0.001)
+    want = optimize.brentq(lambda x: stats.norm.cdf((x - data) / 0.001).mean() - 1e-30,
+                           -1.0, 1.0, xtol=1e-14)
+    expect.close(got, want, tol=1e-12, what="kde_quantile(..., q=1e-30, h=0.001)")

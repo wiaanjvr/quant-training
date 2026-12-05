@@ -10,7 +10,10 @@ def once_in(losses, years, q_threshold=0.95):
     y = x[x > threshold] - threshold
     xi, _, sigma = stats.genpareto.fit(y, floc=0)
     level = 1 - 1 / (252 * years)
-    return float(threshold + sigma / xi * ((len(x) / len(y) * (1 - level)) ** (-xi) - 1))
+    tail_ratio = len(x) / len(y) * (1 - level)
+    if abs(xi) < 1e-12:
+        return float(threshold - sigma * np.log(tail_ratio))
+    return float(threshold + sigma / xi * (tail_ratio ** (-xi) - 1))
 
 
 fx = pd.read_csv("fx_rates.csv", parse_dates=["date"])

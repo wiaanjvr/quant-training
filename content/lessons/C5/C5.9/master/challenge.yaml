@@ -1,0 +1,95 @@
+id: C5.9.master
+title: "Assessment: the committee's sizing policy"
+type: research
+brief_mode: open
+npc: eleanor
+concepts: [opt.kelly, opt.fractional_kelly, opt.sizing_rules]
+revisits: [prob.expectation, prob.when_averages_fail, calc.stationary_points, calc.exp_log, port.arithmetic_geometric, calc.jensen, port.estimation_error]
+brief: |
+  The investment committee will not approve one bespoke number for Tobias. It wants a policy the firm can run
+  across a register of research ideas and one short explanation of the assumptions. How you organise the code is
+  yours; the specification below is complete.
+
+  > **`sizing_policy(records, max_position, max_portfolio_loss, kelly_fraction=0.25, confidence=0.90)`**:
+  > `records` is a DataFrame indexed by a unique idea name, with columns `"successes"`, `"trials"`, `"upside"`
+  > and `"downside"`. For every row, apply the C5.9 rule: Wilson's lower hit-rate bound, the unconstrained
+  > point and lower-bound Kelly sizes, then quarter or other stated fractional Kelly, the position cap and the
+  > portfolio-loss budget. Return a DataFrame with the same index and row order, and exactly the columns
+  > `"hit_rate"`, `"lower_hit_rate"`, `"point_kelly"`, `"lower_kelly"`, `"recommended"` and `"binding"`.
+  > Each decision has its own `"binding"` value, using `"no_edge"`, `"kelly"`, `"position"` or `"loss_budget"`.
+  > Ties use Kelly before position before the loss budget. Do not change `records` and raise `ValueError` rather
+  > than silently produce a size from invalid counts, payoffs, bounds or confidence.
+  >
+  > For these committee cases, run the policy with a 15% position cap, 3% maximum loss and quarter Kelly:
+  > - Tamar House: 40 successes in 60, 12% upside, 15% downside;
+  > - Oris Logistics: 28 successes in 40, 12% upside, 15% downside;
+  > - Vesper Services: 24 successes in 60, 12% upside, 15% downside.
+  >
+  > Build `FINDINGS` with `"tamar_size"`, `"oris_size"`, `"zero_ideas"`, `"largest"` (one of the three idea
+  > names), and `"advice"` (two or three sentences). Also write `report.md` with sections **Method**, **Results**
+  > and **Limitations**, at least 30 words in each. State Tamar's and Oris's computed sizes as decimals or
+  > percentages. The limitations must explain that hit rates, payoffs and independence are assumptions and that
+  > a Kelly model size is not a forecast. E.V.
+
+  This is an independent assessment. Hints stop at level 3 and there is no solution to reveal. Your free text
+  is checked only for being present and for containing the computed figures.
+acceptance:
+  - "Each row keeps its identity and the output follows Wilson, Kelly, fractional, position and loss-budget rules in order"
+  - "Invalid input is rejected, the caller's DataFrame is unchanged and the policy works on ledgers with other idea names and sample sizes"
+  - "Tamar sizes to about 2.15%, Oris to about 5.90%, Vesper to zero, and the report's figures match the calculation"
+hints:
+  - "This is the Apply rule repeated by row. Where can you make one function for a row and one loop for the table, so an error in a count does not get hidden by a missing value?"
+  - "Validate the required columns and unique index. For each row, compute Wilson's lower bound, Kelly at point and lower hit rates, then candidates `[fraction x lower_kelly, max_position, max_loss / downside]`. Keep no-edge separate so a zero edge is explained as zero, not as another cap."
+  - "Construct a list of result dictionaries and `pd.DataFrame(results, index=records.index)` in the original order. Compute FINDINGS from that DataFrame, and write `report.md` with f-strings from the findings so the report cannot disagree with the policy."
+understanding:
+  - id: u1
+    type: mcq
+    concept: port.estimation_error
+    prompt: >-
+      Tamar and Oris have positive lower-bound edges under the stated payoffs. If the next quarter's losses are
+      correlated, what remains true about their separate Kelly sizes?
+    options:
+      - "They can be safely added because each came from a confidence interval"
+      - "They are binary, single-idea calculations; adding them as if their losses are independent can understate portfolio drawdown, so the policy must consider the joint loss distribution and mandate before approving the combined holdings"
+      - "Correlation cannot matter because the sizes are small"
+      - "Fractional Kelly converts them to a diversified portfolio automatically"
+    answer: 1
+    explain: >-
+      Lower-bound probabilities address sampling uncertainty one idea at a time. They do not model co-movement,
+      common factors, liquidity or a simultaneous loss, so the single-name sizes are an input to portfolio risk,
+      not the final aggregate allocation.
+  - id: u2
+    type: mcq
+    concept: calc.jensen
+    prompt: >-
+      Oris's expected arithmetic return is positive, but expected log growth is lower for a very large position.
+      What does that warning mean?
+    options:
+      - "Arithmetic return is always the wrong measure"
+      - "Repeated wealth is multiplicative: a large position exposes compounding to the concavity of log and to losses, so the size that maximises one-period arithmetic mean can be much larger than the growth-optimal size"
+      - "The probability estimate must be wrong"
+      - "Log growth is another name for expected return"
+    answer: 1
+    explain: >-
+      Jensen's inequality is visible in the concavity of log. A generous mean can hide the geometric drag of
+      variability, which is why Kelly uses expected log wealth rather than expected ending wealth.
+  - id: u3
+    type: mcq
+    concept: opt.kelly
+    prompt: "The policy recommends 2.15% for Tamar. What may the investment committee say?"
+    options:
+      - "Tamar has a 2.15% expected return"
+      - "The 2.15% size is a conditional policy under the supplied ledger, payoff assumptions, Wilson confidence and one quarter of lower-bound Kelly; it is not a forecast of Tamar's performance"
+      - "Tamar is guaranteed not to lose more than 2.15%"
+      - "The confidence interval proves the hit rate will persist"
+    answer: 1
+    explain: >-
+      A Kelly size is a share of capital, not a return. It combines assumptions that are debatable and a chosen
+      fraction with mandate controls. The report must distinguish a calculated sizing rule from evidence about
+      future profitability.
+debrief: >-
+  The policy turns a ledger into an auditable sequence: point estimate, lower hit rate, unconstrained point and
+  lower Kelly, then fractional Kelly, position cap and loss budget. Tamar receives 2.15%, Oris 5.90% and Vesper
+  zero. The committee sees both the number and its assumptions: comparable independent outcomes, stable stated
+  payoffs and a confidence rule. The recommendation is not a forecast, and the three separate sizes are not proof
+  that the combined holdings are jointly safe.

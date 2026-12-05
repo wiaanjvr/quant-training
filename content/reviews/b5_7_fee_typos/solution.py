@@ -6,6 +6,8 @@ def huber_fee(fees, k=1.345):
     x = np.asarray(fees, dtype=float)
     scale = 1.4826 * np.median(np.abs(x - np.median(x)))
     mu = np.median(x)
+    if scale == 0:
+        return float(mu)
     for _ in range(1000):
         weights = np.minimum(1.0, k * scale / np.maximum(np.abs(x - mu), 1e-300))
         new = np.sum(weights * x) / np.sum(weights)

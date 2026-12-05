@@ -82,11 +82,17 @@ export interface Question {
   concept: string | null; correct: boolean; tries: number; explain?: string; answer?: unknown
 }
 export interface CheckOutline { id: string; title: string; category: string; hidden: boolean }
+export interface MarketEnvironment {
+  id: string; story: string; acceptance_rule: string
+  statistics: { total_return: number; annual_return: number; volatility_annualised: number; max_drawdown: number }
+}
 export interface ChallengeData {
   id: string; lesson_id: string | null; stage: string; title: string; type: string; brief_mode: string; independent: boolean
   language: 'python' | 'sql'
   npc: string | null; brief: string; acceptance: string[]; concepts: ConceptRef[]; revisits: ConceptRef[]
-  starter: string; draft: string | null; datasets: string[]; checks: CheckOutline[]
+  starter: string; draft: string | null; datasets: string[]
+  market_environments?: MarketEnvironment[]
+  checks: CheckOutline[]
   hints: { total: number; cap: number; revealed: string[] }
   passed: boolean; submissions: number; failed_submissions: number; solution_revealed: boolean
   can_reveal: { allowed: boolean; reason: string }
@@ -209,8 +215,8 @@ export const api = {
 
   challenge: (id: number, challengeId: string) => request<ChallengeData>('GET', `${p(id)}/challenges/${challengeId}`),
   runScratch: (id: number, code: string) => request<{ execution: Execution }>('POST', `${p(id)}/run`, { code }),
-  run: (id: number, challengeId: string, code: string) =>
-    request<{ execution: Execution }>('POST', `${p(id)}/challenges/${challengeId}/run`, { code }),
+  run: (id: number, challengeId: string, code: string, environment?: string) =>
+    request<{ execution: Execution }>('POST', `${p(id)}/challenges/${challengeId}/run`, { code, environment }),
   submit: (id: number, challengeId: string, code: string) =>
     request<SubmitResponse>('POST', `${p(id)}/challenges/${challengeId}/submit`, { code }),
   saveDraft: (id: number, challengeId: string, code: string) =>

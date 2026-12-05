@@ -149,3 +149,11 @@ def other_environment(s):
 def ties(s):
     losses = pd.Series(np.r_[np.full(20, 0.03), np.linspace(-0.02, 0.029, 380)])
     agree(tested(s, losses, 0.03, "a Series with losses equal to the value at risk"), kupiec(losses.to_numpy(), 0.03), "a hidden Series")
+
+
+@check("Hidden check", hidden=True, category="edge", concept="stat.model_comparison",
+       feedback="If every day breaches, the unrestricted likelihood puts its breach probability at one. The "
+       "(n - x) log(1 - x/n) term is zero by limit, not NaN.")
+def all_breach(s):
+    losses = np.full(250, 0.08)
+    agree(tested(s, losses, 0.02, "250 breaches out of 250"), kupiec(losses, 0.02), "250 breaches out of 250")
