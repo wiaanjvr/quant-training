@@ -75,6 +75,8 @@ const D = roomById('data_eng')
 const M = roomById('markets')
 const P = roomById('portfolio')
 const K = roomById('risk')
+const A = roomById('ai_lab')
+const C = roomById('client')
 
 export const FURNITURE: Furniture[] = [
   // ---- Quant Corner (the converted storeroom) ----
@@ -176,6 +178,30 @@ export const FURNITURE: Furniture[] = [
   { kind: 'lectern', x: K.x + 110, y: K.y + 330, solid: true, room: 'risk', capability: 'risk_review' },
   { kind: 'ticker', x: K.x + 180, y: K.y + 46, w: 220, room: 'risk' },
 
+  // ---- AI Research Laboratory (opens with Stage 5) ----
+  { kind: 'rug', x: A.x + 208, y: A.y + 236, w: 280, h: 120, tint: 0x302224, room: 'ai_lab' },
+  { kind: 'desk_wide', x: A.x + 208, y: A.y + 180, solid: true, room: 'ai_lab' },
+  { kind: 'monitor_dual', x: A.x + 190, y: A.y + 158, room: 'ai_lab' },
+  { kind: 'monitor_dual', x: A.x + 250, y: A.y + 158, room: 'ai_lab' },
+  { kind: 'chair', x: A.x + 208, y: A.y + 210, room: 'ai_lab' },
+  { kind: 'whiteboard', x: A.x + 208, y: A.y + 44, room: 'ai_lab' },
+  { kind: 'rack', x: A.x + 370, y: A.y + 150, solid: true, room: 'ai_lab' },
+  { kind: 'cabinet', x: A.x + 48, y: A.y + 236, solid: true, room: 'ai_lab' },
+  { kind: 'lamp', x: A.x + 120, y: A.y + 150, room: 'ai_lab' },
+  { kind: 'plant', x: A.x + 384, y: A.y + 330, solid: true, room: 'ai_lab' },
+
+  // ---- Client Advisory (opens with Stage 5) ----
+  { kind: 'rug', x: C.x + 208, y: C.y + 236, w: 280, h: 120, tint: 0x2d2a20, room: 'client' },
+  { kind: 'desk_wide', x: C.x + 208, y: C.y + 190, solid: true, room: 'client' },
+  { kind: 'monitor_dual', x: C.x + 208, y: C.y + 168, room: 'client' },
+  { kind: 'chair', x: C.x + 208, y: C.y + 220, room: 'client' },
+  { kind: 'bookshelf', x: C.x + 48, y: C.y + 72, w: 90, solid: true, room: 'client' },
+  { kind: 'table', x: C.x + 208, y: C.y + 310, w: 180, h: 60, solid: true, room: 'client' },
+  { kind: 'chair', x: C.x + 130, y: C.y + 300, room: 'client' },
+  { kind: 'chair', x: C.x + 286, y: C.y + 300, room: 'client' },
+  { kind: 'lamp', x: C.x + 360, y: C.y + 150, room: 'client' },
+  { kind: 'plant', x: C.x + 384, y: C.y + 330, solid: true, room: 'client' },
+
   // ---- Investment Research ----
   { kind: 'rug', x: R.x + 208, y: R.y + 236, w: 270, h: 120, tint: 0x1b2a3d },
   { kind: 'bookshelf', x: R.x + 42, y: R.y + 72, w: 58, solid: true },
@@ -218,6 +244,8 @@ export const NPC_SPOTS: NpcSpot[] = [
   { id: 'eleanor', x: B.x + 208, y: B.y + 120, facing: 'down' },
   { id: 'naledi', x: P.x + 208, y: P.y + 158, facing: 'down', room: 'portfolio' },
   { id: 'ingrid', x: K.x + 208, y: K.y + 158, facing: 'down', room: 'risk' },
+  { id: 'mira', x: A.x + 208, y: A.y + 150, facing: 'down', room: 'ai_lab' },
+  { id: 'camille', x: C.x + 208, y: C.y + 158, facing: 'down', room: 'client' },
 ]
 
 export const PLAYER_START = { x: Q.x + 208, y: Q.y + 250 }
@@ -279,4 +307,6 @@ export const LOOKS: Record<string, CharacterLook> = {
   eleanor: { skin: 0xe6c2a4, hair: 0xd9d4c8, suit: 0x3a2a30, accent: 0xc9a45c },
   naledi: { skin: 0x8a5a3c, hair: 0x120d0b, suit: 0x2e2840, accent: 0xb58bd6 },
   ingrid: { skin: 0xf0cdb4, hair: 0xd8c28a, suit: 0x2b3038, accent: 0xd97b66 },
+  mira: { skin: 0xb87552, hair: 0x21140f, suit: 0x3a2b30, accent: 0xd97b66 },
+  camille: { skin: 0xe0b18e, hair: 0xc7c1b6, suit: 0x3a3430, accent: 0xe6c680 },
 }

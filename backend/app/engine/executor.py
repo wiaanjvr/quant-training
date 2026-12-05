@@ -207,7 +207,7 @@ class SubprocessExecutor:
                         "-I",
                         "-c",
                         "import numpy, pandas, scipy.optimize, scipy.stats, matplotlib.pyplot, cvxpy, "
-                        "sklearn, statsmodels, xgboost, lightgbm, catboost, torch",
+                        "sklearn, statsmodels, xgboost, lightgbm, catboost, torch, pydantic_ai, strands",
                     ],
                     env=self._env(self.mpl_cache),
                     capture_output=True,

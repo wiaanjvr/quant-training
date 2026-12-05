@@ -46,4 +46,6 @@ SANDBOX_LIBRARIES = [
     "lightgbm",
     "catboost",
     "torch",
+    "pydantic_ai",
+    "strands",
 ]

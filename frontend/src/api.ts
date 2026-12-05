@@ -133,6 +133,30 @@ export interface MLJob {
   error: string | null
   result?: Execution
 }
+export interface AITrace {
+  id: number
+  name: string
+  challenge_id: string | null
+  model: string
+  prompt: string
+  answer: string
+  usage: Record<string, number>
+  trace: Record<string, unknown>[]
+  guardrails: Record<string, unknown>
+  created_at: string
+  cached?: boolean
+  budget?: { remaining_tokens: number }
+  fallback?: boolean
+}
+export interface AIEvaluation {
+  id: number
+  name: string
+  challenge_id: string | null
+  kind: string
+  metrics: Record<string, unknown>
+  details: Record<string, unknown>
+  created_at: string
+}
 export interface StageInfo { id: string; kind: 'understand' | 'explore' | 'challenge'; label: string; challenge_id: string | null; done: boolean; unlocked: boolean }
 export interface LessonData {
   id: string; module_id: string; module_name: string; track: string; kind: string; title: string; npc: string; location: string
@@ -280,4 +304,21 @@ export const api = {
     request<MLJob>('GET', `${p(id)}/ml/jobs/${jobId}`),
   cancelMLJob: (id: number, jobId: string) =>
     request<MLJob>('DELETE', `${p(id)}/ml/jobs/${jobId}`),
+  aiGateway: (id: number, prompt: string, name = 'Recorded model call', challengeId?: string) =>
+    request<AITrace>('POST', `${p(id)}/ai/gateway`, {
+      prompt, name, challenge_id: challengeId, model: 'recorded', max_tokens: 256, token_budget: 4096,
+    }),
+  aiTraces: (id: number) => request<AITrace[]>('GET', `${p(id)}/ai/traces`),
+  aiVectorSearch: (id: number, query: string, documents: Record<string, unknown>[], topK = 5) =>
+    request<{ results: { id: string; score: number; text: string; metadata: Record<string, unknown> }[] }>(
+      'POST', `${p(id)}/ai/vector-search`, { query, documents, top_k: topK }),
+  aiRetrievalEvaluation: (id: number, rankings: Record<string, string[]>, relevantByQuery: Record<string, string[]>, k = 5, name = 'Retrieval evaluation', challengeId?: string) =>
+    request<AIEvaluation>('POST', `${p(id)}/ai/evaluations/retrieval`, {
+      name, challenge_id: challengeId, rankings, relevant_by_query: relevantByQuery, k,
+    }),
+  aiRubricEvaluation: (id: number, answer: string, rubric: Record<string, unknown>[], name = 'Explanation rubric', challengeId?: string) =>
+    request<AIEvaluation>('POST', `${p(id)}/ai/evaluations/rubric`, {
+      name, challenge_id: challengeId, answer, rubric,
+    }),
+  aiEvaluations: (id: number) => request<AIEvaluation[]>('GET', `${p(id)}/ai/evaluations`),
 }

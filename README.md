@@ -30,15 +30,15 @@ Then open http://localhost:5173. `QUANTUM_DEBUG=1 ./dev.sh` adds developer tools
   room opens with the SQL module and the Financial Markets Room with Financial Markets.
 - A workstation with a Monaco editor running real, sandboxed Python 3.12 and SQLite. Installed libraries:
   NumPy, pandas, SciPy, matplotlib, seaborn, Plotly, Polars, PyArrow, Pydantic, pytest, cvxpy,
-  scikit-learn, statsmodels, XGBoost, LightGBM, CatBoost and PyTorch. It has a variable
+  scikit-learn, statsmodels, XGBoost, LightGBM, CatBoost, PyTorch, PydanticAI and AWS Strands. It has a variable
   inspector, DataFrame previews, a SQL result grid, both static and interactive charts, and nine interactive
   demonstrations (compounding to the Central Limit Theorem, matrices acting on the plane, gradient descent and
   discount-rate sensitivity).
-- 290 lessons: all of Python Foundations (A1), Intermediate and Advanced Python (A2), Python for Data Science
+- 353 lessons: all of Python Foundations (A1), Intermediate and Advanced Python (A2), Python for Data Science
   (A3), SQL and Data Engineering (A5), Linear Algebra (B1), Calculus and Optimisation (B2), Probability (B3),
   Statistics (B4), Financial Markets (C1), Financial Statements (C2) and Valuation (C3), the first three
   Software Engineering lessons (A4.1 to A4.3), Quantitative Finance (B5 and C4-C8), and Machine Learning
-  (D1-D9), with CAP01-CAP07 as playable capstones and projects. That is 1,345 graded challenges and drills.
+  (D1-D9) and AI Engineering (E1-E6), with CAP01-CAP07 as playable capstones and projects. That is 1,586 graded challenges and drills.
 - Stage 1 can be completed: Eleanor signs it off in the Boardroom, and the two capstones make the promotion to
   Junior Analyst reachable.
 - The stock screener is built four times: in plain Python (A1.B1), in pandas (A3.P1), in SQL (A5.B1) and as

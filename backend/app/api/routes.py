@@ -19,7 +19,10 @@ from app.engine import assessment
 from app.engine.executor import Job, get_executor
 from app.engine.progression import Game
 from app.engine.ml_lab import JobRegistry
+from app.engine import ai_lab
 from app.models import (
+    AITrace,
+    AIEvaluation,
     Attempt,
     CapabilityUnlock,
     ChallengeProgress,
@@ -100,6 +103,37 @@ class MLModelCardBody(BaseModel):
     baseline: str = Field(min_length=1, max_length=240)
     metrics: dict[str, float] = Field(default_factory=dict)
     seed: int | None = Field(default=None, ge=0)
+
+
+class ModelGatewayBody(BaseModel):
+    prompt: str = Field(min_length=1, max_length=40_000)
+    model: str = Field(default="recorded", max_length=120)
+    max_tokens: int = Field(default=256, ge=1, le=2048)
+    temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    token_budget: int = Field(default=4096, ge=1, le=100_000)
+    name: str = Field(default="Recorded model call", max_length=120)
+    challenge_id: str | None = Field(default=None, max_length=60)
+
+
+class VectorSearchBody(BaseModel):
+    query: str = Field(min_length=1, max_length=20_000)
+    documents: list[dict] = Field(default_factory=list, max_length=10_000)
+    top_k: int = Field(default=5, ge=1, le=100)
+
+
+class RetrievalEvaluationBody(BaseModel):
+    name: str = Field(default="Retrieval evaluation", max_length=120)
+    challenge_id: str | None = Field(default=None, max_length=60)
+    rankings: dict[str, list[str]]
+    relevant_by_query: dict[str, list[str]]
+    k: int = Field(default=5, ge=1, le=100)
+
+
+class RubricBody(BaseModel):
+    name: str = Field(default="Explanation rubric", max_length=120)
+    challenge_id: str | None = Field(default=None, max_length=60)
+    answer: str = Field(max_length=40_000)
+    rubric: list[dict] = Field(default_factory=list, max_length=100)
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -363,6 +397,136 @@ def delete_ml_model_card(profile_id: int, card_id: int, session: Session = Depen
         raise HTTPException(404, "No such model card.")
     session.delete(row)
     return {"deleted": card_id}
+
+
+# ----------------------------------------------------------------------------- AI laboratory
+
+
+def _ai_trace_payload(row: AITrace) -> dict:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "challenge_id": row.challenge_id,
+        "model": row.model,
+        "prompt": row.prompt,
+        "answer": row.answer,
+        "usage": row.usage or {},
+        "trace": row.trace or [],
+        "guardrails": row.guardrails or {},
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+def _ai_evaluation_payload(row: AIEvaluation) -> dict:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "challenge_id": row.challenge_id,
+        "kind": row.kind,
+        "metrics": row.metrics or {},
+        "details": row.details or {},
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+@router.post("/profiles/{profile_id}/ai/gateway")
+def call_ai_gateway(profile_id: int, body: ModelGatewayBody, session: Session = Depends(get_session)) -> dict:
+    _profile(session, profile_id)
+    guardrails = ai_lab.guardrail_check(body.prompt)
+    result = ai_lab.gateway_call(
+        body.prompt,
+        model=body.model,
+        max_tokens=body.max_tokens,
+        temperature=body.temperature,
+        token_budget=body.token_budget,
+    )
+    answer_guardrails = ai_lab.guardrail_check(result["answer"])
+    combined_guardrails = {
+        "prompt": guardrails,
+        "answer": answer_guardrails,
+    }
+    row = AITrace(
+        profile_id=profile_id,
+        name=body.name,
+        challenge_id=body.challenge_id,
+        model=result["model"],
+        prompt=body.prompt,
+        answer=result["answer"],
+        usage=result["usage"],
+        trace=result["trace"],
+        guardrails=combined_guardrails,
+    )
+    session.add(row)
+    session.flush()
+    return {**_ai_trace_payload(row), "cached": result["cached"], "budget": result["budget"], "fallback": result.get("fallback", False)}
+
+
+@router.get("/profiles/{profile_id}/ai/traces")
+def list_ai_traces(profile_id: int, session: Session = Depends(get_session)) -> list[dict]:
+    _profile(session, profile_id)
+    rows = session.scalars(
+        select(AITrace).where(AITrace.profile_id == profile_id).order_by(AITrace.created_at.desc(), AITrace.id.desc())
+    ).all()
+    return [_ai_trace_payload(row) for row in rows]
+
+
+@router.post("/profiles/{profile_id}/ai/vector-search")
+def ai_vector_search(profile_id: int, body: VectorSearchBody, session: Session = Depends(get_session)) -> dict:
+    _profile(session, profile_id)
+    return {"results": ai_lab.vector_search(body.query, body.documents, body.top_k)}
+
+
+@router.post("/profiles/{profile_id}/ai/evaluations/retrieval")
+def evaluate_ai_retrieval(profile_id: int, body: RetrievalEvaluationBody, session: Session = Depends(get_session)) -> dict:
+    _profile(session, profile_id)
+    relevant = {query_id: set(doc_ids) for query_id, doc_ids in body.relevant_by_query.items()}
+    metrics = ai_lab.evaluate_retrieval(body.rankings, relevant, body.k)
+    row = AIEvaluation(
+        profile_id=profile_id,
+        name=body.name,
+        challenge_id=body.challenge_id,
+        kind="retrieval",
+        metrics=metrics,
+        details={"rankings": body.rankings, "relevant_by_query": body.relevant_by_query},
+    )
+    session.add(row)
+    session.flush()
+    return _ai_evaluation_payload(row)
+
+
+@router.post("/profiles/{profile_id}/ai/evaluations/rubric")
+def evaluate_ai_rubric(profile_id: int, body: RubricBody, session: Session = Depends(get_session)) -> dict:
+    _profile(session, profile_id)
+    result = ai_lab.grade_rubric(body.answer, body.rubric)
+    row = AIEvaluation(
+        profile_id=profile_id,
+        name=body.name,
+        challenge_id=body.challenge_id,
+        kind="rubric",
+        metrics={"passed": result["passed"], "score": result["score"]},
+        details={"criteria": result["criteria"]},
+    )
+    session.add(row)
+    session.flush()
+    return _ai_evaluation_payload(row)
+
+
+@router.get("/profiles/{profile_id}/ai/evaluations")
+def list_ai_evaluations(profile_id: int, session: Session = Depends(get_session)) -> list[dict]:
+    _profile(session, profile_id)
+    rows = session.scalars(
+        select(AIEvaluation).where(AIEvaluation.profile_id == profile_id).order_by(AIEvaluation.created_at.desc(), AIEvaluation.id.desc())
+    ).all()
+    return [_ai_evaluation_payload(row) for row in rows]
+
+
+@router.post("/profiles/{profile_id}/ai/guardrails")
+def check_ai_guardrails(profile_id: int, body: dict, session: Session = Depends(get_session)) -> dict:
+    _profile(session, profile_id)
+    text = str(body.get("text", ""))
+    if len(text) > 40_000:
+        raise HTTPException(422, "Text is too long.")
+    return ai_lab.guardrail_check(text)
 
 
 # ----------------------------------------------------------------------------- lessons
@@ -723,6 +887,10 @@ def export_save(profile_id: int, session: Session = Depends(get_session)) -> dic
         "capabilities": [_columns(r) for r in profile.capabilities],
         "events": [_columns(r) for r in profile.events],
         "attempts": [_columns(r) for r in profile.attempts[-500:]],
+        "ml_experiments": [_columns(r) for r in profile.ml_experiments],
+        "ml_model_cards": [_columns(r) for r in profile.ml_model_cards],
+        "ai_traces": [_columns(r) for r in profile.ai_traces],
+        "ai_evaluations": [_columns(r) for r in profile.ai_evaluations],
     }
 
 
@@ -749,6 +917,10 @@ def import_save(body: ImportBody, session: Session = Depends(get_session)) -> di
             (CapabilityUnlock, "capabilities"),
             (Event, "events"),
             (Attempt, "attempts"),
+            (MLExperiment, "ml_experiments"),
+            (MLModelCard, "ml_model_cards"),
+            (AITrace, "ai_traces"),
+            (AIEvaluation, "ai_evaluations"),
         ):
             for item in save.get(key, []):
                 session.add(_restore(model, item, profile.id))

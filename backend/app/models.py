@@ -41,6 +41,8 @@ class Profile(Base):
     events: Mapped[list["Event"]] = relationship(back_populates="profile", cascade="all, delete-orphan")
     ml_experiments: Mapped[list["MLExperiment"]] = relationship(back_populates="profile", cascade="all, delete-orphan")
     ml_model_cards: Mapped[list["MLModelCard"]] = relationship(back_populates="profile", cascade="all, delete-orphan")
+    ai_traces: Mapped[list["AITrace"]] = relationship(cascade="all, delete-orphan")
+    ai_evaluations: Mapped[list["AIEvaluation"]] = relationship(cascade="all, delete-orphan")
 
 
 class LessonProgress(Base):
@@ -206,3 +208,36 @@ class MLModelCard(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     profile: Mapped[Profile] = relationship(back_populates="ml_model_cards")
+
+
+class AITrace(Base):
+    """A persisted AI gateway or agent trace attached to a save."""
+
+    __tablename__ = "ai_traces"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    challenge_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    model: Mapped[str] = mapped_column(String(120), default="recorded")
+    prompt: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    usage: Mapped[dict] = mapped_column(JSON, default=dict)
+    trace: Mapped[list] = mapped_column(JSON, default=list)
+    guardrails: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AIEvaluation(Base):
+    """A persisted retrieval or rubric evaluation attached to a save."""
+
+    __tablename__ = "ai_evaluations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    challenge_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

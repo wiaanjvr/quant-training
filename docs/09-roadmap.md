@@ -167,6 +167,13 @@ the subprocess executor remains the default on development machines.
 | **Verification** | Standing checks; all graded AI challenges pass deterministically against recorded fixtures; evaluation harness results reproduce; injection corpus is caught by reference guardrails. |
 | **Main risk** | Non-determinism makes assessment unfair. Mitigation: graded paths use recorded fixtures and structured-output checks; live models are optional and never graded on wording. |
 
+**Status (December 2026): complete.** E1-E6 are authored and playable: 63 lessons, including 18 regular
+lessons in E1/E2, 18 regular lessons in E3/E4, 18 regular lessons in E5/E6, plus projects and bosses.
+The sandbox includes PydanticAI and AWS Strands. The offline model gateway uses recorded fixtures by
+default, with an optional live gateway behind a token budget. The AI laboratory provides trace storage,
+in-sandbox vector search, retrieval metrics, rubric grading and guardrail checks. Synthetic AI datasets
+cover filings, earnings calls, research notes and prompt-injection cases.
+
 ### Milestone 7: Cloud and production engineering
 
 | | |

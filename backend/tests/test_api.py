@@ -68,6 +68,52 @@ def test_ml_experiment_and_model_card_persistence(client, pid):
     assert client.delete(url(pid, f"/ml/model-cards/{card.json()['id']}")).status_code == 200
 
 
+def test_ai_gateway_traces_vector_search_and_evaluations(client, pid):
+    gateway = client.post(url(pid, "/ai/gateway"), json={
+        "prompt": "Summarise Carrick Freight guidance",
+        "model": "recorded",
+        "max_tokens": 128,
+        "token_budget": 512,
+        "name": "Guidance trace",
+    })
+    assert gateway.status_code == 200
+    trace = gateway.json()
+    assert trace["cached"] is True
+    assert trace["usage"]["total_tokens"] <= 512
+    assert len(client.get(url(pid, "/ai/traces")).json()) >= 1
+
+    search = client.post(url(pid, "/ai/vector-search"), json={
+        "query": "Carrick guidance",
+        "documents": [
+            {"id": "a", "text": "Carrick Freight guidance unchanged"},
+            {"id": "b", "text": "Amberley Industries margin stable"},
+        ],
+        "top_k": 1,
+    })
+    assert search.status_code == 200
+    assert search.json()["results"][0]["id"] == "a"
+
+    retrieval = client.post(url(pid, "/ai/evaluations/retrieval"), json={
+        "name": "Golden set",
+        "rankings": {"q": ["d1", "d2"]},
+        "relevant_by_query": {"q": ["d1"]},
+        "k": 2,
+    })
+    assert retrieval.status_code == 200
+    assert retrieval.json()["metrics"]["recall_at_k"] == 1.0
+
+    rubric = client.post(url(pid, "/ai/evaluations/rubric"), json={
+        "name": "Sourced guidance",
+        "answer": "Guidance remained unchanged and the source was the earnings release.",
+        "rubric": [
+            {"name": "guidance", "required_terms": ["guidance"], "forbidden_terms": ["guaranteed"], "weight": 1},
+            {"name": "source", "required_terms": ["earnings release"], "forbidden_terms": [], "weight": 1},
+        ],
+    })
+    assert rubric.status_code == 200
+    assert rubric.json()["metrics"]["passed"] is True
+
+
 def test_market_environment_choices_are_only_offered_for_replayable_challenges():
     from app.engine import assessment, market_environments
 
@@ -232,6 +278,10 @@ def test_spaced_repetition_schedules_reviews(client, pid):
 def test_export_and_import_round_trip(client, pid):
     save = client.get(url(pid, "/export")).json()
     assert save["format"] == "quantum-save"
+    assert "ml_experiments" in save
+    assert "ml_model_cards" in save
+    assert "ai_traces" in save
+    assert "ai_evaluations" in save
     restored = client.post("/api/profiles/import", json={"save": save}).json()
     original = client.get(url(pid, "/state")).json()
     assert restored["profile"]["id"] != pid

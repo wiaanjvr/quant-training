@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type ChallengeData, type Execution, type MLExperiment, type MLJob, type MLModelCard, type Report } from '../api'
+import { api, type AIEvaluation, type AITrace, type ChallengeData, type Execution, type MLExperiment, type MLJob, type MLModelCard, type Report } from '../api'
 import { castName, useGame } from '../store'
 import { CodeEditor } from './CodeEditor'
 import { Button, Kbd, Meter, Spinner, Tag } from './kit'
@@ -25,7 +25,7 @@ const CATEGORY_TONE: Record<string, string> = {
 }
 
 type LeftTab = 'brief' | 'hints' | 'reference' | 'history'
-type BottomTab = 'checks' | 'output' | 'variables' | 'plots' | 'report' | 'review' | 'interpret' | 'result' | 'lab'
+type BottomTab = 'checks' | 'output' | 'variables' | 'plots' | 'report' | 'review' | 'interpret' | 'result' | 'lab' | 'ai'
 
 interface Props {
   challenge: ChallengeData
@@ -57,6 +57,8 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
   const [experiments, setExperiments] = useState<MLExperiment[]>([])
   const [modelCards, setModelCards] = useState<MLModelCard[]>([])
   const [mlJob, setMlJob] = useState<MLJob | null>(null)
+  const [aiTraces, setAiTraces] = useState<AITrace[]>([])
+  const [aiEvaluations, setAiEvaluations] = useState<AIEvaluation[]>([])
   const codeRef = useRef(code)
   codeRef.current = code
 
@@ -78,6 +80,16 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
       })
       .catch(() => undefined)
   }, [pid, challenge.id, challenge.type])
+
+  useEffect(() => {
+    if (!challenge.lesson_id?.startsWith('E')) return
+    Promise.all([api.aiTraces(pid), api.aiEvaluations(pid)])
+      .then(([traces, evaluations]) => {
+        setAiTraces(traces)
+        setAiEvaluations(evaluations)
+      })
+      .catch(() => undefined)
+  }, [pid, challenge.id, challenge.lesson_id])
 
   const edit = (next: string) => {
     setCode(next)
@@ -162,6 +174,21 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
       })
       setModelCards((current) => [card, ...current])
       toast('good', 'Model card recorded', card.name)
+    } catch (error) {
+      fail(error)
+    }
+  }, [pid, challenge, fail, toast])
+
+  const recordAITrace = useCallback(async () => {
+    try {
+      const trace = await api.aiGateway(
+        pid,
+        `${challenge.title}. Use retrieved evidence, cite the source and state that the result is research support.`,
+        challenge.title,
+        challenge.id,
+      )
+      setAiTraces((current) => [trace, ...current])
+      toast('good', 'Model call recorded', 'The trace is attached to this save.')
     } catch (error) {
       fail(error)
     }
@@ -487,6 +514,9 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
                     ...(challenge.type === 'ml'
                       ? [{ id: 'lab' as const, label: 'ML lab', badge: experiments.length || undefined, tone: 'good' as const }]
                       : []),
+                    ...(challenge.lesson_id?.startsWith('E')
+                      ? [{ id: 'ai' as const, label: 'AI lab', badge: aiTraces.length || undefined, tone: 'good' as const }]
+                      : []),
                   ]),
               ...(interpretationOpen ? [{ id: 'interpret' as const, label: 'Interpretation', badge: challenge.understanding_pending ? 'due' : '✓', tone: challenge.understanding_pending ? 'warn' as const : 'good' as const }] : []),
             ]}
@@ -617,6 +647,57 @@ export function ChallengePanel({ challenge, onChallenge, onProgress, stageDone, 
                               setModelCards((current) => current.filter((item) => item.id !== card.id))
                             } catch (error) { fail(error) }
                           }}>Delete</Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+            {bottom === 'ai' && challenge.lesson_id?.startsWith('E') && (
+              <div className="flex flex-col gap-4 p-4">
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-display text-[17px] text-paper">AI research laboratory</h3>
+                    <p className="mt-1 text-[12.5px] text-paper-dim">Recorded model calls, traces and evaluations remain attached to this save.</p>
+                  </div>
+                  <Button size="sm" variant="primary" onClick={() => void recordAITrace()}>
+                    Record model call
+                  </Button>
+                </div>
+                <section>
+                  <h4 className="label mb-2">Gateway traces</h4>
+                  {aiTraces.length === 0 ? (
+                    <p className="rounded-md border border-dashed border-ink-500 px-3 py-4 text-[12.5px] text-paper-faint">No model traces recorded.</p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {aiTraces.map((trace) => (
+                        <div key={trace.id} className="rounded-md border border-ink-600 bg-ink-800 px-3 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className="flex-1 text-[13px] font-medium text-paper">{trace.name}</span>
+                            <Tag tone={trace.cached ? 'good' : 'accent'}>{trace.cached ? 'recorded' : trace.model}</Tag>
+                            <span className="font-mono text-[10.5px] text-paper-faint">{trace.usage.total_tokens ?? 0} tokens</span>
+                          </div>
+                          <p className="mt-1.5 text-[12.5px] leading-relaxed text-paper-dim">{trace.answer}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+                <section>
+                  <h4 className="label mb-2">Evaluations</h4>
+                  {aiEvaluations.length === 0 ? (
+                    <p className="rounded-md border border-dashed border-ink-500 px-3 py-4 text-[12.5px] text-paper-faint">No retrieval or rubric evaluations recorded.</p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {aiEvaluations.map((evaluation) => (
+                        <div key={evaluation.id} className="flex items-start gap-3 rounded-md border border-ink-600 bg-ink-800 px-3 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[13px] font-medium text-paper">{evaluation.name}</div>
+                            <div className="mt-1 font-mono text-[10.5px] text-paper-dim">
+                              {evaluation.kind} · {Object.entries(evaluation.metrics).map(([key, value]) => `${key}=${String(value)}`).join(' · ')}
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
