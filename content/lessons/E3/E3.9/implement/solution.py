@@ -1,12 +1,6 @@
-import math
-
-
-def analyze_e3_9(values):
-    if not isinstance(values,(list,tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean),"reviewed":True}
+def decompose_query(companies, metric, period, access):
+    if not isinstance(companies,list) or not companies or any(not isinstance(x,str) or not x for x in companies) or len(set(companies))!=len(companies):
+        raise ValueError("unique companies required")
+    if not all(isinstance(x,str) and x for x in (metric,period,access)): raise ValueError("metric, period and access required")
+    queries=[{"company":company,"query":f"{company} {metric} {period}","period":period,"access":access} for company in companies]
+    return {"queries":queries,"rounds":1,"max_hops":2}

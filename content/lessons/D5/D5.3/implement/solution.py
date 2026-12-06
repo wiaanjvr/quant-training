@@ -1,18 +1,9 @@
-import math
-
-
-def analyze_temporal_validation(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def walk_forward_splits(n, train, test, expanding=True):
+    if not all(isinstance(v, int) for v in (n, train, test)) or n < 2 or train < 2 or test < 1 or train + test > n:
+        raise ValueError("invalid walk-forward dimensions")
+    result = []
+    for start in range(0, n - train - test + 1, test):
+        train_start = 0 if expanding else start
+        result.append({"train": [train_start, start + train],
+                      "test": [start + train, start + train + test]})
+    return result

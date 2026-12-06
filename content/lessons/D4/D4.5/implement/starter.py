@@ -1,1 +1,1 @@
-# Implement analyze_t_sne_and_umap here.
+# Implement t-SNE and UMAP: the calculation from the task brief.

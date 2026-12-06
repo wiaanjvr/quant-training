@@ -1,18 +1,9 @@
-import math
+import numpy as np
 
-
-def analyze_stacking(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def stack_features(base_predictions, fold_ids):
+ p=np.asarray(base_predictions,float); folds=np.asarray(fold_ids)
+ if p.ndim!=3 or folds.shape!=(p.shape[1],) or not np.isfinite(p).all() or p.shape[0]<2: raise ValueError("OOF dimensions invalid")
+ seen=[]
+ for fold in sorted(set(folds.tolist())):
+  seen.append({"fold":fold,"rows":np.flatnonzero(folds==fold).tolist()})
+ return {"oof_matrix":p.transpose(1,0,2)[:,:,0].tolist(),"fold_rows":seen}

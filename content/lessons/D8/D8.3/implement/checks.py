@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="rl.td_learning")
+@check("The interface returns the required target evidence", concept='rl.td_learning')
 def result_shape(s):
-    got = s.call("analyze_q_learning", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_q_learning(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    for key in ('target', 'td_error', 'updated', 'bootstrap'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central td_error calculation is correct for case 1", category="numerical", concept='rl.td_learning')
+def numerical_case_1(s):
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    expect.close(got['td_error'], 0.54, tol=1e-8, what='td_error')
 
-@check("Empty observations are rejected", category="edge", concept="rl.td_learning")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_q_learning",), [])
+@check("The central updated calculation is correct for case 2", category="numerical", concept='rl.td_learning')
+def numerical_case_2(s):
+    got=s.call('q_update', 2, -1, [], 0.5, 0.9, True)
+    expect.close(got['updated'], 0.5, tol=1e-8, what='updated')
 
+@check("The diagnostic reports bootstrap consistently", category="quality", concept='rl.td_learning')
+def diagnostic_consistency(s):
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    expect.close(got['bootstrap'], 1.14, tol=1e-8, what='bootstrap')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="rl.td_learning")
-def mixed(s):
-    got = s.call("analyze_q_learning", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.td_learning')
+def documented(s):
+    expect.true(s.has_docstring('q_update'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="rl.td_learning",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_q_learning", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.td_learning')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('q_update'), *(1, 0, [], 0.2))

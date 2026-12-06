@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_ensemble_weights(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ml_ensemble_weights(predictions, targets):
+ p=np.asarray(predictions,float); y=np.asarray(targets,float)
+ if p.ndim!=2 or y.shape!=(len(p),) or not p.shape[1]: raise ValueError("prediction grid")
+ candidates=np.eye(p.shape[1]); losses=np.array([np.mean((p@w-y)**2) for w in candidates]); i=int(np.argmin(losses))
+ return {"weights":candidates[i].tolist(),"loss":float(losses[i])}

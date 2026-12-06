@@ -1,30 +1,38 @@
 from qcheck import check, expect
 
+@check("The interface returns the required weights evidence", concept='rl.policy_gradient')
+def result_shape(s):
+    got=s.call('reinforce_weights', [[0.25, 0.75], [0.4, 0.6]], [0, 1], [0.6, -0.1], [0.2, 0.0], 0.1)
+    for key in ('weights', 'mean_advantage', 'absolute_scale', 'steps'): expect.true(key in got, f"Missing required result {key}")
 
-@check("The model card contains the required evidence", concept="rl.policy_gradient")
-def card_shape(s):
-    got = s.call("model_card_policy_gradients", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("The central mean_advantage calculation is correct for case 1", category="numerical", concept='rl.policy_gradient')
+def numerical_case_1(s):
+    got=s.call('reinforce_weights', [[0.25, 0.75], [0.4, 0.6]], [0, 1], [0.6, -0.1], [0.2, 0.0], 0.1)
+    expect.close(got['mean_advantage'], 0.14999999999999997, tol=1e-8, what='mean_advantage')
 
+@check("The central absolute_scale calculation is correct for case 2", category="numerical", concept='rl.policy_gradient')
+def numerical_case_2(s):
+    got=s.call('reinforce_weights', [[0.2, 0.3, 0.5]], [2], [0.4], [0.1])
+    expect.close(got['absolute_scale'], 0.06000000000000001, tol=1e-8, what='absolute_scale')
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="rl.policy_gradient")
-def tie(s):
-    got = s.call("model_card_policy_gradients", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The diagnostic reports steps consistently", category="quality", concept='rl.policy_gradient')
+def diagnostic_consistency(s):
+    got=s.call('reinforce_weights', [[0.25, 0.75], [0.4, 0.6]], [0, 1], [0.6, -0.1], [0.2, 0.0], 0.1)
+    expect.close(got['steps'], 2, tol=1e-8, what='steps')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.policy_gradient')
+def documented(s):
+    expect.true(s.has_docstring('reinforce_weights'), "The public calculation needs a concise docstring.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="rl.policy_gradient")
-def invalid(s):
-    fn = s.fn("model_card_policy_gradients")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.policy_gradient')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('reinforce_weights'), *([], [], [], []))
 
+@check("Hidden check", hidden=True, category="numerical", concept='rl.policy_gradient', feedback="Re-evaluate the central mechanism on an independent boundary-scale case; validate units and dimensions before returning it.")
+def hidden_alternate(s):
+    got=s.call('reinforce_weights', [[0.1, 0.9], [0.6, 0.4]], [1, 0], [0.5, -0.2], [0.2, -0.1], 0.05)
+    expect.equal(got['weights'], [0.016666666666666666, -0.008333333333333335], what='weights')
 
-@check("Hidden check", hidden=True, category="correctness", concept="rl.policy_gradient",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_policy_gradients", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="edge", concept='rl.policy_gradient', feedback="Reject incompatible dimensions, impossible parameters or unusable observations rather than allowing a downstream calculation to hide the fault.")
+def hidden_invalid(s):
+    expect.raises(ValueError, s.fn('reinforce_weights'), *([[0.5, 0.5]], [2], [1], [0]))

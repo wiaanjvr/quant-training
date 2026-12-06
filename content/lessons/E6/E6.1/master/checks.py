@@ -1,37 +1,61 @@
 from qcheck import check, expect
 
-@check("A fully controlled scenario is ready", concept="ai.statement_extraction", feedback="Ready requires quality and coverage of at least 0.8, verified source evidence, human sign-off and low risk.")
-def ready(s):
-    got = s.call("assess_e6_1", {"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "ready", "The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False, "A ready scenario does not require another sign-off gate.")
+def field(name,value,page=10,confidence=0.95):
+    return {"name":name,"value":value,"confidence":confidence,"page":page,"source_kind":"reported"}
+X={"company_id":"NB","period":"FY2026","currency":"GBP","unit":"m","source_pages":[10,11], "tolerance":0.01,
+   "fields":[field("assets",100),field("liabilities",60),field("equity",40),field("operating_profit",12,11),
+             field("revenue",80,11),field("cash_from_operations",15,11),field("capex",5,11)]}
 
-@check("A missing or failed control blocks use", concept="ai.accounting_validation", feedback="Source verification or sign-off failures must change status to blocked and retain an explicit sign-off requirement.")
-def blocked(s):
-    got = s.call("assess_e6_1", {"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "blocked", "Unverified source evidence must block readiness.")
-    expect.true(got["human_signoff_required"] is True, "A blocked result requires human review.")
+@check("Accounting identity and operating metrics reconcile", concept="ai.accounting_validation")
+def reconcile(s):
+    got=s.call("assess_e6_1",X)
+    expect.close(got["balance_residual"],0.0,kind="numerical",what="balance_residual")
+    expect.close(got["operating_margin"],0.15,kind="numerical",what="operating_margin")
+    expect.close(got["free_cash_flow"],10.0,kind="numerical",what="free_cash_flow")
 
-@check("Evidence names each check", category="quality", concept="ai.extraction_review", feedback="Evidence should identify individual control outcomes, not replace them with a single confident sentence.")
-def evidence(s):
-    got = s.call("assess_e6_1", {"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"})
-    expect.true("quality=fail" in got["evidence"] and "source_verified=pass" in got["evidence"], "Evidence must show both pass and fail states.")
+@check("A balance mismatch enters the exception queue", category="edge", concept="ai.accounting_validation")
+def balance(s):
+    x=dict(X,fields=[dict(f) for f in X["fields"]]); x["fields"][0]["value"]=101
+    got=s.call("assess_e6_1",x)
+    expect.true("balance_residual" in got["exceptions"],"The residual must be explicit.")
+    expect.true(got["review_required"],"Accounting mismatch needs a reviewer.")
 
-@check("Limitations reject unsupported authority", category="quality", concept="ai.statement_extraction", feedback="Limitations must state that future performance and autonomous advice are not established and that a human owner remains necessary.")
-def limitations(s):
-    got = s.call("assess_e6_1", {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    text = got["limitations"].lower()
-    expect.true("future performance" in text and "autonomous advice" in text and len(got["limitations"].split()) >= 20, "Limitations must cover the evidence boundary.")
+@check("A zero revenue denominator is not divided", category="edge", concept="ai.statement_extraction")
+def zero(s):
+    fs=[dict(f) for f in X["fields"]]
+    fs[4]["value"]=0
+    got=s.call("assess_e6_1",dict(X,fields=fs))
+    expect.true(got["operating_margin"] is None,"No ratio should be invented.")
+    expect.true("revenue" in got["exceptions"],"Revenue exception must be visible.")
 
-@check("Missing fields are rejected", category="edge", concept="ai.accounting_validation", feedback="A complete five-field scenario is required; missing state must raise rather than default to approval.")
+@check("A page outside the source list is an exception", category="edge", concept="ai.extraction_review")
+def page(s):
+    fs=[dict(f) for f in X["fields"]]; fs[0]["page"]=99
+    expect.true("assets" in s.call("assess_e6_1",dict(X,fields=fs))["exceptions"],"Source location matters.")
+
+@check("Confidence below or above the range is an exception", category="edge", concept="ai.extraction_review")
+def confidence(s):
+    fs=[dict(f) for f in X["fields"]]; fs[0]["confidence"]=1.1
+    expect.true("assets" in s.call("assess_e6_1",dict(X,fields=fs))["exceptions"],"Confidence must be bounded.")
+
+@check("Missing financial fields cannot form an extraction", category="edge", concept="ai.statement_extraction")
 def missing(s):
-    expect.raises(ValueError, s.fn("assess_e6_1"), {"quality":0.9,"coverage":0.9})
+    expect.raises(ValueError,s.fn("assess_e6_1"),dict(X,fields=X["fields"][:-1]))
 
-@check("Hidden check: non-finite quality and invalid risk", hidden=True, category="edge", concept="ai.accounting_validation", feedback="Hidden scenarios use non-finite or out-of-range values and unknown risk labels. Validate every field before readiness.")
-def hidden_invalid(s):
-    expect.raises(ValueError, s.fn("assess_e6_1"), {"quality":float("inf"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError, s.fn("assess_e6_1"), {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
+@check("The filing payload remains unchanged", category="quality", concept="ai.statement_extraction")
+def immutable(s):
+    x={"company_id":"NB","period":"FY","currency":"GBP","unit":"m","source_pages":[1],"tolerance":0.1,
+       "fields":[field("assets",1,1),field("liabilities",0,1),field("equity",1,1),field("operating_profit",1,1),
+                field("revenue",1,1),field("cash_from_operations",1,1),field("capex",0,1)]}
+    s.expect_no_mutation("assess_e6_1",x)
 
-@check("Hidden check: mixed boolean types", hidden=True, category="edge", concept="ai.extraction_review", feedback="Booleans must be real bool values, not 0 or 1; hidden checks distinguish approval from integer coercion.")
-def hidden_types(s):
-    expect.raises(ValueError, s.fn("assess_e6_1"), {"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+@check("Hidden", hidden=True, category="edge", concept="ai.accounting_validation",
+       feedback="Tolerance applies to the absolute balance residual; a negative residual is just as invalid.")
+def hidden_negative(s):
+    fs=[dict(f) for f in X["fields"]]; fs[0]["value"]=99
+    expect.true(not s.call("assess_e6_1",dict(X,fields=fs))["balanced"],"A negative residual is a failed identity.")
+
+@check("Hidden", hidden=True, category="quality", concept="ai.extraction_review",
+       feedback="Duplicate statement-field names and non-finite amounts would make the extraction ambiguous.")
+def hidden_duplicate(s):
+    expect.raises(ValueError,s.fn("assess_e6_1"),dict(X,fields=X["fields"]+[X["fields"][0]]))

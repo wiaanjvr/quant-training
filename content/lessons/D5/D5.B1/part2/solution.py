@@ -1,20 +1,6 @@
-import math
-
-
-def d5_b1_part2(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+import numpy as np
+def forecast_folds(actual,model,baseline,lower,upper):
+ y=np.asarray(actual,float); m=np.asarray(model,float); b=np.asarray(baseline,float); lo=np.asarray(lower,float); hi=np.asarray(upper,float)
+ if y.ndim!=1 or any(x.shape!=y.shape for x in (m,b,lo,hi)) or not len(y) or not all(np.isfinite(x).all() for x in (y,m,b,lo,hi)) or (lo>hi).any(): raise ValueError("invalid forecast evidence")
+ model_mae=float(np.mean(np.abs(y-m))); baseline_mae=float(np.mean(np.abs(y-b))); coverage=float(np.mean((y>=lo)&(y<=hi)))
+ return {"model_mae":model_mae,"baseline_mae":baseline_mae,"skill":1-model_mae/baseline_mae if baseline_mae>0 else 0.,"coverage":coverage,"mean_width":float(np.mean(hi-lo))}

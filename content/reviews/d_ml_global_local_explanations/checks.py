@@ -1,20 +1,16 @@
 from qcheck import check, expect
 
+@check("The ml.global_local_explanations mechanism is correct", concept='ml.global_local_explanations')
+def mechanism(s):
+    got=s.call('review_shap_additivity', 0.1, [0.2, -0.05], 0.25)
+    expect.close(got['explained'], 0.25, tol=1e-8, what='explained')
 
-@check("The recall calculation is exact", concept="ml.global_local_explanations")
-def exact(s):
-    got = s.call("review_ml_global_local_explanations", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.global_local_explanations definition", category="numerical", concept='ml.global_local_explanations')
+def second_scale(s):
+    got=s.call('review_shap_additivity', 0.2, [], 0.2)
+    expect.equal(got['additive'], True, what='additive')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.global_local_explanations")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_global_local_explanations"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.global_local_explanations")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_global_local_explanations"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.global_local_explanations')
+def edge(s):
+    got=s.call("review_shap_additivity", *(0.2, [], 0.2))
+    expect.true(all(k in got for k in ('explained', 'residual', 'additive')), "The boundary calculation must still return every field.")

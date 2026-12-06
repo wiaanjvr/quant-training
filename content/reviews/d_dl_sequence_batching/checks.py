@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The dl.sequence_batching mechanism is correct", concept='dl.sequence_batching')
+def mechanism(s):
+    got=s.call('review_recurrent_state', [1, -1, 2], 0.5)
+    expect.equal(got['states'], [1.0, -0.5, 1.75], what='states')
 
-@check("The recall calculation is exact", concept="dl.sequence_batching")
-def exact(s):
-    got = s.call("review_dl_sequence_batching", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the dl.sequence_batching definition", category="numerical", concept='dl.sequence_batching')
+def second_scale(s):
+    got=s.call('review_recurrent_state', [2], 1)
+    expect.close(got['steps'], 1, tol=1e-8, what='steps')
 
-
-@check("Empty input is rejected", category="edge", concept="dl.sequence_batching")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_dl_sequence_batching"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="dl.sequence_batching")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_dl_sequence_batching"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='dl.sequence_batching')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_recurrent_state'), *([], 1))

@@ -1,3 +1,1 @@
-def assess_e5_6(scenario):
-    # Specify the ready, blocked and sign-off states.
-    raise NotImplementedError
+# Implement Master: Prompt injection and security from the task brief.

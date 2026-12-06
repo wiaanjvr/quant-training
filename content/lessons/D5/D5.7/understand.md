@@ -1,74 +1,60 @@
 # Feature-based forecasting
 
-## Why this topic exists
+## The forecast question
 
-Tobias wants quarterly sales forecast for forty companies at once using their own history and macro indicators; classical models handle one series at a time and ignore everything else.
+Feature-based forecasting lets one interface model lags, calendars, panel indicators and macro releases. The benefit is breadth; the risk is feature construction that reads the target date. A direct forecast owns each horizon, while a recursive forecast feeds previous predictions into future features.
 
-In Time-Series Machine Learning, the firm treats **Lag, rolling and calendar features without leakage** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Feature forecasting links company history, calendar fields and released macro indicators to a future target. Each feature row needs the same audit timestamp and publication rule.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **Direct versus recursive multi-step forecasts** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Feature-based forecasting converts a series and released indicators into rows of lags, rolling statistics and calendar fields. A direct model is fitted separately for each horizon; a recursive model uses previous predictions to create later lag features. Each approach has a different error accumulation profile.
+
+For origin $t$, a leakage-safe lag feature is $$x_{t-k}=y_{t-k+h?}$$ with the latest input strictly no later than the forecast-origin cutoff. A ridge objective for horizon $h$ is $$\min_\beta\lVert y_{t+h}-X_{t}\beta\rVert^2+\lambda\lVert\beta\rVert^2.$$ The calendar and revision timestamp are part of $X_t$.
+
+At quarter t, lag 1 is t-1's reported value. A direct four-quarter model trains a separate target, while a recursive model may feed its one-quarter forecast into later lags.
+
+## Private-wealth example
+
+Tobias can use quarterly sales history and macro data across companies, but each forecast must stop at the latest reported quarter. A multi-step model that sees a later filing is not useful in a portfolio meeting.
+
+History 10, 12 and 14 produces a lag-1/lag-2 feature row [14,12]. If the target is 15, that 15 is absent from the feature row even if it appears in the final file.
+
+## Diagnostics
+
+Audit the first target row, the latest date used, the validation group and feature availability. Compare direct and recursive MAE with ARIMA or seasonal-naive baselines over walk-forward origins. Permutation importance is secondary to temporal validation.
+
+Compare direct and recursive ridge models by horizon and grouped company fold. Inspect the first target row, lag cutoff, macro vintage and the same seasonal-naive or ARIMA baseline.
+
+## Python workflow
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+history = [10., 12., 14.]
+features = [history[-1], history[-2]]  # lags 1 and 2
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The array order must be documented. If a model expects oldest lag first, [12,14] is different from the [latest,previous] convention even though both use the same data.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Linear and tree models on lagged features** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A rolling feature can use the target's future value. Panel rows from the same company can appear on both sides of a fold. Release-vintage macro indicators are commonly restated, and a recursive forecast can silently replace observed values with predictions one horizon too early.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A group-blind panel split trains on a later filing of the same company. Recursive error can accumulate after the horizon where predicted sales replace observed sales.
 
-## Interpreting the result
+## Baseline and interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Previous-quarter or prior-year company sales is a credible floor. The panel model must improve target loss without receiving later macro revisions or grouped-company examples.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+More lags and company rows do not guarantee comparable regimes or stationarity. Report the panel release rule, target horizon, direct/recursive choice and a baseline. A model fitted to many companies is still a historical association, not a revenue guarantee.
 
-## Practical checklist
+A pooled coefficient describes associations across the supplied companies. A newly listed or structurally changed company may fall outside that panel's useful regime.
 
-Before the first submission in this lesson:
+## Delivery checklist
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Audit target horizon, each lag date, feature releases, company grouping, ridge regularisation, direct or recursive mode and recursive accumulation.
 
-**Feature-based forecasting** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A worked direct model fits horizon one and horizon four as separate target columns from identical lag cutoffs. A recursive model instead appends the horizon-one output to the later feature list. Showing both row constructions makes the information boundary testable without reading a coefficient table.
+
+A recursive forecast that turns an optimistic first prediction into a large fourth-quarter value may beat only through error accumulation. Compare a direct fourth-quarter model on the same row and show how the latest feature differs.
+
+The feature report should show target horizon, lag values, release dates and company group for one row. That row demonstrates why the panel forecast is available at the meeting rather than only mathematically well formed. A recursive continuation should display each predicted lag separately, making accumulated error inspectable. The direct alternative should retain its own fitted coefficients and horizon-specific baseline for comparison.

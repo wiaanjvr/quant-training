@@ -1,30 +1,38 @@
 from qcheck import check, expect
 
+@check("The interface returns the required mean evidence", concept='dl.activations')
+def result_shape(s):
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    for key in ('mean', 'largest', 'mean_gradient', 'kind'): expect.true(key in got, f"Missing required result {key}")
 
-@check("The model card contains the required evidence", concept="dl.activations")
-def card_shape(s):
-    got = s.call("model_card_activation_and_loss_functions", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("The central largest calculation is correct for case 1", category="numerical", concept='dl.activations')
+def numerical_case_1(s):
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    expect.close(got['largest'], 0.09000000000000002, tol=1e-8, what='largest')
 
+@check("The central mean_gradient calculation is correct for case 2", category="numerical", concept='dl.activations')
+def numerical_case_2(s):
+    got=s.call('loss_report', [0, 0], [0.3, -0.3], 'huber', 0.1)
+    expect.close(got['mean_gradient'], 0.0, tol=1e-8, what='mean_gradient')
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="dl.activations")
-def tie(s):
-    got = s.call("model_card_activation_and_loss_functions", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The diagnostic reports kind consistently", category="quality", concept='dl.activations')
+def diagnostic_consistency(s):
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    expect.equal(got['kind'], 'mse', what='kind')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.activations')
+def documented(s):
+    expect.true(s.has_docstring('loss_report'), "The public calculation needs a concise docstring.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="dl.activations")
-def invalid(s):
-    fn = s.fn("model_card_activation_and_loss_functions")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.activations')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('loss_report'), *([], []))
 
+@check("Hidden check", hidden=True, category="numerical", concept='dl.activations', feedback="Re-evaluate the central mechanism on an independent boundary-scale case; validate units and dimensions before returning it.")
+def hidden_alternate(s):
+    got=s.call('loss_report', [1.0, 2.0], [0.5, 2.5], 'quantile', 0.1)
+    expect.close(got['mean'], 0.25, tol=1e-8, what='mean')
 
-@check("Hidden check", hidden=True, category="correctness", concept="dl.activations",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_activation_and_loss_functions", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="edge", concept='dl.activations', feedback="Reject incompatible dimensions, impossible parameters or unusable observations rather than allowing a downstream calculation to hide the fault.")
+def hidden_invalid(s):
+    expect.raises(ValueError, s.fn('loss_report'), *([1], [1], 'bad'))

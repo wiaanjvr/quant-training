@@ -1,37 +1,52 @@
 from qcheck import check, expect
 
-@check("A fully controlled scenario is ready", concept="prod.model_gateway", feedback="Ready requires quality and coverage of at least 0.8, verified source evidence, human sign-off and low risk.")
-def ready(s):
-    got = s.call("assess_e5_2", {"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "ready", "The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False, "A ready scenario does not require another sign-off gate.")
+P={"id":"z-small","region":"uk","capabilities":["schema","finance"],"unit_cost_usd":0.00002,
+   "healthy":True,"supports_schema":True,"max_latency_ms":3000}
+REQ={"team":"research","purpose":"memo","region":"uk","required_capabilities":["schema"],
+     "max_usd":1.0,"quota_remaining_usd":3.0,"providers":[P],"latency_limit_ms":4000}
 
-@check("A missing or failed control blocks use", concept="prod.quota_rate_control", feedback="Source verification or sign-off failures must change status to blocked and retain an explicit sign-off requirement.")
-def blocked(s):
-    got = s.call("assess_e5_2", {"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "blocked", "Unverified source evidence must block readiness.")
-    expect.true(got["human_signoff_required"] is True, "A blocked result requires human review.")
+@check("An eligible provider is attributed to team and purpose", concept="prod.model_gateway")
+def primary(s):
+    got=s.call("assess_e5_2",REQ)
+    expect.equal(got["provider"],"z-small",what="provider")
+    expect.equal(got["audit"]["purpose"],"memo",what="purpose")
 
-@check("Evidence names each check", category="quality", concept="prod.provider_abstraction", feedback="Evidence should identify individual control outcomes, not replace them with a single confident sentence.")
-def evidence(s):
-    got = s.call("assess_e5_2", {"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"})
-    expect.true("quality=fail" in got["evidence"] and "source_verified=pass" in got["evidence"], "Evidence must show both pass and fail states.")
+@check("Insufficient team quota blocks without borrowing", category="edge", concept="prod.quota_rate_control")
+def quota(s):
+    got=s.call("assess_e5_2",dict(REQ,max_usd=4.0))
+    expect.equal(got["route"],"blocked",what="route")
 
-@check("Limitations reject unsupported authority", category="quality", concept="prod.model_gateway", feedback="Limitations must state that future performance and autonomous advice are not established and that a human owner remains necessary.")
-def limitations(s):
-    got = s.call("assess_e5_2", {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    text = got["limitations"].lower()
-    expect.true("future performance" in text and "autonomous advice" in text and len(got["limitations"].split()) >= 20, "Limitations must cover the evidence boundary.")
+@check("A fallback cannot cross residency", category="edge", concept="prod.provider_abstraction")
+def region(s):
+    req=dict(REQ,providers=[dict(P,region="us")])
+    expect.equal(s.call("assess_e5_2",req)["route"],"blocked",what="route")
 
-@check("Missing fields are rejected", category="edge", concept="prod.quota_rate_control", feedback="A complete five-field scenario is required; missing state must raise rather than default to approval.")
-def missing(s):
-    expect.raises(ValueError, s.fn("assess_e5_2"), {"quality":0.9,"coverage":0.9})
+@check("Required capabilities survive routing", category="edge", concept="prod.provider_abstraction")
+def capability(s):
+    req=dict(REQ,required_capabilities=["schema","vision"],providers=[P])
+    expect.equal(s.call("assess_e5_2",req)["route"],"blocked",what="route")
 
-@check("Hidden check: non-finite quality and invalid risk", hidden=True, category="edge", concept="prod.quota_rate_control", feedback="Hidden scenarios use non-finite or out-of-range values and unknown risk labels. Validate every field before readiness.")
-def hidden_invalid(s):
-    expect.raises(ValueError, s.fn("assess_e5_2"), {"quality":float("inf"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError, s.fn("assess_e5_2"), {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
+@check("Healthy, schema-compatible lower cost wins", category="numerical", concept="prod.model_gateway")
+def cost(s):
+    cheaper=dict(P,id="a-cheap",unit_cost_usd=0.00001); got=s.call("assess_e5_2",dict(REQ,providers=[P,cheaper]))
+    expect.equal(got["provider"],"a-cheap",what="provider")
 
-@check("Hidden check: mixed boolean types", hidden=True, category="edge", concept="prod.provider_abstraction", feedback="Booleans must be real bool values, not 0 or 1; hidden checks distinguish approval from integer coercion.")
-def hidden_types(s):
-    expect.raises(ValueError, s.fn("assess_e5_2"), {"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+@check("Latency is a provider eligibility constraint", category="edge", concept="prod.provider_abstraction")
+def latency(s):
+    expect.equal(s.call("assess_e5_2",dict(REQ,latency_limit_ms=2500))["route"],"blocked",what="route")
+
+@check("The reserved amount reduces only this request's quota view", category="numerical", concept="prod.quota_rate_control")
+def reserve(s):
+    expect.close(s.call("assess_e5_2",REQ)["quota_remaining_usd"],2.0,kind="numerical",what="quota_remaining_usd")
+
+@check("Hidden", hidden=True, category="edge", concept="prod.model_gateway",
+       feedback="Equal provider costs require a deterministic provider id tie-breaker.")
+def hidden_tie(s):
+    p2=dict(P,id="a-provider"); got=s.call("assess_e5_2",dict(REQ,providers=[P,p2]))
+    expect.equal(got["provider"],"a-provider",what="provider")
+
+@check("Hidden", hidden=True, category="quality", concept="prod.provider_abstraction",
+       feedback="A provider schema, health and metric types are policy evidence and cannot be coerced from malformed strings.")
+def hidden_contract(s):
+    bad=dict(P,healthy=1)
+    expect.equal(s.call("assess_e5_2",dict(REQ,providers=[bad]))["route"],"blocked",what="route")

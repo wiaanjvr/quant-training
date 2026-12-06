@@ -1,3 +1,1 @@
-def e6_p2_part3(scenario):
-    # Human-signed research brief: implement the complete contract.
-    raise NotImplementedError
+# Implement Human-signed research brief from the task brief.

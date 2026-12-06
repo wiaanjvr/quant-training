@@ -1,30 +1,51 @@
 from qcheck import check, expect
 
+CALL={"tool":"operating_margin","units":"GBP_m","source_id":"northbridge-fs-26",
+      "args":{"operating_profit_m":12.0,"revenue_m":48.0},"operation_allowed":True}
 
-@check("The evidence card is complete", concept="agent.tool_design")
-def card(s):
-    got=s.call("model_card_e4_2",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("A typed tool computes an attributable ratio", concept="agent.pydantic_ai")
+def ratio(s):
+    got=s.call("analyze_e4_2_master",CALL)
+    expect.close(got["result"],0.25,kind="closed_form",what="result")
+    expect.equal(got["source_id"],"northbridge-fs-26",what="source_id")
 
+@check("The second registered ratio uses its own schema", concept="agent.tool_design")
+def debt(s):
+    call=dict(CALL,tool="debt_to_equity",args={"net_debt_m":30.0,"equity_m":60.0})
+    expect.close(s.call("analyze_e4_2_master",call)["result"],0.5,kind="closed_form",what="result")
 
-@check("An exact tie is not success", category="edge", concept="agent.tool_design")
-def tie(s):
-    got=s.call("model_card_e4_2",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("A unit mismatch blocks before arithmetic", category="edge", concept="agent.tool_design")
+def units(s):
+    got=s.call("analyze_e4_2_master",dict(CALL,units="GBP_k"))
+    expect.equal(got["status"],"blocked",what="status")
 
+@check("Unknown or extra arguments are rejected", category="edge", concept="agent.pydantic_ai")
+def schema(s):
+    got=s.call("analyze_e4_2_master",dict(CALL,args=dict(CALL["args"],currency="GBP")))
+    expect.equal(got["status"],"blocked",what="status")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="agent.testing_agents")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e4_2"),-0.1,0.7,seed=2026)
+@check("A zero denominator does not create a misleading ratio", category="edge", concept="agent.tool_design")
+def zero(s):
+    got=s.call("analyze_e4_2_master",dict(CALL,args={"operating_profit_m":12.0,"revenue_m":0.0}))
+    expect.equal(got["reason"],"zero denominator",what="reason")
 
+@check("Permission failure is independent of valid JSON", category="edge", concept="agent.testing_agents")
+def denied(s):
+    expect.equal(s.call("analyze_e4_2_master",dict(CALL,operation_allowed=False))["status"],"blocked",what="status")
 
-@check("Hidden check",hidden=True,category="correctness",concept="agent.tool_design",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e4_2",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("The caller invocation is unchanged", category="quality", concept="agent.testing_agents")
+def immutable(s):
+    call={"tool":"operating_margin","units":"GBP_m","source_id":"x","args":{"operating_profit_m":1.0,"revenue_m":2.0},"operation_allowed":True}
+    s.expect_no_mutation("analyze_e4_2_master",call)
+
+@check("Hidden", hidden=True, category="edge", concept="agent.pydantic_ai",
+       feedback="Typed agents distinguish booleans and non-finite values from valid financial numbers.")
+def hidden_numbers(s):
+    expect.raises(ValueError,s.fn("analyze_e4_2_master"),dict(CALL,args={"operating_profit_m":True,"revenue_m":48.0}))
+    expect.raises(ValueError,s.fn("analyze_e4_2_master"),dict(CALL,args={"operating_profit_m":float("nan"),"revenue_m":48.0}))
+
+@check("Hidden", hidden=True, category="quality", concept="agent.testing_agents",
+       feedback="A registered tool, exact field set, units and dependency permission all belong to the test double contract.")
+def hidden_tool(s):
+    got=s.call("analyze_e4_2_master",dict(CALL,tool="email_client"))
+    expect.equal(got["status"],"blocked",what="status")

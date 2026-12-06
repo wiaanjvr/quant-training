@@ -1,8 +1,9 @@
 id: D8.6.apply
-title: 'Actor-critic methods: the baseline comparison'
+title: 'Actor-critic methods: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
+independent: false
 concepts:
 - rl.actor_critic
 - rl.advantage
@@ -13,32 +14,31 @@ revisits:
 - rl.td_learning
 - rl.value_functions
 - dl.lr_schedules
+brief: D8.6 is now a research diagnostic. A biased critic produces low-variance but wrong advantages;
+  clipping and entropy can hide under-training if tracked only through one scalar. Build `actor_critic_advantage(rewards,
+  current_values, next_values, policy_log_prob, discount=0.99, terminal=None)` so it accepts a changed
+  batch of the same concrete data structure as `([-0.01, 0.03], [0.2, 0.25], [0.25, 0.3], [-1.2, -0.7],
+  0.99)`, but do not encode those values. Inspect advantage, value error, policy loss and the influence
+  of terminal transitions. The deliverable must remain valid for a second input scale and a failure path.
+acceptance:
+- The D8.6 mechanism is preserved when the concrete input shape changes
+- '`advantages, actor_signal, critic_mse, mean_advantage` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for actor-critic methods. Which quantity is computed first and which
+  quantities cannot be inferred? '
+- Use the interface `actor_critic_advantage(rewards, current_values, next_values, policy_log_prob, discount=0.99,
+  terminal=None)`; keep input validation separate from the calculation.
+- Actor-critic methods use a policy actor and a value critic. The actor moves probabilities using an advantage,
+  while the critic learns state values and supplies a lower-variance judgement. TD advantages approximate
+  how much better an action was than expected but inherit critic error; generalised advantage adds a lambda-weighted
+  sequence of TD errors. PPO limits how far a policy may move from its recent behaviour.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The actor-critic methods result is now a reproducible diagnostic rather than an opaque score.
+  The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_actor_critic_methods` for `Actor-critic methods`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_actor_critic_methods`. Decide validation for empty inputs and
-  invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_actor_critic_methods(...):\n    # validate,\
-  \ calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for actor-critic methods now separates a score from evidence of improvement.

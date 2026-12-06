@@ -1,22 +1,28 @@
-import math
+import numpy as np
 
 
-def evaluate_pca_and_dimensionality_reduction(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def _matrix(values, minimum_rows=1):
+    rows = np.asarray(values, dtype=float)
+    if rows.ndim != 2 or rows.shape[0] < minimum_rows or rows.shape[1] < 1:
+        raise ValueError("expected a non-empty two-dimensional matrix")
+    if not np.isfinite(rows).all():
+        raise ValueError("all observations must be finite")
+    return rows
+
+def fold_pca(train, test, components):
+    a = _matrix(train, minimum_rows=2)
+    b = _matrix(test)
+    if a.shape[1] != b.shape[1]:
+        raise ValueError("train and test widths differ")
+    if not isinstance(components, int) or not 1 <= components <= min(a.shape):
+        raise ValueError("components must fit the training matrix")
+    mean = a.mean(axis=0)
+    _, s, vt = np.linalg.svd(a - mean, full_matrices=False)
+    loadings = vt[:components]
+    test_scores = (b - mean) @ loadings.T
+    reconstruction = test_scores @ loadings + mean
+    mse = float(np.mean((b - reconstruction) ** 2))
+    ratio = float((s[:components] ** 2).sum() / (s ** 2).sum()) if np.any(s) else 0.0
+    return {"test_scores": test_scores.round(12).tolist(),
+            "test_reconstruction_mse": mse, "train_explained_ratio": ratio,
+            "train_mean": mean.tolist()}

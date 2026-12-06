@@ -1,1 +1,1 @@
-# Implement apply_e1_7 here.
+# Implement Context windows: the firm workflow from the task brief.

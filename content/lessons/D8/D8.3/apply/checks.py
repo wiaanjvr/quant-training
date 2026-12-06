@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required target evidence", concept='rl.td_learning')
+def result_shape(s):
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    for key in ('target', 'td_error', 'updated', 'bootstrap'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="rl.td_learning")
-def beats(s):
-    got = s.call("evaluate_q_learning", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central td_error calculation is correct for case 1", category="numerical", concept='rl.td_learning')
+def numerical_case_1(s):
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    expect.close(got['td_error'], 0.54, tol=1e-8, what='td_error')
 
+@check("The central updated calculation is correct for case 2", category="numerical", concept='rl.td_learning')
+def numerical_case_2(s):
+    got=s.call('q_update', 2, -1, [], 0.5, 0.9, True)
+    expect.close(got['updated'], 0.5, tol=1e-8, what='updated')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="rl.td_learning")
-def not_better(s):
-    got = s.call("evaluate_q_learning", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports bootstrap consistently", category="quality", concept='rl.td_learning')
+def diagnostic_consistency(s):
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    expect.close(got['bootstrap'], 1.14, tol=1e-8, what='bootstrap')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.td_learning')
+def documented(s):
+    expect.true(s.has_docstring('q_update'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="rl.td_learning")
-def invalid(s):
-    fn = s.fn("evaluate_q_learning")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="rl.td_learning",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_q_learning", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.td_learning')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('q_update'), *(1, 0, [], 0.2))

@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Bagging: the baseline comparison from the task brief.

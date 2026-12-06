@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Exponential smoothing: the model card from the task brief.

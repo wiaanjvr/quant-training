@@ -1,12 +1,9 @@
-import math
-
-
-def analyze_e3_5(values):
-    if not isinstance(values,(list,tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean),"reviewed":True}
+def filtered_search(records, entitlements, k):
+    if not isinstance(records,list) or not records or not isinstance(entitlements,list) or not isinstance(k,int) or isinstance(k,bool) or k<=0:
+        raise ValueError("records, entitlements and positive k required")
+    allowed=set(entitlements); eligible=[]
+    for row in records:
+        if not isinstance(row,dict) or not all(key in row for key in ("id","access","score","version")): raise ValueError("index metadata incomplete")
+        if row["access"] in allowed: eligible.append(row.copy())
+    eligible.sort(key=lambda row:(-float(row["score"]),row["id"]))
+    return eligible[:k]

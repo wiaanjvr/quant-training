@@ -1,18 +1,13 @@
 import math
 
-
-def analyze_recurrent_networks_lstms_and_grus(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def rnn_sequence(values, recurrent_weight, input_weight, bias):
+    """Rnn sequence with explicit validation."""
+    if not values: raise ValueError("sequence must not be empty")
+    if not all(math.isfinite(float(v)) for v in values+([] if isinstance(values,list) else [])):
+        raise ValueError("sequence must be finite")
+    if not all(math.isfinite(float(v)) for v in (recurrent_weight,input_weight,bias)):
+        raise ValueError("state parameters must be finite")
+    h=0.0; states=[]
+    for x in values:
+        h=math.tanh(float(recurrent_weight)*h+float(input_weight)*float(x)+float(bias)); states.append(h)
+    return {"states":states,"final":h,"maximum":max(states),"steps":len(states)}

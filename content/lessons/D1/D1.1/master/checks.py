@@ -1,30 +1,50 @@
+import math
 from qcheck import check, expect
 
+def nested_close(actual, expected, path="result"):
+    if isinstance(expected, dict):
+        expect.is_type(actual, dict, what=path)
+        expect.equal(set(actual), set(expected), what=f"{path} keys")
+        for key in expected:
+            nested_close(actual[key], expected[key], f"{path}.{key}")
+    elif isinstance(expected, (list, tuple)):
+        expect.true(isinstance(actual, (list, tuple)) and len(actual) == len(expected), f"{path} length does not match")
+        for index, (got, wanted) in enumerate(zip(actual, expected)):
+            nested_close(got, wanted, f"{path}[{index}]")
+    elif isinstance(expected, float):
+        expect.true(isinstance(actual, (int, float)) and math.isclose(actual, expected, rel_tol=1e-8, abs_tol=1e-8), f"{path}: {actual!r} != {expected!r}")
+    else:
+        expect.equal(actual, expected, what=path)
 
-@check("The model card contains the required evidence", concept="ml.learning_paradigms")
-def card_shape(s):
-    got = s.call("model_card_the_learning_problem", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("Visible master case 1", category="correctness", concept='ml.learning_paradigms')
+def visible_1(s):
+    nested_close(s.call('frame_model_charter', *([{'id': 'cut', 'label_coverage': 'all', 'sequential_rewards': False, 'target_horizon_days': 365, 'target_event': 'cash dividend falls 25%', 'baseline': 'payout cover', 'decision': 'analyst review', 'forbidden_action': 'sell automatically'}], 'UK listed holdings', '2026-12-01')), {'population': 'UK listed holdings', 'decision_date': '2026-12-01', 'requests': [{'id': 'cut', 'paradigm': 'supervised', 'target_definition': 'cash dividend falls 25% within 365 days', 'baseline': 'payout cover', 'permitted_use': 'analyst review', 'forbidden_action': 'sell automatically', 'ready': True}]})
 
+@check("Visible master case 2", category="correctness", concept='ml.learning_paradigms')
+def visible_2(s):
+    nested_close(s.call('frame_model_charter', *([{'id': 'clusters', 'label_coverage': 'none', 'sequential_rewards': False, 'target_horizon_days': None, 'target_event': '', 'baseline': 'sector groups', 'decision': 'organise research', 'forbidden_action': 'assign quality'}], 'EU companies', '2026-11-30')), {'population': 'EU companies', 'decision_date': '2026-11-30', 'requests': [{'id': 'clusters', 'paradigm': 'unsupervised', 'target_definition': '', 'baseline': 'sector groups', 'permitted_use': 'organise research', 'forbidden_action': 'assign quality', 'ready': True}]})
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="ml.learning_paradigms")
-def tie(s):
-    got = s.call("model_card_the_learning_problem", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("Invalid domain input is rejected", category="edge", concept='ml.learning_paradigms')
+def invalid_input(s):
+    expect.raises(ValueError, s.fn('frame_model_charter'), *([], 'holdings', '2026-01-01'))
 
+@check("The calculation is repeatable", category="quality", concept='ml.learning_paradigms')
+def repeatable(s):
+    first = s.call('frame_model_charter', *([{'id': 'cut', 'label_coverage': 'all', 'sequential_rewards': False, 'target_horizon_days': 365, 'target_event': 'cash dividend falls 25%', 'baseline': 'payout cover', 'decision': 'analyst review', 'forbidden_action': 'sell automatically'}], 'UK listed holdings', '2026-12-01'))
+    expect.equal(first, s.call('frame_model_charter', *([{'id': 'cut', 'label_coverage': 'all', 'sequential_rewards': False, 'target_horizon_days': 365, 'target_event': 'cash dividend falls 25%', 'baseline': 'payout cover', 'decision': 'analyst review', 'forbidden_action': 'sell automatically'}], 'UK listed holdings', '2026-12-01')), what="repeat result")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="ml.learning_paradigms")
-def invalid(s):
-    fn = s.fn("model_card_the_learning_problem")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("The public function is documented", category="quality", concept='ml.learning_paradigms')
+def documented(s):
+    expect.true(s.has_docstring('frame_model_charter'), "Document the public task contract.")
 
+@check("Caller-owned records are not mutated", category="quality", concept='ml.learning_paradigms')
+def unchanged(s):
+    s.expect_no_mutation('frame_model_charter', *([{'id': 'cut', 'label_coverage': 'all', 'sequential_rewards': False, 'target_horizon_days': 365, 'target_event': 'cash dividend falls 25%', 'baseline': 'payout cover', 'decision': 'analyst review', 'forbidden_action': 'sell automatically'}], 'UK listed holdings', '2026-12-01'))
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.learning_paradigms",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_the_learning_problem", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category='edge', concept='ml.baselines', feedback="A hidden case changes the domain inputs while preserving the named concept and information boundary. Apply the general calculation or decision rule rather than memorising a visible row.")
+def hidden_1(s):
+    nested_close(s.call('frame_model_charter', *([{'id': 'bad-target', 'label_coverage': 'all', 'sequential_rewards': False, 'target_horizon_days': None, 'target_event': '', 'baseline': 'prior', 'decision': 'flag review', 'forbidden_action': 'trade'}], 'holdings', '2026-01-01')), {'population': 'holdings', 'decision_date': '2026-01-01', 'requests': [{'id': 'bad-target', 'paradigm': 'supervised', 'target_definition': '', 'baseline': 'prior', 'permitted_use': 'flag review', 'forbidden_action': 'trade', 'ready': False}]})
+
+@check("Hidden check", hidden=True, category='numerical', concept='ml.baselines', feedback="A hidden case changes the domain inputs while preserving the named concept and information boundary. Apply the general calculation or decision rule rather than memorising a visible row.")
+def hidden_2(s):
+    nested_close(s.call('frame_model_charter', *([{'id': 'routing', 'label_coverage': 'none', 'sequential_rewards': True, 'target_horizon_days': None, 'target_event': '', 'baseline': 'fixed queue', 'decision': '', 'forbidden_action': 'release payment'}], 'messages', '2026-01-01')), {'population': 'messages', 'decision_date': '2026-01-01', 'requests': [{'id': 'routing', 'paradigm': 'reinforcement', 'target_definition': '', 'baseline': 'fixed queue', 'permitted_use': '', 'forbidden_action': 'release payment', 'ready': False}]})

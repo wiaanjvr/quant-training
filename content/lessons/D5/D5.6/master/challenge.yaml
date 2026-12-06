@@ -1,7 +1,7 @@
 id: D5.6.master
 title: 'GARCH: forecasting volatility: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -14,56 +14,66 @@ revisits:
 - prob.fat_tails
 - prob.standard_deviation
 - calc.constrained_solvers
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `model_card_garch_forecasting_volatility` for `GARCH: forecasting volatility`. It receives
-  candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`,
-  `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in
-  `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical score is
-  not proof of future performance.'
+brief: 'A volatility model changes the scale of an error rather than guaranteeing the direction of return. GARCH
+  recursion links today''s variance to yesterday''s squared shock and variance, so calibration, stationarity and
+  tail assumptions govern the interval and the risk limit.\n\nDesign the full audit: compare candidate settings,
+  compare the baseline, report the forecast boundary and do not infer future profitability from history.\n\nImplement
+  `audit_garch(returns, realised_variance, parameter_grid, initial_variance)`. For zero-mean residual $r_t$, GARCH(1,1)
+  uses $$\sigma_t^2=\omega+\alpha r_{t-1}^2+\beta\sigma_{t-1}^2.$$ Long-run variance is $\omega/(1-\alpha-\beta)$
+  when $\alpha+\beta<1$. A GARCH likelihood combines the variance recursion with a distribution for the standardised
+  residual. Inputs are one-dimensional finite series unless the signature names matrices. Reject invalid shape,
+  empty history, non-finite values and invalid temporal parameters with `ValueError`. Do not mutate inputs. Use
+  stable origin order and return the public fields exercised by the checks.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_garch` performs the named GARCH: forecasting volatility mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_garch_forecasting_volatility`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_garch_forecasting_volatility(...):\n\
-  \    # validate, calculate, return\n```"
+- What observation is available at the forecast origin, and what observation is only available later?
+- 'Use the GARCH: forecasting volatility formula or state update from the lesson, not a generic mean.'
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ts.arch_effects
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: How should a GARCH variance forecast be assessed?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Compare one-step-ahead rolling forecasts with realised variance using a proper scale-sensitive loss and a
+    simple historical-volatility baseline.
+  - Maximise only the full-sample in-sample likelihood.
+  - Treat the return forecast as zero.
+  answer: 0
+  explain: Compare one-step-ahead rolling forecasts with realised variance using a proper scale-sensitive loss
+    and a simple historical-volatility baseline. A one-step volatility forecast is not a tail-loss forecast or
+    an option price by itself. Fat tails, jumps and liquidity gaps can make normal coverage poor. Keep realised-volatility
+    evaluation and a no-model baseline in the risk report.
+- id: u2
   type: mcq
-  concept: ts.garch
-  prompt: Which result requires a baseline comparison?
+  concept: ts.vol_forecast_evaluation
+  prompt: What does alpha plus beta close to one imply in GARCH(1,1)?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: 'The model card for garch: forecasting volatility now makes the evidence and the limits part
-  of the same deliverable.'
+  - Variance shocks decay slowly and parameter or regime uncertainty is likely to matter.
+  - Return direction is persistent.
+  - Long-run variance is negative.
+  answer: 0
+  explain: Variance shocks decay slowly and parameter or regime uncertainty is likely to matter. Check ARCH effects,
+    parameter positivity and persistence, standardised-residual ACF, variance-forecast loss and tail distribution.
+    Compare with an expanding historical-variance or realised-volatility baseline. A tiny normal negative log-likelihood
+    can collapse under a fat-tailed shock.
+- id: u3
+  type: mcq
+  concept: ts.arch_effects
+  prompt: Why should a GARCH result be evaluated on realised variance rather than the sign of returns?
+  options:
+  - GARCH forecasts conditional scale, so a correct variance path can coexist with unpredictable return direction
+  - Realised variance is always known at the forecast origin
+  - A volatility model is valid only when every return has the same sign
+  answer: 0
+  explain: The GARCH recursion models the conditional variance of a residual, not its positive or
+    negative direction. Evaluation therefore uses later realised variance and a scale-sensitive loss
+    such as QLIKE, compared with a historical-volatility baseline.
+debrief: 'The model card for garch: forecasting volatility now makes the evidence and the limits part of the same
+  deliverable.'

@@ -1,1 +1,1 @@
-# Implement analyze_arima_and_sarima here.
+# Implement ARIMA and SARIMA: the calculation from the task brief.

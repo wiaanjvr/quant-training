@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required true positive evidence", concept='ml.default_models')
+def result_shape(s):
+    got=s.call('credit_threshold', [0.1, 0.4, 0.7, 0.9], [0, 0, 1, 1], 2, 10, 0.5)
+    for key in ('true_positive', 'false_positive', 'false_negative', 'true_negative', 'cost', 'precision'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.default_models")
-def beats(s):
-    got = s.call("evaluate_credit_risk", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central false_positive calculation is correct for case 1", category="numerical", concept='ml.default_models')
+def numerical_case_1(s):
+    got=s.call('credit_threshold', [0.1, 0.4, 0.7, 0.9], [0, 0, 1, 1], 2, 10, 0.5)
+    expect.close(got['false_positive'], 0, tol=1e-8, what='false_positive')
 
+@check("The central false_negative calculation is correct for case 2", category="numerical", concept='ml.default_models')
+def numerical_case_2(s):
+    got=s.call('credit_threshold', [0.2, 0.8], [1, 0], 1, 4, 0.5)
+    expect.close(got['false_negative'], 1, tol=1e-8, what='false_negative')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.default_models")
-def not_better(s):
-    got = s.call("evaluate_credit_risk", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports precision consistently", category="quality", concept='ml.default_models')
+def diagnostic_consistency(s):
+    got=s.call('credit_threshold', [0.1, 0.4, 0.7, 0.9], [0, 0, 1, 1], 2, 10, 0.5)
+    expect.close(got['precision'], 1.0, tol=1e-8, what='precision')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.default_models')
+def documented(s):
+    expect.true(s.has_docstring('credit_threshold'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.default_models")
-def invalid(s):
-    fn = s.fn("evaluate_credit_risk")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.default_models",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_credit_risk", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.default_models')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('credit_threshold'), *([], []))

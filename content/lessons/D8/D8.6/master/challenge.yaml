@@ -1,7 +1,7 @@
 id: D8.6.master
-title: 'Actor-critic methods: the model card'
+title: 'Actor-critic methods: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -14,56 +14,68 @@ revisits:
 - rl.td_learning
 - rl.value_functions
 - dl.lr_schedules
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_actor_critic_methods` for `Actor-critic methods`. It receives candidate and
-  baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
+brief: You are reviewing an unseen actor-critic methods case. Implement `actor_critic_advantage(rewards,
+  current_values, next_values, policy_log_prob, discount=0.99, terminal=None)` for the contract exercised
+  by the visible example `([-0.01, 0.03], [0.2, 0.25], [0.25, 0.3], [-1.2, -0.7], 0.99)`, then apply it
+  to independently chosen boundary and alternate values. The hidden assessments change the data, not the
+  interface. Inspect advantage, value error, policy loss and the influence of terminal transitions. They
+  do not copy the visible output. Return `advantages, actor_signal, critic_mse, mean_advantage` and write
+  code that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D8.6 mechanism is correct on an unseen ordinary case
+- The contract `advantages, actor_signal, critic_mse, mean_advantage` is correct on an unseen alternate-scale
+  case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_actor_critic_methods`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_actor_critic_methods(...):\n    #\
-  \ validate, calculate, return\n```"
+- 'Start from the governing equation for actor-critic methods. Which quantity is computed first and which
+  quantities cannot be inferred? '
+- Use the interface `actor_critic_advantage(rewards, current_values, next_values, policy_log_prob, discount=0.99,
+  terminal=None)`; keep input validation separate from the calculation.
+- Actor-critic methods use a policy actor and a value critic. The actor moves probabilities using an advantage,
+  while the critic learns state values and supplies a lower-variance judgement. TD advantages approximate
+  how much better an action was than expected but inherit critic error; generalised advantage adds a lambda-weighted
+  sequence of TD errors. PPO limits how far a policy may move from its recent behaviour.
+debrief: The actor-critic methods result is now a reproducible diagnostic rather than an opaque score.
+  The final interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rl.actor_critic
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: The reward is -0.01 and the next value exceeds the current value by 0.04 at gamma 0.99. Is the
+    advantage positive?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Yes, approximately 0.0296
+  - No, because the reward is negative
+  - Zero
+  - It cannot be computed without a policy
+  answer: 0
+  explain: The continuation improvement dominates the immediate negative reward in the TD advantage.
+- id: u2
   type: mcq
   concept: rl.advantage
-  prompt: Which result requires a baseline comparison?
+  prompt: Why can actor-critic still be biased?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for actor-critic methods now makes the evidence and the limits part of the same
-  deliverable.
+  - The critic can supply a systematically wrong value estimate with low variance
+  - A low-variance gradient proves realism
+  - PPO removes all critic error
+  - Entropy is a guarantee of coverage
+  answer: 0
+  explain: Variance reduction changes uncertainty, not the truth of the estimated continuation.
+- id: u3
+  type: mcq
+  concept: rl.actor_critic
+  prompt: Which statement keeps the conclusion about actor-critic methods inside the evidence?
+  options:
+  - A steadier learning curve does not establish a robust policy outside the simulator or the sampled
+    regimes.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: A steadier learning curve does not establish a robust policy outside the simulator or the sampled
+    regimes. A biased critic produces low-variance but wrong advantages; clipping and entropy can hide
+    under-training if tracked only through one scalar.
+datasets:
+- v1/ml/panel.csv

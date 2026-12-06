@@ -1,7 +1,7 @@
 id: E1.8.master
-title: 'Fine-tuning and quantisation: the independent assessment'
-type: ml
-brief_mode: specified
+title: 'Assessment: Fine-tuning and quantisation'
+type: architecture
+brief_mode: open
 npc: ingrid
 independent: true
 concepts:
@@ -15,38 +15,57 @@ revisits:
 - ds.memory_dtypes
 - ai.llm_pretraining
 - ai.training_loop
-brief: Implement `master_e1_8` as an independent model card. Receive candidate and baseline scores and a fixed seed. Return
-  candidate, baseline, difference, beats_baseline, seed and limitations. Historical evidence must not be presented as proof
-  of future performance.
+brief: 'Ingrid supplies `needs_current_evidence`, `needs_style_change`, base and quantised
+  quality in `[0,1]` and a quality threshold. Implement `choose_adaptation(needs_current_evidence,
+  needs_style_change, base_quality, quantised_quality, quality_threshold)`: choose
+  `retrieve` first when current evidence is missing, otherwise `fine_tune` for a stable
+  style or label behaviour change, otherwise `prompt`; ship quantisation only when
+  its measured quality meets the threshold. Return the decision and held-out safety
+  limitation.'
 acceptance:
-- The six required fields are present
-- A tie or lower candidate does not beat the baseline
-- Scores outside [0, 1] and invalid seeds raise ValueError
-- The limitations field rules out future-profit claims
+- Retrieval takes priority when changing or attributable evidence is the missing component
+- Fine-tuning is not used merely because a smaller response is desired
+- Quantised quality is tested against the threshold, not file size
+- A held-out pass is required before claiming the compressed model is usable
 hints:
-- State the result fields and invalid cases for Fine-tuning and quantisation.
-- Use a deterministic calculation and preserve the information boundary.
-- Before finishing, test `master_e1_8` on a tie and on a candidate above baseline.
-debrief: The firm now has a reproducible, bounded deliverable for fine-tuning and quantisation.
+- 'Design `choose_adaptation(needs_current_evidence, needs_style_change, base_quality,
+  quantised_quality, quality_threshold)` directly from: retrieval takes priority when
+  changing or attributable evidence is the missing component.'
+- 'Keep the distinction tested by this question explicit: A model needs current filings
+  rather than a new writing style. Which adaptation should be chosen first?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: When does a smaller quantised weight footprint justify release?'
+debrief: 'Fine-tuning and quantisation now has a concrete, replayable master contract:
+  retrieval takes priority when changing or attributable evidence is the missing component.
+  The result remains research support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ai.fine_tuning
-  prompt: What is the best interpretation of a working Fine-tuning and quantisation result?
+  prompt: A model needs current filings rather than a new writing style. Which adaptation
+    should be chosen first?
   options:
-  - It proves future investment performance
-  - It supports a specified role under stated limits
-  - It removes the need for human review
-  answer: 1
-  explain: The result can support a specified role, but it does not prove future performance or remove the need for review.
-- id: understand2
-  type: mcq
-  concept: ai.adapt_or_retrieve
-  prompt: Which field or note is essential in a firm-facing AI deliverable?
-  options:
-  - A limitation or governance statement
-  - A claim that the model is certain
-  - A guarantee of future returns
+  - Retrieval, because fresh attributable evidence belongs outside fixed weights
+  - Fine-tune on old client files
+  - Quantise to 4 bits
+  - Increase temperature
   answer: 0
-  explain: A limitation or governance statement keeps the evidence connected to the authority and decisions the system may
-    support.
+  explain: 'The correct distinction is: Retrieval, because fresh attributable evidence
+    belongs outside fixed weights This follows from the token, embedding, attention,
+    sampling, context or adaptation mechanism tested by this interface, not from generic
+    model fluency.'
+- id: u2
+  type: mcq
+  concept: ai.fine_tuning
+  prompt: When does a smaller quantised weight footprint justify release?
+  options:
+  - Whenever memory falls
+  - Only after task quality, calibration, safety and operating measurements meet the
+    stated thresholds
+  - When the base model is larger
+  - When one fluent answer passes
+  answer: 1
+  explain: 'The correct distinction is: Only after task quality, calibration, safety
+    and operating measurements meet the stated thresholds This follows from the token,
+    embedding, attention, sampling, context or adaptation mechanism tested by this
+    interface, not from generic model fluency.'

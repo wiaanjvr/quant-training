@@ -1,74 +1,37 @@
 # Agents, environments and the decision loop
 
-## Why this topic exists
+## The decision behind the method
 
-Naledi rebalances by rule of thumb; Mira proposes treating rebalancing as a sequence of decisions and asks what the state, the actions and the reward would have to be.
+Naledi rebalances by rule of thumb; Mira proposes treating rebalancing as a sequence of decisions and asks what the state, the actions and the reward would have to be. The firm must establish exactly how state, action, next state and costed reward must be available at the same decision boundary; that is the test which turns Markov decision design into a reproducible calculation. A missing or misscaled quantity in Markov decision design can invalidate omitted holdings, terminal handling and a reward that rewards gross churn, changing the sign, boundary or usable meaning of the result.
 
-In Reinforcement Learning, the firm treats **Markov decision processes** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+A Markov decision process names states, actions, transition probabilities, rewards and a discount factor. The Markov property says the current state is sufficient for the future distribution only if it contains every relevant quantity, including position, costs and constraints. The agent observes, acts, receives a reward and enters a next state; the designer, not the agent, owns that interface.
 
-The first working version is deliberately simple. Estimate **The agent-environment interface** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+G_t=\sum_{k=0}^{\infty}\gamma^kR_{t+k+1},\qquad 0\le\gamma<1
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, state, action, next state and costed reward must be available at the same decision boundary. The first checks therefore target omitted holdings, terminal handling and a reward that rewards gross churn; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **Reward design and unintended incentives** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A reward of 1 now, 2 next period and -1 after that with gamma 0.9 has return 1 + 1.8 - 0.81 = 1.99. A return metric that ignores trading costs makes the agent prefer churn because every gross opportunity looks free. A hand check gives a precise invariant: rewards 1, 2 and minus 1 with discount 0.9 yield 1 + 1.8 - 0.81, or 1.99. The expected intermediate comes from the invariant “rewards 1, 2 and minus 1 with discount 0.9 yield 1 + 1.8 - 0.81, or 1.99”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the Markov decision design mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for Markov decision design: state, action, next state and costed reward must be available at the same decision boundary. Apply changes the concrete values for Markov decision design; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering Markov decision design and withholds a second ordinary case plus a failure such as omitted holdings, terminal handling and a reward that rewards gross churn.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: rewards 1, 2 and minus 1 with discount 0.9 yield 1 + 1.8 - 0.81, or 1.99. A reviewer can reconstruct the Markov decision design intermediate from the case where rewards 1, 2 and minus 1 with discount 0.9 yield 1 + 1.8 - 0.81, or 1.99, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because omitted holdings, terminal handling and a reward that rewards gross churn must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Walk one transition by hand, verify terminal handling and action feasibility, and list which real state variables are missing. Compare the reward to the client objective and test a deliberately harmful reward-shaping incentive. The decisive diagnostic is omitted holdings, terminal handling and a reward that rewards gross churn. For Markov decision design, place omitted holdings, terminal handling and a reward that rewards gross churn beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+An environment is a model and a single history cannot be an infinite source of independent episodes. A policy that exploits simulator friction, fills only friendly paths or requires future state is not a portfolio manager in disguise.
 
-**Agents, environments and the decision loop** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For Markov decision design, the main honest limit is this: the MDP is only Markov for the state variables the designer included. For Markov decision design, a correct value cannot resolve the substantive limit that the MDP is only Markov for the state variables the designer included; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of omitted holdings, terminal handling and a reward that rewards gross churn, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which Markov decision design values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing Markov decision design mechanism; it is not a substitute for production or economic validation. Before accepting Markov decision design, trace a normal case, the boundary implied by omitted holdings, terminal handling and a reward that rewards gross churn, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

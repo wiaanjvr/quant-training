@@ -1,73 +1,65 @@
 # AWS Strands and choosing a framework
 
-Vale & Harrow needs this capability because yusuf, advising ahead of the cloud move, favours AWS Strands for its fit with the firm's future platform; Mira favours PydanticAI for its typing and testability. Eleanor wants the same agent built both ways and the differences stated.
+Vale & Harrow is building **PydanticAI and Strands portability** because both adapters finish, but one cites a different source id must not disappear behind fluent output. For PydanticAI and Strands portability, the practical question is not whether a model can describe the work. For PydanticAI and Strands portability, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-## A firm-level problem
+## The mechanism in executable form
 
-The team cannot treat aws strands and choosing a framework as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
-
-## Core ideas
-
-### AWS Strands Agents: model-driven loops and built-in AWS tooling
-
-AWS Strands Agents: model-driven loops and built-in AWS tooling gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+Framework choice is a comparison at the domain boundary. The same company request, sources and tools must reach both adapters.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+def compare_core(pydantic_result, strands_result):
+    normalise = lambda claims: sorted(
+        (claim["claim"], claim["source_id"]) for claim in claims
+    )
+    return (pydantic_result["status"] == strands_result["status"]
+            and normalise(pydantic_result["claims"])
+                == normalise(strands_result["claims"]))
 ```
 
-This sketch is not a complete implementation of aws strands agents: model-driven loops and built-in aws tooling, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+PydanticAI's dependency injection and typed output make the fixture easy to fake. AWS Strands can fit the future AWS tool environment. Neither framework is allowed to redefine citation, unit, permission or investment boundaries. Adapter-specific trace fields are ignored only after the stable domain result has been compared.
 
-### PydanticAI versus Strands versus no framework: when to use each
+The Master comparison requires matching status, sources, sourced claims and zero invalid tools. It then exposes cost and latency differences and picks a framework by a declared weighted score. A tie remains deterministic. The result justifies a framework for the tested adapter, not a universal claim about future providers.
 
-PydanticAI versus Strands versus no framework: when to use each gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+## How the firm applies this mechanism
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+Pydanticai and strands portability treats an agent as a controlled sequence of model proposals and deterministic actions. The decision space for PydanticAI and Strands portability is intentionally smaller than ordinary conversation. A planner working on PydanticAI and Strands portability may change the wording, but it cannot create a new tool, state transition or authority boundary. In PydanticAI and Strands portability, trace every model proposal to a validated result, and trace every tool result to the next agent state. The decisive rule is to compare the same typed domain result, invalid actions and operating cost. For PydanticAI and Strands portability, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-This sketch is not a complete implementation of pydanticai versus strands versus no framework: when to use each, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## A failure to inject, not ignore
 
-### Keeping agent logic portable across frameworks
+Consider this case in a test fixture: **Both adapters finish, but one cites a different source id**. The expected outcome is **Treat the adapters as non-portable**. For PydanticAI and Strands portability, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this PydanticAI and Strands portability case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact PydanticAI and Strands portability test value `2` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-Keeping agent logic portable across frameworks gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+In PydanticAI and Strands portability, trajectory evidence preserves action order, tool permissions, stop state and any evidence that was not retrieved. For PydanticAI and Strands portability, a correct final paragraph reached through the wrong route is not a pass. In PydanticAI and Strands portability, a safe abstention can be better evidence than a polished unsupported finish because the analyst can see the missing work.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+## The Master decision in this lesson
 
-This sketch is not a complete implementation of keeping agent logic portable across frameworks, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Yusuf wants proof that the research core is portable between PydanticAI and AWS Strands. Implement
+`analyze_e4_5_master(comparison)`. It contains the same `pydantic` and `strands` adapter outputs. Each output contains
+`sources`, `claims`, `invalid_tools`, `latency_ms`, `cost_usd` and `status`. Sort sources and claims for comparison;
+normalise each claim to a tuple of `(claim, source_id)`. The two adapters are portable only if their status, source ids,
+claims and invalid-tool count agree and each status is `complete`. Otherwise return `blocked`. Choose `pydantic` or
+`strands` when portable using the lower total cost plus a 0.0001 currency-unit penalty per millisecond, with Pydantic
+winning a tie. Return `portable`, `selected`, `evidence`, `cost_tradeoff` and `latency_tradeoff`.
 
-## How the pieces fit
+In the PydanticAI and Strands portability task, first validate the typed input. Then apply the PydanticAI and Strands portability mechanism, rather than a universal
+average or quality score. For PydanticAI and Strands portability, return fields that expose the result, exception, provenance and decision boundary.
+The expected PydanticAI and Strands portability success and failure are both useful evidence for the named review.
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+## Review discipline and limits
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+The checks for PydanticAI and Strands portability include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For PydanticAI and Strands portability, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In PydanticAI and Strands portability, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-## Worked example
+## The professional boundary
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
-
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
-
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
-
-## Operational caveats
-
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+The most consequential limit in PydanticAI and Strands portability is that the mechanism sees only the supplied records and policy version.
+A firm reviewing PydanticAI and Strands portability must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical PydanticAI and Strands portability pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves PydanticAI and Strands portability evidence that another engineer or analyst can replay.

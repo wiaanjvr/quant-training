@@ -1,74 +1,66 @@
 # Polynomial regression and model complexity
 
-## Why this topic exists
+## Add flexibility explicitly
 
-The link between company size and profitability is clearly curved; a tenth-degree polynomial fits the history perfectly and predicts negative margins for the largest company in the universe.
+Company size and profitability can be curved. A linear slope may miss a peak, so a polynomial basis expands one scaled predictor into powers:
 
-In Regression, the firm treats **Polynomial and spline basis expansions** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+\phi_d(x)=\left[1,x,x^2,\ldots,x^d\right].
+$$
 
-## The central method
+Regression on that basis is still linear in the fitted coefficients. The model becomes flexible because the inputs are nonlinear functions of $x$. For a symmetric sample, centring the predictor before building powers preserves a clear support and reduces correlation among terms. For unequal ranges, scale it by a training-only range or standard deviation.
 
-The first working version is deliberately simple. Estimate **Choosing complexity by validation** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Degree is a model-complexity decision. A degree-zero model predicts a constant, degree one a line, degree two a quadratic and so on. Training loss cannot be the selector: with distinct points and enough terms, a polynomial can interpolate every observed target.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+## A visible basis
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+For standardised $x=-1,0,1$ and degree two, the design rows are
 
-## Evaluation and failure modes
+$$
+\begin{bmatrix}
+1&-1&1\\
+1&0&0\\
+1&1&1
+\end{bmatrix}.
+$$
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Fitting $y=1+x^2$ returns coefficients $[1,0,1]$. The coefficient on $x^2$ has a model-specific meaning after standardising: it does not equal a direct company-size unit.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A degree-ten fit to a few dozen companies will usually have much smaller training error than degree two. At the ends of the support, small input movements can create large oscillations. Outside the observed range the curve is unvalidated and can predict a negative margin or an implausible positive level.
 
-## Interpreting the result
+## Validation chooses complexity
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Predefine candidate degrees, fit them through identical time-aware folds and compare mean validation loss and fold dispersion. The choice
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+$$
+d^\star=\arg\min_{d\in\{0,1,\ldots\}}
+\operatorname{CVLoss}_d
+$$
 
-## Practical checklist
+is valid only if the degrees and the final test boundary were fixed without using the test outcomes. A one-standard-error or simplicity tie-breaker can choose the lower degree when gains are uncertain. The preference is a policy, not a theorem.
 
-Before the first submission in this lesson:
+Splines are a related basis: they use local low-degree polynomials joined at knots. They can fit a bend without making the tail a tenth-degree global curve. Knots, degree and penalty are still hyperparameters that belong inside validation.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+## An operating-margin example
 
-**Polynomial regression and model complexity** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+Small and very large firms may have lower margins, with a peak at intermediate scale. A quadratic captures the broad shape. If the data contain only firms on the increasing side of the curve, a fitted quadratic turn can move arbitrarily outside the range. The model has not demonstrated the decline; the basis has only created the possibility.
+
+Check predictions at the minimum and maximum training $x$, at a representative grid and just outside the support. A curve that changes signs or produces impossible margins there should not be accepted merely because the inner CV mean is slightly lower. Use domain constraints, a monotone alternative or report the permitted prediction range.
+
+## Failure modes and support
+
+High-degree features are highly correlated. Scaling and stable solvers help numerically, but they cannot create independent information. A condition number can warn about instability; coefficient signs can swing when one company moves.
+
+The training and validation relationship may also differ through regime. A degree-three model chosen in a low-rate era can look like a smooth law but encode a historic cross-section. More recent folds deserve explicit inspection.
+
+## A practical selection object
+
+For each degree record coefficient count, train loss, validation mean and validation dispersion. Select the simplest adequate degree, refit it only on the intended training side and score the untouched period. Return a `support` object containing the minimum and maximum $x$ seen in training. If a later input is outside that interval, flag an extrapolation rather than pretending the prediction is equally tested.
+
+Complexity has an operational cost. More terms make interpretation and monitoring harder. A gain must be repeatable and large enough to support that cost in a model that is used for research prioritisation, not for an autonomous return claim.
+
+## Honest conclusion
+
+A well-chosen curved model can be useful when the business relationship is expected to bend and the validation supports the added form. It does not establish that the company-size effect is structural or permanent. It can still be confounded by sector and accounting. The final note should show the curve, support, baseline, chosen degree, time evidence and the most implausible edge prediction.
+
+Do not turn a mathematically valid interpolation into a future investment promise. The task is to choose a testable representation under uncertainty, with a warning whenever a new company lies outside what the model has learned.

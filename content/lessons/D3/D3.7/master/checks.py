@@ -1,30 +1,46 @@
+import math
 from qcheck import check, expect
 
+def nested_close(actual, expected, path="result"):
+    if isinstance(expected, dict):
+        expect.is_type(actual, dict, what=path)
+        expect.equal(set(actual), set(expected), what=f"{path} keys")
+        for key in expected:
+            nested_close(actual[key], expected[key], f"{path}.{key}")
+    elif isinstance(expected, (list, tuple)):
+        expect.true(isinstance(actual, (list, tuple)) and len(actual) == len(expected), f"{path} length does not match")
+        for index, (got, wanted) in enumerate(zip(actual, expected)):
+            nested_close(got, wanted, f"{path}[{index}]")
+    elif isinstance(expected, float):
+        expect.true(isinstance(actual, (int, float)) and math.isclose(actual, expected, rel_tol=1e-8, abs_tol=1e-8), f"{path}: {actual!r} != {expected!r}")
+    else:
+        expect.equal(actual, expected, what=path)
 
-@check("The model card contains the required evidence", concept="ml.svm_margin")
-def card_shape(s):
-    got = s.call("model_card_support_vector_machines", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("Visible master case 1", category="correctness", concept='ml.svm_margin')
+def visible_1(s):
+    nested_close(s.call('tune_svm_boundary', *([{'c': 0.5, 'gamma': 0.1, 'validation_scores': [0.7, 0.72], 'support_vector_count': 12, 'calibration_gap': 0.03}, {'c': 5.0, 'gamma': 2.0, 'validation_scores': [0.715, 0.72], 'support_vector_count': 30, 'calibration_gap': 0.02}], 0.7, 20, 0.05, 0.01)), {'path': [{'c': 0.5, 'gamma': 0.1, 'mean_score': 0.71, 'support_vector_count': 12, 'calibration_gap': 0.03, 'eligible': True}, {'c': 5.0, 'gamma': 2.0, 'mean_score': 0.7175, 'support_vector_count': 30, 'calibration_gap': 0.02, 'eligible': False}], 'selected': {'c': 0.5, 'gamma': 0.1, 'mean_score': 0.71, 'support_vector_count': 12, 'calibration_gap': 0.03, 'eligible': True}, 'decision': 'research_candidate'})
 
+@check("Invalid domain input is rejected", category="edge", concept='ml.svm_margin')
+def invalid_input(s):
+    expect.raises(ValueError, s.fn('tune_svm_boundary'), *([], 0.7, 10, 0.05, 0.01))
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="ml.svm_margin")
-def tie(s):
-    got = s.call("model_card_support_vector_machines", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The calculation is repeatable", category="quality", concept='ml.svm_margin')
+def repeatable(s):
+    first = s.call('tune_svm_boundary', *([{'c': 0.5, 'gamma': 0.1, 'validation_scores': [0.7, 0.72], 'support_vector_count': 12, 'calibration_gap': 0.03}, {'c': 5.0, 'gamma': 2.0, 'validation_scores': [0.715, 0.72], 'support_vector_count': 30, 'calibration_gap': 0.02}], 0.7, 20, 0.05, 0.01))
+    expect.equal(first, s.call('tune_svm_boundary', *([{'c': 0.5, 'gamma': 0.1, 'validation_scores': [0.7, 0.72], 'support_vector_count': 12, 'calibration_gap': 0.03}, {'c': 5.0, 'gamma': 2.0, 'validation_scores': [0.715, 0.72], 'support_vector_count': 30, 'calibration_gap': 0.02}], 0.7, 20, 0.05, 0.01)), what="repeat result")
 
+@check("The public function is documented", category="quality", concept='ml.svm_margin')
+def documented(s):
+    expect.true(s.has_docstring('tune_svm_boundary'), "Document the public task contract.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="ml.svm_margin")
-def invalid(s):
-    fn = s.fn("model_card_support_vector_machines")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Caller-owned records are not mutated", category="quality", concept='ml.svm_margin')
+def unchanged(s):
+    s.expect_no_mutation('tune_svm_boundary', *([{'c': 0.5, 'gamma': 0.1, 'validation_scores': [0.7, 0.72], 'support_vector_count': 12, 'calibration_gap': 0.03}, {'c': 5.0, 'gamma': 2.0, 'validation_scores': [0.715, 0.72], 'support_vector_count': 30, 'calibration_gap': 0.02}], 0.7, 20, 0.05, 0.01))
 
+@check("Hidden check", hidden=True, category='edge', concept='ml.svm_regularisation', feedback="A hidden case changes the domain inputs while preserving the named concept and information boundary. Apply the general calculation or decision rule rather than memorising a visible row.")
+def hidden_1(s):
+    nested_close(s.call('tune_svm_boundary', *([{'c': 10, 'gamma': 5, 'validation_scores': [0.8], 'support_vector_count': 5, 'calibration_gap': 0.2}], 0.7, 20, 0.05, 0.0)), {'path': [{'c': 10.0, 'gamma': 5.0, 'mean_score': 0.8, 'support_vector_count': 5, 'calibration_gap': 0.2, 'eligible': False}], 'selected': None, 'decision': 'baseline'})
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.svm_margin",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_support_vector_machines", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="numerical", concept='ml.svm_regularisation', feedback="A second hidden case checks that the method is valid beyond the first example and still respects the task contract.")
+def hidden_second(s):
+    nested_close(s.call('tune_svm_boundary', *([{'c': 10, 'gamma': 5, 'validation_scores': [0.8], 'support_vector_count': 5, 'calibration_gap': 0.2}], 0.7, 20, 0.05, 0.0)), {'path': [{'c': 10.0, 'gamma': 5.0, 'mean_score': 0.8, 'support_vector_count': 5, 'calibration_gap': 0.2, 'eligible': False}], 'selected': None, 'decision': 'baseline'})

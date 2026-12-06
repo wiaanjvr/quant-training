@@ -1,74 +1,37 @@
 # Factor discovery
 
-## Why this topic exists
+## The decision behind the method
 
-An automated search over 2,000 candidate signals returns 60 'significant' new factors; Eleanor asks how many the firm should expect to find in pure noise.
+An automated search over 2,000 candidate signals returns 60 'significant' new factors; Eleanor asks how many the firm should expect to find in pure noise. The firm must establish exactly how the family of 2,000 signals, not merely the final shortlist, sets the false-discovery denominator; that is the test which turns factor-search multiplicity into a reproducible calculation. A missing or misscaled quantity in factor-search multiplicity can invalidate trial count, Bonferroni versus BH decisions and later factor spanning, changing the sign, boundary or usable meaning of the result.
 
-In ML in Investment Management, the firm treats **Machine-learned factors and the factor zoo** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+Factor discovery searches functions of fundamentals and returns for a relationship. At a five per cent test rate, 2,000 independent pure-noise candidates yield about 100 nominal discoveries. A false-discovery procedure controls the expected share of rejected nulls that are false, while a family-wise adjustment controls the chance of any false rejection and is much stricter.
 
-The first working version is deliberately simple. Estimate **Discounting discoveries for the number of things tried** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+E[N_{false}]\approx mp,\qquad p_{(j)}^{BH}\le\frac jmp_{FDR}
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, the family of 2,000 signals, not merely the final shortlist, sets the false-discovery denominator. The first checks therefore target trial count, Bonferroni versus BH decisions and later factor spanning; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+With 2,000 candidates and 60 p-values below 0.05, the uncorrected set can be entirely dominated by expected noise. Bonferroni needs p below 0.05/2000, while a preregistered economic screen and time holdout provide different evidence. A hand check gives a precise invariant: at alpha 0.05, 2,000 independent noise signals yield an expected 100 nominal false positives. The expected intermediate comes from the invariant “at alpha 0.05, 2,000 independent noise signals yield an expected 100 nominal false positives”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the factor-search multiplicity mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for factor-search multiplicity: the family of 2,000 signals, not merely the final shortlist, sets the false-discovery denominator. Apply changes the concrete values for factor-search multiplicity; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering factor-search multiplicity and withholds a second ordinary case plus a failure such as trial count, Bonferroni versus BH decisions and later factor spanning.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: at alpha 0.05, 2,000 independent noise signals yield an expected 100 nominal false positives. A reviewer can reconstruct the factor-search multiplicity intermediate from the case where at alpha 0.05, 2,000 independent noise signals yield an expected 100 nominal false positives, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because trial count, Bonferroni versus BH decisions and later factor spanning must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Preserve the full search log, account for transformations, report correction method, span factors by standard factors and replicate on a later period. Weight discovery claims for the effective number of trials, not only the final script. The decisive diagnostic is trial count, Bonferroni versus BH decisions and later factor spanning. For factor-search multiplicity, place trial count, Bonferroni versus BH decisions and later factor spanning beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A corrected p-value cannot identify a stable factor if the backtest universe changed or if transaction costs remove the effect. Statistical discovery is not an investable licence, and multiple tests continue to accumulate over successive projects.
 
-**Factor discovery** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For factor-search multiplicity, the main honest limit is this: a corrected p-value does not establish capacity, transaction-cost survival or factor persistence. For factor-search multiplicity, a correct value cannot resolve the substantive limit that a corrected p-value does not establish capacity, transaction-cost survival or factor persistence; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of trial count, Bonferroni versus BH decisions and later factor spanning, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which factor-search multiplicity values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing factor-search multiplicity mechanism; it is not a substitute for production or economic validation. Before accepting factor-search multiplicity, trace a normal case, the boundary implied by trial count, Bonferroni versus BH decisions and later factor spanning, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

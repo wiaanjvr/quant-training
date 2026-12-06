@@ -1,74 +1,68 @@
-# Support Vector Machines
+# Support vector machines
 
-## Why this topic exists
+## Maximise a geometric margin
 
-For a small sector with sixty companies and many ratios, tree models have too little data to work with; a method designed for few, clean examples is worth testing.
+The sector has only sixty companies and many ratios. A support vector machine (SVM) is worth testing because it focuses on the examples near a separating boundary. For linearly separable, standardised data a hard-margin classifier selects $w,b$ to separate classes while maximising
 
-In Classification, the firm treats **Maximum-margin classifiers** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+\operatorname{margin}=\frac{2}{\lVert w\rVert_2}.
+$$
 
-## The central method
+Equivalently it minimises $\lVert w\rVert^2$ subject to the correct signed side of every training example. Only support vectors with active margin constraints determine the boundary. A large norm produces a narrower margin; a smaller norm gives more room.
 
-The first working version is deliberately simple. Estimate **The kernel trick** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Real financial classes overlap, so the soft-margin model adds slack variables and a parameter $C$:
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+\min_{w,b,\xi}
+\frac12\lVert w\rVert^2+C\sum_i\xi_i.
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Large $C$ penalises training mistakes and can shrink the margin to fit exceptions. Small $C$ tolerates more training errors for a wider margin. Neither is universally correct, and the setting belongs inside validation.
 
-## Evaluation and failure modes
+## The kernel computes transformed similarity
 
-The firm checks **Soft margins and the C parameter** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A kernel replaces a dot product in a transformed space. The radial basis function (RBF) kernel is
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+$$
+k_\gamma(x,z)=\exp(-\gamma\lVert x-z\rVert_2^2).
+$$
 
-## Interpreting the result
+Identical vectors have similarity one. For $x=[0,0]$, $z=[1,1]$ and $\gamma=0.5$, squared distance is two and the similarity is $e^{-1}\approx0.368$. Larger distance lowers similarity; larger $\gamma$ makes the influence local. A flexible RBF boundary can isolate a few companies.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Scaling remains essential. A raw market-capitalisation difference can dominate the squared distance and make ratio changes irrelevant. Use one training-only scaler pipeline with the SVM.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## A small support-vector prediction
 
-## Practical checklist
+In a kernel model the decision score can be written
 
-Before the first submission in this lesson:
+$$
+f(x)=b+\sum_{i\in SV}\alpha_i y_i k(x_i,x).
+$$
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+The sign is the class and the magnitude is a boundary score, not a calibrated probability. The visible alpha values and support vectors can be audited, but their count can grow with a wide kernel.
 
-**Support Vector Machines** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+Class probabilities require an extra calibration method and held-out evidence. Probability calibration is especially important when the decision is phrased as a chance of downgrade rather than a ranking.
+
+## Bias, variance and sparse data
+
+RBF SVMs can represent complex boundaries, but sixty companies provide little evidence for many regions. A high $C$, high $\gamma$ fit may partition each training company and fail later. A linear or regularised logistic baseline can be preferable when the sample is small. Compare on time- or group-aware folds, not random rows.
+
+Validation searches a constrained grid of $C$ and $\gamma$. The grid can be wide only if enough fold evidence exists. Since feature scaling interacts with $\gamma$, the scaler must be fitted anew in each training fold.
+
+## Interpretation limits
+
+A company far inside a class boundary is not "more certain" in a probabilistic sense unless calibration supports it. Support vectors are influential training rows, not authoritative market comparables. The kernel's transformed space is not an economic explanation.
+
+Distance from the boundary can still prioritise analyst review and show a margin of the fitted classification. A near-boundary sector company warrants review because the model finds competing evidence, not because it has a particular economic cause.
+
+## A bounded deployment
+
+The SVM's performance should be compared with a scaled linear baseline under identical folds. Report $C$, $\gamma$, number of support vectors, class metric, calibration and fold dispersion. A stable boundary with few support vectors is more attractive than a tiny score gain from a highly local RBF fit.
+
+The model is research support for a small universe. It cannot guarantee the next company downgrade or replace analyst and client review. A future sector changes the sampled geometry, so monitor the scaler, support-vector count and validation metric over time.
+
+## Inspect the support boundary
+
+List each support vector, its company identifier, dual weight, class and distance to the query. A single quarter with a large alpha can control a large part of the RBF boundary. If many support vectors sit at near-zero weights or belong to one regime, the model may be flexible without improving the later class metric. Compare the signed score with a calibrated probability on validation data, and state how a change in feature scaling would move the kernel similarities. This local audit is the practical reason an SVM result needs more than the value of $C$ and $\gamma$.
+
+Also record the fraction of training rows that become support vectors. A result approaching one means the boundary relies on almost every observation, a useful warning in a sixty-company sector.

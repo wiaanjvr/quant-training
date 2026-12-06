@@ -1,3 +1,1 @@
-def assess_e6_2(scenario):
-    # Specify the ready, blocked and sign-off states.
-    raise NotImplementedError
+# Implement Master: Research document retrieval and investment research assistants from the task brief.

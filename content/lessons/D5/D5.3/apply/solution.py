@@ -1,22 +1,10 @@
-import math
+import numpy as np
 
-
-def evaluate_temporal_validation(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def forecast_baseline_audit(actual, predictions, baseline):
+    y = np.asarray(actual, dtype=float); p = np.asarray(predictions, dtype=float); b = np.asarray(baseline, dtype=float)
+    if y.ndim != 1 or p.shape != y.shape or b.shape != y.shape or not len(y) or not all(np.isfinite(x).all() for x in (y,p,b)):
+        raise ValueError("aligned finite vectors are required")
+    model_mae = float(np.mean(np.abs(y-p))); baseline_mae = float(np.mean(np.abs(y-b)))
+    skill = 1.0 - model_mae / baseline_mae if baseline_mae > 0 else (1.0 if model_mae == 0 else float("-inf"))
+    return {"model_mae": model_mae, "baseline_mae": baseline_mae, "skill": skill,
+            "beats_baseline": model_mae < baseline_mae}

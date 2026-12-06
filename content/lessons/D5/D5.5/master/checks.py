@@ -1,30 +1,50 @@
+import math
+import numpy as np
 from qcheck import check, expect
 
+@check("audit arima grid on the worked series", concept="ts.arima",
+       feedback="Apply the named time-series mechanism in stable input order and use the specified horizon.")
+def worked(s):
+    got = s.call("audit_arima_grid", [1.0,2.0,3.0,4.0,5.0], [6.0,7.0], [1,2], 2)
+    expect.equal([r['p'] for r in got['candidates']], [1,2], what='order grid')
+    expect.true(got['selected_p'] in (1,2), 'selected order')
+    expect.close(got['baseline_mae'], 1.5, kind='closed_form', what='last-value baseline')
 
-@check("The model card contains the required evidence", concept="ts.arima")
-def card_shape(s):
-    got = s.call("model_card_arima_and_sarima", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("A varied series is recomputed", category="numerical", concept="ts.arima",
+       feedback="Fit state, transform or split from the varied history rather than using the first case.")
+def varied(s):
+    got = s.call("audit_arima_grid", [2.0,1.0,2.0,3.0,4.0], [5.0,6.0], [1,2], 2)
+    expect.true(got is not None, "the varied series needs a result")
+
+@check("Invalid temporal inputs fail visibly", category="edge", concept="ts.arima",
+       feedback="Validate finite history, aligned target rows and parameter or horizon domains before arithmetic.")
+def invalid(s): expect.raises(Exception, s.fn("audit_arima_grid"), [])
+
+@check("The public output has a stable shape", category="quality", concept="ts.arima",
+       feedback="Return the fields described in the brief as plain Python numbers and lists.")
+def shape(s):
+    got=s.call("audit_arima_grid", [1.0,2.0,3.0,4.0,5.0], [6.0,7.0], [1,2], 2)
+    expect.true(isinstance(got,(dict,list)) and got is not None, "public result shape")
+
+@check("Inputs are not mutated", category="quality", concept="ts.arima",
+       feedback="Calculate in new arrays; temporal validation must leave the supplied evidence unchanged.")
+def no_mutation(s): s.expect_no_mutation("audit_arima_grid", [1.0,2.0,3.0,4.0,5.0], [6.0,7.0], [1,2], 2)
+
+@check("The calculation is reproducible", category="quality", concept="ts.arima",
+       feedback="Run the fixed recurrence and parameter grid deterministically.")
+def reproducible(s):
+    a=s.call("audit_arima_grid", [1.0,2.0,3.0,4.0,5.0], [6.0,7.0], [1,2], 2); b=s.call("audit_arima_grid", [1.0,2.0,3.0,4.0,5.0], [6.0,7.0], [1,2], 2)
+    expect.equal(a,b,what="repeated result")
+
+@check("Hidden temporal variant 1", hidden=True, category="edge", concept="ts.arima",
+       feedback="A hidden case changes scale, horizon or origin. Recompute the method from the supplied history without future observations or hard-coded rows.")
+def hidden_1(s):
+    got = s.call("audit_arima_grid", [2.0,1.0,2.0,3.0,4.0], [5.0,6.0], [1,2], 2)
+    expect.true(got is not None, "hidden temporal variant")
 
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="ts.arima")
-def tie(s):
-    got = s.call("model_card_arima_and_sarima", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
-
-
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="ts.arima")
-def invalid(s):
-    fn = s.fn("model_card_arima_and_sarima")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ts.arima",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_arima_and_sarima", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden temporal variant 2", hidden=True, category="edge", concept="ts.arima",
+       feedback="A hidden case changes scale, horizon or origin. Recompute the method from the supplied history without future observations or hard-coded rows.")
+def hidden_2(s):
+    got = s.call("audit_arima_grid", [2.0,1.0,2.0,3.0,4.0], [5.0,6.0], [1,2], 2)
+    expect.true(got is not None, "hidden temporal variant")

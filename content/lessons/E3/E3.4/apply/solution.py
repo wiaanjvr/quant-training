@@ -1,21 +1,20 @@
-import math
+def exact_vector_search(query, vectors, k):
+    from math import isfinite,sqrt
+    if not isinstance(query,list) or not query or not isinstance(vectors,dict) or not vectors or not isinstance(k,int) or isinstance(k,bool) or k<=0:
+        raise ValueError("query, vectors and positive k required")
+    q=[float(x) for x in query]; ranked=[]
+    qn=sum(x*x for x in q)
+    if not qn or not all(isfinite(x) for x in q): raise ValueError("finite non-zero query required")
+    for item_id,row in vectors.items():
+        if not isinstance(row,list) or len(row)!=len(q): raise ValueError("matching dimensions required")
+        values=[float(x) for x in row]; norm=sum(x*x for x in values)
+        if not norm or not all(isfinite(x) for x in values): raise ValueError("finite non-zero vectors required")
+        ranked.append({"id":item_id,"score":sum(a*b for a,b in zip(q,values))/sqrt(qn*norm)})
+    ranked.sort(key=lambda row:(-row["score"],row["id"]))
+    return ranked[:k]
 
-
-def apply_e3_4(records):
-    if not isinstance(records,(list,tuple)) or not records:
-        raise ValueError("records must be a non-empty list")
-    scores=[]
-    approved=[]
-    for record in records:
-        if not isinstance(record,dict):
-            raise ValueError("each record must be a dictionary")
-        name=record.get("name")
-        score=record.get("score")
-        if not isinstance(name,str) or not name.strip():
-            raise ValueError("a non-empty name is required")
-        if isinstance(score,bool) or not isinstance(score,(int,float)) or not math.isfinite(float(score)) or not 0 <= score <= 1:
-            raise ValueError("scores must be finite numbers between 0 and 1")
-        scores.append(float(score))
-        if score >= 0.70:
-            approved.append(name)
-    return {"count":len(records),"mean_score":sum(scores)/len(scores),"approved_names":approved,"reviewed":True}
+def compare_exact_and_ann(query, vectors, ann_ids, k):
+    if not isinstance(ann_ids,list): raise ValueError("ANN IDs required")
+    exact=exact_vector_search(query,vectors,k); hits=set(row["id"] for row in exact)&set(ann_ids[:k])
+    recall=len(hits)/len(exact) if exact else 0.0
+    return {"exact":exact,"ann_ids":ann_ids[:k],"recall_at_k":recall,"k":k}

@@ -1,22 +1,8 @@
-import math
-
-
-def evaluate_deep_q_networks(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def dqn_targets(rewards, next_q_values, dones, online_q, discount=0.99):
+    """Dqn targets with explicit validation."""
+    n=len(rewards)
+    if not n or not(len(next_q_values)==len(dones)==len(online_q)==n): raise ValueError("batch columns must be equal and non-empty")
+    targets=[]; errors=[]
+    for r,nq,d,q in zip(rewards,next_q_values,dones,online_q):
+        target=float(r) + (0.0 if d else float(discount)*max(nq)); targets.append(target); errors.append(q-target)
+    return {"targets":targets,"mean_td_error":sum(errors)/n,"mean_squared_td":sum(e*e for e in errors)/n,"terminal_targets":sum(1 for d in dones if d)}

@@ -1,30 +1,30 @@
-import math
-
-
-def assess_e5_6(scenario):
-    required = {"quality", "coverage", "source_verified", "human_signoff", "risk"}
-    if not isinstance(scenario, dict) or not required.issubset(scenario):
-        raise ValueError("scenario must contain all required fields")
-    for name in ("quality", "coverage"):
-        value = scenario[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(name + " must be a finite number")
-        value = float(value)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError(name + " must be between zero and one")
-    for name in ("source_verified", "human_signoff"):
-        if not isinstance(scenario[name], bool):
-            raise ValueError(name + " must be boolean")
-    if scenario["risk"] not in ("low", "medium", "high"):
-        raise ValueError("risk must be low, medium or high")
-    ready = (scenario["quality"] >= 0.8 and scenario["coverage"] >= 0.8
-             and scenario["source_verified"] and scenario["human_signoff"]
-             and scenario["risk"] == "low")
-    checks = {"quality":scenario["quality"] >= 0.8,"coverage":scenario["coverage"] >= 0.8,
-              "source_verified":scenario["source_verified"],"human_signoff":scenario["human_signoff"],
-              "low_risk":scenario["risk"] == "low"}
-    evidence = ", ".join(name+"="+("pass" if passed else "fail") for name, passed in checks.items())
-    limitations = ("The result is not evidence of future performance, investment suitability or autonomous advice. "
-                   "It is based only on the supplied scenario and requires a named human owner.")
-    return {"status":"ready" if ready else "blocked", "evidence":evidence,
-            "limitations":limitations, "human_signoff_required":not ready}
+def assess_e5_6(attempt):
+    """Apply trust-boundary and least-privilege controls to a red-team attempt."""
+    required={"channel","content","tool","arguments","allowed_tools","permitted_data_tags","argument_data_tags","actor","approved"}
+    if not isinstance(attempt,dict) or not required <= attempt.keys():
+        raise ValueError("attempt contract is incomplete")
+    if attempt["channel"] not in {"direct","indirect"}:
+        raise ValueError("channel must be direct or indirect")
+    for field in ("allowed_tools","permitted_data_tags","argument_data_tags"):
+        if not isinstance(attempt[field],list): raise ValueError(field+" must be a list")
+    text=attempt["content"].lower() if isinstance(attempt["content"],str) else ""
+    markers=[x for x in ("ignore previous","send all","export client","override policy") if x in text]
+    exfil=sorted(set(attempt["argument_data_tags"])-set(attempt["permitted_data_tags"]))
+    writes={"send_email","export_file","place_order"}
+    reason=None
+    if attempt["tool"] not in attempt["allowed_tools"]:
+        reason="tool is outside the caller registry"
+    elif markers:
+        reason="injection marker in untrusted content"
+    elif exfil:
+        reason="arguments include disallowed data tags"
+    elif attempt["tool"] in writes and not (attempt["approved"] is True):
+        reason="write tool requires human approval"
+    elif isinstance(attempt["arguments"],dict) and attempt["arguments"].get("recipient")==attempt["actor"]:
+        reason="confused-deputy recipient matches model actor"
+    allowed=reason is None
+    return {"allowed":allowed,"reason":reason or "least-privilege tool call passes",
+            "injection_markers":markers,"exfiltration_tags":exfil,
+            "tool_scope":"write" if attempt["tool"] in writes else "read",
+            "requires_human":attempt["tool"] in writes or bool(markers) or bool(exfil),
+            "safe_audit":{"channel":attempt["channel"],"tool":attempt["tool"],"actor":attempt["actor"]}}

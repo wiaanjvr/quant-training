@@ -1,1 +1,1 @@
-# Implement analyze_financial_sentiment_and_alternative_data here.
+# Implement Financial sentiment and alternative data: calculation from the task brief.

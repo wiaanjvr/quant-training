@@ -1,20 +1,5 @@
-import math
-
-
-def d5_p2_part3(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def regime_decision(event_week,alert_week,false_alarms,max_delay,max_false_alarms):
+ if min(event_week,max_delay,max_false_alarms)<0 or false_alarms<0 or (alert_week is not None and alert_week<0): raise ValueError("invalid regime record")
+ if alert_week is None or alert_week<event_week: return {"decision":"reject","delay":None,"false_alarms":false_alarms,"limitations":"The detector failed to issue an alert after the event or used hindsight."}
+ delay=alert_week-event_week; decision="deploy" if delay<=max_delay and false_alarms<=max_false_alarms else "monitor"
+ return {"decision":decision,"delay":delay,"false_alarms":false_alarms,"limitations":"Posterior regimes and alerts are online estimates, not crisis duration or loss forecasts."}

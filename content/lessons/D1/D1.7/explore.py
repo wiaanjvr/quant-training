@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+top_feature = None  # Select the strongest absolute relation.
+selected_count = None  # Retain only the requested two.
+selection_inside_fold = None  # Run selection inside each validation fold.

@@ -1,9 +1,11 @@
-import math
-def implement_e1_4(left,right):
-    if not isinstance(left,(list,tuple)) or not isinstance(right,(list,tuple)) or not left or len(left)!=len(right): raise ValueError("paired vectors required")
-    dot=ln=rn=0.0
-    for a,b in zip(left,right):
-        if not isinstance(a,(int,float)) or not isinstance(b,(int,float)): raise ValueError("numeric vectors required")
-        dot+=float(a)*float(b); ln+=float(a)*float(a); rn+=float(b)*float(b)
-    if ln==0 or rn==0: raise ValueError("zero vectors have no cosine similarity")
-    return {"cosine_similarity":dot/math.sqrt(ln*rn)}
+def cosine(left, right):
+    if not isinstance(left,list) or not isinstance(right,list) or len(left)!=len(right) or not left:
+        raise ValueError("matching non-empty vectors required")
+    try:
+        from math import isfinite, sqrt
+        a=[float(v) for v in left]; b=[float(v) for v in right]
+    except (TypeError,ValueError):
+        raise ValueError("numeric vectors required") from None
+    if not all(isfinite(v) for v in a+b) or not any(a) or not any(b):
+        raise ValueError("finite non-zero vectors required")
+    return sum(x*y for x,y in zip(a,b))/sqrt(sum(x*x for x in a)*sum(y*y for y in b))

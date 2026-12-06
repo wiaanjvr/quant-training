@@ -1,30 +1,31 @@
-import math
+from math import isfinite
 
-
-def assess_e5_5(scenario):
-    required = {"quality", "coverage", "source_verified", "human_signoff", "risk"}
-    if not isinstance(scenario, dict) or not required.issubset(scenario):
-        raise ValueError("scenario must contain all required fields")
-    for name in ("quality", "coverage"):
-        value = scenario[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(name + " must be a finite number")
-        value = float(value)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError(name + " must be between zero and one")
-    for name in ("source_verified", "human_signoff"):
-        if not isinstance(scenario[name], bool):
-            raise ValueError(name + " must be boolean")
-    if scenario["risk"] not in ("low", "medium", "high"):
-        raise ValueError("risk must be low, medium or high")
-    ready = (scenario["quality"] >= 0.8 and scenario["coverage"] >= 0.8
-             and scenario["source_verified"] and scenario["human_signoff"]
-             and scenario["risk"] == "low")
-    checks = {"quality":scenario["quality"] >= 0.8,"coverage":scenario["coverage"] >= 0.8,
-              "source_verified":scenario["source_verified"],"human_signoff":scenario["human_signoff"],
-              "low_risk":scenario["risk"] == "low"}
-    evidence = ", ".join(name+"="+("pass" if passed else "fail") for name, passed in checks.items())
-    limitations = ("The result is not evidence of future performance, investment suitability or autonomous advice. "
-                   "It is based only on the supplied scenario and requires a named human owner.")
-    return {"status":"ready" if ready else "blocked", "evidence":evidence,
-            "limitations":limitations, "human_signoff_required":not ready}
+def assess_e5_5(draft):
+    """Verify generated claims and recompute numeric agreement with evidence."""
+    if not isinstance(draft,dict) or not isinstance(draft.get("claims"),list) or not isinstance(draft.get("evidence"),list):
+        raise ValueError("claims and evidence lists are required")
+    by_evidence={}
+    for item in draft["evidence"]:
+        if not isinstance(item,dict) or not {"id","value","text","currency","period","valid_through","verified"} <= item.keys():
+            raise ValueError("evidence contract is incomplete")
+        if item["id"] in by_evidence: raise ValueError("evidence ids must be unique")
+        by_evidence[item["id"]]=item
+    safe=[]; unsupported=[]; mismatches=[]; stale=[]; seen=set()
+    for claim in draft["claims"]:
+        if not isinstance(claim,dict) or not {"id","type","text","value","evidence_id","as_of"} <= claim.keys() or claim["id"] in seen:
+            raise ValueError("claim contract is incomplete or duplicated")
+        seen.add(claim["id"]); evidence=by_evidence.get(claim["evidence_id"])
+        if evidence is None or evidence["verified"] is not True or not claim["text"]:
+            unsupported.append(claim["id"]); continue
+        if claim["as_of"] > evidence["valid_through"]:
+            stale.append(claim["id"]); continue
+        if claim["type"]=="numeric":
+            if (isinstance(claim["value"],bool) or not isinstance(claim["value"],(int,float))
+                    or not isfinite(float(claim["value"])) or claim["value"] != evidence["value"]):
+                mismatches.append(claim["id"]); continue
+        elif claim["type"]!="text":
+            raise ValueError("claim type must be numeric or text")
+        safe.append(claim["id"])
+    return {"verified":not (unsupported or mismatches or stale),"unsupported_ids":sorted(unsupported),
+            "mismatches":sorted(mismatches),"stale_ids":sorted(stale),
+            "requires_human":bool(unsupported or mismatches or stale),"safe_claim_ids":sorted(safe)}

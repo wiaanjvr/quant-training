@@ -1,7 +1,7 @@
 id: D7.4.master
-title: 'PyTorch: the model card'
+title: 'PyTorch: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -16,54 +16,64 @@ revisits:
 - ml.train_test_split
 - se.reproducibility
 - dl.computational_graph
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_pytorch` for `PyTorch`. It receives candidate and baseline scores and a fixed
-  integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
+brief: You are reviewing an unseen pytorch case. Implement `torch_linear_step(inputs, targets, weights,
+  bias, learning_rate=0.1)` for the contract exercised by the visible example `([[1, 2], [0, 1]], [1.5,
+  0.5], [0.2, -0.1], 0.05, 0.1)`, then apply it to independently chosen boundary and alternate values.
+  The hidden assessments change the data, not the interface. Compare one hand update with autograd and
+  rerun a short seeded training loop. They do not copy the visible output. Return `initial_loss, weights,
+  bias, predictions` and write code that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D7.4 mechanism is correct on an unseen ordinary case
+- The contract `initial_loss, weights, bias, predictions` is correct on an unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_pytorch`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_pytorch(...):\n    # validate, calculate,\
-  \ return\n```"
+- 'Start from the governing equation for pytorch. Which quantity is computed first and which quantities
+  cannot be inferred? '
+- Use the interface `torch_linear_step(inputs, targets, weights, bias, learning_rate=0.1)`; keep input
+  validation separate from the calculation.
+- PyTorch represents parameters as tensors whose operations are recorded for automatic differentiation.
+  An nn.Module owns its parameters, a Dataset exposes one point-in-time observation, and a DataLoader
+  groups observations without deciding the target timestamp. The training loop moves batches through forward,
+  zero_grad, backward and step, while evaluation disables gradient tracking and training-only behaviour.
+debrief: The pytorch result is now a reproducible diagnostic rather than an opaque score. The final interpretation
+  still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: dl.tensors_autograd
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: What should the new master case do immediately after `loss.backward()`?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Inspect finite gradients and perform exactly one optimiser step using the same batch
+  - Fit preprocessing on the held-out rows
+  - Shuffle the target timestamps
+  - Drop terminal rows
+  answer: 0
+  explain: The observable autograd path and update are part of the contract.
+- id: u2
   type: mcq
   concept: dl.nn_module
-  prompt: Which result requires a baseline comparison?
+  prompt: Why keep optimiser and module state in a checkpoint?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for pytorch now makes the evidence and the limits part of the same deliverable.
+  - A resumed run must recreate the update trajectory, not only the current weights
+  - It guarantees out-of-sample profit
+  - It removes the need for seeds
+  - It changes the loss
+  answer: 0
+  explain: Stateful execution can be reproduced; market generalisation remains a separate claim.
+- id: u3
+  type: mcq
+  concept: dl.tensors_autograd
+  prompt: Which statement keeps the conclusion about pytorch inside the evidence?
+  options:
+  - PyTorch reproducibility narrows execution variance but does not remove market, sample or device uncertainty.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: PyTorch reproducibility narrows execution variance but does not remove market, sample or device
+    uncertainty. A model evaluated in training mode, an omitted `zero_grad`, a wrong dtype or preprocessing
+    fitted over the full panel all make a correct-looking loop unusable.
+datasets:
+- v1/ml/panel.csv

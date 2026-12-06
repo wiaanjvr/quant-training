@@ -1,8 +1,9 @@
 id: D7.8.apply
-title: 'Recurrent networks, LSTMs and GRUs: the baseline comparison'
+title: 'Recurrent networks, LSTMs and GRUs: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
+independent: false
 concepts:
 - dl.rnn
 - dl.lstm_gru
@@ -13,33 +14,31 @@ revisits:
 - ml.temporal_leakage
 - ml.grouped_time_cv
 - ml.baselines
+brief: D7.8 is now a research diagnostic. Randomly splitting overlapping windows or fitting scaling across
+  them leaks the target horizon and gives one market path more independent observations than it has. Build
+  `rnn_sequence(values, recurrent_weight, input_weight, bias)` so it accepts a changed batch of the same
+  concrete data structure as `([0.1, -0.2, 0.3], 0.8, 1, 0.0)`, but do not encode those values. Unroll
+  a short sequence by hand and compare overlapping date windows. The deliverable must remain valid for
+  a second input scale and a failure path.
+acceptance:
+- The D7.8 mechanism is preserved when the concrete input shape changes
+- '`states, final, maximum, steps` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for recurrent networks, lstms and grus. Which quantity is computed
+  first and which quantities cannot be inferred? '
+- Use the interface `rnn_sequence(values, recurrent_weight, input_weight, bias)`; keep input validation
+  separate from the calculation.
+- A recurrent network carries a hidden state across sequence positions. Backpropagation through time unrolls
+  those steps and repeatedly multiplies state Jacobians, which causes gradients to vanish or explode over
+  long histories. LSTMs and GRUs use gates so relevant information and a route for gradients can persist,
+  at the cost of more parameters and still no guarantee of long economic memory.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The recurrent networks, lstms and grus result is now a reproducible diagnostic rather than an
+  opaque score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_recurrent_networks_lstms_and_grus` for `Recurrent networks, LSTMs and GRUs`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_recurrent_networks_lstms_and_grus`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_recurrent_networks_lstms_and_grus(...):\n\
-  \    # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for recurrent networks, lstms and grus now separates a score from evidence
-  of improvement.

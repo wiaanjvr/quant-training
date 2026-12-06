@@ -1,13 +1,54 @@
 id: D2.5.master
-title: 'Lasso and Elastic Net: the model card'
+title: 'D2.5: Judge a shortlist across time folds'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.lasso
 - ml.elastic_net
 - ml.selection_stability
+brief: Implement `evaluate_sparse_selection_stability(folds, baseline_loss, minimum_frequency, maximum_selected_sets,
+  minimum_improvement)`. Each fold has `coefficients` and `validation_loss` from an Elastic Net fit. Return
+  `coefficient_frequency`, `stable_features`, `mean_validation_loss`, fold count and `decision`. A feature
+  is stable at a non-zero frequency no smaller than `minimum_frequency`; decision is `review_candidate` only
+  if at least one stable feature exists, mean validation loss beats baseline by `minimum_improvement`, and
+  the selected set does not vary beyond `maximum_selected_sets` distinct sets.
+acceptance:
+- Non-zero selection frequency is calculated across folds
+- Distinct selected sets and predictive gain are separate acceptance rules
+- A high gain cannot compensate for an unstable set under the stated policy
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.selection_stability
+  prompt: The model improves loss but chooses a different set in each of five folds. What does the review need?
+  answer: 0
+  explain: Predictive gain is one property. The selected explanation is unstable unless the policy permits
+    several sets and the business accepts it.
+  options:
+  - Report and likely reject the unstable shortlist rather than treating exact zeros as a fixed narrative
+  - Call every selected variable causal
+  - Use the largest coefficient only
+  - Delete the folds with different sets
+- id: u2
+  type: mcq
+  concept: ml.lasso
+  prompt: Why are lasso zeros not p-values?
+  answer: 0
+  explain: A coefficient reaches zero because of the L1 optimum. That is different from a calibrated significance
+    statement.
+  options:
+  - They are penalty-driven selections conditional on data and correlated features, not null-hypothesis tests
+  - They always have value one
+  - They come from the target only
+  - They are hidden folds
 revisits:
 - ml.ridge
 - ml.filter_wrapper_embedded
@@ -15,56 +56,4 @@ revisits:
 - stat.multicollinearity
 - stat.bootstrap
 - ml.inference_vs_prediction
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_lasso_and_elastic_net` for `Lasso and Elastic Net`. It receives candidate
-  and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_lasso_and_elastic_net`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_lasso_and_elastic_net(...):\n    #\
-  \ validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.lasso
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.elastic_net
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for lasso and elastic net now makes the evidence and the limits part of the same
-  deliverable.
+- ml.regularisation_path

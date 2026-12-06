@@ -1,12 +1,4 @@
-import math
-
-
-def review_rl_sim_to_real(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_rebalance_cost(weights, target, cost_rate):
+    """Concept recall: rl.sim_to_real."""
+    if len(weights)!=len(target) or not weights or cost_rate<0 or abs(sum(weights)-1)>1e-9 or abs(sum(target)-1)>1e-9: raise ValueError("portfolio inputs are invalid")
+    turn=.5*sum(abs(a-b) for a,b in zip(weights,target)); return {"turnover":turn,"cost":turn*2*float(cost_rate),"one_way":sum(max(t-w,0) for w,t in zip(weights,target))}

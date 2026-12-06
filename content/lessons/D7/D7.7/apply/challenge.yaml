@@ -1,8 +1,9 @@
 id: D7.7.apply
-title: 'Convolutional neural networks: the baseline comparison'
+title: 'Convolutional neural networks: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
+independent: false
 concepts:
 - dl.convolution
 - dl.cnn_architectures
@@ -12,33 +13,30 @@ revisits:
 - dl.batch_norm
 - la.matrices
 - ml.feature_construction
+brief: D7.7 is now a research diagnostic. Channel-axis mistakes, an oversized receptive field and future-looking
+  sequence padding can make output shapes plausible but information boundaries wrong. Build `conv1d_valid(values,
+  kernel, stride=1, bias=0.0)` so it accepts a changed batch of the same concrete data structure as `([1,
+  2, 3, 4], [1, -1], 1)`, but do not encode those values. Hand-compute one window and verify output length
+  and receptive field. The deliverable must remain valid for a second input scale and a failure path.
+acceptance:
+- The D7.7 mechanism is preserved when the concrete input shape changes
+- '`output, length, receptive_field, parameters` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for convolutional neural networks. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `conv1d_valid(values, kernel, stride=1, bias=0.0)`; keep input validation separate
+  from the calculation.
+- 'A convolution slides a small kernel over an input and reuses the same weights at every position. That
+  weight sharing encodes a local-pattern prior: the same shape can be recognised regardless of where it
+  occurs. Pooling reduces resolution and adds some translation tolerance at the cost of exact location;
+  a one-dimensional convolution applies the same mechanism to a sequence.'
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The convolutional neural networks result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_convolutional_neural_networks` for `Convolutional neural networks`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_convolutional_neural_networks`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_convolutional_neural_networks(...):\n\
-  \    # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for convolutional neural networks now separates a score from evidence
-  of improvement.

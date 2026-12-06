@@ -1,20 +1,6 @@
-import math
-
-
-def d3_b1_part3(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def classifier_bakeoff_decision(comparisons, calibration_error, interpretability_clear):
+    """Model choice for the the classifier bake-off project."""
+    if not comparisons or calibration_error<0 or not isinstance(interpretability_clear,bool): raise ValueError("evidence")
+    eligible={name:v for name,v in comparisons.items() if v["gap"]>2*v["se"] and calibration_error<=.05 and interpretability_clear}
+    chosen=max(eligible,key=lambda x:eligible[x]["gap"]) if eligible else "baseline"
+    return {"decision":chosen,"refusal":"A model with unclear reasons, weak calibration or improvement within fold noise is refused.","limitations":"One historical panel and a small number of folds cannot prove future downgrade prediction or justify autonomous decisions."}

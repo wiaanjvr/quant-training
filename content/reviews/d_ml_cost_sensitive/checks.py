@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.cost_sensitive mechanism is correct", concept='ml.cost_sensitive')
+def mechanism(s):
+    got=s.call('review_cost_threshold', [0.2, 0.8], [1, 0], 0.5, 10)
+    expect.close(got['false_negative'], 1, tol=1e-8, what='false_negative')
 
-@check("The recall calculation is exact", concept="ml.cost_sensitive")
-def exact(s):
-    got = s.call("review_ml_cost_sensitive", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.cost_sensitive definition", category="numerical", concept='ml.cost_sensitive')
+def second_scale(s):
+    got=s.call('review_cost_threshold', [0.1], [0], 0.5, 5)
+    expect.close(got['alerts'], 0, tol=1e-8, what='alerts')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.cost_sensitive")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_cost_sensitive"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.cost_sensitive")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_cost_sensitive"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.cost_sensitive')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_cost_threshold'), *([], [], 0.5, 1))

@@ -1,12 +1,7 @@
 import math
 
-
-def review_dl_attention(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_attention(scores, values):
+    """Concept recall: dl.attention."""
+    if len(scores)!=len(values) or not scores: raise ValueError("scores and values must be equal and non-empty")
+    m=max(scores); e=[math.exp(s-m) for s in scores]; w=[v/sum(e) for v in e]
+    return {"weights":w,"output":sum(a*b for a,b in zip(w,values)),"row_sum":sum(w)}

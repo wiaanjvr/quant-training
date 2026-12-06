@@ -1,20 +1,4 @@
-import math
-
-
-def d1_b1_part3(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def vendor_decision(leakage_found, mean_gap, se, calibration_error):
+    """Deployment decision for the the leaking model project."""
+    if se<0 or calibration_error<0: raise ValueError("uncertainty")
+    return {"decision":"reject" if leakage_found or mean_gap<=2*se or calibration_error>.05 else "research_only","limitations":"The repaired historical score is not proof of future performance; leakage controls, calibration, costs and regime change still require review."}

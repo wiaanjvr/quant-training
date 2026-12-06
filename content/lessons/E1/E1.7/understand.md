@@ -1,60 +1,48 @@
 # Context windows
 
-## Why this topic exists
+## The firm problem
 
-A report is truncated and a colleague expects yesterday’s conversation to remain. The firm needs bounded context and deliberate memory.
+A 300-page annual report is pasted into a chat. The response discusses the beginning and ignores the risk note near the end. The model has an input limit, and a conversation service does not automatically retain a durable memory.
 
-In the firm, a model result is not a private-bank decision. It is an engineering and research artefact whose assumptions can be checked by another analyst. This lesson starts from that distinction.
+In this lesson, the context-window plan is a research instrument: its purpose is to expose which chunks fit, which mandatory item is missing and how much headroom remains. It can transform chunk IDs, token counts, relevance and required source IDs, but fitting the window neither creates memory nor proves that every position will be used equally. That boundary matters when an accounts note silently dropped while a generic introduction is retained: the output can look orderly while the underlying claim remains unproven.
 
-## What the mechanism is
+## The mechanism
 
-**Context windows** is a set of decisions about representation, transformation, evidence and information boundaries. First name the mechanism and make the input and output explicit. Next compare a candidate with a baseline or existing process. Finally state failure modes that remain even when the calculation is correct.
+A context window is the token capacity available to the model's input plus generated output, subject to the model adapter's rules. Tokens outside that budget must be truncated or not supplied. A model call is generally stateless: only information in the current request and any separately supplied state can influence it. Position effects mean that merely fitting a long sequence does not ensure every passage is used equally.
 
-A firm implementation should have a small, runnable interface rather than a hidden chain of assumptions. It validates usable inputs, computes a deterministic result and returns named fields. Another analyst can test, log and interpret it.
+The miniature should let an analyst trace chunk IDs, token counts, relevance and required source IDs through the point where required evidence is prioritised inside an input capacity after the output reserve. This is not a claim that a toy reproduces every behaviour of a frontier model. The controlled example isolates this mechanism so the player can separate input tokens, output-reserve tokens and headroom from any source or policy control outside the toy.
 
 ```python
-def explain_result(observations):
-    if not observations:
-        raise ValueError("At least one observation is required")
-    return {"mean": sum(observations) / len(observations), "count": len(observations)}
+def fit_context(chunks, token_limit):
+    used = []
+    total = 0
+    for chunk in chunks:
+        if total + len(chunk) <= token_limit:
+            used.append(chunk)
+            total += len(chunk)
+        else:
+            break
+    return used, total
+
+print(fit_context([[1]*80, [1]*80, [1]*40], 175)[1])
 ```
 
-This example validates its input and names the output. The same pattern applies to the mechanisms in this lesson.
+Run the context-window plan and predict what one controlled change should do. The input is chunk IDs, token counts, relevance and required source IDs; the decisive intermediate state is the point where required evidence is prioritised inside an input capacity after the output reserve. Change one value, then connect the observed movement to which chunks fit, which mandatory item is missing and how much headroom remains. If context-window plan cannot connect its input change to which chunks fit, which mandatory item is missing and how much headroom remains, it is not transparent enough to reuse.
 
-## How it works in the controlled environment
+## A firm diagnostic rather than a demo
 
-The sandbox runs ordinary Python and controlled library code deterministically. These lessons make no external model call and use no network. That restriction is useful: it forces us to test the structure of an AI system without borrowing certainty from a remote service. Token approximations, softmax calculations, cosine similarity, Pydantic validation, caching arithmetic and routing rules can all be pure functions.
+The firm case should expose an accounts note silently dropped while a generic introduction is retained. Keep the raw input tokens, output-reserve tokens and headroom beside the transformed result so an analyst can see, for example, which input produced the unexpected outcome. For this lesson, the useful baseline is relevance-ranked retrieval or the analyst's mandatory-evidence list. Compare context-window plan with relevance-ranked retrieval or the analyst's mandatory-evidence list on identical cases; a nicer display does not matter unless which chunks fit, which mandatory item is missing and how much headroom remains improves.
 
-Keep these questions separate:
+The edge set should include a chunk larger than capacity, a zero reserve, duplicate IDs and a required item that cannot fit. These are not decorative error cases. They locate where the context-window plan must reject an input, keep a missing state, or hand the result to a reviewer. Add a test in which the expected record is absent rather than convenient. Add a boundary near a chunk larger than capacity, a zero reserve, duplicate IDs and a required item that cannot fit where a silent coercion, rounding rule or default would alter the context-window plan interpretation.
 
-| Question | Meaning in the firm |
-|---|---|
-| What is the input? | Information available at the time the function runs |
-| What transformation occurs? | The representation or calculation turning input into output |
-| What evidence supports it? | A held-out test, baseline, rule check or measured example |
-| What remains uncertain? | Numbers, negation, recency, data drift or sample uncertainty |
-| What authority does it have? | It supports analysis, never advice or execution |
+## Units, evidence and operating cost
 
-## Failure modes
+Label input tokens, output-reserve tokens and headroom explicitly. This context-window plan is local and has no provider bill, although a future integration may add the cost of processing, storage or review around input tokens, output-reserve tokens and headroom. Record the configuration and source version beside those quantities. Re-running the same context-window plan should reproduce the deterministic calculation, while any remaining sampling or configuration variation must be reported rather than hidden in an average.
 
-Vocabulary without mechanism is the first failure. Calling an ordinary rules engine AI does not prove that it learned from data. The second is a candidate without a baseline. A score can improve on an unavailable benchmark while losing to a simple house rule. The third is a clean implementation over a contaminated workflow. A held-out result is not held out if preprocessing, feature selection or model choice saw it first. The fourth is over-confidence in a fluent number. A deterministic calculation can be repeated exactly and still answer the wrong question.
+The internal representation used by context-window plan is not, by itself, investment evidence. Use context-window plan to inspect which chunks fit, which mandatory item is missing and how much headroom remains, then separately verify the source field and firm-specific identity, date or permission needed for the task. fitting the window neither creates memory nor proves that every position will be used equally. No score or formatted state from context-window plan can substitute for that verification of input tokens, output-reserve tokens and headroom.
 
-For language work, tokenisation changes the fragments received by the model. Embeddings preserve some geometric relations but can miss exact numbers, negation and recency. Attention weights describe context use inside a run, but a weight is not an investment conclusion. Sampling can turn a probable continuation into a fluent falsehood. Context windows limit what is visible. A cache can improve cost but can serve stale or sensitive results unless invalidation and scope are explicit.
+## Professional interpretation
 
-## Practical interpretation
+A pass means the declared context-window plan handled the named inputs and failures for the tested population. State relevance-ranked retrieval or the analyst's mandatory-evidence list, the edge cases and what remained uncertain. When a chunk larger than capacity, a zero reserve, duplicate IDs and a required item that cannot fit, context-window plan should reject, review or abstain rather than invent a plausible continuation. The controlled context-window plan history does not establish future profitability, suitability or the authority to act on which chunks fit, which mandatory item is missing and how much headroom remains.
 
-Report both the quantity and the evidence for that quantity. State the unit, validation population, date, baseline and uncertainty. Do not convert a small increase in a test metric into profitability or a client recommendation. Historical performance cannot establish future performance. A system must also respect data permissions, audit trails and human authority.
-
-Useful evidence can still justify a controlled pilot. The decision is whether evidence is sufficient for the specified role, not whether the system is perfect.
-
-## Practical checklist
-
-1. Name the input, output and transformation.
-2. Keep preprocessing, feature selection and model choice inside the evidence boundary.
-3. Compare against a named baseline.
-4. Use fixed seeds or deterministic settings where reruns matter.
-5. Validate structured fields and tool arguments before use.
-6. Record cost, latency and uncertainty when they affect the decision.
-7. State that outputs support research and do not execute or advise autonomously.
-
-**Context windows** is complete only when code, evidence and limitation are visible together. Implement builds the core interface, Apply places it in a firm task and Master asks for an independent bounded result.
+Implement isolates the core transformation. Apply carries the context-window plan onto named firm records and tests whether input tokens, output-reserve tokens and headroom remain traceable at its operating boundary. Master asks you to preserve which chunks fit, which mandatory item is missing and how much headroom remains while handling a chunk larger than capacity, a zero reserve, duplicate IDs and a required item that cannot fit and keeping the limitation visible. A reviewer of context-window plan should be able to replay chunk IDs, token counts, relevance and required source IDs, inspect the transformation and halt the workflow without reconstructing hidden assumptions.

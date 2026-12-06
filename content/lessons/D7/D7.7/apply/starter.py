@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Convolutional neural networks: diagnostic from the task brief.

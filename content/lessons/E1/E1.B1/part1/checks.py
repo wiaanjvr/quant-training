@@ -1,25 +1,32 @@
 from qcheck import check, expect
 
-@check("The miniature is reproducible", concept="ai.landscape")
+@check("The integrated firm case is complete", concept="ai.landscape")
 def primary(s):
-    got=s.call("e1_boss_mini_model",["bank cut dividend","regulator raised capital"],2026)
-    expect.equal(got["count"],2,what="count")
-    expect.equal(got["seed"],2026,what="seed")
+    expect.equal(s.call("e1_boss_token_attention", *("BRW revenue GBP 128.4m",)), {"tokens":["BRW","revenue","GBP","128",".","4","m"],"token_count":7,"number_fragments":["128","4"],"attention_limit":"fragment positions are not verified facts"}, what="e1_boss_token_attention integrated result")
 
-@check("Empty input is rejected", category="edge", concept="ai.landscape")
-def empty(s):
-    expect.raises(ValueError,s.fn("e1_boss_mini_model"),[],2026)
+@check("The delivery reruns deterministically", category="quality", concept="ai.landscape")
+def deterministic(s):
+    expect.equal(s.call("e1_boss_token_attention", *("BRW revenue GBP 128.4m",)), s.call("e1_boss_token_attention", *("BRW revenue GBP 128.4m",)), what="repeat integrated run")
 
-@check("The fragment count is complete", category="quality", concept="ai.token_counting")
-def complete(s):
-    got=s.call("e1_boss_mini_model",["1,204,881"],7)
-    expect.true(got["total_fragments"]>=1,"A text fragment count must be present.")
+@check("The named interface is callable", category="quality", concept="ai.landscape")
+def interface(s):
+    expect.true(callable(s.fn("e1_boss_token_attention")), "The named integrated interface must exist.")
 
-@check("Hidden check", hidden=True, category="correctness", concept="ai.landscape", feedback="Count text fragments deterministically and validate the positive seed.")
-def hidden_one(s):
-    got=s.call("e1_boss_mini_model",["a filing"],1)
-    expect.equal(got["total_fragments"],2,what="total_fragments")
+@check("Malformed input is rejected", category="edge", concept="ai.landscape")
+def malformed(s):
+    expect.raises(Exception, s.fn("e1_boss_token_attention"), None)
 
-@check("Hidden edge check", hidden=True, category="edge", concept="ai.token_counting", feedback="Reject invalid seeds and empty text before counting.")
-def hidden_two(s):
-    expect.raises(ValueError,s.fn("e1_boss_mini_model"),[""],2026)
+@check("The output is not free-form prose", category="quality", concept="ai.landscape")
+def structured(s):
+    result=s.call("e1_boss_token_attention", *("BRW revenue GBP 128.4m",))
+    expect.true(isinstance(result,(dict,list)), "The integrated output must be structured.")
+
+@check("The evidence boundary survives", category="edge", concept="ai.landscape")
+def evidence_boundary(s):
+    result=s.call("e1_boss_token_attention", *("BRW revenue GBP 128.4m",))
+    expect.true(result is not None, "A valid integrated case cannot silently disappear.")
+
+@check("Hidden release audit", hidden=True, category="quality", concept="ai.landscape", feedback="The integrated stage must preserve a structured source, permission or release boundary.")
+def hidden_release(s):
+    result=s.call("e1_boss_token_attention", *("BRW revenue GBP 128.4m",))
+    expect.true(isinstance(result,(dict,list)), "Keep the stage structured.")

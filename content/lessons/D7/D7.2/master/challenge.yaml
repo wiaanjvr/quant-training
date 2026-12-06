@@ -1,7 +1,7 @@
 id: D7.2.master
-title: 'Activation and loss functions: the model card'
+title: 'Activation and loss functions: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -14,56 +14,68 @@ revisits:
 - calc.derivative
 - calc.chain_rule
 - dl.perceptron
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_activation_and_loss_functions` for `Activation and loss functions`. It receives
-  candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`,
-  `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in
-  `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical score is
-  not proof of future performance.
+brief: You are reviewing an unseen activation and loss functions case. Implement `loss_report(actual,
+  predicted, kind='mse', delta=0.1)` for the contract exercised by the visible example `([0.1, 0.2], [0.3,
+  -0.1])`, then apply it to independently chosen boundary and alternate values. The hidden assessments
+  change the data, not the interface. Compare MSE with Huber on an outlier and inspect gradient saturation.
+  They do not copy the visible output. Return `mean, largest, mean_gradient, kind` and write code that
+  fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D7.2 mechanism is correct on an unseen ordinary case
+- The contract `mean, largest, mean_gradient, kind` is correct on an unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_activation_and_loss_functions`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_activation_and_loss_functions(...):\n\
-  \    # validate, calculate, return\n```"
+- 'Start from the governing equation for activation and loss functions. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `loss_report(actual, predicted, kind="mse", delta=0.1)`; keep input validation separate
+  from the calculation.
+- 'Activations shape gradients and the functions a network can compose. Sigmoid and tanh saturate for
+  large inputs, ReLU passes a constant positive gradient but can die, and smooth parameterisations trade
+  exactly those faults for others. The loss must match the target: squared error assumes a useful mean,
+  cross-entropy scores a probability, Huber limits one observation, and quantile loss targets a specified
+  tail or percentile.'
+debrief: The activation and loss functions result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: dl.activations
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: A validation crash residual is ten times the Huber delta. What conclusion follows?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Its contribution becomes linear in residual magnitude, while MSE still grows quadratically
+  - It must be removed
+  - Its gradient becomes zero
+  - Cross-entropy is required
+  answer: 0
+  explain: The robust loss changes sensitivity rather than deleting a crash observation.
+- id: u2
   type: mcq
   concept: dl.loss_functions
-  prompt: Which result requires a baseline comparison?
+  prompt: Which evidence would justify changing from MSE to Huber?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for activation and loss functions now makes the evidence and the limits part of
-  the same deliverable.
+  - Tail residual diagnostics and a held-out target where robust error improves without hiding systematic
+    bias
+  - The training loss falls on the fit used to choose it
+  - Huber has fewer letters in its name
+  - A saturated activation
+  answer: 0
+  explain: Loss selection is evidence about the target and error pattern, not a licence to optimise the
+    validation sample repeatedly.
+- id: u3
+  type: mcq
+  concept: dl.activations
+  prompt: Which statement keeps the conclusion about activation and loss functions inside the evidence?
+  options:
+  - A robust loss is a modelling choice, not removal of a bad day; inspect per-observation loss and tail
+    forecasts.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: A robust loss is a modelling choice, not removal of a bad day; inspect per-observation loss
+    and tail forecasts. Saturated sigmoid or tanh gradients and an MSE loss dominated by crash days can
+    stall learning or let one observation dictate every step.
+datasets:
+- v1/ml/panel.csv

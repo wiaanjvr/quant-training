@@ -1,67 +1,55 @@
 id: D3.1.master
-title: 'K-nearest neighbours: the model card'
+title: 'D3.1: Choose K and report the analyst analogues'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.knn
 - ml.distance_metrics
+- ml.kfold
+brief: Implement `select_knn_configuration(training, validation, candidate_ks, tolerance, review_query)`. For
+  each candidate K receive standardised training rows, validation query rows and labels. Fit the scaler once
+  on training, classify validation and return accuracy for every K, choose the smallest K within `tolerance`
+  of the highest accuracy, and return the chosen neighbours for a requested `review_query`. A K is valid if
+  odd and no larger than training size.
+acceptance:
+- K candidates are validated with a simple odd-neighbour policy
+- Scaling is fitted only on training rows and reused for review
+- The selected K exposes its nearest labels for analyst challenge
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.knn
+  prompt: Two K values tie on validation accuracy. Why does the specification choose the smaller one within
+    tolerance?
+  answer: 0
+  explain: A declared tie rule avoids silently selecting by input order and usually reduces neighbourhood breadth.
+  options:
+  - It is the simpler local model and follows the declared simplicity policy
+  - It proves the nearest row is causal
+  - It removes feature scaling
+  - It increases every distance
+- id: u2
+  type: mcq
+  concept: ml.distance_metrics
+  prompt: Why expose the review_query neighbours with the prediction?
+  answer: 0
+  explain: Transparency in KNN comes from the actual comparator rows, while their future relevance remains
+    an analyst judgement.
+  options:
+  - An analyst can inspect which feature-space analogues drove the vote and challenge the scaling
+  - Neighbour names prove future outcomes
+  - It removes the need for labels
+  - It calibrates the probability
 revisits:
 - ml.feature_scaling
 - ml.curse_of_dimensionality
 - ml.kfold
 - la.vectors
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_k_nearest_neighbours` for `K-nearest neighbours`. It receives candidate and
-  baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_k_nearest_neighbours`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_k_nearest_neighbours(...):\n    #\
-  \ validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.knn
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.distance_metrics
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for k-nearest neighbours now makes the evidence and the limits part of the same
-  deliverable.

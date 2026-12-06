@@ -1,18 +1,8 @@
-import math
-
-
-def analyze_model_interpretability(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def permutation_importance(baseline_loss, permuted_losses):
+    """Calculate one permutation importance."""
+    import math
+    base = float(baseline_loss)
+    losses = [float(value) for value in permuted_losses]
+    if not losses or base < 0 or any(value < 0 or not math.isfinite(value) for value in [base] + losses):
+        raise ValueError("losses must be finite, non-negative and non-empty")
+    return sum(losses) / len(losses) - base

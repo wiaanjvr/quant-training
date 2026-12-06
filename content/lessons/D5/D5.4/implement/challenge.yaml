@@ -1,7 +1,7 @@
 id: D5.4.implement
 title: 'Exponential smoothing: the calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: tobias
 concepts:
 - ts.exponential_smoothing
@@ -11,28 +11,27 @@ revisits:
 - ts.forecast_baselines
 - ts.walk_forward_cv
 - ds.pandas_rolling
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `analyze_exponential_smoothing` for `Exponential smoothing`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
+brief: Smoothing states are updated one observation at a time. That makes the method understandable and responsive,
+  but initial levels, damping, seasonal period and interval calibration are model choices. Select them by the
+  horizon the firm uses rather than by in-sample fit alone.\n\nBuild the core mechanism from the specification
+  and validate the temporal input.\n\nImplement `simple_smoothing(values, alpha, steps)`. Simple smoothing uses
+  $$\ell_t=\alpha y_t+(1-\alpha)\ell_{t-1},\qquad \hat y_{t+h|t}=\ell_t.$$ Holt adds $b_t=\beta(\ell_t-\ell_{t-1})+(1-\beta)b_{t-1}$
+  and forecast $\ell_t+hb_t$. A Holt-Winters seasonal term repeats over the known period. Inputs are one-dimensional
+  finite series unless the signature names matrices. Reject invalid shape, empty history, non-finite values and
+  invalid temporal parameters with `ValueError`. Do not mutate inputs. Use stable origin order and return the
+  public fields exercised by the checks.
 acceptance:
-- '`analyze_exponential_smoothing` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
+- '`simple_smoothing` performs the named Exponential smoothing mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_exponential_smoothing`. Decide validation for empty inputs and
-  invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_exponential_smoothing(...):\n    # validate,\
-  \ calculate, return\n```"
-debrief: The firm now has a checked implementation for exponential smoothing, with invalid data surfaced
-  rather than silently converted.
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Exponential smoothing formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
+debrief: The firm now has a checked implementation for exponential smoothing, with invalid data surfaced rather
+  than silently converted.

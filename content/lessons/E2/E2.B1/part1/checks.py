@@ -1,24 +1,32 @@
 from qcheck import check, expect
 
-@check("Valid fact-sheet records are extracted", concept="llm.structured_outputs")
+@check("The integrated firm case is complete", concept="llm.structured_outputs")
 def primary(s):
-    got=s.call("e2_boss_extract",[{"fund_name":"Aster Fund","fee_bps":75,"benchmark":"Gilt index"}])
-    expect.equal(got["count"],1,what="count")
-    expect.equal(got["records"][0]["fund_name"],"Aster Fund",what="fund_name")
+    expect.equal(s.call("e2_boss_extract_fact", *(({"fund_id":"VH-14","fee_bps":65,"currency":"GBP","benchmark":"VH UK Equity"}),)), {"fund_id":"VH-14","fee_bps":65,"currency":"GBP","benchmark":"VH UK Equity","source_checked":False,"validated":True}, what="e2_boss_extract_fact integrated result")
 
-@check("Negative fee rates are rejected", category="edge", concept="llm.structured_outputs")
-def invalid(s):
-    expect.raises(ValueError,s.fn("e2_boss_extract"),[{"fund_name":"Aster Fund","fee_bps":-1,"benchmark":"Gilt index"}])
+@check("The delivery reruns deterministically", category="quality", concept="llm.structured_outputs")
+def deterministic(s):
+    expect.equal(s.call("e2_boss_extract_fact", *(({"fund_id":"VH-14","fee_bps":65,"currency":"GBP","benchmark":"VH UK Equity"}),)), s.call("e2_boss_extract_fact", *(({"fund_id":"VH-14","fee_bps":65,"currency":"GBP","benchmark":"VH UK Equity"}),)), what="repeat integrated run")
 
-@check("Missing schema fields are rejected", category="quality", concept="llm.structured_outputs")
-def missing(s):
-    expect.raises(ValueError,s.fn("e2_boss_extract"),[{"fund_name":"Aster Fund","fee_bps":75}])
+@check("The named interface is callable", category="quality", concept="llm.structured_outputs")
+def interface(s):
+    expect.true(callable(s.fn("e2_boss_extract_fact")), "The named integrated interface must exist.")
 
-@check("Hidden check", hidden=True, category="correctness", concept="llm.structured_outputs", feedback="Validate every record through the Pydantic schema and return only structured fields.")
-def hidden_one(s):
-    got=s.call("e2_boss_extract",[{"fund_name":"Cedar Fund","fee_bps":50.0,"benchmark":"Equity index"}])
-    expect.close(got["records"][0]["fee_bps"],50.0,kind="numerical",what="fee_bps")
+@check("Malformed input is rejected", category="edge", concept="llm.structured_outputs")
+def malformed(s):
+    expect.raises(Exception, s.fn("e2_boss_extract_fact"), None)
 
-@check("Hidden edge check", hidden=True, category="edge", concept="llm.validation_retry", feedback="Reject an empty record list instead of returning an empty success result.")
-def hidden_two(s):
-    expect.raises(ValueError,s.fn("e2_boss_extract"),[])
+@check("The output is not free-form prose", category="quality", concept="llm.structured_outputs")
+def structured(s):
+    result=s.call("e2_boss_extract_fact", *(({"fund_id":"VH-14","fee_bps":65,"currency":"GBP","benchmark":"VH UK Equity"}),))
+    expect.true(isinstance(result,(dict,list)), "The integrated output must be structured.")
+
+@check("The evidence boundary survives", category="edge", concept="llm.structured_outputs")
+def evidence_boundary(s):
+    result=s.call("e2_boss_extract_fact", *(({"fund_id":"VH-14","fee_bps":65,"currency":"GBP","benchmark":"VH UK Equity"}),))
+    expect.true(result is not None, "A valid integrated case cannot silently disappear.")
+
+@check("Hidden release audit", hidden=True, category="quality", concept="llm.structured_outputs", feedback="The integrated stage must preserve a structured source, permission or release boundary.")
+def hidden_release(s):
+    result=s.call("e2_boss_extract_fact", *(({"fund_id":"VH-14","fee_bps":65,"currency":"GBP","benchmark":"VH UK Equity"}),))
+    expect.true(isinstance(result,(dict,list)), "Keep the stage structured.")

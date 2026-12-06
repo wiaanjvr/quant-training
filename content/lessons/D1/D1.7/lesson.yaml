@@ -4,7 +4,7 @@ npc: tobias
 location: quant_lab
 estimated_minutes: 75
 ticket:
-  subject: Feature selection
+  subject: 'Feature selection: turn the method into evidence'
   summary: The vendor supplies 400 fields per company and 600 companies; choosing the 'best twenty' on
     all the data first and validating afterwards produced a model that predicted pure noise convincingly.
   dialog:
@@ -12,74 +12,76 @@ ticket:
     text: The vendor supplies 400 fields per company and 600 companies; choosing the 'best twenty' on
       all the data first and validating afterwards produced a model that predicted pure noise convincingly.
   - who: player
-    text: I will treat feature selection as a testable model-design decision, not a library demo.
-  - who: tobias
-    text: Define the information boundary, the baseline and the held-out comparison before touching the
-      result.
+    text: I will make feature selection visible as a calculation, a validation comparison and a stated
+      limit.
   - who: ingrid
-    text: Keep the limitations visible. A score is not a licence to trade or advise.
+    text: Give me the point-in-time rule and an example where it can fail. A polished score is not enough.
+  - who: player
+    text: I will keep the baseline and the limitation with the result.
 questions:
 - id: q1
   type: mcq
   concept: ml.filter_wrapper_embedded
-  prompt: Which statement describes the principal role of Feature selection in the firm's ML workflow?
-  options:
-  - It makes every model more profitable by adding complexity
-  - It creates an auditable step whose assumptions, evidence and limitations can be checked
-  - It removes the need for a baseline or validation period
+  prompt: Which statement correctly distinguishes a filter from an embedded selector?
   answer: 1
-  explain: Feature selection is used as an auditable part of the model workflow. Complexity, data and
-    a historical score do not establish that the model generalises or that it can earn an implementable
-    return.
+  explain: Filters are usually cheap one-stage screens. Embedded methods select during fitting but still
+    have their own regularisation or complexity settings.
+  options:
+  - A filter never looks at data
+  - A filter ranks fields outside the final estimator, while an embedded method selects as part of fitting
+  - A wrapper produces no scores
+  - Embedded selection cannot be tuned
 - id: q2
-  type: numeric
-  concept: ml.selection_leakage
-  prompt: A validation score is 0.74 and a naive baseline is 0.70. What is the unannualised score difference?
-  answer: 0.04
-  tolerance: 1.0e-06
-  explain: 'The arithmetic improvement is 0.74 minus 0.70, or 0.04. The improvement is not automatically
-    economic: the result still needs uncertainty, costs and an independent period.'
-- id: q3
-  type: predict
-  concept: ml.curse_of_dimensionality
-  prompt: What does this small validation print?
-  code: 'candidate = 0.74
-
-    baseline = 0.70
-
-    print(f"{candidate - baseline:.2f}")
-
-    '
-  answer: '0.04'
-  explain: The print expression rounds the difference to two decimal places. This calculation is simple;
-    it is the interpretation of whether 0.04 is likely to remain, not just the calculation itself.
-- id: q4
   type: mcq
   concept: ml.selection_leakage
-  prompt: Which validation choice most clearly avoids using the future to choose the model?
+  prompt: Why is selecting the top 20 of 400 fields on all rows before CV optimistic?
+  answer: 0
+  explain: The selected fields were chosen partly by the rows that later appear as validation. Selection
+    belongs inside an outer training fold.
   options:
-  - Shuffling company-quarters across training and test rows
-  - Using the last period once after features, parameters and model choice are fixed
-  - Fitting preprocessing on all available rows before the split
+  - The winner set has already used outcomes from every validation fold
+  - Twenty is always too few
+  - Correlations cannot be negative
+  - CV requires more than 400 columns
+- id: q3
+  type: numeric
+  concept: ml.filter_wrapper_embedded
+  prompt: Train-fold correlations are 0.31, -0.22 and 0.07. How many selected fields remain when a top-two
+    absolute-correlation filter is applied?
+  answer: 2
+  explain: The filter selects exactly the two requested strongest absolute correlations, which are 0.31
+    and -0.22.
+  tolerance: 1.0e-06
+- id: q4
+  type: mcq
+  concept: ml.selection_stability
+  prompt: A field appears in one of eight CV folds. What can the firm conclude?
   answer: 1
-  explain: A genuinely held-out period is untouched until the model and rule are fixed. Shuffling or preprocessing
-    the full history can carry information from the future or from the held-out period into the fit.
+  explain: Low selection frequency is evidence of instability. A single selected coefficient is not an
+    enduring explanation.
+  options:
+  - Its selection is stable
+  - The shortlist is too variable to describe the field as a reliable selected reason without further
+    evidence
+  - It is causal
+  - It must be placed first in the final model
 explore:
-  intro: '**Test the workflow before fitting a model.** This playground for Feature selection detects
-    four decisions: a candidate score, a naive baseline, a later test split and a fixed seed.'
+  intro: Work the feature selection mechanism directly. Complete the three named concept calculations
+    below; the starter results are unset so that every experiment requires a calculation or decision rather
+    than a decorative score.
   experiments:
   - id: e1
-    prompt: Create `candidate_score` with a value above 0.70.
-    insight: The candidate is only a candidate until it passes a baseline comparison.
+    prompt: Select the strongest absolute relation.
+    insight: top_feature should evaluate to 'roe'. The value follows from the named concept; it is not
+      by itself evidence of future performance.
   - id: e2
-    prompt: Create `baseline_score` with the naive baseline 0.70 and `beats_baseline` as a boolean.
-    insight: A baseline prevents complexity from being mistaken for skill.
+    prompt: Retain only the requested two.
+    insight: selected_count should evaluate to 2. The value follows from the named concept; it is not
+      by itself evidence of future performance.
   - id: e3
-    prompt: Create `test_start_year` as 2026, after a training period ending in 2025.
-    insight: The test period must follow the training period for financial time series.
-  - id: e4
-    prompt: Create `seed` as 2026 and explain that random work should use it.
-    insight: A fixed seed makes a comparison reproducible without changing the underlying uncertainty.
+    prompt: Run selection inside each validation fold.
+    insight: selection_inside_fold should evaluate to True. The value follows from the named concept;
+      it is not by itself evidence of future performance.
 capability:
   id: d1_7_feature_selection
   name: Feature selection

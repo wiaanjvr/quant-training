@@ -1,8 +1,9 @@
 id: D7.9.apply
-title: 'Attention and Transformers: the baseline comparison'
+title: 'Attention and Transformers: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
+independent: false
 concepts:
 - dl.attention
 - dl.self_attention
@@ -13,33 +14,30 @@ revisits:
 - la.vectors
 - la.matrix_multiplication
 - prob.pmf_pdf_cdf
+brief: D7.9 is now a research diagnostic. A plausible attention heatmap is not an explanation, and forgetting
+  scaling can create one-hot weights as key width grows. Build `single_head_attention(queries, keys, values)`
+  so it accepts a changed batch of the same concrete data structure as `([[1, 0], [0, 1]], [[1, 0], [0,
+  1]], [[2, 0], [0, 4]])`, but do not encode those values. Verify mask zeros, row sums and sensitivity
+  to key-width scaling. The deliverable must remain valid for a second input scale and a failure path.
+acceptance:
+- The D7.9 mechanism is preserved when the concrete input shape changes
+- '`output, weights, row_sums, width` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for attention and transformers. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `single_head_attention(queries, keys, values)`; keep input validation separate from
+  the calculation.
+- Scaled dot-product attention compares each query with every key, normalises the similarities with softmax
+  and takes a weighted sum of values. Multi-head attention learns several subspaces, while residual connections,
+  layer normalisation and positional information let a Transformer combine direct and globally mixed information
+  without recurrence.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The attention and transformers result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_attention_and_transformers` for `Attention and Transformers`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_attention_and_transformers`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_attention_and_transformers(...):\n \
-  \   # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for attention and transformers now separates a score from evidence of
-  improvement.

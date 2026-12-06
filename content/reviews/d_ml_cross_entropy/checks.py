@@ -1,20 +1,13 @@
 from qcheck import check, expect
 
+@check("Concept case 1", concept='ml.cross_entropy')
+def case_1(s):
+    s.expect_call('review_r_d_ml_cross_entropy', *(1, 0.8), returns=0.2231435513142097, tol=1e-8)
 
-@check("The recall calculation is exact", concept="ml.cross_entropy")
-def exact(s):
-    got = s.call("review_ml_cross_entropy", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("Concept case 2", concept='ml.cross_entropy')
+def case_2(s):
+    s.expect_call('review_r_d_ml_cross_entropy', *(0, 0.2), returns=0.2231435513142097, tol=1e-8)
 
-
-@check("Empty input is rejected", category="edge", concept="ml.cross_entropy")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_cross_entropy"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.cross_entropy")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_cross_entropy"), [1, float("nan")])
+@check("Edge case is rejected", category="edge", concept='ml.cross_entropy')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_r_d_ml_cross_entropy'), *(2, 0.5))

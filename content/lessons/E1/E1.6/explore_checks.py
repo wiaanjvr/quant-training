@@ -1,17 +1,17 @@
 from qcheck import check, expect
 
-@check("The core mechanism is identified", id="e1", concept="ai.llm_pretraining")
-def topic(s):
-    expect.true(s.var("topic_ready") is True, "Set topic_ready to True after naming the mechanism.")
+@check("Experiment e1 exposes the mechanism", id="e1", concept="ai.llm_pretraining")
+def e1(s):
+    expect.true(len(s.var("high_temperature_probs")) == 3 and max(s.var("high_temperature_probs")) - min(s.var("high_temperature_probs")) < 0.7, "Revisit the experiment prompt and inspect the named value.")
 
-@check("A baseline is ready", id="e2", concept="ai.llm_pretraining")
-def baseline(s):
-    expect.true(s.var("baseline_ready") is True, "Set baseline_ready to True for the comparison rule.")
+@check("Experiment e2 exposes the mechanism", id="e2", concept="ai.llm_pretraining")
+def e2(s):
+    expect.true(s.var("verified") is False, "Revisit the experiment prompt and inspect the named value.")
 
-@check("The random process is reproducible", id="e3", concept="ai.llm_pretraining")
-def seed(s):
-    expect.true(s.var("fixed_seed") == 2026, "Set fixed_seed to 2026 for a repeatable run.")
+@check("Experiment e3 exposes the mechanism", id="e3", concept="ai.llm_pretraining")
+def e3(s):
+    expect.true(set(s.var("controls")) == {"citations", "tools", "abstention"}, "Revisit the experiment prompt and inspect the named value.")
 
-@check("The result records its future limitation", id="e4", concept="ai.llm_pretraining")
-def limitation(s):
-    expect.true(s.var("limitation_state") == "future", "Set limitation_state to future before interpreting evidence.")
+@check("The authority boundary is explicit", id="e4", concept="ai.llm_pretraining")
+def e4(s):
+    expect.true(s.var("review_state") == "human_review", "Set review_state to human_review.")

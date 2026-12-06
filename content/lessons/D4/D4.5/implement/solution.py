@@ -1,18 +1,28 @@
-import math
+import numpy as np
 
 
-def analyze_t_sne_and_umap(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def _matrix(values, minimum_rows=1):
+    rows = np.asarray(values, dtype=float)
+    if rows.ndim != 2 or rows.shape[0] < minimum_rows or rows.shape[1] < 1:
+        raise ValueError("expected a non-empty two-dimensional matrix")
+    if not np.isfinite(rows).all():
+        raise ValueError("all observations must be finite")
+    return rows
+
+def neighbour_overlap(original, embedded, k):
+    a = _matrix(original, minimum_rows=2)
+    b = _matrix(embedded, minimum_rows=2)
+    if len(a) != len(b) or not isinstance(k, int) or isinstance(k, bool) or not 1 <= k < len(a):
+        raise ValueError("representations need equal rows and k must be valid")
+    scores = []
+    indices = []
+    for rows, other in ((a, b), (b, a)):
+        distances = np.linalg.norm(rows[:, None] - rows[None, :], axis=2)
+        np.fill_diagonal(distances, np.inf)
+        indices.append(np.argsort(distances, kind="stable")[:, :k])
+    for row in range(len(a)):
+        overlap = len(set(indices[0][row]).intersection(indices[1][row])) / k
+        scores.append(float(overlap))
+    return {"row_overlap": scores, "mean_overlap": float(np.mean(scores)),
+            "original_neighbours": indices[0].tolist(),
+            "embedded_neighbours": indices[1].tolist()}

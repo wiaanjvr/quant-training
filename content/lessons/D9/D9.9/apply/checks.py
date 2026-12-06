@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required weights evidence", concept='ml.ml_covariance')
+def result_shape(s):
+    got=s.call('risk_controlled_weights', [0.04, 0.02], [0.02, 0.01], 0.5, 2)
+    for key in ('weights', 'maximum_weight', 'forecast_weight', 'neutral_weight'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.ml_covariance")
-def beats(s):
-    got = s.call("evaluate_portfolio_optimisation_using_ml", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central maximum_weight calculation is correct for case 1", category="numerical", concept='ml.ml_covariance')
+def numerical_case_1(s):
+    got=s.call('risk_controlled_weights', [0.04, 0.02], [0.02, 0.01], 0.5, 2)
+    expect.close(got['maximum_weight'], 0.6616666666666666, tol=1e-8, what='maximum_weight')
 
+@check("The central forecast_weight calculation is correct for case 2", category="numerical", concept='ml.ml_covariance')
+def numerical_case_2(s):
+    got=s.call('risk_controlled_weights', [0.1, -0.1], [0.04, 0.04], 0, 2)
+    expect.close(got['forecast_weight'], 0.0, tol=1e-8, what='forecast_weight')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.ml_covariance")
-def not_better(s):
-    got = s.call("evaluate_portfolio_optimisation_using_ml", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports neutral weight consistently", category="quality", concept='ml.ml_covariance')
+def diagnostic_consistency(s):
+    got=s.call('risk_controlled_weights', [0.04, 0.02], [0.02, 0.01], 0.5, 2)
+    expect.close(got['neutral_weight'], 0.5, tol=1e-8, what='neutral_weight')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.ml_covariance')
+def documented(s):
+    expect.true(s.has_docstring('risk_controlled_weights'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.ml_covariance")
-def invalid(s):
-    fn = s.fn("evaluate_portfolio_optimisation_using_ml")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.ml_covariance",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_portfolio_optimisation_using_ml", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.ml_covariance')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('risk_controlled_weights'), *([1], [1]))

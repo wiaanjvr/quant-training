@@ -1,1 +1,1 @@
-# Implement model_card_e3_2 for Document ingestion.
+# Implement Assessment: Document ingestion from the task brief.

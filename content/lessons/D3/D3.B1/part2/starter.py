@@ -1,1 +1,1 @@
-# Implement d3_b1_part2 here.
+# Implement The classifier bake-off: Identical-fold comparison from the task brief.

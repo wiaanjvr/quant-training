@@ -1,1 +1,1 @@
-# Implement d7_b1_part1 here.
+# Implement The honest network: Evidence and validation from the task brief.

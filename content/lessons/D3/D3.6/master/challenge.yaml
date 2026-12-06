@@ -1,7 +1,7 @@
 id: D3.6.master
-title: 'XGBoost, LightGBM and CatBoost: the model card'
+title: 'D3.6: Choose a boosted-tree engine under the full evidence boundary'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -9,6 +9,46 @@ concepts:
 - ml.lightgbm
 - ml.catboost
 - ml.gbm_tuning
+brief: Implement `select_boosting_library(libraries, baseline_folds, common_trial_budget, minimum_gain, maximum_standard_error)`.
+  Receive library records with `fold_scores`, `trial_count`, `categorical_safe` and `runtime_seconds`, plus
+  baseline fold scores, common trial budget, minimum gain and maximum standard error. Compare paired means
+  and return all candidates plus `chosen`, `refused` and `decision`. A library is eligible only if categorical_safe,
+  trial budget is exact, mean gap meets the minimum and standard error does not exceed the limit; choose the
+  lowest runtime among eligible. Otherwise baseline.
+acceptance:
+- Score, fold uncertainty, search budget and categorical safety are separate eligibility checks
+- The eligible implementation with the lowest runtime is selected
+- Refused candidates remain named rather than disappearing from the report
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.gbm_tuning
+  prompt: CatBoost has the best point estimate but used 30 trials against a 20-trial budget. What happens?
+  answer: 0
+  explain: More search trials offer more opportunities to select noisy validation gains. A common budget is
+    part of the model procedure.
+  options:
+  - It is refused as an unfair comparison even if its point estimate is largest
+  - It automatically wins
+  - All library scores are doubled
+  - The baseline is removed
+- id: u2
+  type: mcq
+  concept: ml.catboost
+  prompt: Why is categorical-safe handling a separate criterion from score?
+  answer: 0
+  explain: Categorical semantics and point-in-time validity are independent of a mean score. Both are required.
+  options:
+  - A score cannot repair a target-encoding or as-of leakage defect in category construction
+  - All categorical scores are exact
+  - Only LightGBM has categories
+  - Runtime creates the target
 revisits:
 - ml.gradient_boosting
 - ml.nested_cv
@@ -16,56 +56,3 @@ revisits:
 - ml.grouped_time_cv
 - ds.benchmarking
 - ml.bayesian_tuning
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_xgboost_lightgbm_and_catboost` for `XGBoost, LightGBM and CatBoost`. It receives
-  candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`,
-  `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in
-  `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical score is
-  not proof of future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_xgboost_lightgbm_and_catboost`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_xgboost_lightgbm_and_catboost(...):\n\
-  \    # validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.xgboost
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.lightgbm
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for xgboost, lightgbm and catboost now makes the evidence and the limits part
-  of the same deliverable.

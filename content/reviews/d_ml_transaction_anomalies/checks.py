@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.transaction_anomalies mechanism is correct", concept='ml.transaction_anomalies')
+def mechanism(s):
+    got=s.call('review_zscore_triage', [1, 3, 2], 1.5, 2)
+    expect.equal(got['alerts'], [3.0, 2.0], what='alerts')
 
-@check("The recall calculation is exact", concept="ml.transaction_anomalies")
-def exact(s):
-    got = s.call("review_ml_transaction_anomalies", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.transaction_anomalies definition", category="numerical", concept='ml.transaction_anomalies')
+def second_scale(s):
+    got=s.call('review_zscore_triage', [0], 1, 1)
+    expect.close(got['suppressed'], 1, tol=1e-8, what='suppressed')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.transaction_anomalies")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_transaction_anomalies"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.transaction_anomalies")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_transaction_anomalies"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.transaction_anomalies')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_zscore_triage'), *([], 1, 1))

@@ -1,1 +1,1 @@
-# Implement apply_e4_5 here.
+# Implement AWS Strands and choosing a framework: the firm workflow from the task brief.

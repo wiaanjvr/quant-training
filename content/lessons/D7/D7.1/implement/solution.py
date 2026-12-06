@@ -1,18 +1,13 @@
-import math
-
-
-def analyze_perceptrons_and_neural_network_fundamentals(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def dense_forward(inputs, weights, bias, activation="relu"):
+    """Dense forward with explicit validation."""
+    if len(inputs) != len(weights):
+        raise ValueError("inputs and weights must have the same length")
+    if not weights:
+        raise ValueError("at least one feature is required")
+    if activation not in {"relu", "identity"}:
+        raise ValueError("activation must be relu or identity")
+    x = [float(v) for v in inputs]
+    w = [float(v) for v in weights]
+    logit = sum(a * b for a, b in zip(x, w)) + float(bias)
+    output = max(0.0, logit) if activation == "relu" else logit
+    return {"logit": logit, "output": output, "class": int(logit >= 0.0), "threshold_margin": abs(logit)}

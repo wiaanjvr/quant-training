@@ -1,1 +1,1 @@
-# Implement analyze_lasso_and_elastic_net here.
+# Implement D2.5: Apply one L1 coordinate update from the task brief.

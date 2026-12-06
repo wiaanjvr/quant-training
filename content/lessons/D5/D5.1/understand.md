@@ -1,74 +1,62 @@
 # Time-series decomposition and stationarity
 
-## Why this topic exists
+## The forecast question
 
-Eleanor's asset allocation meeting wants a view on inflation; the raw index only ever goes up, and nothing sensible can be said until its trend and seasonal pattern are separated out.
+The danger is not only an undifferenced level. A trend, release cycle or changing variance can make a regression look reliable and still invalidate the forecast. Treat every decomposition as a fitted transformation, preserve the data-release timestamp, and reconstruct the forecast in the original index unit after model evaluation.
 
-In Time-Series Machine Learning, the firm treats **Trend, seasonality and residual** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Eleanor's input is an inflation index with a rising level, a release calendar and monthly season. The firm wants a rate process, not a forecast in index points. The observation timestamp, seasonal period and intended return unit must therefore be settled before the trend is drawn.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **Stationarity and unit-root tests** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Time-series decomposition separates a series into trend, seasonal pattern and residual while stationarity asks whether a modelled process has a stable conditional distribution. Differencing removes a stochastic or deterministic level change; a seasonal difference removes the repeated period.
+
+For an additive monthly series, $$y_t=T_t+S_t+R_t.$$ A first difference is $\Delta y_t=y_t-y_{t-1}$ and a seasonal difference is $\Delta_s y_t=y_t-y_{t-s}$. The residual should have no remaining trend or repeating signal before a stationary model is fitted.
+
+At a June origin, a decomposition can use only the CPI vintage then available. A centred moving average at June that includes July is hindsight even if the values are only used to draw a smooth trend.
+
+## Private-wealth example
+
+Eleanor needs inflation's current annual pace separated from the long upward index level. December or release-calendar effects can dominate a raw chart. State the index vintage, seasonal convention and observation date before a decomposition enters an allocation meeting.
+
+Index levels 100, 101, 104 and 108 become first differences 1, 3 and 4. Annual change, month-on-month change and index-point difference answer different allocation questions. Differencing removes a level relationship, but its mean or variance may still move over time.
+
+## Diagnostics
+
+Plot rolling level and variance, inspect seasonal means, compare autocorrelation before and after transformation and compare a naive transformed forecast. A unit-root test is a statement about the chosen sample and specification, not a universal fact about inflation or prices.
+
+Check the level and residual for seasonal means, rolling variance and autocorrelation. A unit-root p-value is one specification test; it does not prove that the reconstructed CPI path will stay stationary after a food or policy shock.
+
+## Python workflow
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+index = np.array([100., 101., 104., 108.])
+changes = np.diff(index)
+growth = np.cumprod(1 + changes / index[:-1]) - 1
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The code preserves raw index-point changes beside chained growth. A model can forecast one and report the other only if the inversion formula and seasonal period are stored with the transformation.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Differencing and transformations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Over-differencing discards persistent but useful structure. A moving average uses future values at the edge unless the alignment is made explicit. A linear trend fitted through the whole history creates an evaluation leak when earlier forecasts use later levels.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A two-sided calendar adjustment can place future seasonality into an earlier point, while deleting unusually high inflation rows changes the population after observing the answer. The residual can then look flat for the wrong reason.
 
-## Interpreting the result
+## Baseline and interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Use the last monthly change or the same month last year in the original inflation unit. If decomposition does not beat that point-in-time benchmark, retain the simpler path even when its residual chart is attractive.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Decomposition is a representation. A stable residual does not promise that future inflation is stationary, and a visually flat graph is not a test on its own. Keep a baseline in original units and show how any transformation is reversed.
 
-## Practical checklist
+Stationarity permits a modelling calculation. It does not mean inflation has stopped changing or that the index will stay in one regime. Reconstruct the level and annual rate for Eleanor.
 
-Before the first submission in this lesson:
+## Delivery checklist
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Record the CPI vintage, seasonal period, difference order, rolling level and variance, residual ACF and inversion equation. A reviewer should reproduce June's transformed value from the releases that existed in June.
 
-**Time-series decomposition and stationarity** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A worked release check leaves January to May untouched, differences the June vintage once, and then inverts only June's forecast. The temporary residual stays beside the original index so a later analyst can see whether a stationarity improvement came from the transformation or from a changed release. That chain is the lesson's operational output.
+
+An annual seasonal peak can become a temporary negative residual when the release base is revised. Recompute the seasonal factor from the prior vintage and the final vintage; the change is a data-revision diagnostic, not an economic turning point.
+
+The handover should pair each transformed inflation point with its release date, trend value and seasonal component. A reviewer then sees the source of the residual rather than only a stationarity flag. The original and transformed CPI units stay visible.

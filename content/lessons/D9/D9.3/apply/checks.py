@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required nominal evidence", concept='ml.factor_discovery')
+def result_shape(s):
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    for key in ('nominal', 'bonferroni', 'benjamini_hochberg', 'expected_false', 'trials'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.factor_discovery")
-def beats(s):
-    got = s.call("evaluate_factor_discovery", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central bonferroni calculation is correct for case 1", category="numerical", concept='ml.factor_discovery')
+def numerical_case_1(s):
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    expect.close(got['bonferroni'], 0, tol=1e-8, what='bonferroni')
 
+@check("The central benjamini_hochberg calculation is correct for case 2", category="numerical", concept='ml.factor_discovery')
+def numerical_case_2(s):
+    got=s.call('discovery_report', [0.001, 0.002, 0.1], 0.05, 10)
+    expect.close(got['benjamini_hochberg'], 2, tol=1e-8, what='benjamini_hochberg')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.factor_discovery")
-def not_better(s):
-    got = s.call("evaluate_factor_discovery", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports trials consistently", category="quality", concept='ml.factor_discovery')
+def diagnostic_consistency(s):
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    expect.close(got['trials'], 100, tol=1e-8, what='trials')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.factor_discovery')
+def documented(s):
+    expect.true(s.has_docstring('discovery_report'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.factor_discovery")
-def invalid(s):
-    fn = s.fn("evaluate_factor_discovery")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.factor_discovery",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_factor_discovery", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.factor_discovery')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('discovery_report'), *([],))

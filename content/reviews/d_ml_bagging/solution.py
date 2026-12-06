@@ -1,12 +1,5 @@
-import math
-
-
-def review_ml_bagging(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ml_bagging(predictions):
+ p=np.asarray(predictions,float)
+ if p.ndim!=2 or not p.size: raise ValueError("prediction matrix")
+ return {"mean":p.mean(axis=0).tolist(),"disagreement":float(p.var(axis=0).mean())}

@@ -1,1 +1,1 @@
-# Implement analyze_pca_and_dimensionality_reduction here.
+# Implement PCA and dimensionality reduction: the calculation from the task brief.

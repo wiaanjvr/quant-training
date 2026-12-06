@@ -1,12 +1,5 @@
-import math
-
-
-def review_rl_q_learning(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_q_update(q, reward, next_q, alpha, terminal=False):
+    """Concept recall: rl.q_learning."""
+    if not 0<alpha<=1: raise ValueError("alpha is invalid")
+    target=float(reward)+(0 if terminal else .9*float(next_q)); error=target-float(q)
+    return {"target":target,"td_error":error,"updated":float(q)+float(alpha)*error}

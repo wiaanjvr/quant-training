@@ -1,5 +1,10 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+predictions = np.array([[0., 1.], [2., 3.], [4., 5.]])
+parameter = 2
+def calculate(n):
+    if n < 1 or n > len(predictions): raise ValueError
+    return predictions[:n].mean(axis=0).tolist()
+result = calculate(parameter)
+sensitivity = calculate(1)
+limitation = ""

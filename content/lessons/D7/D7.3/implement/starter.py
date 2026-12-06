@@ -1,1 +1,1 @@
-# Implement analyze_backpropagation_from_scratch here.
+# Implement Backpropagation from scratch: calculation from the task brief.

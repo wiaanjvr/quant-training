@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="rl.policy_gradient")
+@check("The interface returns the required weights evidence", concept='rl.policy_gradient')
 def result_shape(s):
-    got = s.call("analyze_policy_gradients", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_policy_gradients(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('reinforce_weights', [[0.25, 0.75], [0.4, 0.6]], [0, 1], [0.6, -0.1], [0.2, 0.0], 0.1)
+    for key in ('weights', 'mean_advantage', 'absolute_scale', 'steps'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central mean_advantage calculation is correct for case 1", category="numerical", concept='rl.policy_gradient')
+def numerical_case_1(s):
+    got=s.call('reinforce_weights', [[0.25, 0.75], [0.4, 0.6]], [0, 1], [0.6, -0.1], [0.2, 0.0], 0.1)
+    expect.close(got['mean_advantage'], 0.14999999999999997, tol=1e-8, what='mean_advantage')
 
-@check("Empty observations are rejected", category="edge", concept="rl.policy_gradient")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_policy_gradients",), [])
+@check("The central absolute_scale calculation is correct for case 2", category="numerical", concept='rl.policy_gradient')
+def numerical_case_2(s):
+    got=s.call('reinforce_weights', [[0.2, 0.3, 0.5]], [2], [0.4], [0.1])
+    expect.close(got['absolute_scale'], 0.06000000000000001, tol=1e-8, what='absolute_scale')
 
+@check("The diagnostic reports steps consistently", category="quality", concept='rl.policy_gradient')
+def diagnostic_consistency(s):
+    got=s.call('reinforce_weights', [[0.25, 0.75], [0.4, 0.6]], [0, 1], [0.6, -0.1], [0.2, 0.0], 0.1)
+    expect.close(got['steps'], 2, tol=1e-8, what='steps')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="rl.policy_gradient")
-def mixed(s):
-    got = s.call("analyze_policy_gradients", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.policy_gradient')
+def documented(s):
+    expect.true(s.has_docstring('reinforce_weights'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="rl.policy_gradient",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_policy_gradients", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.policy_gradient')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('reinforce_weights'), *([], [], [], []))

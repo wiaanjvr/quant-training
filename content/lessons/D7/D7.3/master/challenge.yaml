@@ -1,7 +1,7 @@
 id: D7.3.master
-title: 'Backpropagation from scratch: the model card'
+title: 'Backpropagation from scratch: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -15,56 +15,65 @@ revisits:
 - la.transpose
 - se.unit_tests
 - se.debugging
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_backpropagation_from_scratch` for `Backpropagation from scratch`. It receives
-  candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`,
-  `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in
-  `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical score is
-  not proof of future performance.
+brief: You are reviewing an unseen backpropagation from scratch case. Implement `neuron_backward(inputs,
+  target, weights, bias)` for the contract exercised by the visible example `([0.8, 0.3], 1, [0.4, -0.2],
+  0.1)`, then apply it to independently chosen boundary and alternate values. The hidden assessments change
+  the data, not the interface. Run a non-symmetric finite-difference check and inspect every weight gradient.
+  They do not copy the visible output. Return `probability, loss, grad_weights, grad_bias` and write code
+  that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D7.3 mechanism is correct on an unseen ordinary case
+- The contract `probability, loss, grad_weights, grad_bias` is correct on an unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_backpropagation_from_scratch`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_backpropagation_from_scratch(...):\n\
-  \    # validate, calculate, return\n```"
+- 'Start from the governing equation for backpropagation from scratch. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `neuron_backward(inputs, target, weights, bias)`; keep input validation separate from
+  the calculation.
+- Backpropagation is reverse-mode evaluation of the chain rule on a computational graph. A forward pass
+  stores local operations and intermediate values; the backward pass receives an upstream derivative and
+  multiplies it by each local derivative, accumulating gradients for every parameter in the order from
+  loss to input.
+debrief: The backpropagation from scratch result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: dl.backpropagation
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: A finite-difference check agrees on the weights but not the bias. Where is the likely fault?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - The bias local derivative or its broadcasting in the backward pass
+  - The learning rate schedule
+  - The test target date
+  - The loss name
+  answer: 0
+  explain: The scalar bias gradient receives a sum of upstream derivatives across a batch.
+- id: u2
   type: mcq
   concept: dl.computational_graph
-  prompt: Which result requires a baseline comparison?
+  prompt: What remains untested when all checked derivatives match numerically?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for backpropagation from scratch now makes the evidence and the limits part of
-  the same deliverable.
+  - That the model and target represent an economically useful and leakage-safe question
+  - That the code has any local derivatives
+  - That a finite difference is exact
+  - That the optimiser must converge
+  answer: 0
+  explain: Gradient checking verifies a graph, not its investment interpretation.
+- id: u3
+  type: mcq
+  concept: dl.backpropagation
+  prompt: Which statement keeps the conclusion about backpropagation from scratch inside the evidence?
+  options:
+  - Agreement with finite differences validates the local calculus on a few non-boundary cases, not the
+    investment usefulness of the model.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: Agreement with finite differences validates the local calculus on a few non-boundary cases,
+    not the investment usefulness of the model. A chain can be analytically consistent but wrong if one
+    local derivative, transpose or broadcast does not match the forward graph.
+datasets:
+- v1/ml/panel.csv

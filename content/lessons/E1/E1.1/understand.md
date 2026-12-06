@@ -1,60 +1,43 @@
-# AI, machine learning and deep learning: what is what
+# AI, machine learning and deep learning
 
-## Why this topic exists
+## The firm problem
 
-Three vendors use AI for different products. Mira wants the firm to classify claims, bound capability and keep outputs in a research-support role.
+Three vendors call their products AI, but one is a rule engine, one is a learned classifier and one is a generative model. Eleanor needs the family distinguished before the firm discusses risk, evidence or authority.
 
-In the firm, a model result is not a private-bank decision. It is an engineering and research artefact whose assumptions can be checked by another analyst. This lesson starts from that distinction.
+In this lesson, the vendor-mechanism map is a research instrument: its purpose is to expose whether each tool learns from examples, produces new data and stays under research authority. It can transform a vendor's rules, training and generation claims, but a category label establishes neither measured quality nor a decision right. That boundary matters when a filename rule passed off as generative AI: the output can look orderly while the underlying claim remains unproven.
 
-## What the mechanism is
+## The mechanism
 
-**AI, machine learning and deep learning: what is what** is a set of decisions about representation, transformation, evidence and information boundaries. First name the mechanism and make the input and output explicit. Next compare a candidate with a baseline or existing process. Finally state failure modes that remain even when the calculation is correct.
+AI is the broad goal of a system behaving usefully on a task; machine learning learns a mapping from examples; deep learning does so with several learned representation layers; generative modelling predicts or samples new data such as token sequences. These are nested descriptions, not quality rankings. A rules system can outperform an unreliable model when the business rule is stable. A learned model is useful only when its target and evidence boundary match the job.
 
-A firm implementation should have a small, runnable interface rather than a hidden chain of assumptions. It validates usable inputs, computes a deterministic result and returns named fields. Another analyst can test, log and interpret it.
+The miniature should let an analyst trace a vendor's rules, training and generation claims through the point where those claims are separated into deterministic, learned and generative mechanisms. This is not a claim that a toy reproduces every behaviour of a frontier model. The controlled example isolates this mechanism so the player can separate vendor, task and permitted action from any source or policy control outside the toy.
 
 ```python
-def explain_result(observations):
-    if not observations:
-        raise ValueError("At least one observation is required")
-    return {"mean": sum(observations) / len(observations), "count": len(observations)}
+systems = [
+    ("prefix screen", "rules", "if currency == 'GBP': return ..."),
+    ("profit-warning classifier", "learned", "trained label from examples"),
+    ("research drafter", "generative", "sampled next tokens"),
+]
+for name, family, evidence in systems:
+    print(name, family, evidence)
 ```
 
-This example validates its input and names the output. The same pattern applies to the mechanisms in this lesson.
+Run the vendor-mechanism map and predict what one controlled change should do. The input is a vendor's rules, training and generation claims; the decisive intermediate state is the point where those claims are separated into deterministic, learned and generative mechanisms. Change one value, then connect the observed movement to whether each tool learns from examples, produces new data and stays under research authority. If vendor-mechanism map cannot connect its input change to whether each tool learns from examples, produces new data and stays under research authority, it is not transparent enough to reuse.
 
-## How it works in the controlled environment
+## A firm diagnostic rather than a demo
 
-The sandbox runs ordinary Python and controlled library code deterministically. These lessons make no external model call and use no network. That restriction is useful: it forces us to test the structure of an AI system without borrowing certainty from a remote service. Token approximations, softmax calculations, cosine similarity, Pydantic validation, caching arithmetic and routing rules can all be pure functions.
+The firm case should expose a filename rule passed off as generative AI. Keep the raw vendor, task and permitted action beside the transformed result so an analyst can see, for example, which input produced the unexpected outcome. For this lesson, the useful baseline is the firm's existing rule or manual process. Compare vendor-mechanism map with the firm's existing rule or manual process on identical cases; a nicer display does not matter unless whether each tool learns from examples, produces new data and stays under research authority improves.
 
-Keep these questions separate:
+The edge set should include ambiguous hybrids, such as a rule router that invokes a learned classifier. These are not decorative error cases. They locate where the vendor-mechanism map must reject an input, keep a missing state, or hand the result to a reviewer. Add a test in which the expected record is absent rather than convenient. Add a boundary near ambiguous hybrids, such as a rule router that invokes a learned classifier where a silent coercion, rounding rule or default would alter the vendor-mechanism map interpretation.
 
-| Question | Meaning in the firm |
-|---|---|
-| What is the input? | Information available at the time the function runs |
-| What transformation occurs? | The representation or calculation turning input into output |
-| What evidence supports it? | A held-out test, baseline, rule check or measured example |
-| What remains uncertain? | Numbers, negation, recency, data drift or sample uncertainty |
-| What authority does it have? | It supports analysis, never advice or execution |
+## Units, evidence and operating cost
 
-## Failure modes
+Label vendor, task and permitted action explicitly. This vendor-mechanism map is local and has no provider bill, although a future integration may add the cost of processing, storage or review around vendor, task and permitted action. Record the configuration and source version beside those quantities. Re-running the same vendor-mechanism map should reproduce the deterministic calculation, while any remaining sampling or configuration variation must be reported rather than hidden in an average.
 
-Vocabulary without mechanism is the first failure. Calling an ordinary rules engine AI does not prove that it learned from data. The second is a candidate without a baseline. A score can improve on an unavailable benchmark while losing to a simple house rule. The third is a clean implementation over a contaminated workflow. A held-out result is not held out if preprocessing, feature selection or model choice saw it first. The fourth is over-confidence in a fluent number. A deterministic calculation can be repeated exactly and still answer the wrong question.
+The internal representation used by vendor-mechanism map is not, by itself, investment evidence. Use vendor-mechanism map to inspect whether each tool learns from examples, produces new data and stays under research authority, then separately verify the source field and firm-specific identity, date or permission needed for the task. a category label establishes neither measured quality nor a decision right. No score or formatted state from vendor-mechanism map can substitute for that verification of vendor, task and permitted action.
 
-For language work, tokenisation changes the fragments received by the model. Embeddings preserve some geometric relations but can miss exact numbers, negation and recency. Attention weights describe context use inside a run, but a weight is not an investment conclusion. Sampling can turn a probable continuation into a fluent falsehood. Context windows limit what is visible. A cache can improve cost but can serve stale or sensitive results unless invalidation and scope are explicit.
+## Professional interpretation
 
-## Practical interpretation
+A pass means the declared vendor-mechanism map handled the named inputs and failures for the tested population. State the firm's existing rule or manual process, the edge cases and what remained uncertain. When ambiguous hybrids, such as a rule router that invokes a learned classifier, vendor-mechanism map should reject, review or abstain rather than invent a plausible continuation. The controlled vendor-mechanism map history does not establish future profitability, suitability or the authority to act on whether each tool learns from examples, produces new data and stays under research authority.
 
-Report both the quantity and the evidence for that quantity. State the unit, validation population, date, baseline and uncertainty. Do not convert a small increase in a test metric into profitability or a client recommendation. Historical performance cannot establish future performance. A system must also respect data permissions, audit trails and human authority.
-
-Useful evidence can still justify a controlled pilot. The decision is whether evidence is sufficient for the specified role, not whether the system is perfect.
-
-## Practical checklist
-
-1. Name the input, output and transformation.
-2. Keep preprocessing, feature selection and model choice inside the evidence boundary.
-3. Compare against a named baseline.
-4. Use fixed seeds or deterministic settings where reruns matter.
-5. Validate structured fields and tool arguments before use.
-6. Record cost, latency and uncertainty when they affect the decision.
-7. State that outputs support research and do not execute or advise autonomously.
-
-**AI, machine learning and deep learning: what is what** is complete only when code, evidence and limitation are visible together. Implement builds the core interface, Apply places it in a firm task and Master asks for an independent bounded result.
+Implement isolates the core transformation. Apply carries the vendor-mechanism map onto named firm records and tests whether vendor, task and permitted action remain traceable at its operating boundary. Master asks you to preserve whether each tool learns from examples, produces new data and stays under research authority while handling ambiguous hybrids, such as a rule router that invokes a learned classifier and keeping the limitation visible. A reviewer of vendor-mechanism map should be able to replay a vendor's rules, training and generation claims, inspect the transformation and halt the workflow without reconstructing hidden assumptions.

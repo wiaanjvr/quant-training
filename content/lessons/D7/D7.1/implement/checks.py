@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="dl.perceptron")
+@check("The interface returns the required logit evidence", concept='dl.perceptron')
 def result_shape(s):
-    got = s.call("analyze_perceptrons_and_neural_network_fundamentals", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_perceptrons_and_neural_network_fundamentals(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('dense_forward', [0.8, 0.3], [0.6, -0.4], 0.1)
+    for key in ('logit', 'output', 'class', 'threshold_margin'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central output calculation is correct for case 1", category="numerical", concept='dl.perceptron')
+def numerical_case_1(s):
+    got=s.call('dense_forward', [0.8, 0.3], [0.6, -0.4], 0.1)
+    expect.close(got['output'], 0.45999999999999996, tol=1e-8, what='output')
 
-@check("Empty observations are rejected", category="edge", concept="dl.perceptron")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_perceptrons_and_neural_network_fundamentals",), [])
+@check("The central class calculation is correct for case 2", category="numerical", concept='dl.perceptron')
+def numerical_case_2(s):
+    got=s.call('dense_forward', [-0.5, 1.0], [0.4, -0.6], -0.1, 'identity')
+    expect.close(got['class'], 0, tol=1e-8, what='class')
 
+@check("The diagnostic reports threshold margin consistently", category="quality", concept='dl.perceptron')
+def diagnostic_consistency(s):
+    got=s.call('dense_forward', [0.8, 0.3], [0.6, -0.4], 0.1)
+    expect.close(got['threshold_margin'], 0.45999999999999996, tol=1e-8, what='threshold_margin')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="dl.perceptron")
-def mixed(s):
-    got = s.call("analyze_perceptrons_and_neural_network_fundamentals", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.perceptron')
+def documented(s):
+    expect.true(s.has_docstring('dense_forward'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.perceptron",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_perceptrons_and_neural_network_fundamentals", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.perceptron')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('dense_forward'), *([], [], 0))

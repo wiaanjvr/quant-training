@@ -1,1 +1,1 @@
-# Implement analyze_stock_classification here.
+# Implement Stock classification: calculation from the task brief.

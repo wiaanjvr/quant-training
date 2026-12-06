@@ -1,1 +1,1 @@
-# Implement analyze_blending here.
+# Implement Blending: the calculation from the task brief.

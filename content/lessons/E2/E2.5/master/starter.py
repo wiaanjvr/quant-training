@@ -1,1 +1,1 @@
-# Implement master_e2_5 here.
+# Implement Assessment: Model evaluation from the task brief.

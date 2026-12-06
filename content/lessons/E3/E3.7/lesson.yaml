@@ -1,78 +1,110 @@
 id: E3.7
-title: "Retrieval evaluation"
+title: Retrieval evaluation
 npc: tobias
 location: ai_lab
 estimated_minutes: 75
 ticket:
-  subject: "Retrieval evaluation"
-  summary: "Mira changed the chunk size and the demo question now works; Tobias asks how many\
-  \ of the other questions analysts ask have stopped working."
+  subject: Retrieval evaluation
+  summary: Mira changed the chunk size and the demo question now works; Tobias asks
+    how many of the other questions analysts ask have stopped working.
   dialog:
-  - {who: tobias, text: "Mira changed the chunk size and the demo question now works; Tobias asks how many\
-  \ of the other questions analysts ask have stopped working."}
-  - {who: player, text: "I will test the evidence, limits and failure modes before recommending the workflow."}
-  - {who: tobias, text: "Keep retrieval, generation and human judgement separate enough to diagnose."}
-  - {who: ingrid, text: "The system must leave a reviewable trail and never claim authority it does not have."}
+  - who: tobias
+    text: Mira changed the chunk size and the demo question now works; Tobias asks
+      how many of the other questions analysts ask have stopped working.
+  - who: player
+    text: I will test the evidence, limits and failure modes before recommending the
+      workflow.
+  - who: tobias
+    text: Keep retrieval, generation and human judgement separate enough to diagnose.
+  - who: ingrid
+    text: The system must leave a reviewable trail and never claim authority it does
+      not have.
 questions:
 - id: q1
-  type: mcq
+  type: numeric
   concept: rag.retrieval_metrics
-  prompt: "What is the principal purpose of recall at k, mrr and ndcg in Vale & Harrow's workflow?"
-  options:
-  - "It replaces human review and removes the need for evidence"
-  - "It makes an auditable, measurable step that the firm can test and govern"
-  - "It guarantees profitable investment decisions"
-  answer: 1
-  explain: "The concept creates an auditable and testable engineering step. It does not replace judgement, remove uncertainty or guarantee an investment outcome."
+  prompt: Relevant IDs are A, B and C. The top-4 list is B, X, A, Y. What is Recall@4?
+  answer: 0.6666666667
+  explain: Two of the three relevant IDs appear in the top four, so recall is 2/3.
+  tolerance: 1.0e-07
 - id: q2
   type: numeric
-  concept: rag.golden_sets
-  prompt: "A pipeline retrieved 3 passages and 2 of them were relevant. What fraction was relevant?"
-  answer: 0.6666666667
-  tolerance: 1.0e-6
-  explain: "Two relevant passages divided by three retrieved passages gives 2/3, approximately 0.6667. This is a sample result, not proof that every query will score the same."
+  concept: rag.retrieval_metrics
+  prompt: The first relevant result is at rank 2. What is its reciprocal rank?
+  answer: 0.5
+  explain: RR is 1/r, so 1/2 = 0.5. In retrieval evaluation, this preserves the source,
+    metric or permission boundary that the pipeline must make reviewable.
+  tolerance: 1.0e-07
 - id: q3
-  type: predict
-  concept: rag.end_to_end_eval
-  prompt: "What does this small comparison print?"
-  code: |
-    candidate = 0.80
-    baseline = 0.65
-    print(f"{candidate - baseline:.2f}")
-  answer: "0.15"
-  explain: "The expression subtracts 0.65 from 0.80 and formats the difference to two decimal places. A positive difference is evidence for comparison, not a promise of future profitability."
+  type: mcq
+  concept: rag.retrieval_metrics
+  prompt: Why keep end-to-end faithfulness beside retrieval metrics?
+  answer: 0
+  explain: Retrieval and answer use are separate stages with independent failure modes.
+  options:
+  - A correct passage can still be quoted inaccurately or used to make an unsupported
+    answer
+  - High recall guarantees citations
+  - nDCG measures money
+  - Generation removes access risk
 - id: q4
   type: mcq
   concept: rag.retrieval_metrics
-  prompt: "Which interpretation is most appropriate for an internal demonstration of recall at k, mrr and ndcg?"
+  prompt: Which retrieval evaluation failure should stop release or trigger abstention?
   options:
-  - "It is a production guarantee"
-  - "It is evidence to inspect, repeat and limit"
-  - "It makes the underlying data unnecessary"
-  answer: 1
-  explain: "A demonstration is useful because it exposes behaviour under defined inputs. Production use still requires repeated evidence, failure analysis and human authority."
+  - A missing source, denied passage, invalid citation or temporal conflict
+  - A passage ranking below top one but otherwise valid
+  - A short answer
+  - A duplicate test label after deduplication
+  answer: 0
+  explain: Hard evidence, permission and temporal failures cannot be repaired by fluent
+    generation and must produce an explicit stop or abstention.
+- id: q5
+  type: mcq
+  concept: rag.retrieval_metrics
+  prompt: What is the strongest claim supported by a good RAG test?
+  options:
+  - The archive will never change
+  - Every future answer will be correct
+  - The tested pipeline found and used the evaluated evidence under the declared corpus,
+    version, permission and date boundaries
+  - The answer should be executed
+  answer: 2
+  explain: RAG evaluation is bounded evidence about a version and corpus. It is not
+    an open-ended guarantee or decision authority.
 explore:
-  intro: "**Test the control before automating it.** This playground for retrieval evaluation\
-  \ measures a primary setting, a secondary setting, a metric and a fixed seed."
+  intro: '**Test Recall@k, MRR, nDCG and end-to-end evidence record.** Change the
+    named evidence, filter or ranking state and inspect the trace.'
   experiments:
   - id: e1
-    prompt: "Set `primary_setting` to Recall at k, MRR and nDCG."
-    insight: "The primary setting names the dominant control and makes the experiment auditable."
+    prompt: Create `recall_1` for the displayed results at k=1; it must be 0.5.
+    insight: This experiment exposes a pipeline state that must be logged and interpreted,
+      not hidden inside generation.
   - id: e2
-    prompt: "Set `secondary_setting` to Building a golden question set."
-    insight: "The secondary setting gives the system a second, explicit piece of context."
+    prompt: Create `mrr` for a ranking whose first item B is relevant; it must be
+      1.0.
+    insight: This experiment exposes a pipeline state that must be logged and interpreted,
+      not hidden inside generation.
   - id: e3
-    prompt: "Set `metric_value` to 0.75."
-    insight: "A measured 0.75 is evidence for a specific test, not a promise about future queries."
+    prompt: Create `golden_fields` containing question, relevant_ids, expected_facts
+      and slice.
+    insight: This experiment exposes a pipeline state that must be logged and interpreted,
+      not hidden inside generation.
   - id: e4
-    prompt: "Set `seed` to 2026."
-    insight: "A fixed seed makes reruns reproducible, provided the rest of the system is held constant."
+    prompt: Create `audit_fields` containing `source_id`, `version`, `entitlement`
+      and `as_of`.
+    insight: Retrieval behaviour cannot be governed if evidence, index and request
+      boundaries are not replayable.
 capability:
   id: e3_7_retrieval_evaluation
-  name: "Retrieval evaluation"
-  description: "The firm can implement and explain retrieval evaluation, with explicit evidence,\
-  \ controls and limitations."
+  name: Retrieval evaluation
+  description: The firm can implement and explain retrieval evaluation, with explicit
+    evidence, controls and limitations.
 debrief:
-  - {who: tobias, text: "The result is now attached to a test, an input boundary and a named limitation."}
-  - {who: mira, text: "Keep the workflow small enough to inspect and large enough to handle the real task."}
-  - {who: eleanor, text: "A useful system improves evidence without acquiring decision authority."}
+- who: tobias
+  text: The result is now attached to a test, an input boundary and a named limitation.
+- who: mira
+  text: Keep the workflow small enough to inspect and large enough to handle the real
+    task.
+- who: eleanor
+  text: A useful system improves evidence without acquiring decision authority.

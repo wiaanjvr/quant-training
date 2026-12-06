@@ -1,12 +1,3 @@
-import math
-
-
-def review_ml_temporal_blending(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_d_ml_temporal_blending(n, train, test):
+ if train<2 or test<1 or n<train+test: raise ValueError("invalid split")
+ return {"folds":[{"train":[0,s+train],"test":[s+train,s+train+test]} for s in range(0,n-train-test+1,test)]}

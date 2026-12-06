@@ -1,1 +1,1 @@
-# Implement implement_e1_5 here.
+# Implement E1.5: the core mechanism from the task brief.

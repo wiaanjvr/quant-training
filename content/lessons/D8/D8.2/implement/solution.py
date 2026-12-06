@@ -1,18 +1,8 @@
 import math
 
-
-def analyze_policies_and_value_functions(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def bellman_backup(rewards, continuation, probabilities, discount=0.9):
+    """Bellman backup with explicit validation."""
+    if not rewards or not(len(rewards)==len(continuation)==len(probabilities)): raise ValueError("transition rows must be equal and non-empty")
+    if any(p < 0 for p in probabilities) or not math.isclose(sum(probabilities),1,rel_tol=0,abs_tol=1e-9): raise ValueError("probabilities must sum to one")
+    total=sum(float(p)*(float(r)+float(discount)*float(v)) for r,v,p in zip(rewards,continuation,probabilities))
+    return {"action_value":total,"immediate":sum(float(p)*float(r) for p,r in zip(probabilities,rewards)),"continuation":float(discount)*sum(float(p)*float(v) for p,v in zip(probabilities,continuation)),"transitions":len(rewards)}

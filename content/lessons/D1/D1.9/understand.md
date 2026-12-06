@@ -1,74 +1,56 @@
 # Model interpretability
 
-## Why this topic exists
+## Explanations answer different questions
 
-Eleanor will not consider any model whose reasoning cannot be explained to the investment committee in plain language; 'the algorithm says so' is not an answer she accepts.
+Eleanor asks what a model used to reject or promote a company. "The algorithm says so" is not acceptable because the explanation must connect model output to auditable evidence. Interpretability tools answer descriptive questions about a fitted model; they do not automatically reveal a causal mechanism in the business.
 
-In ML Fundamentals, the firm treats **Permutation importance** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+**Permutation importance** measures how much held-out loss worsens when one feature's values are randomly reordered:
 
-## The central method
+$$
+I_j=
+L(f(X_{\pi(j)}),y)
+-
+L(f(X),y).
+$$
 
-The first working version is deliberately simple. Estimate **Partial dependence and individual conditional expectation** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The same loss and validation sample are used. A positive value means the fitted model relied on that feature or information correlated with it. It is not the amount of economic effect from changing the real fundamental. If covenant headroom and debt-to-equity carry the same information, permuting one may leave the other to cover for it.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+## A loss increase can be tested
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Suppose baseline validation log loss is 0.35. After repeated permutations of payout cover, the losses are 0.41 and 0.43. Mean permuted loss is 0.42, so importance is $0.42-0.35=0.07$. A negative importance can occur when shuffling happens to improve noisy validation performance; repeated permutations and intervals help show instability.
 
-## Evaluation and failure modes
+Permutation must preserve the relevant group or time structure if exchangeability is not global. Shuffling every quarter independently can create a feature value from a different regime and company. Group permutations, conditional permutations or repeated holdout analysis can provide a more plausible challenge, but each has assumptions.
 
-The firm checks **What interpretability tools can and cannot tell you** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+## Partial dependence and ICE
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Partial dependence (PDP) averages model predictions as one feature is fixed to each grid value and the other rows retain their observed values:
 
-## Interpreting the result
+$$
+\operatorname{PD}_j(z)=\frac{1}{n}\sum_{i=1}^{n}f(x_{i,-j},z).
+$$
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+It is an average relationship in the fitted model. Individual conditional expectation (ICE) plots the same path for one company rather than averaging it. A flat PDP with diverse ICE curves is possible; opposite company responses can cancel. Reporting only the average hides structure.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+These curves are meaningful mainly within the observed support. If the model was trained with payout cover between 0.6 and 4.0, a PDP at 10.0 is an extrapolation created by the plotted grid. A curve can show a sharp cliff at the point where a few observations exist, which is a data support warning rather than an economic law.
 
-## Practical checklist
+## Implausible combinations
 
-Before the first submission in this lesson:
+Setting leverage to a high value while retaining low-risk sector and covenant variables creates a synthetic row that may never occur. PDP's average over observed combinations can mislead. Correlated features can also absorb importance from one another. A model with a smooth chart can have no legitimate counterfactual interpretation.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Impurity importance for trees is not the same as permutation importance and is biased toward continuous or high-cardinality split candidates. Analysts should prefer the held-out permutation comparison when prediction importance is the question and inspect both the magnitude and stability.
 
-**Model interpretability** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+## Explain the decision without inventing causation
+
+An explanation note can say: "The model's validation loss increased 0.07 after payout cover permutation; its PDP plateaus above 2.0, and the ICE curves differ across sectors." It cannot say: "Increasing payout cover will reduce the probability of a cut by 20 percentage points." That latter sentence treats a predictive association as a controlled intervention.
+
+Local explanations need the original input, feature version and probability. If a vendor file changes units, the explanation for last quarter cannot be replayed. A complete model card should also show where the explanation fails: sparse feature ranges, correlated inputs and the metric sensitivity.
+
+## The investment committee's use
+
+The tools help inspect whether the fitted model uses a plausible research story and whether predictions change in obvious cases. They can identify a post-event field that should never have been influential, a direction that contradicts domain expectations or a subgroup whose response differs. They can trigger a model audit.
+
+They do not establish economic causality, future profit or suitability. A transparent-looking graph can be overconfident. The firm should pair explanations with out-of-time performance, calibration, baseline comparison and an explicit statement that the curve is a property of the fitted model. The final authority for a company or client decision remains the investment process, not the feature chart.
+
+## A review-page check
+
+Create one PDP point at a time and preserve the actual companies that contributed to the average. Beside it, plot the ICE dispersion. If payout cover has high permutation importance but all dispersion appears in one sector, the model may be relying on a narrow group. Repeat importance with a grouped permutation rather than assuming every company-quarter is exchangeable. These checks turn interpretability from an attractive chart into a diagnosis of where the fitted explanation is stable and where the firm should ask for more data.

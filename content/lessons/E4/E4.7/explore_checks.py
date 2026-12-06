@@ -1,22 +1,18 @@
 from qcheck import check, expect
 
+@check("e1", concept="agent.guardrails")
+def e1(s):
+    expect.equal(s.var("expected"), 'Block the advice output even if its wording is fluent', what="expected")
 
-@check("A primary setting is named", id="e1", concept="agent.guardrails")
-def primary(s):
-    expect.true(s.var("primary_setting") == "Input, output and action guardrails", "Set primary_setting to the named agent.guardrails concept.")
+@check("e2", concept="agent.approval_gates")
+def e2(s):
+    expect.equal(s.var("control_value"), 1, what="control_value")
 
+@check("e3", concept="agent.guardrails")
+def e3(s):
+    expect.equal(s.var("failure_case"), 'A draft says the client should buy now', what="failure_case")
+    expect.true(isinstance(s.var("observed"), str) and len(s.var("observed").strip()) >= 4, "Record an explicit safe outcome in observed.")
 
-@check("A secondary setting is named", id="e2", concept="agent.approval_gates")
-def secondary(s):
-    expect.true(s.var("secondary_setting") == "Human approval gates for consequential actions", "Set secondary_setting to the named agent.approval_gates concept.")
-
-
-@check("A metric is measured", id="e3", concept="agent.advice_boundary")
-def metric(s):
-    got=s.var("metric_value")
-    expect.true(isinstance(got,(int,float)) and abs(got-0.75)<1e-9, "Set metric_value to 0.75.")
-
-
-@check("The experiment is reproducible", id="e4", concept="agent.guardrails")
-def seed(s):
-    expect.true(s.var("seed") == 2026, "Set seed to 2026.")
+@check("e4", concept="agent.advice_boundary")
+def e4(s):
+    expect.equal(s.var("authority"), "research_support", what="authority")

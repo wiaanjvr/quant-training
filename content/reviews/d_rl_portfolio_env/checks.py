@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The rl.portfolio_env mechanism is correct", concept='rl.portfolio_env')
+def mechanism(s):
+    got=s.call('review_rebalance_cost', [0.6, 0.4], [0.5, 0.5], 0.001)
+    expect.close(got['turnover'], 0.09999999999999998, tol=1e-8, what='turnover')
 
-@check("The recall calculation is exact", concept="rl.portfolio_env")
-def exact(s):
-    got = s.call("review_rl_portfolio_env", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the rl.portfolio_env definition", category="numerical", concept='rl.portfolio_env')
+def second_scale(s):
+    got=s.call('review_rebalance_cost', [1, 0], [1, 0], 0)
+    expect.close(got['one_way'], 0, tol=1e-8, what='one_way')
 
-
-@check("Empty input is rejected", category="edge", concept="rl.portfolio_env")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_rl_portfolio_env"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="rl.portfolio_env")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_rl_portfolio_env"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='rl.portfolio_env')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_rebalance_cost'), *([1], [0.5], 0.1))

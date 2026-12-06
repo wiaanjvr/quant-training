@@ -1,37 +1,57 @@
 from qcheck import check, expect
 
-@check("A fully controlled scenario is ready", concept="ai.company_profile", feedback="Ready requires quality and coverage of at least 0.8, verified source evidence, human sign-off and low risk.")
-def ready(s):
-    got = s.call("assess_e6_3", {"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "ready", "The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False, "A ready scenario does not require another sign-off gate.")
+P={"entity_id":"e-1","legal_name":"Northbridge plc","ticker":"NB","exchange":"LSE","lei":"LEI-NB",
+   "facts":{"employees":400,"auditor":"Hale"},"source_id":"old-profile","updated_on":20260901}
+I=dict(P,facts={"employees":420,"auditor":"Hale"},source_id="fy26",updated_on=20261201)
+U={"previous":P,"incoming":I,"aliases":[],"as_of":20261205}
 
-@check("A missing or failed control blocks use", concept="ai.entity_resolution", feedback="Source verification or sign-off failures must change status to blocked and retain an explicit sign-off requirement.")
-def blocked(s):
-    got = s.call("assess_e6_3", {"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "blocked", "Unverified source evidence must block readiness.")
-    expect.true(got["human_signoff_required"] is True, "A blocked result requires human review.")
+@check("LEI resolves an issuer update", concept="ai.entity_resolution")
+def lei(s):
+    got=s.call("assess_e6_3",U)
+    expect.equal(got["resolved_by"],"lei",what="resolved_by")
+    expect.equal(got["entity_id"],"e-1",what="entity_id")
 
-@check("Evidence names each check", category="quality", concept="ai.change_detection", feedback="Evidence should identify individual control outcomes, not replace them with a single confident sentence.")
-def evidence(s):
-    got = s.call("assess_e6_3", {"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"})
-    expect.true("quality=fail" in got["evidence"] and "source_verified=pass" in got["evidence"], "Evidence must show both pass and fail states.")
+@check("Only changed facts enter the change record", category="edge", concept="ai.change_detection")
+def change(s):
+    got=s.call("assess_e6_3",U)
+    expect.equal(got["changed_facts"],{"employees":420},what="changed_facts")
+    expect.equal(got["unchanged_facts"],["auditor"],what="unchanged_facts")
 
-@check("Limitations reject unsupported authority", category="quality", concept="ai.company_profile", feedback="Limitations must state that future performance and autonomous advice are not established and that a human owner remains necessary.")
-def limitations(s):
-    got = s.call("assess_e6_3", {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    text = got["limitations"].lower()
-    expect.true("future performance" in text and "autonomous advice" in text and len(got["limitations"].split()) >= 20, "Limitations must cover the evidence boundary.")
+@check("Ticker and exchange form a secondary match", concept="ai.entity_resolution")
+def ticker(s):
+    got=s.call("assess_e6_3",dict(U,incoming=dict(I,lei="")))
+    expect.equal(got["resolved_by"],"ticker_exchange",what="resolved_by")
 
-@check("Missing fields are rejected", category="edge", concept="ai.entity_resolution", feedback="A complete five-field scenario is required; missing state must raise rather than default to approval.")
-def missing(s):
-    expect.raises(ValueError, s.fn("assess_e6_3"), {"quality":0.9,"coverage":0.9})
+@check("A different issuer is a conflict, not a merge", category="edge", concept="ai.entity_resolution")
+def conflict(s):
+    incoming=dict(I,entity_id="e-2",lei="LEI-X",ticker="OTHER",exchange="LSE")
+    got=s.call("assess_e6_3",dict(U,incoming=incoming))
+    expect.equal(got["profile_status"],"conflict",what="profile_status")
+    expect.equal(got["changed_facts"],{},what="changed_facts")
 
-@check("Hidden check: non-finite quality and invalid risk", hidden=True, category="edge", concept="ai.entity_resolution", feedback="Hidden scenarios use non-finite or out-of-range values and unknown risk labels. Validate every field before readiness.")
-def hidden_invalid(s):
-    expect.raises(ValueError, s.fn("assess_e6_3"), {"quality":float("inf"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError, s.fn("assess_e6_3"), {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
+@check("Future company information is blocked", category="edge", concept="ai.change_detection")
+def future(s):
+    expect.equal(s.call("assess_e6_3",dict(U,incoming=dict(I,updated_on=20261206)))["profile_status"],"blocked",what="profile_status")
 
-@check("Hidden check: mixed boolean types", hidden=True, category="edge", concept="ai.change_detection", feedback="Booleans must be real bool values, not 0 or 1; hidden checks distinguish approval from integer coercion.")
-def hidden_types(s):
-    expect.raises(ValueError, s.fn("assess_e6_3"), {"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+@check("A reviewed alias needs a matching prior entity", concept="ai.company_profile")
+def alias(s):
+    incoming=dict(I,entity_id="new",ticker="NBRD",lei="",exchange="OTHER")
+    got=s.call("assess_e6_3",dict(U,incoming=incoming,aliases=[{"alias_ticker":"NBRD","entity_id":"e-1"}]))
+    expect.equal(got["resolved_by"],"alias_review",what="resolved_by")
+
+@check("The prior profile is not mutated", category="quality", concept="ai.company_profile")
+def immutable(s):
+    u={"previous":dict(P,facts=dict(P["facts"])),"incoming":dict(I,facts=dict(I["facts"])),"aliases":[],"as_of":20261205}
+    s.expect_no_mutation("assess_e6_3",u)
+
+@check("Hidden", hidden=True, category="edge", concept="ai.entity_resolution",
+       feedback="A ticker without the same exchange is not enough to merge issuers.")
+def hidden_exchange(s):
+    incoming=dict(I,lei="",exchange="NYSE",entity_id="x")
+    got=s.call("assess_e6_3",dict(U,incoming=incoming))
+    expect.equal(got["profile_status"],"conflict",what="profile_status")
+
+@check("Hidden", hidden=True, category="quality", concept="ai.change_detection",
+       feedback="Profile facts are a dictionary because named changes must be compared and attributable.")
+def hidden_facts(s):
+    expect.raises(ValueError,s.fn("assess_e6_3"),dict(U,incoming=dict(I,facts=[])))

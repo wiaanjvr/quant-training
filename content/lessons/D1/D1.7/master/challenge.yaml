@@ -1,13 +1,53 @@
 id: D1.7.master
-title: 'Feature selection: the model card'
+title: 'D1.7: Audit the selected feature set, not only its score'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.filter_wrapper_embedded
 - ml.selection_leakage
 - ml.curse_of_dimensionality
+brief: Implement `nested_feature_selection_review(outer_folds, minimum_frequency, minimum_improvement)`. Each
+  outer fold contains `selected`, `inner_scores`, `outer_score` and `baseline_outer`. Selection has already
+  been run inside the outer training side. Require unique feature names and equal non-empty inner score lists.
+  Return `selected_by_fold`, `selection_frequency`, `stable_features` at `minimum_frequency`, paired outer
+  improvement, mean improvement, `leaky_fold_count` and `decision`. A fold marked `selection_scope=all_data`
+  is leaky and must not count as deployable. Decision is `research_candidate` only with zero leaky folds, mean
+  improvement above `minimum_improvement` and at least one stable feature.
+acceptance:
+- Selection scope is audited independently from its score
+- Selection frequency comes from outer-fold winner lists
+- A leaky outer fold blocks the deployment decision despite improvement
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.selection_leakage
+  prompt: A 0.12 outer improvement was selected on all data. What can it support?
+  answer: 0
+  explain: The selection scope has already used validation outcomes. The numerical gain is optimistic.
+  options:
+  - No clean model claim until selection is repeated inside each outer training side
+  - Immediate deployment because 0.12 is large
+  - A causal feature list
+  - A lower-dimensional test set
+- id: u2
+  type: mcq
+  concept: ml.selection_stability
+  prompt: What does a stable feature frequency of 1.0 mean in two outer folds?
+  answer: 0
+  explain: Frequency is stability evidence. It does not create independent validation or causation.
+  options:
+  - It survived both folds, but still requires a held-out score and economic review
+  - It is causal
+  - Every tried field survived
+  - No more validation is needed
 revisits:
 - ml.kfold
 - stat.multiple_testing
@@ -15,54 +55,3 @@ revisits:
 - la.pca
 - ml.overfitting
 - ml.stable_features
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_feature_selection` for `Feature selection`. It receives candidate and baseline
-  scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`,
-  `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive
-  integer. The limitations text must state that a historical score is not proof of future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_feature_selection`. Decide validation for empty inputs and
-  invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_feature_selection(...):\n    # validate,\
-  \ calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.filter_wrapper_embedded
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.selection_leakage
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for feature selection now makes the evidence and the limits part of the same deliverable.

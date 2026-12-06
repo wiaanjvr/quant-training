@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required return evidence", concept='rl.mdp')
+def result_shape(s):
+    got=s.call('mdp_return', [1, 2, -1], 0.9)
+    for key in ('return', 'last_reward', 'horizon', 'terminal'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="rl.mdp")
-def beats(s):
-    got = s.call("evaluate_agents_environments_and_the_decision_loop", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central last_reward calculation is correct for case 1", category="numerical", concept='rl.mdp')
+def numerical_case_1(s):
+    got=s.call('mdp_return', [1, 2, -1], 0.9)
+    expect.close(got['last_reward'], -1.0, tol=1e-8, what='last_reward')
 
+@check("The central horizon calculation is correct for case 2", category="numerical", concept='rl.mdp')
+def numerical_case_2(s):
+    got=s.call('mdp_return', [1, 1, 1], 0.5, True)
+    expect.close(got['horizon'], 3, tol=1e-8, what='horizon')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="rl.mdp")
-def not_better(s):
-    got = s.call("evaluate_agents_environments_and_the_decision_loop", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports terminal consistently", category="quality", concept='rl.mdp')
+def diagnostic_consistency(s):
+    got=s.call('mdp_return', [1, 2, -1], 0.9)
+    expect.equal(got['terminal'], False, what='terminal')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.mdp')
+def documented(s):
+    expect.true(s.has_docstring('mdp_return'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="rl.mdp")
-def invalid(s):
-    fn = s.fn("evaluate_agents_environments_and_the_decision_loop")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="rl.mdp",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_agents_environments_and_the_decision_loop", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.mdp')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('mdp_return'), *([],))

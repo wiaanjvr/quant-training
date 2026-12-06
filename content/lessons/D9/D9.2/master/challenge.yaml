@@ -1,7 +1,7 @@
 id: D9.2.master
-title: 'Stock classification: the model card'
+title: 'Stock classification: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: eleanor
 independent: true
 concepts:
@@ -14,56 +14,67 @@ revisits:
 - qr.cross_sectional_standardisation
 - qr.quantile_portfolios
 - qr.point_in_time_universe
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_stock_classification` for `Stock classification`. It receives candidate and
-  baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
+brief: You are reviewing an unseen stock classification case. Implement `panel_rank_split(dates, actual,
+  minimum_train_dates=2)` for the contract exercised by the visible example `(['2025-01', '2025-01', '2025-02',
+  '2025-03'], [0.1, 0.2, 0.3, 0.4], 2)`, then apply it to independently chosen boundary and alternate
+  values. The hidden assessments change the data, not the interface. Split by date, then compare row metrics
+  with period-level rank metrics. They do not copy the visible output. Return `train_dates, test_dates,
+  train_rows, test_rows, train_mean, leakage` and write code that fails loudly on bad shapes or invalid
+  parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D9.2 mechanism is correct on an unseen ordinary case
+- The contract `train_dates, test_dates, train_rows, test_rows, train_mean, leakage` is correct on an
+  unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_stock_classification`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_stock_classification(...):\n    #\
-  \ validate, calculate, return\n```"
+- 'Start from the governing equation for stock classification. Which quantity is computed first and which
+  quantities cannot be inferred? '
+- Use the interface `panel_rank_split(dates, actual, minimum_train_dates=2)`; keep input validation separate
+  from the calculation.
+- Cross-sectional learning compares companies within the same date after ranks or sector controls. A row
+  shuffle can put the same date or correlated companies on both sides, and it can leak the market-wide
+  label distribution. Panel validation groups by forecast date so that every test observation is later
+  than the fitting period.
+debrief: The stock classification result is now a reproducible diagnostic rather than an opaque score.
+  The final interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.cross_sectional_ml
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Why is a random row test invalid for quarterly panels?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - It can place nearby quarters from the same company and period on both sides
+  - Every row is independent once it has an ID
+  - Cross-sectional ranks are row shuffles
+  - It only affects labels, not features
+  answer: 0
+  explain: A panel contains time and entity dependence; rows are not the experimental unit.
+- id: u2
   type: mcq
   concept: ml.panel_validation
-  prompt: Which result requires a baseline comparison?
+  prompt: Which metric belongs in the model card?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for stock classification now makes the evidence and the limits part of the same
-  deliverable.
+  - A period-level cross-sectional score with uncertainty and the number of independent periods
+  - Only overall row AUC
+  - Training accuracy by row
+  - The largest date in the file
+  answer: 0
+  explain: The effective decision period, not row count, is the defensible evidence unit.
+- id: u3
+  type: mcq
+  concept: ml.cross_sectional_ml
+  prompt: Which statement keeps the conclusion about stock classification inside the evidence?
+  options:
+  - Date-wise validation may still cover only a handful of regimes, so row counts overstate independent
+    information.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: Date-wise validation may still cover only a handful of regimes, so row counts overstate independent
+    information. A row shuffle leaks related company-dates and the market period distribution even when
+    the company identity is new to test.
+datasets:
+- v1/ml/panel.csv

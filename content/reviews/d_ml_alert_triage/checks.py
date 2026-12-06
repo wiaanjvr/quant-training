@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.alert_triage mechanism is correct", concept='ml.alert_triage')
+def mechanism(s):
+    got=s.call('review_zscore_triage', [1, 3, 2], 1.5, 2)
+    expect.equal(got['alerts'], [3.0, 2.0], what='alerts')
 
-@check("The recall calculation is exact", concept="ml.alert_triage")
-def exact(s):
-    got = s.call("review_ml_alert_triage", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.alert_triage definition", category="numerical", concept='ml.alert_triage')
+def second_scale(s):
+    got=s.call('review_zscore_triage', [0], 1, 1)
+    expect.close(got['suppressed'], 1, tol=1e-8, what='suppressed')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.alert_triage")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_alert_triage"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.alert_triage")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_alert_triage"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.alert_triage')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_zscore_triage'), *([], 1, 1))

@@ -1,74 +1,37 @@
 # PyTorch
 
-## Why this topic exists
+## The decision behind the method
 
-The hand-written network is correct and a hundred times too slow for real data; the same model must be rebuilt in PyTorch and shown to give the same answers.
+The hand-written network is correct and a hundred times too slow for real data; the same model must be rebuilt in PyTorch and shown to give the same answers. The firm must establish exactly how batch rank, dtype and device must agree before autograd records the graph; that is the test which turns tensor training mechanics into a reproducible calculation. A missing or misscaled quantity in tensor training mechanics can invalidate forgotten zero_grad, full-panel scaling and train mode during held-out evaluation, changing the sign, boundary or usable meaning of the result.
 
-In Deep Learning, the firm treats **Tensors and autograd** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+PyTorch represents parameters as tensors whose operations are recorded for automatic differentiation. An nn.Module owns its parameters, a Dataset exposes one point-in-time observation, and a DataLoader groups observations without deciding the target timestamp. The training loop moves batches through forward, zero_grad, backward and step, while evaluation disables gradient tracking and training-only behaviour.
 
-The first working version is deliberately simple. Estimate **Modules, parameters and the training loop** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+\theta_{t+1}=\theta_t-\eta\nabla_\theta\frac1B\sum_{b=1}^B L(f_\theta(x_b),y_b)
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, batch rank, dtype and device must agree before autograd records the graph. The first checks therefore target forgotten zero_grad, full-panel scaling and train mode during held-out evaluation; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **Datasets, loaders and mini-batches** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A float32 linear layer on a batch of eight company-quarter vectors returns one score per row. `loss.backward()` fills each parameter gradient; `optimizer.step()` performs the update. Scaling fitted on the full panel would leak test information even if this loop is exactly correct. A hand check gives a precise invariant: a single mean-squared-error backward pass updates each parameter by learning rate times its stored gradient. The expected intermediate comes from the invariant “a single mean-squared-error backward pass updates each parameter by learning rate times its stored gradient”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the tensor training mechanics mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for tensor training mechanics: batch rank, dtype and device must agree before autograd records the graph. Apply changes the concrete values for tensor training mechanics; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering tensor training mechanics and withholds a second ordinary case plus a failure such as forgotten zero_grad, full-panel scaling and train mode during held-out evaluation.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: a single mean-squared-error backward pass updates each parameter by learning rate times its stored gradient. A reviewer can reconstruct the tensor training mechanics intermediate from the case where a single mean-squared-error backward pass updates each parameter by learning rate times its stored gradient, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because forgotten zero_grad, full-panel scaling and train mode during held-out evaluation must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Check tensor dtypes and shapes, assert that `.grad` values are finite, log train and validation loss separately, checkpoint model and optimiser state, and reproduce a short run with seeds for Python, NumPy and Torch. The decisive diagnostic is forgotten zero_grad, full-panel scaling and train mode during held-out evaluation. For tensor training mechanics, place forgotten zero_grad, full-panel scaling and train mode during held-out evaluation beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A seed does not guarantee future performance or bitwise equality across every device. Also, model.train and model.eval alter dropout and normalisation, so evaluating in training mode can make a result depend on batch composition.
 
-**PyTorch** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For tensor training mechanics, the main honest limit is this: reproducible tensor code controls execution variance, not market uncertainty. For tensor training mechanics, a correct value cannot resolve the substantive limit that reproducible tensor code controls execution variance, not market uncertainty; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of forgotten zero_grad, full-panel scaling and train mode during held-out evaluation, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which tensor training mechanics values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing tensor training mechanics mechanism; it is not a substitute for production or economic validation. Before accepting tensor training mechanics, trace a normal case, the boundary implied by forgotten zero_grad, full-panel scaling and train mode during held-out evaluation, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

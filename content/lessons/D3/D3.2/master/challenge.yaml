@@ -1,69 +1,58 @@
 id: D3.2.master
-title: 'Naive Bayes and rare events: the model card'
+title: 'D3.2: Calibrate a rare-event alert queue'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.naive_bayes
 - ml.generative_discriminative
 - ml.class_imbalance
+brief: Implement `rare_message_review(labels, probabilities, thresholds, review_capacity, minimum_recall, minimum_precision)`.
+  Receive labels, Naive Bayes posterior probabilities, candidate thresholds and daily review capacity. Select
+  the feasible threshold by highest recall, then precision, then threshold. Return metrics and reject the model
+  for `majority` only if selected recall is above `minimum_recall` and precision is above `minimum_precision`;
+  otherwise decision is `analyst_rule`. Also calculate calibration gap and `all_routine_accuracy` to prevent
+  the base-rate trap.
+acceptance:
+- Queue capacity filters thresholds before recall is compared
+- The majority-class accuracy is retained as a rare-event warning
+- Precision, recall and calibration gap govern the alert decision
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.class_imbalance
+  prompt: The all-routine classifier is 99.5% accurate. Why can it be refused?
+  answer: 0
+  explain: A majority baseline demonstrates the base-rate trap. It is not a suitable urgent-message detector
+    merely because accuracy is high.
+  options:
+  - It finds none of the urgent event while the operational target requires recall and a feasible precision
+  - Accuracy must equal recall
+  - Naive Bayes has no posterior
+  - The model has too many thresholds
+- id: u2
+  type: mcq
+  concept: ml.naive_bayes
+  prompt: Why report calibration gap alongside recall and precision?
+  answer: 0
+  explain: Threshold utility and probability reliability are distinct checks, particularly when the event prior
+    is rare.
+  options:
+  - The class threshold can work while the posterior probabilities remain over- or under-confident for the
+    base rate
+  - It replaces the queue capacity
+  - It changes labels into counts
+  - It proves conditional independence
 revisits:
 - prob.bayes
 - prob.independence
 - prob.base_rates
 - ml.calibration
 - ml.classification_metrics
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_naive_bayes_and_rare_events` for `Naive Bayes and rare events`. It receives
-  candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`,
-  `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in
-  `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical score is
-  not proof of future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_naive_bayes_and_rare_events`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_naive_bayes_and_rare_events(...):\n\
-  \    # validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.naive_bayes
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.generative_discriminative
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for naive bayes and rare events now makes the evidence and the limits part of
-  the same deliverable.

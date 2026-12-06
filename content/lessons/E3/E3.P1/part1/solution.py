@@ -1,13 +1,9 @@
-import math
-
-
-def e3_p1_part1(values):
-    if not isinstance(values,(list,tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    mean=sum(clean)/len(clean)
-    return {"count":len(clean),"mean":mean,"minimum":min(clean),"maximum":max(clean),"baseline_gap":mean-0.70,"limitations":"Historical performance is not proof of future results; costs and changing conditions may alter future outcomes."}
+def e3_p1_ingest(records):
+    import hashlib
+    if not isinstance(records,list) or not records: raise ValueError("records required")
+    out={}
+    for row in records:
+        if not isinstance(row,dict) or not all(k in row for k in ("id","text","date","access")): raise ValueError("source metadata incomplete")
+        digest=hashlib.sha256(row["text"].encode()).hexdigest()
+        out[(row["id"],digest)]={**row,"hash":digest,"chunk_id":f"{row['id']}:1"}
+    return {"chunks":list(out.values()),"duplicate_count":len(records)-len(out),"metadata_required":["id","date","access"]}

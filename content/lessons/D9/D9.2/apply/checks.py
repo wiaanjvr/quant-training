@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required train dates evidence", concept='ml.cross_sectional_ml')
+def result_shape(s):
+    got=s.call('panel_rank_split', ['2025-01', '2025-01', '2025-02', '2025-03'], [0.1, 0.2, 0.3, 0.4], 2)
+    for key in ('train_dates', 'test_dates', 'train_rows', 'test_rows', 'train_mean', 'leakage'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.cross_sectional_ml")
-def beats(s):
-    got = s.call("evaluate_stock_classification", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central test_dates calculation is correct for case 1", category="numerical", concept='ml.cross_sectional_ml')
+def numerical_case_1(s):
+    got=s.call('panel_rank_split', ['2025-01', '2025-01', '2025-02', '2025-03'], [0.1, 0.2, 0.3, 0.4], 2)
+    expect.equal(got['test_dates'], ['2025-03'], what='test_dates')
 
+@check("The central train_rows calculation is correct for case 2", category="numerical", concept='ml.cross_sectional_ml')
+def numerical_case_2(s):
+    got=s.call('panel_rank_split', [1, 2, 3], [1, 2, 3])
+    expect.close(got['train_rows'], 2, tol=1e-8, what='train_rows')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.cross_sectional_ml")
-def not_better(s):
-    got = s.call("evaluate_stock_classification", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports leakage consistently", category="quality", concept='ml.cross_sectional_ml')
+def diagnostic_consistency(s):
+    got=s.call('panel_rank_split', ['2025-01', '2025-01', '2025-02', '2025-03'], [0.1, 0.2, 0.3, 0.4], 2)
+    expect.equal(got['leakage'], False, what='leakage')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.cross_sectional_ml')
+def documented(s):
+    expect.true(s.has_docstring('panel_rank_split'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.cross_sectional_ml")
-def invalid(s):
-    fn = s.fn("evaluate_stock_classification")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.cross_sectional_ml",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_stock_classification", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.cross_sectional_ml')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('panel_rank_split'), *([], []))

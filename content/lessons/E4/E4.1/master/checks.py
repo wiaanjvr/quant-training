@@ -1,30 +1,55 @@
 from qcheck import check, expect
 
+RUN = {"question":"What changed at Northbridge?","max_steps":4,"actions":[
+    {"kind":"retrieve","query":"Northbridge 2026 filing","permitted":True},
+    {"kind":"finish","claim":"Revenue guidance narrowed.","citations":["filing-12"],"permitted":True},
+    {"kind":"retrieve","query":"must not run","permitted":True}]}
 
-@check("The evidence card is complete", concept="agent.loop")
-def card(s):
-    got=s.call("model_card_e4_1",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("A cited finish closes the loop", concept="agent.loop")
+def finish(s):
+    got=s.call("analyze_e4_1_master", RUN)
+    expect.equal(got["stop_reason"],"finished",what="stop_reason")
+    expect.equal(got["queries"],["Northbridge 2026 filing"],what="queries")
+    expect.equal(got["executed_steps"],2,what="executed_steps")
 
+@check("A step budget is a visible stop", category="edge", concept="agent.loop")
+def budget(s):
+    run=dict(RUN,max_steps=1,actions=[{"kind":"retrieve","query":"one","permitted":True}])
+    got=s.call("analyze_e4_1_master",run)
+    expect.equal(got["stop_reason"],"step_budget",what="stop_reason")
+    expect.true(got["review_required"],"A budget stop needs review.")
 
-@check("An exact tie is not success", category="edge", concept="agent.loop")
-def tie(s):
-    got=s.call("model_card_e4_1",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("An unsupported finish is blocked", category="edge", concept="agent.loop")
+def unsupported(s):
+    run=dict(RUN,actions=[{"kind":"finish","claim":"Profitable forever","citations":[],"permitted":True}])
+    expect.equal(s.call("analyze_e4_1_master",run)["stop_reason"],"blocked",what="stop_reason")
 
+@check("Permission denial stops before a query", category="edge", concept="agent.workflow_vs_agent")
+def permission(s):
+    run=dict(RUN,actions=[{"kind":"retrieve","query":"private memo","permitted":False}])
+    got=s.call("analyze_e4_1_master",run)
+    expect.equal(got["queries"],[],what="queries")
+    expect.equal(got["stop_reason"],"blocked",what="stop_reason")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="agent.workflow_vs_agent")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e4_1"),-0.1,0.7,seed=2026)
+@check("Abstention is a terminal state", category="edge", concept="agent.workflow_vs_agent")
+def abstain(s):
+    run=dict(RUN,actions=[{"kind":"abstain","permitted":True}])
+    expect.equal(s.call("analyze_e4_1_master",run)["stop_reason"],"abstained",what="stop_reason")
 
+@check("The action trace is not mutated", category="quality", concept="agent.loop")
+def immutable(s):
+    run={"question":"Q","max_steps":2,"actions":[{"kind":"retrieve","query":"q","permitted":True}]}
+    s.expect_no_mutation("analyze_e4_1_master",run)
 
-@check("Hidden check",hidden=True,category="correctness",concept="agent.loop",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e4_1",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("Hidden", hidden=True, category="edge", concept="agent.loop",
+       feedback="Unknown actions and exact budget boundaries must stop the loop without treating later actions as executed.")
+def hidden_action(s):
+    run=dict(RUN,actions=[{"kind":"unknown","permitted":True},{"kind":"abstain","permitted":True}])
+    got=s.call("analyze_e4_1_master",run)
+    expect.equal(got["executed_steps"],1,what="executed_steps")
+    expect.equal(got["stop_reason"],"blocked",what="stop_reason")
+
+@check("Hidden", hidden=True, category="quality", concept="agent.workflow_vs_agent",
+       feedback="A completed, cited finish must retain citations while malformed questions and limits raise ValueError.")
+def hidden_contract(s):
+    expect.raises(ValueError,s.fn("analyze_e4_1_master"),dict(RUN,max_steps=True))

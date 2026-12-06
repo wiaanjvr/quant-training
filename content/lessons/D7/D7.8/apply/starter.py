@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Recurrent networks, LSTMs and GRUs: diagnostic from the task brief.

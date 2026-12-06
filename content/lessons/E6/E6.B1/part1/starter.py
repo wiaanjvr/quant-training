@@ -1,3 +1,1 @@
-def e6_b1_part1(scenario):
-    # Verified Monday sources: implement the complete contract.
-    raise NotImplementedError
+# Implement Verified Monday sources from the task brief.

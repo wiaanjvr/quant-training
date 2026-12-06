@@ -1,21 +1,17 @@
-import math
+def ingest_record(source_id, content, source_date, access, parser_version):
+    from hashlib import sha256
+    values=(source_id,content,source_date,access,parser_version)
+    if any(not isinstance(x,str) or not x.strip() for x in values): raise ValueError("all source fields required")
+    if not any(ch.isdigit() for ch in source_date) or source_date.count("-")!=2: raise ValueError("source_date must be YYYY-MM-DD shaped")
+    fingerprint=sha256(content.encode()).hexdigest()
+    return {"source_id":source_id,"content":content,"source_date":source_date,"access":access,
+            "parser_version":parser_version,"content_hash":fingerprint,"status":"ready"}
 
-
-def apply_e3_2(records):
-    if not isinstance(records,(list,tuple)) or not records:
-        raise ValueError("records must be a non-empty list")
-    scores=[]
-    approved=[]
-    for record in records:
-        if not isinstance(record,dict):
-            raise ValueError("each record must be a dictionary")
-        name=record.get("name")
-        score=record.get("score")
-        if not isinstance(name,str) or not name.strip():
-            raise ValueError("a non-empty name is required")
-        if isinstance(score,bool) or not isinstance(score,(int,float)) or not math.isfinite(float(score)) or not 0 <= score <= 1:
-            raise ValueError("scores must be finite numbers between 0 and 1")
-        scores.append(float(score))
-        if score >= 0.70:
-            approved.append(name)
-    return {"count":len(records),"mean_score":sum(scores)/len(scores),"approved_names":approved,"reviewed":True}
+def idempotent_ingest(records):
+    if not isinstance(records,list) or not records: raise ValueError("records required")
+    unique={}; order=[]
+    for row in records:
+        record=ingest_record(row.get("source_id"),row.get("content"),row.get("source_date"),row.get("access"),row.get("parser_version"))
+        key=(record["source_id"],record["content_hash"],record["parser_version"])
+        if key not in unique: unique[key]=record; order.append(key)
+    return {"records":[unique[key] for key in order],"duplicate_count":len(records)-len(order)}

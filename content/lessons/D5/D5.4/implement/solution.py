@@ -1,18 +1,9 @@
-import math
+import numpy as np
 
-
-def analyze_exponential_smoothing(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def simple_smoothing(values, alpha, steps):
+    y=np.asarray(values,float)
+    if y.ndim != 1 or not len(y) or not np.isfinite(y).all() or not 0 <= alpha <= 1 or not isinstance(steps,int) or steps < 1:
+        raise ValueError("invalid smoothing input")
+    level=float(y[0])
+    for value in y[1:]: level=float(alpha*value+(1-alpha)*level)
+    return {"level":level,"forecast":[level]*steps}

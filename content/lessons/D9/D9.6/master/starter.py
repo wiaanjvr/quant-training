@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Financial anomaly detection and portfolio clustering: independent assessment from the task brief.

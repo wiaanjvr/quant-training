@@ -1,18 +1,10 @@
-import math
-
-
-def analyze_polynomial_regression_and_model_complexity(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def polynomial_basis(x, degree):
+    """Construct a scaled polynomial basis."""
+    import numpy as np
+    values = np.asarray(x, dtype=float)
+    if values.ndim != 1 or len(values) < 2 or not isinstance(degree, int) or isinstance(degree, bool) or degree < 0 or degree >= len(values):
+        raise ValueError("degree must fit a one-dimensional sample")
+    if not np.isfinite(values).all() or np.ptp(values) == 0:
+        raise ValueError("x must be finite and varying")
+    scaled = (values - values.mean()) / np.max(np.abs(values - values.mean()))
+    return [[round(float(row ** power), 12) for power in range(degree + 1)] for row in scaled]

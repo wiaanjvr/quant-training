@@ -1,1 +1,3 @@
-# Implement review_e3_6_rag_bm25 here.
+def bm25_lite(query, documents, k):
+    """Recall the lesson mechanism in a bounded firm exercise."""
+    raise NotImplementedError("Rebuild the mechanism, then validate the boundary.")

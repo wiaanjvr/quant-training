@@ -1,36 +1,115 @@
-import math
+from math import isfinite
+import json
 
+_REQUIRED = {"item_id", "score", "source_id", "age_days", "permitted", "status",
+             "cost_usd", "latency_ms", "idempotency_key"}
+_ALLOWED_STATES = {"ok", "timeout", "conflict", "denied"}
 
-def apply_e5_5(records, minimum_coverage=0.8):
+def _number(value, name, minimum=0.0, maximum=None):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(float(value)):
+        raise ValueError(name + " must be a finite number")
+    value = float(value)
+    if value < minimum or (maximum is not None and value > maximum):
+        raise ValueError(name + " is outside its permitted range")
+    return value
+
+def _validate_event(event):
+    if not isinstance(event, dict) or not _REQUIRED <= event.keys():
+        raise ValueError("event must contain the complete typed contract")
+    if not isinstance(event["item_id"], str) or not event["item_id"].strip():
+        raise ValueError("item_id must be non-empty text")
+    if not isinstance(event["source_id"], str) or not event["source_id"].strip():
+        raise ValueError("source_id must be non-empty text")
+    if not isinstance(event["idempotency_key"], str) or not event["idempotency_key"].strip():
+        raise ValueError("idempotency_key must be non-empty text")
+    if not isinstance(event["permitted"], bool):
+        raise ValueError("permitted must be boolean")
+    if event["status"] not in _ALLOWED_STATES:
+        raise ValueError("status must be ok, timeout, conflict or denied")
+    age = event["age_days"]
+    if isinstance(age, bool) or not isinstance(age, int) or age < 0:
+        raise ValueError("age_days must be a non-negative integer")
+    _number(event["score"], "score", 0.0, 1.0)
+    _number(event["cost_usd"], "cost_usd")
+    _number(event["latency_ms"], "latency_ms")
+    return dict(event)
+
+def _event_decision(event, threshold, max_age_days, max_cost_usd, max_latency_ms):
+    event = _validate_event(event)
+    if event["status"] == "conflict":
+        return {"item_id": event["item_id"], "decision": "conflict",
+                "reason": "operation state conflicts with prior evidence", "source_id": event["source_id"],
+                "requires_human": True}
+    if event["status"] == "timeout" and event["idempotency_key"]:
+        return {"item_id": event["item_id"], "decision": "retry",
+                "reason": "timeout outcome is unknown; retry the idempotent operation", "source_id": event["source_id"],
+                "requires_human": False}
+    if event["status"] == "denied" or not event["permitted"]:
+        return {"item_id": event["item_id"], "decision": "blocked",
+                "reason": "permission or policy denied the operation", "source_id": event["source_id"],
+                "requires_human": True}
+    if event["age_days"] > max_age_days:
+        return {"item_id": event["item_id"], "decision": "abstain",
+                "reason": "evidence is stale", "source_id": event["source_id"],
+                "requires_human": True}
+    if event["score"] < threshold:
+        return {"item_id": event["item_id"], "decision": "abstain",
+                "reason": "quality is below the release threshold", "source_id": event["source_id"],
+                "requires_human": True}
+    if event["cost_usd"] > max_cost_usd or event["latency_ms"] > max_latency_ms:
+        return {"item_id": event["item_id"], "decision": "blocked",
+                "reason": "cost or latency budget was exceeded", "source_id": event["source_id"],
+                "requires_human": True}
+    return {"item_id": event["item_id"], "decision": "accept",
+            "reason": "verified evidence is fresh, permitted and within budget", "source_id": event["source_id"],
+            "requires_human": False}
+
+def _validate_limits(threshold, max_age_days, max_cost_usd, max_latency_ms):
+    threshold = _number(threshold, "threshold", 0.0, 1.0)
+    if isinstance(max_age_days, bool) or not isinstance(max_age_days, int) or max_age_days < 0:
+        raise ValueError("max_age_days must be a non-negative integer")
+    return threshold, max_age_days, _number(max_cost_usd, "max_cost_usd"), _number(max_latency_ms, "max_latency_ms")
+
+def apply_e5_5(records, threshold=0.8, max_age_days=30, max_cost_usd=1.0, max_latency_ms=5000):
+    """Evaluate a batch with exact replay idempotency and conflict detection."""
+    limits = _validate_limits(threshold, max_age_days, max_cost_usd, max_latency_ms)
     if not isinstance(records, list) or not records:
         raise ValueError("records must be a non-empty list")
-    if isinstance(minimum_coverage, bool) or not isinstance(minimum_coverage, (int, float)):
-        raise ValueError("minimum_coverage must be a number")
-    minimum_coverage = float(minimum_coverage)
-    if not math.isfinite(minimum_coverage) or not 0.0 <= minimum_coverage <= 1.0:
-        raise ValueError("minimum_coverage must be between zero and one")
-    eligible = 0
-    blocked = 0
-    high_risk = False
+    seen = {}
+    unique = []
+    duplicate_count = 0
+    conflicts = set()
+    fingerprints = {}
     for record in records:
-        if not isinstance(record, dict) or not {"quality", "coverage", "risk"}.issubset(record):
-            raise ValueError("each record needs quality, coverage and risk")
-        for name in ("quality", "coverage"):
-            value = record[name]
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ValueError("quality and coverage must be finite numbers")
-            value = float(value)
-            if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-                raise ValueError("quality and coverage must be between zero and one")
-        if record["risk"] not in ("low", "medium", "high"):
-            raise ValueError("risk must be low, medium or high")
-        if record["risk"] == "high":
-            high_risk = True
-        if record["quality"] >= 0.8 and record["coverage"] >= minimum_coverage and record["risk"] != "high":
-            eligible += 1
-        else:
-            blocked += 1
-    status = "approved" if eligible >= 3 and not high_risk else "manual_review"
-    limitations = "The supplied records do not establish future performance or suitability."
-    return {"eligible_count":eligible, "blocked_count":blocked, "status":status,
-            "limitations":limitations}
+        record = _validate_event(record)
+        fingerprint = json.dumps(record, sort_keys=True, separators=(",", ":"))
+        key = record["idempotency_key"]
+        if key in fingerprints:
+            if fingerprints[key] == fingerprint:
+                duplicate_count += 1
+                continue
+            conflicts.add(record["item_id"])
+            conflicts.add(seen[key]["item_id"])
+            continue
+        fingerprints[key] = fingerprint
+        seen[key] = record
+        unique.append(record)
+    decisions = [_event_decision(r, *limits) for r in unique if r["item_id"] not in conflicts]
+    for item_id in sorted(conflicts):
+        decisions.append({"item_id": item_id, "decision": "conflict",
+                          "reason": "the idempotency key was reused with different evidence",
+                          "source_id": None, "requires_human": True})
+    by_state = {}
+    for d in decisions:
+        by_state.setdefault(d["decision"], []).append(d["item_id"])
+    return {"decisions": sorted(decisions, key=lambda d: d["item_id"]),
+            "accepted_ids": sorted(by_state.get("accept", [])),
+            "blocked_ids": sorted(by_state.get("blocked", [])),
+            "conflict_ids": sorted(set(by_state.get("conflict", []))),
+            "retry_ids": sorted(by_state.get("retry", [])),
+            "duplicate_count": duplicate_count,
+            "accepted_count": len(by_state.get("accept", [])),
+            "total_cost_usd": sum(r["cost_usd"] for r in unique),
+            "total_latency_ms": sum(r["latency_ms"] for r in unique),
+            "requires_human": any(d["requires_human"] for d in decisions),
+            "limitations": "These controls do not establish future performance, suitability or autonomous investment authority."}

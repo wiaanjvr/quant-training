@@ -1,74 +1,37 @@
 # Model explainability, SHAP and feature importance
 
-## Why this topic exists
+## The decision behind the method
 
-The classifier has downgraded a company Tobias has owned for a decade; he wants to know exactly why, in terms of the business, and whether the explanation would survive a change of random seed.
+The classifier has downgraded a company Tobias has owned for a decade; he wants to know exactly why, in terms of the business, and whether the explanation would survive a change of random seed. The firm must establish exactly how local contributions are allocated relative to a background, while permutation importance changes held-out loss; that is the test which turns model-attributed explanation into a reproducible calculation. A missing or misscaled quantity in model-attributed explanation can invalidate correlated-feature swaps, local residual and explanation stability across background samples, changing the sign, boundary or usable meaning of the result.
 
-In ML in Investment Management, the firm treats **Shapley values and SHAP** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+SHAP uses Shapley-value ideas to allocate a prediction relative to a background expectation across features, averaging marginal contributions over coalitions. Global importance summarizes many rows, while a local explanation decomposes one decision. Permutation importance asks how much model loss changes when one observed feature is shuffled.
 
-The first working version is deliberately simple. Estimate **Global versus local explanations** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+\phi_i=\sum_{S\subseteq F\setminus\{i\}}\frac{|S|!(|F|-|S|-1)!}{|F|!}[v(S\cup\{i\})-v(S)]
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, local contributions are allocated relative to a background, while permutation importance changes held-out loss. The first checks therefore target correlated-feature swaps, local residual and explanation stability across background samples; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **Explaining a model to an investment committee honestly** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+On correlated debt and size features, permuting debt can create company profiles never seen in the data. The resulting importance can describe a model response, but not an isolated causal debt effect. A hand check gives a precise invariant: contributions 0.2 and minus 0.05 on baseline 0.1 reproduce a prediction of 0.25 when additive. The expected intermediate comes from the invariant “contributions 0.2 and minus 0.05 on baseline 0.1 reproduce a prediction of 0.25 when additive”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the model-attributed explanation mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for model-attributed explanation: local contributions are allocated relative to a background, while permutation importance changes held-out loss. Apply changes the concrete values for model-attributed explanation; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering model-attributed explanation and withholds a second ordinary case plus a failure such as correlated-feature swaps, local residual and explanation stability across background samples.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: contributions 0.2 and minus 0.05 on baseline 0.1 reproduce a prediction of 0.25 when additive. A reviewer can reconstruct the model-attributed explanation intermediate from the case where contributions 0.2 and minus 0.05 on baseline 0.1 reproduce a prediction of 0.25 when additive, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because correlated-feature swaps, local residual and explanation stability across background samples must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Repeat SHAP backgrounds and random seeds, validate additivity, show local and global summaries, and compare correlated-feature groups. Pair every explanation with model quality and population scope. The decisive diagnostic is correlated-feature swaps, local residual and explanation stability across background samples. For model-attributed explanation, place correlated-feature swaps, local residual and explanation stability across background samples beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+SHAP is not the data-generating story. It is local to the model, sample and background; a high contribution may be mathematically correct yet economically unstable, so the committee should hear the sensitivity as part of the answer.
 
-**Model explainability, SHAP and feature importance** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For model-attributed explanation, the main honest limit is this: SHAP-style attribution explains the fitted computation, not a causal company mechanism. For model-attributed explanation, a correct value cannot resolve the substantive limit that SHAP-style attribution explains the fitted computation, not a causal company mechanism; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of correlated-feature swaps, local residual and explanation stability across background samples, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which model-attributed explanation values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing model-attributed explanation mechanism; it is not a substitute for production or economic validation. Before accepting model-attributed explanation, trace a normal case, the boundary implied by correlated-feature swaps, local residual and explanation stability across background samples, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+utility_indicator = None  # Encode Utility against Industrial.
+debt_utility_interaction = None  # Multiply debt 1.5 by the sector indicator.
+reference_dummy_count = None  # A two-level factor needs one indicator with an intercept.

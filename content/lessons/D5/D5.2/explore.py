@@ -1,5 +1,12 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+series = np.array([0., 1., 0., 1., 0., 1.])
+parameter = 0
+
+def calculate(p):
+    if p < 1 or p >= len(series): raise ValueError('lag')
+    return float(np.corrcoef(series[p:], series[:-p])[0,1])
+try: result = calculate(parameter)
+except ValueError: result = None
+sensitivity = calculate(2)
+limitation = ''

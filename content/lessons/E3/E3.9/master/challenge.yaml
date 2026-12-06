@@ -1,7 +1,7 @@
 id: E3.9.master
-title: "Advanced RAG: the evidence card"
+title: 'Assessment: Advanced RAG'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,43 +13,54 @@ revisits:
 - rag.retrieval_metrics
 - rag.metadata
 - llm.tool_loop
-brief: |
-  Implement `model_card_e3_9`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: Implement `multi_hop_compare(companies, metric, period, as_of, records, entitlements)`.
+  Decompose one subquery per unique company while preserving metric, period and access;
+  apply active/as-of filtering to retrieve evidence; and abstain if any requested
+  company is missing. Return the query plan, rows, missing companies and a limitation
+  that each hop can omit or distort evidence.
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- Subqueries preserve exact company, metric, period and access constraints
+- A one-company result cannot be presented as a completed two-company comparison
+- The active/as-of record set drives the missing-company decision
+- The maximum-hop policy remains explicit and every constraint is replayed
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e3_9`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- 'Design `multi_hop_compare(companies, metric, period, as_of, records, entitlements)`
+  directly from: subqueries preserve exact company, metric, period and access constraints.'
+- 'Keep the distinction tested by this question explicit: A 2017 BRW note is the closest
+  embedding for a current-view question. What matters?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: One side of a BRW/NTH margin comparison has no eligible evidence.
+  What state is honest?'
+debrief: 'Advanced RAG now has a concrete, replayable master contract: subqueries
+  preserve exact company, metric, period and access constraints. The result remains
+  research support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rag.query_rewriting
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: A 2017 BRW note is the closest embedding for a current-view question. What
+    matters?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - Its status, as-of eligibility and any active successor, not only semantic closeness
+  - The filename length
+  - Its rank before filtering
+  - The tokeniser's language
+  answer: 0
+  explain: 'The correct distinction is: Its status, as-of eligibility and any active
+    successor, not only semantic closeness This follows from the retrieval, metric,
+    citation, permission or temporal state tested by this interface, not from a source-unaware
+    generation.'
+- id: u2
   type: mcq
-  concept: rag.temporal_rag
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: rag.query_rewriting
+  prompt: One side of a BRW/NTH margin comparison has no eligible evidence. What state
+    is honest?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
-  answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  - Abstain from the comparison and report the missing company
+  - Invent NTH from a similar company
+  - Use a superseded NTH filing without a label
+  - Complete the answer with the single retrieved margin
+  answer: 0
+  explain: 'The correct distinction is: Abstain from the comparison and report the
+    missing company This follows from the retrieval, metric, citation, permission
+    or temporal state tested by this interface, not from a source-unaware generation.'

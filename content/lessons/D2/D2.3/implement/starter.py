@@ -1,1 +1,1 @@
-# Implement analyze_polynomial_regression_and_model_complexity here.
+# Implement D2.3: Construct a scaled polynomial basis from the task brief.

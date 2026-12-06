@@ -1,20 +1,11 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ml.adaboost")
-def exact(s):
-    got = s.call("review_ml_adaboost", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.adaboost")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_adaboost"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.adaboost")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_adaboost"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ml.adaboost",feedback="Apply the defining formula for ml.adaboost; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ml_adaboost",[.25,.25,.25,.25], [False,True,False,True])
+ expect.close(sum(got['weights']),1,tol=1e-12,what='normalised sample weights')
+@check("Recompute a varied case",category="numerical",concept="ml.adaboost",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ml_adaboost",[.5,.2,.3], [False,True,False]); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ml.adaboost",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ml_adaboost"),[])

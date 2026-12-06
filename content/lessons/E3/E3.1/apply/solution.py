@@ -1,21 +1,18 @@
-import math
+def rag_trace(query, archive, as_of_year, entitlements):
+    if not isinstance(query,str) or not query.strip() or not isinstance(archive,list) or not archive or not isinstance(as_of_year,int) or not isinstance(entitlements,list):
+        raise ValueError("query, archive, year and entitlements required")
+    allowed=set(entitlements); terms=set(query.lower().split())
+    eligible=[]
+    for row in archive:
+        if not isinstance(row,dict) or not all(k in row for k in ("id","text","year","access")): raise ValueError("complete source metadata required")
+        if row["access"] in allowed and row["year"]<=as_of_year:
+            score=sum(term in row["text"].lower() for term in terms)
+            eligible.append({"id":row["id"],"text":row["text"],"score":score,"year":row["year"]})
+    eligible.sort(key=lambda row:(-row["score"],-row["year"],row["id"]))
+    ids=[row["id"] for row in eligible if row["score"]>0][:3]
+    return {"retrieved_ids":ids,"answer_state":"grounded" if ids else "abstain","as_of_year":as_of_year}
 
-
-def apply_e3_1(records):
-    if not isinstance(records,(list,tuple)) or not records:
-        raise ValueError("records must be a non-empty list")
-    scores=[]
-    approved=[]
-    for record in records:
-        if not isinstance(record,dict):
-            raise ValueError("each record must be a dictionary")
-        name=record.get("name")
-        score=record.get("score")
-        if not isinstance(name,str) or not name.strip():
-            raise ValueError("a non-empty name is required")
-        if isinstance(score,bool) or not isinstance(score,(int,float)) or not math.isfinite(float(score)) or not 0 <= score <= 1:
-            raise ValueError("scores must be finite numbers between 0 and 1")
-        scores.append(float(score))
-        if score >= 0.70:
-            approved.append(name)
-    return {"count":len(records),"mean_score":sum(scores)/len(scores),"approved_names":approved,"reviewed":True}
+def retrieve_and_label(queries, archive, as_of_year, entitlements):
+    if not isinstance(queries,list) or not queries: raise ValueError("queries required")
+    rows=[{"query":query,**rag_trace(query,archive,as_of_year,entitlements)} for query in queries]
+    return {"rows":rows,"abstentions":sum(row["answer_state"]=="abstain" for row in rows)}

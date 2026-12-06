@@ -1,12 +1,5 @@
-import math
-
-
-def review_ts_direct_recursive(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ts_direct_recursive(values, lags):
+ y=np.asarray(values,float)
+ if y.ndim!=1 or not lags or max(lags)>=len(y) or min(lags)<1: raise ValueError("invalid lags")
+ start=max(lags); return {"features":[[float(y[t-k]) for k in lags] for t in range(start,len(y))]}

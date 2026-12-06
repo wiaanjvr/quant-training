@@ -1,1 +1,1 @@
-# Implement analyze_garch_forecasting_volatility here.
+# Implement GARCH: forecasting volatility: the calculation from the task brief.

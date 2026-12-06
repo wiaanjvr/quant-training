@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required advantages evidence", concept='rl.actor_critic')
+def result_shape(s):
+    got=s.call('actor_critic_advantage', [-0.01, 0.03], [0.2, 0.25], [0.25, 0.3], [-1.2, -0.7], 0.99)
+    for key in ('advantages', 'actor_signal', 'critic_mse', 'mean_advantage'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="rl.actor_critic")
-def beats(s):
-    got = s.call("evaluate_actor_critic_methods", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central actor_signal calculation is correct for case 1", category="numerical", concept='rl.actor_critic')
+def numerical_case_1(s):
+    got=s.call('actor_critic_advantage', [-0.01, 0.03], [0.2, 0.25], [0.25, 0.3], [-1.2, -0.7], 0.99)
+    expect.close(got['actor_signal'], -0.049449999999999966, tol=1e-8, what='actor_signal')
 
+@check("The central critic_mse calculation is correct for case 2", category="numerical", concept='rl.actor_critic')
+def numerical_case_2(s):
+    got=s.call('actor_critic_advantage', [1], [0.8], [0], [-0.5], 0.9, [True])
+    expect.close(got['critic_mse'], 0.03999999999999998, tol=1e-8, what='critic_mse')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="rl.actor_critic")
-def not_better(s):
-    got = s.call("evaluate_actor_critic_methods", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports mean advantage consistently", category="quality", concept='rl.actor_critic')
+def diagnostic_consistency(s):
+    got=s.call('actor_critic_advantage', [-0.01, 0.03], [0.2, 0.25], [0.25, 0.3], [-1.2, -0.7], 0.99)
+    expect.close(got['mean_advantage'], 0.05724999999999997, tol=1e-8, what='mean_advantage')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.actor_critic')
+def documented(s):
+    expect.true(s.has_docstring('actor_critic_advantage'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="rl.actor_critic")
-def invalid(s):
-    fn = s.fn("evaluate_actor_critic_methods")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="rl.actor_critic",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_actor_critic_methods", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.actor_critic')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('actor_critic_advantage'), *([], [], [], []))

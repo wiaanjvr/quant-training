@@ -1,26 +1,12 @@
 import math
 
-
-def model_card_model_monitoring_and_drift(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def monitoring_plan_score(reference, current, recent_metric, reference_metric, threshold=0.1):
+    """Monitoring plan score with explicit validation."""
+    if len(reference)!=len(current) or not reference: raise ValueError("reference and current distributions must be equal and non-empty")
+    if any(a<0 for a in reference+current) or not math.isclose(sum(reference),1,abs_tol=1e-8) or not math.isclose(sum(current),1,abs_tol=1e-8): raise ValueError("distributions must be non-negative and sum to one")
+    psi=0.0
+    for p,q in zip(reference,current):
+        p=max(float(p),1e-12); q=max(float(q),1e-12); psi+=(q-p)*math.log(q/p)
+    decay=float(reference_metric)-float(recent_metric)
+    action='stop' if decay>=2*threshold else ('investigate' if psi>=threshold or decay>=threshold else 'continue')
+    return {"psi":psi,"metric_decay":decay,"action":action,"requires_labels":decay>=threshold}

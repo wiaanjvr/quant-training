@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+probability = None  # Use a log-odds log(4).
+majority_accuracy = None  # Calculate all-routine accuracy in the 0.5 per cent event case.
+rare_event_recall = None  # The majority rule finds no urgent events.

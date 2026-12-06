@@ -1,1 +1,1 @@
-# Implement analyze_generalised_linear_models here.
+# Implement D2.7: Calculate Poisson deviance for count observations from the task brief.

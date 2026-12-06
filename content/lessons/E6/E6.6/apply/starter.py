@@ -1,3 +1,1 @@
-def apply_e6_6(records, minimum_coverage=0.8):
-    """Apply the supplied eligibility rule to a batch of records."""
-    raise NotImplementedError
+# Implement Apply: AI-assisted stock screening from the task brief.

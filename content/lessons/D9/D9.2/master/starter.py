@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Stock classification: independent assessment from the task brief.

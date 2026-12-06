@@ -1,61 +1,61 @@
 # Cost optimisation
 
-## The firm's problem
+Vale & Harrow is building **AI unit economics** because a cheaper route produces half as many analyst-accepted reports must not disappear behind fluent output. For AI unit economics, the practical question is not whether a model can describe the work. For AI unit economics, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-The model bill tripled in a quarter and nobody knows which feature did it; Eleanor asks what each client report costs to produce and what it would cost at twice the client base. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **prod.cost_attribution**: Cost attribution per feature and per report
-- **prod.cost_levers**: Cost levers: caching, routing, batching and smaller contexts
-- **prod.unit_economics**: Unit economics of an AI feature
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+Cost optimisation is measured per useful accepted report, not per successful API call.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+def full_cost(run, hourly_review):
+    return (run["model_usd"] + run["retrieval_usd"]
+            + run["review_minutes"] / 60 * hourly_review)
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+The review bill matters because a cheap draft that takes an analyst forty minutes to repair has poor unit economics. Route labels identify where spend occurred, cached tokens are tracked separately, and p95 latency exposes the tail omitted by a mean. A routing or caching experiment must use the same quality target before it is considered a saving.
 
-## From a demo to a reviewable service
+The Master ledger combines model, retrieval and review cost; divides by accepted reports; attributes spend by route; and decides keep, optimise or insufficient. The nearest-rank p95 is reproducible for small batches. This evidence can justify a cost lever, but it does not justify lowering verification below the firm's research standard.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Ai unit economics moves a local AI feature into an operating service. For AI unit economics, the service boundary is expressed as an SLO, a policy decision and a replayable record. The AI unit economics run must still be diagnosable when the provider, trace, evaluator or release version changes. For AI unit economics, a useful success path is one branch beside timeout, denial, privacy rejection and rollback. The decisive rule is to measure model, retrieval and analyst review cost per accepted report. For AI unit economics, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **A cheaper route produces half as many analyst-accepted reports**. The expected outcome is **Compare cost per accepted output, not API spend**. For AI unit economics, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this AI unit economics case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact AI unit economics test value `1.5` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The AI unit economics record connects feature and purpose to measured latency, cost, version, policy outcome and privacy-safe identifiers. For AI unit economics, do not log a raw client prompt merely because an incident might one day be easier to debug. The retained evidence for AI unit economics should be sufficient to replay the control without duplicating the sensitive content it guarded.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Measure the unit economics of the Monday memo pipeline in `assess_e5_8(report)`. It contains
+`runs`, `review_hourly_usd` and `quality_target`. Each run has `id`, `accepted`, `model_usd`, `retrieval_usd`,
+`tokens`, `latency_ms`, `review_minutes`, `cached_tokens`, `route` (`small`, `large` or `cached`). Compute total
+cost including analyst review, accepted_count, unit_cost_usd, acceptance_rate, p95_latency_ms, cost_by_route,
+cache_savings_tokens and `decision`. Set decision to `keep` when acceptance rate meets the quality target and unit
+cost is at most USD 1.50, `optimise` otherwise, and `insufficient` with no accepted output. P95 uses the nearest-rank
+position ceil(0.95n). Return all those named fields. A low model bill that analysts reject is not economical.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the AI unit economics task, first validate the typed input. Then apply the AI unit economics mechanism, rather than a universal
+average or quality score. For AI unit economics, return fields that expose the result, exception, provenance and decision boundary.
+The expected AI unit economics success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for AI unit economics include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For AI unit economics, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In AI unit economics, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: llm.prompt_caching, llm.routing, llm.token_costs, llm.batching_async, rag.context_assembly, llm.response_caching, prod.sync_async_workloads, prod.quota_rate_control.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in AI unit economics is that the mechanism sees only the supplied records and policy version.
+A firm reviewing AI unit economics must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical AI unit economics pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves AI unit economics evidence that another engineer or analyst can replay.

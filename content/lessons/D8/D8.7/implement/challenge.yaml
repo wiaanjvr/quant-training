@@ -1,8 +1,9 @@
 id: D8.7.implement
-title: 'Reinforcement learning for portfolio allocation: the calculation'
+title: 'Reinforcement learning for portfolio allocation: calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: mira
+independent: false
 concepts:
 - rl.portfolio_env
 - rl.sim_to_real
@@ -11,29 +12,33 @@ revisits:
 - fin.portfolio_weights
 - ml.temporal_leakage
 - ml.baselines
+brief: A portfolio transition should apply drift, target trades and cost in order, then enforce allocation
+  constraints. Turnover links the action to implementation cost. Mira needs `portfolio_transition(weights,
+  target, asset_returns, transaction_cost=0.001)`, using the concrete visible example `([0.6, 0.4], [0.5,
+  0.5], [0.1, -0.02], 0.001)`. Implement the calculation by hand in the smallest auditable form. Return
+  `drifted, turnover, cost, net_before_drift, trade_weights`; reject incompatible dimensions, impossible
+  values and empty inputs. Your code must demonstrate the mechanism, not select a historical score.
+acceptance:
+- '`portfolio_transition` implements the stated D8.7 mechanism'
+- The visible example returns every named field with the correct units
+- Boundary cases for prove one rebalance, its drift and round-trip cost before judging the policy return.
+  are rejected or handled explicitly
+- No score-card summary or hard-coded lesson output is used
+hints:
+- 'Start from the governing equation for reinforcement learning for portfolio allocation. Which quantity
+  is computed first and which quantities cannot be inferred? '
+- Use the interface `portfolio_transition(weights, target, asset_returns, transaction_cost=0.001)`; keep
+  input validation separate from the calculation.
+- A portfolio environment advances holdings through market returns, applies transaction costs, enforces
+  long-only and concentration constraints and only reveals state available before the rebalance. Simulation
+  should distinguish a return process, an execution model and an investment objective. Classical mean-variance
+  or threshold policies provide controls before reinforcement learning is considered.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The reinforcement learning for portfolio allocation result is now a reproducible diagnostic rather
+  than an opaque score. The final interpretation still depends on an honest baseline, costs and future
+  conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `analyze_reinforcement_learning_for_portfolio_allocation` for `Reinforcement learning
-  for portfolio allocation`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
-acceptance:
-- '`analyze_reinforcement_learning_for_portfolio_allocation` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_reinforcement_learning_for_portfolio_allocation`. Decide validation
-  for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_reinforcement_learning_for_portfolio_allocation(...):\n\
-  \    # validate, calculate, return\n```"
-debrief: The firm now has a checked implementation for reinforcement learning for portfolio allocation,
-  with invalid data surfaced rather than silently converted.

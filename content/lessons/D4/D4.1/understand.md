@@ -1,74 +1,63 @@
 # K-means
 
-## Why this topic exists
+## The decision before the algorithm
 
-Camille suspects the firm's 300 client portfolios fall into a handful of real types that do not match the five official model portfolios; she wants to see the types the data suggests.
+Partitioning portfolio vectors with K-means and showing whether the selected k is stable. For this lesson the observation is a portfolio's standardised allocation, liquidity and risk vector; the output will be interpreted by
+Camille when she reviews portfolio families. The centroids are reference-period coordinates, so a changed mandate date requires a new fit or a clearly stated projection.
 
-In Unsupervised Learning, the firm treats **K-means clustering** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+K-means assigns each row to the nearest centroid, recomputes each centroid as its members' mean, and repeats until assignments stop changing. Squared Euclidean distance is therefore both the objective and the reason scaling matters.
 
-The first working version is deliberately simple. Estimate **Choosing k: inertia, silhouette and stability** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+If $z_i$ is the cluster for portfolio $i$ and $\mu_j$ is centroid $j$, Lloyd's updates minimise $$J=\sum_i \lVert x_i-\mu_{z_i}\rVert_2^2.$$ The assignment step chooses $z_i=\arg\min_j\lVert x_i-\mu_j\rVert^2$; the centroid step sets $\mu_j$ to the arithmetic mean of rows assigned to $j$.
+
+With points [0, 2] and [10, 11] and centroids [0, 0] and [10, 10], assignments are immediate and the squared costs are 4 and 1.
+
+## A private-wealth working example
+
+For Camille, a cluster can reveal portfolios with similar allocation, liquidity and currency exposure, but it is not a suitability label. A client can change behaviour while retaining the same mandate. The firm should name the features and timestamp the construction before using a map in an advisory conversation.
+
+Suppose portfolio values [100, 0] and [0.10, 0.12] use raw GBP millions and allocation weights. Standardising turns those units into comparable feature deviations before distance is calculated.
+
+## Diagnostics
+
+Inertia alone must fall as k increases, so choose k by the elbow only when the marginal fall is visibly useful and stable across seeds and subsamples. The silhouette compares a point's average within-cluster distance with its nearest other-cluster distance. Positive adjusted Rand agreement across resamples is evidence of repeatable membership, not proof that the clusters are economically meaningful.
+
+Run k = 2 and k = 3 on three seeds; a fall in inertia from 120 to 80 matters more if only the same row changes membership under k = 3.
+
+## Python pattern
+
+Use an explicitly scaled array, initialise more than once, retain best low-inertia runs and inspect all centroids. The small implementation below uses squared distances and leaves empty clusters at their previous position so a failed cluster cannot corrupt the entire run.
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+
+x = np.asarray([[0.0, 0.0], [0.0, 2.0], [10.0, 10.0]], dtype=float)
+finite = np.isfinite(x).all()
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The update is assignment followed by centroids; if a centroid receives no rows, retain its previous position rather than taking a mean of an empty array.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Validating clusters without labels** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Unscaled currency, volatility and allocation fields put the largest unit in charge. Empty clusters can move a centroid arbitrarily. A local optimum can make one seed look better than another, and a k forced on drifting portfolios can turn a convenient partition into a false client taxonomy.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A cash field in GBP millions can overwhelm decimal equity weights and cluster by wealth size. Scaling by test-period variance would also leak the later client population.
 
-## Interpreting the result
+## Interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+A good silhouette says the rows are separated in the chosen feature geometry. It does not say the groups persist, represent coherent businesses, or identify a better investment. Report k sensitivity, seed sensitivity and unassigned or small clusters alongside any client-facing description.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+The final cluster count describes a feature geometry. It does not tell Camille that a client has changed suitability or that a rebalance will improve outcomes.
 
-## Practical checklist
+## Quality checklist
 
-Before the first submission in this lesson:
+Choose k after recording inertia, silhouette and membership stability; compare centroids with a simple official-model assignment before sharing names.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A useful worked path starts at centroids [0,0] and [10,10]. Points [0,2] and [10,12] have costs 4 and 4; updated means [0,1] and [10,11] reduce that total to 2. A second start [5,5] and [5,6] can converge to another assignment, which is why one best-looking seed is not the answer. Track the empty-cluster branch explicitly because Lloyd updates otherwise call a mean on no members. Report the winning labels and whether a one-seed perturbation changes a client's group. A centroid movement of zero after assignments stabilise is a convergence fact, while a small economic interpretation of the new group still requires external evidence.
 
-**K-means** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A ten-million-pound cash client can land beside a smaller client with identical percentage allocation only after portfolio-value scaling. If the raw sizes create two centroids, compare silhouette and inspect the centroids; the apparent client type may be a unit error. The failure is corrected by standardising the features, not by choosing the k value whose plot looks balanced. Recompute the assignment after scaling and show that the same decimal allocation pair now has nearly equal distance.
+
+A final probe changes one feature scale by 10% and counts moved assignments; persistent broad membership is more useful than a perfect centroid picture.
+
+The final centroid table should name every small cluster and the distance that made its closest alternative competitive.

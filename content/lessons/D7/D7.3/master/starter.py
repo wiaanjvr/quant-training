@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Backpropagation from scratch: independent assessment from the task brief.

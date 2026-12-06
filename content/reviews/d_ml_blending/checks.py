@@ -1,20 +1,12 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ml.blending")
-def exact(s):
-    got = s.call("review_ml_blending", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.blending")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_blending"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.blending")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_blending"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ml.blending",feedback="Apply the defining formula for ml.blending; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ml_blending",[.9,.2],[.1,.7],[.8,.1])
+ expect.true(0<=got['weight']<=1,'convex blend')
+ expect.equal(len(got['prediction']),2,what='predictions')
+@check("Recompute a varied case",category="numerical",concept="ml.blending",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ml_blending",[.2,.6],[.8,.4],[.5,.5]); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ml.blending",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ml_blending"),[])

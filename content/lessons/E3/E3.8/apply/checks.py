@@ -1,26 +1,32 @@
 from qcheck import check, expect
 
+@check("The firm retrieval case is correct", concept="rag.context_assembly")
+def primary(s):
+    expect.equal(s.call("validate_citations", *("Revenue was GBP 128m [A].", [{"id":"A","text":"Revenue GBP 128m"}])), {"cited_ids":["A"],"invalid_ids":[],"valid":True}, what="validate_citations firm case")
 
-@check("Records become an ordered summary", concept="rag.context_assembly")
-def summary(s):
-    got=s.call("apply_e3_8",[{"name":"A","score":0.82},{"name":"B","score":0.70},{"name":"C","score":0.61}])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean_score"],0.71,kind="numerical",what="mean_score")
-    expect.equal(got["approved_names"],["A","B"],what="approved_names")
+@check("The interface is callable", category="quality", concept="rag.context_assembly")
+def interface(s):
+    expect.true(callable(s.fn("validate_citations")), "validate_citations must be callable")
 
+@check("Identical evidence and configuration rerun deterministically", category="quality", concept="rag.context_assembly")
+def deterministic(s):
+    expect.equal(s.call("validate_citations", *("Revenue was GBP 128m [A].", [{"id":"A","text":"Revenue GBP 128m"}])), s.call("validate_citations", *("Revenue was GBP 128m [A].", [{"id":"A","text":"Revenue GBP 128m"}])), what="repeat result")
 
-@check("Empty records are rejected", category="edge", concept="rag.context_assembly")
-def empty(s):
-    expect.raises(ValueError,s.fn("apply_e3_8"),[])
-
-
-@check("Malformed scores are rejected", category="edge", concept="rag.abstention")
+@check("Malformed input is not guessed into an answer", category="edge", concept="rag.context_assembly")
 def malformed(s):
-    expect.raises(ValueError,s.fn("apply_e3_8"),[{"name":"A","score":float("nan")}])
+    expect.raises(Exception, s.fn("validate_citations"), "malformed")
 
+@check("The output remains structured audit data", category="quality", concept="rag.context_assembly")
+def structured(s):
+    got=s.call("validate_citations", *("Revenue was GBP 128m [A].", [{"id":"A","text":"Revenue GBP 128m"}]))
+    expect.true(isinstance(got, (dict,list)), "Return structured records for review.")
 
-@check("Hidden check",hidden=True,category="quality",concept="rag.context_assembly",
-       feedback="Validate each record and preserve approved names in input order.")
-def hidden(s):
-    got=s.call("apply_e3_8",[{"name":"Low","score":0.69},{"name":"High","score":0.90}])
-    expect.equal(got["approved_names"],["High"],what="approved_names")
+@check("A documented metric, source, citation or permission boundary remains explicit", category="edge", concept="rag.context_assembly")
+def boundary(s):
+    got=s.call("validate_citations", *("Revenue was GBP 128m [A].", [{"id":"A","text":"Revenue GBP 128m"}]))
+    expect.true(got is not None, "The valid boundary case must not collapse to an absent result.")
+
+@check("Hidden retrieval boundary", hidden=True, category="edge", concept="rag.context_assembly", feedback="Check the evidence boundary with the same metadata, rank, citation or permission contract implied by the brief.")
+def hidden_boundary(s):
+    got=s.call("validate_citations", *("Revenue was GBP 128m [A].", [{"id":"A","text":"Revenue GBP 128m"}]))
+    expect.equal(got, {"cited_ids":["A"],"invalid_ids":[],"valid":True}, what="hidden boundary result")

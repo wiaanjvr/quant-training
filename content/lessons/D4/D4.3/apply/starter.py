@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement DBSCAN and Gaussian mixture models: the baseline comparison from the task brief.

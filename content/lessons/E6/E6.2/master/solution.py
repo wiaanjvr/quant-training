@@ -1,30 +1,26 @@
-import math
-
-
-def assess_e6_2(scenario):
-    required = {"quality", "coverage", "source_verified", "human_signoff", "risk"}
-    if not isinstance(scenario, dict) or not required.issubset(scenario):
-        raise ValueError("scenario must contain all required fields")
-    for name in ("quality", "coverage"):
-        value = scenario[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(name + " must be a finite number")
-        value = float(value)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError(name + " must be between zero and one")
-    for name in ("source_verified", "human_signoff"):
-        if not isinstance(scenario[name], bool):
-            raise ValueError(name + " must be boolean")
-    if scenario["risk"] not in ("low", "medium", "high"):
-        raise ValueError("risk must be low, medium or high")
-    ready = (scenario["quality"] >= 0.8 and scenario["coverage"] >= 0.8
-             and scenario["source_verified"] and scenario["human_signoff"]
-             and scenario["risk"] == "low")
-    checks = {"quality":scenario["quality"] >= 0.8,"coverage":scenario["coverage"] >= 0.8,
-              "source_verified":scenario["source_verified"],"human_signoff":scenario["human_signoff"],
-              "low_risk":scenario["risk"] == "low"}
-    evidence = ", ".join(name+"="+("pass" if passed else "fail") for name, passed in checks.items())
-    limitations = ("The result is not evidence of future performance, investment suitability or autonomous advice. "
-                   "It is based only on the supplied scenario and requires a named human owner.")
-    return {"status":"ready" if ready else "blocked", "evidence":evidence,
-            "limitations":limitations, "human_signoff_required":not ready}
+def assess_e6_2(query):
+    """Assemble an attributed archive answer from permitted, current passages."""
+    if not isinstance(query,dict) or not {"question","as_of","scope","passages","max_sources"} <= query.keys():
+        raise ValueError("query contract is incomplete")
+    if not isinstance(query["question"],str) or not query["question"].strip():
+        raise ValueError("question must be text")
+    if isinstance(query["max_sources"],bool) or not isinstance(query["max_sources"],int) or query["max_sources"] < 1:
+        raise ValueError("max_sources must be positive")
+    eligible=[]
+    for p in query["passages"]:
+        if not isinstance(p,dict) or not {"id","scope","published_on","permitted","superseded","text","claim_keys","relevance"} <= p.keys():
+            raise ValueError("passage contract is incomplete")
+        if not isinstance(p["permitted"],bool) or not isinstance(p["superseded"],bool):
+            raise ValueError("passage flags must be boolean")
+        if isinstance(p["relevance"],bool) or not isinstance(p["relevance"],(int,float)):
+            raise ValueError("relevance must be numeric")
+        if p["scope"]==query["scope"] and p["permitted"] and not p["superseded"] and p["published_on"] <= query["as_of"]:
+            eligible.append(p)
+    eligible.sort(key=lambda p:(-p["relevance"],p["id"]))
+    selected=eligible[:query["max_sources"]]
+    citations=[{"id":p["id"],"published_on":p["published_on"]} for p in selected]
+    claim_keys=sorted({k for p in selected for k in p["claim_keys"]})
+    abstained=not selected
+    return {"answer_ids":[p["id"] for p in selected],"citations":citations,"claim_keys":claim_keys,
+            "abstained":abstained,"reason":"no permitted current evidence" if abstained else "research answer from dated sources",
+            "scope":query["scope"],"human_review_required":abstained or bool(selected)}

@@ -1,18 +1,8 @@
-import math
-
-
-def analyze_return_prediction_and_its_limits(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def signal_economics(signals, returns, transaction_cost=0.0):
+    """Signal economics with explicit validation."""
+    if len(signals)!=len(returns) or not signals: raise ValueError("signals and returns must be non-empty and equal length")
+    ranks=sorted(range(len(signals)),key=lambda i:signals[i]); n=len(ranks); half=n//2
+    long=sum(float(returns[i]) for i in ranks[n-half:])/(half or 1)
+    short=sum(float(returns[i]) for i in ranks[:half])/(half or 1)
+    gross=long-short; cost=2*float(transaction_cost)*n
+    return {"long_return":long,"short_return":short,"gross_spread":gross,"net_spread":gross-cost,"effective_observations":n}

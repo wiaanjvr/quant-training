@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The rl.q_learning mechanism is correct", concept='rl.q_learning')
+def mechanism(s):
+    got=s.call('review_q_update', 1, 0.2, 0.5, 0.1)
+    expect.close(got['target'], 0.65, tol=1e-8, what='target')
 
-@check("The recall calculation is exact", concept="rl.q_learning")
-def exact(s):
-    got = s.call("review_rl_q_learning", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the rl.q_learning definition", category="numerical", concept='rl.q_learning')
+def second_scale(s):
+    got=s.call('review_q_update', 1, -1, 0, 0.5, True)
+    expect.close(got['updated'], 0.0, tol=1e-8, what='updated')
 
-
-@check("Empty input is rejected", category="edge", concept="rl.q_learning")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_rl_q_learning"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="rl.q_learning")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_rl_q_learning"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='rl.q_learning')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_q_update'), *(1, 1, 1, 0))

@@ -5,84 +5,93 @@ location: quant_lab
 estimated_minutes: 75
 ticket:
   subject: Voting classifiers and model combinations
-  summary: Three analysts and three models each rate the same companies; Eleanor asks whether averaging
-    their opinions beats listening to the best one, and when it would not.
+  summary: Three analysts and three models each rate the same companies; Eleanor asks whether averaging their
+    opinions beats listening to the best one, and when it would not.
   dialog:
   - who: tobias
-    text: Three analysts and three models each rate the same companies; Eleanor asks whether averaging
-      their opinions beats listening to the best one, and when it would not.
+    text: Three analysts and three models each rate the same companies; Eleanor asks whether averaging their opinions
+      beats listening to the best one, and when it would not.
   - who: player
-    text: I will treat voting classifiers and model combinations as a testable model-design decision,
-      not a library demo.
+    text: I will treat voting classifiers and model combinations as a testable model-design decision, not a library
+      demo.
   - who: tobias
-    text: Define the information boundary, the baseline and the held-out comparison before touching the
-      result.
+    text: Define the information boundary, the baseline and the held-out comparison before touching the result.
   - who: ingrid
     text: Keep the limitations visible. A score is not a licence to trade or advise.
 questions:
 - id: q1
   type: mcq
   concept: ml.voting
-  prompt: Which statement describes the principal role of Voting classifiers and model combinations in
-    the firm's ML workflow?
+  prompt: Why can soft voting be harmful when model probabilities are not calibrated?
   options:
-  - It makes every model more profitable by adding complexity
-  - It creates an auditable step whose assumptions, evidence and limitations can be checked
-  - It removes the need for a baseline or validation period
-  answer: 1
-  explain: Voting classifiers and model combinations is used as an auditable part of the model workflow.
-    Complexity, data and a historical score do not establish that the model generalises or that it can
-    earn an implementable return.
+  - An overconfident model can dominate the average probability even if its raw class rank is no better.
+  - Probability values are always equal to labels.
+  - Soft voting ignores every model except one.
+  answer: 0
+  explain: An overconfident model can dominate the average probability even if its raw class rank is no better.
+    Check class-count versus probability voting, calibration and error correlation. Compare equal weight to the
+    best single model on the same untouched dates. An average should improve or preserve MAE before cost, not
+    simply look different.
 - id: q2
   type: numeric
   concept: ml.forecast_combination
-  prompt: A validation score is 0.74 and a naive baseline is 0.70. What is the unannualised score difference?
-  answer: 0.04
-  tolerance: 1.0e-06
-  explain: 'The arithmetic improvement is 0.74 minus 0.70, or 0.04. The improvement is not automatically
-    economic: the result still needs uncertainty, costs and an independent period.'
+  prompt: A two-model equal average gives weights 0.5 and 0.5. What is the first weight?
+  answer: 0.5
+  tolerance: 1.0e-09
+  explain: Equal combination divides one unit of weight by the two models. Error correlation still determines
+    whether the average reduces variance.
 - id: q3
-  type: predict
+  type: mcq
   concept: ml.error_correlation
-  prompt: What does this small validation print?
-  code: 'candidate = 0.74
+  prompt: When is a majority vote no more informative than the best model?
+  options:
+  - When voters repeat highly correlated errors and offer no independent evidence.
+  - When the model count is odd.
+  - When probabilities sum to one.
+  answer: 0
+  explain: When voters repeat highly correlated errors and offer no independent evidence. A simple average is
+    a strong benchmark, but it is not guaranteed to beat a better-calibrated single model. Cost and governance
+    are considered after predictive evidence.
+- id: q4
+  type: predict
+  concept: ml.voting
+  prompt: What does this equal-weight committee print?
+  code: 'import numpy as np
 
-    baseline = 0.70
+    p = np.array([0.2, 0.4])
 
-    print(f"{candidate - baseline:.2f}")
+    print(f''{p.mean():.2f}'')
 
     '
-  answer: '0.04'
-  explain: The print expression rounds the difference to two decimal places. This calculation is simple;
-    it is the interpretation of whether 0.04 is likely to remain, not just the calculation itself.
-- id: q4
+  answer: '0.30'
+  explain: The array mean is (0.2 + 0.4) / 2. Calibration and error correlation determine what the mean means.
+- id: q5
   type: mcq
-  concept: ml.forecast_combination
-  prompt: Which validation choice most clearly avoids using the future to choose the model?
+  concept: ml.voting
+  prompt: What claim is not justified by a held-out ensemble loss win?
   options:
-  - Shuffling company-quarters across training and test rows
-  - Using the last period once after features, parameters and model choice are fixed
-  - Fitting preprocessing on all available rows before the split
+  - That the same committee may merit monitoring
+  - That future profit is guaranteed
+  - That error correlation should be reported
   answer: 1
-  explain: A genuinely held-out period is untouched until the model and rule are fixed. Shuffling or preprocessing
-    the full history can carry information from the future or from the held-out period into the fit.
+  explain: A predictive metric is not net profitability or a promise. Costs, regimes and implementation remain
+    separate evidence.
 explore:
-  intro: '**Test the workflow before fitting a model.** This playground for Voting classifiers and model
-    combinations detects four decisions: a candidate score, a naive baseline, a later test split and a
-    fixed seed.'
+  intro: Exercise Voting classifiers and model combinations directly, vary the combination and state the evidence
+    limit.
   experiments:
   - id: e1
-    prompt: Create `candidate_score` with a value above 0.70.
-    insight: The candidate is only a candidate until it passes a baseline comparison.
+    prompt: Set `parameter` to 0.5 and rerun the calculation.
+    insight: The ensemble parameter controls the committee mechanism.
   - id: e2
-    prompt: Create `baseline_score` with the naive baseline 0.70 and `beats_baseline` as a boolean.
-    insight: A baseline prevents complexity from being mistaken for skill.
+    prompt: Recompute `result` for the named method.
+    insight: The output has to change from the prediction inputs, not a generic score.
   - id: e3
-    prompt: Create `test_start_year` as 2026, after a training period ending in 2025.
-    insight: The test period must follow the training period for financial time series.
+    prompt: Set `sensitivity` using a second valid parameter.
+    insight: One selected committee is not evidence of stability.
   - id: e4
-    prompt: Create `seed` as 2026 and explain that random work should use it.
-    insight: A fixed seed makes a comparison reproducible without changing the underlying uncertainty.
+    prompt: Write at least five words in `limitation`.
+    insight: The combined score remains a conditional research result.
 capability:
   id: d6_3_voting_classifiers_and_model_combinations
   name: Voting classifiers and model combinations
@@ -92,8 +101,7 @@ debrief:
 - who: tobias
   text: The result is now attached to a validation period, a baseline and an information boundary.
 - who: ingrid
-  text: Keep the score and the limitations in the same report. The latter governs whether the former is
-    usable.
+  text: Keep the score and the limitations in the same report. The latter governs whether the former is usable.
 - who: eleanor
-  text: A useful model has a job, an evidence boundary and a reason to stop. Do not give it more authority
-    than that.
+  text: A useful model has a job, an evidence boundary and a reason to stop. Do not give it more authority than
+    that.

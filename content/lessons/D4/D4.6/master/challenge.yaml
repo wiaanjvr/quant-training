@@ -1,7 +1,7 @@
 id: D4.6.master
 title: 'Anomaly detection: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -15,54 +15,65 @@ revisits:
 - ml.loss_metrics
 - ml.gmm
 - ml.dbscan
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_anomaly_detection` for `Anomaly detection`. It receives candidate and baseline
-  scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`,
-  `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive
-  integer. The limitations text must state that a historical score is not proof of future performance.
+brief: Ranking unusual transactions for human review with Isolation Forest and local-density evidence.\n\nDesign
+  the complete method and evidence boundary. Choose the internal design, exercise at least two candidate settings
+  and return a concise limitation with the numerical results.\n\nImplement `audit_anomaly_queue(scores, reviewed_labels,
+  capacity, baseline_scores)`. For an average isolation path $E(h)$ and normalisation $c(n)$, a common score is
+  $$s=2^{-E(h)/c(n)}.$$ A Local Outlier Factor is $$\mathrm{LOF}_k(x)=\frac{\frac{1}{k}\sum_{o\in N_k(x)}\operatorname{lrd}_k(o)}{\operatorname{lrd}_k(x)}.$$
+  A value above one means local neighbours are denser than the point. Use contamination or a reviewed alert capacity
+  as an operational threshold, then measure precision at k, recall if labels exist, and the review time. Compare
+  with robust rules. Stability by date and explanations in original fields matter more than a threshold's in-sample
+  hit rate. Input arrays are plain nested lists or tuples. Do not mutate them. Reject empty, non-finite, incompatible
+  or out-of-domain inputs with `ValueError`. The output is a dictionary (or list only where the public name explicitly
+  says so) containing the fields exercised by the visible checks. Historical structure is not evidence of future
+  profitability.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_anomaly_queue` performs the named Anomaly detection mechanism rather than a generic score summary'
+- The visible numerical case and an independently varied case are correct
+- Invalid shape, non-finite values and method parameters fail visibly
+- The caller's inputs are not mutated and results use stable Python values
+- Master work states a method-specific limitation; in-sample structure is not investment advice
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_anomaly_detection`. Decide validation for empty inputs and
-  invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_anomaly_detection(...):\n    # validate,\
-  \ calculate, return\n```"
+- What quantity is assigned, averaged, reconstructed or forecast at the method's first step?
+- 'Use the named technique from the lesson: Re-read the definition of Isolation Forest repeatedly chooses a feature
+  and split, separating each point into nodes.'
+- Apply the formula with aligned arrays, update a copy and only then normalise or select a result.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.anomaly_framing
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: What operational metric completes an anomaly detector without labels?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Review capacity, false-positive burden and field-level reasons, not a claimed fraud probability.
+  - Only the number of trees fitted.
+  - The maximum possible loss on the unreviewed records.
+  answer: 0
+  explain: Review capacity, false-positive burden and field-level reasons, not a claimed fraud probability. A
+    high anomaly rank says the record is unusual under the fitted reference population. Without labels it does
+    not estimate the probability of error. Report alert capacity and the base rate, and never describe an unlabelled
+    tail as fraud or loss.
+- id: u2
   type: mcq
-  concept: ml.isolation_forest
-  prompt: Which result requires a baseline comparison?
+  concept: ml.local_outlier_factor
+  prompt: Why is a shorter Isolation Forest path useful for transaction triage?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
+  - Points isolated with few random partitions are unlike the bulk and rise in the ranked review queue.
+  - It proves the transaction violates a rule.
+  - It estimates next-day P&L.
+  answer: 0
+  explain: Points isolated with few random partitions are unlike the bulk and rise in the ranked review queue.
+    Use contamination or a reviewed alert capacity as an operational threshold, then measure precision at k, recall
+    if labels exist, and the review time. Compare with robust rules. Stability by date and explanations in original
+    fields matter more than a threshold's in-sample hit rate.
+- id: u3
+  type: mcq
+  concept: ml.anomaly_framing
+  prompt: How should the firm describe a Anomaly detection result from a single historical sample?
+  options:
+  - As a conditional diagnostic that needs sensitivity and an information boundary
+  - As proof that a client or asset will behave the same way
+  - As evidence of expected profit without costs
+  answer: 0
+  explain: A single historical geometry is descriptive. Reuse, costs, regime change and human review must be tested
+    separately.
 debrief: The model card for anomaly detection now makes the evidence and the limits part of the same deliverable.

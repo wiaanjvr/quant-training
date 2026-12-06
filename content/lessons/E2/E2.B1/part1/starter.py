@@ -1,1 +1,1 @@
-# Implement e2_boss_extract here.
+# Implement Validated fact-sheet extraction from the task brief.

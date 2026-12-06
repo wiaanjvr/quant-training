@@ -1,7 +1,7 @@
 id: D5.5.apply
 title: 'ARIMA and SARIMA: the baseline comparison'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: tobias
 concepts:
 - ts.arima
@@ -13,32 +13,27 @@ revisits:
 - ts.white_noise_tests
 - ts.walk_forward_cv
 - stat.residual_analysis
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `evaluate_arima_and_sarima` for `ARIMA and SARIMA`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
+brief: ARIMA combines autoregression, moving-average errors and differencing. A SARIMA model adds seasonal copies
+  of the same operations. The order grid is secondary to residual diagnostics and honest rolling validation; a
+  small model with white residuals can be more useful than a complex candidate.\n\nApply the mechanism to a realistic
+  held-out comparison. Choose the internal state representation, preserve the time order and compare a named baseline.\n\nImplement
+  `seasonal_arima_features(values, seasonal_period, p)`. A non-seasonal ARMA($p,q$) on a differenced series has
+  $$y_t=c+\sum_{i=1}^p\phi_i y_{t-i}+\epsilon_t+\sum_{j=1}^q\theta_j\epsilon_{t-j}.$$ SARIMA adds powers of the
+  seasonal lag operator, for example $(1-B^{12})$ for monthly seasonality after $d=0$ or one regular difference.
+  Inputs are one-dimensional finite series unless the signature names matrices. Reject invalid shape, empty history,
+  non-finite values and invalid temporal parameters with `ValueError`. Do not mutate inputs. Use stable origin
+  order and return the public fields exercised by the checks.
 acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
+- '`seasonal_arima_features` performs the named ARIMA and SARIMA mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_arima_and_sarima`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_arima_and_sarima(...):\n    # validate,\
-  \ calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the ARIMA and SARIMA formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
 debrief: The baseline comparison for arima and sarima now separates a score from evidence of improvement.

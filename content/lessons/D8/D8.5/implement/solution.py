@@ -1,18 +1,8 @@
-import math
-
-
-def analyze_policy_gradients(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def reinforce_weights(probabilities, selected, returns, baseline, learning_rate=0.1):
+    """Reinforce weights with explicit validation."""
+    if not probabilities or not(len(selected)==len(returns)==len(baseline)==len(probabilities)): raise ValueError("trajectory columns are incompatible")
+    changes=[]
+    for probs,a,g,b in zip(probabilities,selected,returns,baseline):
+        if a < 0 or a >= len(probs) or abs(sum(probs)-1)>1e-8 or min(probs)<=0: raise ValueError("selected action or probabilities are invalid")
+        changes.append(float(learning_rate)*(float(g)-float(b))/float(probs[a]))
+    return {"weights":changes,"mean_advantage":sum(float(g)-float(b) for g,b in zip(returns,baseline))/len(changes),"absolute_scale":sum(abs(x) for x in changes)/len(changes),"steps":len(changes)}

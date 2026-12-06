@@ -1,22 +1,7 @@
-import math
-
-
-def evaluate_convolutional_neural_networks(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def conv1d_valid(values, kernel, stride=1, bias=0.0):
+    """Conv1d valid with explicit validation."""
+    if not values or not kernel or stride < 1 or len(kernel)>len(values): raise ValueError("values, kernel and stride are invalid")
+    out=[]
+    for start in range(0,len(values)-len(kernel)+1,stride):
+        out.append(sum(float(a)*float(b) for a,b in zip(values[start:start+len(kernel)],kernel))+float(bias))
+    return {"output":out,"length":len(out),"receptive_field":len(kernel),"parameters":len(kernel)+1}

@@ -1,18 +1,12 @@
-import math
-
-
-def analyze_hyperparameter_optimisation(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def select_inner_hyperparameters(trials):
+    """Select a setting from inner-fold scores."""
+    if not isinstance(trials, list) or not trials:
+        raise ValueError("trials must be a non-empty list")
+    ranked = []
+    for trial in trials:
+        if not isinstance(trial, dict) or set(trial) != {"params", "scores"} or not trial["scores"] or not isinstance(trial["params"], dict):
+            raise ValueError("trial records need params and scores")
+        scores = [float(value) for value in trial["scores"]]
+        ranked.append((sum(scores) / len(scores), str(trial["params"]), trial["params"]))
+    mean, _, params = sorted(ranked, key=lambda item: (-item[0], item[1]))[0]
+    return {"mean_score": mean, "params": params}

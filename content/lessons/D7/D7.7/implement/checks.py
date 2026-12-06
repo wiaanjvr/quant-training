@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="dl.convolution")
+@check("The interface returns the required output evidence", concept='dl.convolution')
 def result_shape(s):
-    got = s.call("analyze_convolutional_neural_networks", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_convolutional_neural_networks(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('conv1d_valid', [1, 2, 3, 4], [1, -1], 1)
+    for key in ('output', 'length', 'receptive_field', 'parameters'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central length calculation is correct for case 1", category="numerical", concept='dl.convolution')
+def numerical_case_1(s):
+    got=s.call('conv1d_valid', [1, 2, 3, 4], [1, -1], 1)
+    expect.close(got['length'], 3, tol=1e-8, what='length')
 
-@check("Empty observations are rejected", category="edge", concept="dl.convolution")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_convolutional_neural_networks",), [])
+@check("The central receptive_field calculation is correct for case 2", category="numerical", concept='dl.convolution')
+def numerical_case_2(s):
+    got=s.call('conv1d_valid', [1, 2, 3, 4, 5], [0.5, 0.5], 2, 0.1)
+    expect.close(got['receptive_field'], 2, tol=1e-8, what='receptive_field')
 
+@check("The diagnostic reports parameters consistently", category="quality", concept='dl.convolution')
+def diagnostic_consistency(s):
+    got=s.call('conv1d_valid', [1, 2, 3, 4], [1, -1], 1)
+    expect.close(got['parameters'], 3, tol=1e-8, what='parameters')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="dl.convolution")
-def mixed(s):
-    got = s.call("analyze_convolutional_neural_networks", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.convolution')
+def documented(s):
+    expect.true(s.has_docstring('conv1d_valid'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.convolution",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_convolutional_neural_networks", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.convolution')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('conv1d_valid'), *([], [], 1))

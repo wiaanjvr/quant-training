@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_dbscan(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ml_dbscan(points, eps, minimum):
+ x=np.asarray(points,float)
+ if x.ndim!=2 or not len(x) or not np.isfinite(x).all() or eps<=0 or minimum<1: raise ValueError("invalid density")
+ n=(np.linalg.norm(x[:,None]-x[None,:],axis=2)<=eps).sum(axis=1)
+ return {"core":(n>=minimum).tolist(),"neighbour_counts":n.tolist()}

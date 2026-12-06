@@ -1,8 +1,9 @@
 id: D8.2.apply
-title: 'Policies and value functions: the baseline comparison'
+title: 'Policies and value functions: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
+independent: false
 concepts:
 - rl.policies
 - rl.value_functions
@@ -13,33 +14,31 @@ revisits:
 - stat.stationary_distribution
 - la.linear_systems
 - prob.conditional_distributions
+brief: D8.2 is now a research diagnostic. A plausible policy table hides errors in terminal handling,
+  probability normalisation or a state that was omitted from the MDP. Build `bellman_backup(rewards, continuation,
+  probabilities, discount=0.9)` so it accepts a changed batch of the same concrete data structure as `([0.04,
+  0.02], [0.1, 0.6], [0.3, 0.7], 0.9)`, but do not encode those values. Check Bellman residuals and validate
+  the probability mass of every backup. The deliverable must remain valid for a second input scale and
+  a failure path.
+acceptance:
+- The D8.2 mechanism is preserved when the concrete input shape changes
+- '`action_value, immediate, continuation, transitions` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for policies and value functions. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `bellman_backup(rewards, continuation, probabilities, discount=0.9)`; keep input validation
+  separate from the calculation.
+- A policy maps states to actions or action probabilities. A value function is the expected discounted
+  return from a state under a policy, and an action value includes the next action. Bellman equations
+  turn a one-step transition plus a continuation value into a recursion. With a known finite MDP, dynamic
+  programming repeatedly improves or evaluates a policy.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The policies and value functions result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_policies_and_value_functions` for `Policies and value functions`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_policies_and_value_functions`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_policies_and_value_functions(...):\n\
-  \    # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for policies and value functions now separates a score from evidence
-  of improvement.

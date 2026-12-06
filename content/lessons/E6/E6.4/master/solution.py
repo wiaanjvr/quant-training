@@ -1,30 +1,34 @@
-import math
+from math import isfinite
 
-
-def assess_e6_4(scenario):
-    required = {"quality", "coverage", "source_verified", "human_signoff", "risk"}
-    if not isinstance(scenario, dict) or not required.issubset(scenario):
-        raise ValueError("scenario must contain all required fields")
-    for name in ("quality", "coverage"):
-        value = scenario[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(name + " must be a finite number")
-        value = float(value)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError(name + " must be between zero and one")
-    for name in ("source_verified", "human_signoff"):
-        if not isinstance(scenario[name], bool):
-            raise ValueError(name + " must be boolean")
-    if scenario["risk"] not in ("low", "medium", "high"):
-        raise ValueError("risk must be low, medium or high")
-    ready = (scenario["quality"] >= 0.8 and scenario["coverage"] >= 0.8
-             and scenario["source_verified"] and scenario["human_signoff"]
-             and scenario["risk"] == "low")
-    checks = {"quality":scenario["quality"] >= 0.8,"coverage":scenario["coverage"] >= 0.8,
-              "source_verified":scenario["source_verified"],"human_signoff":scenario["human_signoff"],
-              "low_risk":scenario["risk"] == "low"}
-    evidence = ", ".join(name+"="+("pass" if passed else "fail") for name, passed in checks.items())
-    limitations = ("The result is not evidence of future performance, investment suitability or autonomous advice. "
-                   "It is based only on the supplied scenario and requires a named human owner.")
-    return {"status":"ready" if ready else "blocked", "evidence":evidence,
-            "limitations":limitations, "human_signoff_required":not ready}
+def assess_e6_4(transcript):
+    """Structure transcript substance, tone and reviewable meeting actions."""
+    if not isinstance(transcript,dict) or not {"company_id","turns","as_of","sensitivity"} <= transcript.keys():
+        raise ValueError("transcript contract is incomplete")
+    if transcript["sensitivity"] not in {"public","confidential"}:
+        raise ValueError("sensitivity is invalid")
+    out={"reported":[],"guidance":[],"tone":[],"actions":[]}; unsupported=[]
+    for turn in transcript["turns"]:
+        required={"speaker","timestamp_s","kind","text","value","unit","source_start_s","source_end_s"}
+        if not isinstance(turn,dict) or not required <= turn.keys():
+            raise ValueError("turn contract is incomplete")
+        base={"speaker":turn["speaker"],"timestamp_s":turn["timestamp_s"],"text":turn["text"]}
+        valid_range=turn["source_start_s"] <= turn["timestamp_s"] <= turn["source_end_s"]
+        if turn["kind"] in {"reported","guidance"}:
+            numeric=isinstance(turn["value"],(int,float)) and not isinstance(turn["value"],bool) and isfinite(float(turn["value"]))
+            if not numeric or not turn["unit"] or not valid_range:
+                unsupported.append(turn["timestamp_s"])
+            else:
+                item=dict(base,value=turn["value"],unit=turn["unit"])
+                out[turn["kind"]].append(item)
+        elif turn["kind"]=="tone":
+            if not turn["text"].strip() or not valid_range: unsupported.append(turn["timestamp_s"])
+            else: out["tone"].append(base)
+        elif turn["kind"]=="action":
+            if not turn.get("owner") or not turn.get("due_day") or not valid_range:
+                unsupported.append(turn["timestamp_s"])
+            else: out["actions"].append(dict(base,owner=turn["owner"],due_day=turn["due_day"]))
+        else:
+            raise ValueError("unknown turn kind")
+    return {"reported":out["reported"],"guidance":out["guidance"],"tone":out["tone"],
+            "actions":out["actions"],"unsupported":sorted(set(unsupported)),
+            "privacy_label":transcript["sensitivity"],"review_required":bool(unsupported) or transcript["sensitivity"]=="confidential"}

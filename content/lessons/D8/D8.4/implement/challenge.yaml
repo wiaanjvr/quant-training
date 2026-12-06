@@ -1,8 +1,9 @@
 id: D8.4.implement
-title: 'Deep Q-networks: the calculation'
+title: 'Deep Q-networks: calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: mira
+independent: false
 concepts:
 - rl.dqn
 - rl.replay_target
@@ -11,28 +12,33 @@ revisits:
 - dl.nn_module
 - dl.sgd_momentum_adam
 - dl.loss_functions
+brief: A DQN target uses a delayed network value, while replay samples stored transitions. Terminal targets
+  omit the bootstrap and TD errors diagnose target instability. Mira needs `dqn_targets(rewards, next_q_values,
+  dones, online_q, discount=0.99)`, using the concrete visible example `([0.1, -0.2], [[1, 2], [3, 1]],
+  [False, True], [1.5, 0.2], 0.99)`. Implement the calculation by hand in the smallest auditable form.
+  Return `targets, mean_td_error, mean_squared_td, terminal_targets`; reject incompatible dimensions,
+  impossible values and empty inputs. Your code must demonstrate the mechanism, not select a historical
+  score.
+acceptance:
+- '`dqn_targets` implements the stated D8.4 mechanism'
+- The visible example returns every named field with the correct units
+- Boundary cases for separate online, target and terminal calculations, then inspect td-error tails. are
+  rejected or handled explicitly
+- No score-card summary or hard-coded lesson output is used
+hints:
+- 'Start from the governing equation for deep q-networks. Which quantity is computed first and which quantities
+  cannot be inferred? '
+- Use the interface `dqn_targets(rewards, next_q_values, dones, online_q, discount=0.99)`; keep input
+  validation separate from the calculation.
+- A deep Q-network approximates the action-value table with a neural network. Experience replay breaks
+  nearby correlations by sampling stored transitions, and a target network freezes the bootstrap target
+  for a period. Both help, but nonlinear approximation, bootstrapping and off-policy control are the deadly
+  triad and can still diverge.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The deep q-networks result is now a reproducible diagnostic rather than an opaque score. The
+  final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `analyze_deep_q_networks` for `Deep Q-networks`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
-acceptance:
-- '`analyze_deep_q_networks` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_deep_q_networks`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_deep_q_networks(...):\n    # validate,\
-  \ calculate, return\n```"
-debrief: The firm now has a checked implementation for deep q-networks, with invalid data surfaced rather
-  than silently converted.

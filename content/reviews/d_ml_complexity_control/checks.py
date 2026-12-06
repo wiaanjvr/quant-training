@@ -1,20 +1,17 @@
 from qcheck import check, expect
 
+@check("Concept case 1", concept='ml.complexity_control')
+def case_1(s):
+    s.expect_call('review_r_d_ml_complexity_control', *([0.2, 0.18], [0.21, 0.2]), returns='underfitting', tol=1e-8)
 
-@check("The recall calculation is exact", concept="ml.complexity_control")
-def exact(s):
-    got = s.call("review_ml_complexity_control", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("Concept case 2", concept='ml.complexity_control')
+def case_2(s):
+    s.expect_call('review_r_d_ml_complexity_control', *([0.1, 0.01], [0.12, 0.09]), returns='overfitting', tol=1e-8)
 
+@check("Concept case 3", concept='ml.complexity_control')
+def case_3(s):
+    s.expect_call('review_r_d_ml_complexity_control', *([0.1, 0.06], [0.11, 0.075]), returns='balanced', tol=1e-8)
 
-@check("Empty input is rejected", category="edge", concept="ml.complexity_control")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_complexity_control"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.complexity_control")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_complexity_control"), [1, float("nan")])
+@check("Edge case is rejected", category="edge", concept='ml.complexity_control')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_r_d_ml_complexity_control'), *([], []))

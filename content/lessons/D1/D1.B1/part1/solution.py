@@ -1,20 +1,8 @@
-import math
-
-
-def d1_b1_part1(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def audit_features(features, decision_date):
+    """Leakage audit for the the leaking model project."""
+    if not isinstance(features,list) or not features: raise ValueError("features")
+    seen=[]
+    for f in features:
+        if not isinstance(f,dict) or not {"name","available_on","scope"}<=f.keys(): raise ValueError("feature record")
+        if str(f["available_on"])>str(decision_date) or f["scope"]!="point_in_time": seen.append(f["name"])
+    return {"leaked":seen,"usable":[f["name"] for f in features if f["name"] not in seen],"leakage_found":bool(seen)}

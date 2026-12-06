@@ -1,12 +1,4 @@
-import math
-
-
-def review_rl_exploration(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_epsilon_choice(q_values, epsilon, random_draw):
+    """Concept recall: rl.exploration."""
+    if not q_values or not 0<=epsilon<=1 or not 0<=random_draw<=1: raise ValueError("exploration inputs are invalid")
+    return {"exploit":max(range(len(q_values)),key=lambda i:q_values[i]),"explore":random_draw<epsilon,"count":len(q_values)}

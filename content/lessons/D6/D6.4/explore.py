@@ -1,5 +1,10 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+oof=np.array([[.1,.2],[.8,.6],[.3,.4]])
+parameter=0.5
+def calculate(scale):
+ if not 0<=scale<=1: raise ValueError
+ return (oof[:,0]*scale+oof[:,1]*(1-scale)).tolist()
+result=calculate(parameter)
+sensitivity=calculate(0.)
+limitation=''

@@ -1,8 +1,8 @@
-import math
-def review_e2_5(values):
-    if not isinstance(values,(list,tuple)) or not values: raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)): raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean),"reviewed":True}
+def paired_eval(candidate, baseline):
+    if not isinstance(candidate,list) or not isinstance(baseline,list) or not candidate or len(candidate)!=len(baseline):
+        raise ValueError("paired non-empty lists required")
+    if any(not isinstance(x,int) or isinstance(x,bool) or x not in (0,1) for x in candidate+baseline):
+        raise ValueError("scores must be 0 or 1")
+    diff=[a-b for a,b in zip(candidate,baseline)]
+    return {"candidate_rate":sum(candidate)/len(candidate),"baseline_rate":sum(baseline)/len(baseline),
+            "difference":sum(diff)/len(diff),"sample_size":len(diff),"paired_regressions":[i for i,x in enumerate(diff) if x<0]}

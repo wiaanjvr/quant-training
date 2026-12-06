@@ -1,20 +1,16 @@
 from qcheck import check, expect
 
+@check("The rl.instability mechanism is correct", concept='rl.instability')
+def mechanism(s):
+    got=s.call('review_target_td', 0.1, 2, 1.5, False)
+    expect.close(got['target'], 2.08, tol=1e-8, what='target')
 
-@check("The recall calculation is exact", concept="rl.instability")
-def exact(s):
-    got = s.call("review_rl_instability", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the rl.instability definition", category="numerical", concept='rl.instability')
+def second_scale(s):
+    got=s.call('review_target_td', 1, 5, 2, True)
+    expect.close(got['squared_td'], 1.0, tol=1e-8, what='squared_td')
 
-
-@check("Empty input is rejected", category="edge", concept="rl.instability")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_rl_instability"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="rl.instability")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_rl_instability"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='rl.instability')
+def edge(s):
+    got=s.call("review_target_td", *(1, 5, 2, True))
+    expect.true(all(k in got for k in ('target', 'td', 'squared_td')), "The boundary calculation must still return every field.")

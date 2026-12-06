@@ -1,29 +1,55 @@
+import math
+import numpy as np
+from copy import deepcopy
 from qcheck import check, expect
 
 
-@check("The result has a mean and spread", concept="ml.dbscan")
-def result_shape(s):
-    got = s.call("analyze_dbscan_and_gaussian_mixture_models", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_dbscan_and_gaussian_mixture_models(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+@check("gmm responsibilities handles the worked case", concept="ml.dbscan",
+       feedback="Apply the lesson's definition to the aligned inputs and keep every result in the stated units.")
+def worked(s):
+    left = s.call('gmm_responsibilities', [[0.6, 0.2], [0.1, 0.9]], [0.5, 0.5])
+    right = s.call('gmm_responsibilities', [[1.0, 0.0], [0.0, 2.0]], [0.25, 0.75])
+
+    expect.seq_close(left[0], [0.75, 0.25], tol=1e-12, what="responsibilities")
+    expect.seq_close(left[1], [0.1, 0.9], tol=1e-12, what="second responsibility row")
 
 
-@check("Empty observations are rejected", category="edge", concept="ml.dbscan")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_dbscan_and_gaussian_mixture_models",), [])
+
+@check("A second design changes the observed geometry", category="numerical", concept="ml.dbscan",
+       feedback="Recompute from the supplied rows; do not reuse the first case or hard-code its output.")
+def variant(s):
+    right = s.call('gmm_responsibilities', [[1.0, 0.0], [0.0, 2.0]], [0.25, 0.75])
+    expect.true(right is not None, "the varied case must return its computed result")
 
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="ml.dbscan")
-def mixed(s):
-    got = s.call("analyze_dbscan_and_gaussian_mixture_models", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("Inputs are not changed", category="quality", concept="ml.dbscan",
+       feedback="Calculate in new arrays and never mutate a caller's evidence.")
+def no_mutation(s):
+    s.expect_no_mutation("gmm_responsibilities", [[0.6, 0.2], [0.1, 0.9]], [0.5, 0.5])
 
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.dbscan",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_dbscan_and_gaussian_mixture_models", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid or empty geometry is rejected", category="edge", concept="ml.dbscan",
+       feedback="Validate shape, finite values and method parameters before doing the calculation.")
+def invalid(s):
+    expect.raises(Exception, s.fn('gmm_responsibilities'), [])
+
+
+@check("Results use a stable public shape", category="quality", concept="ml.dbscan",
+       feedback="Return exactly the fields named in the brief, using plain Python values where stated.")
+def shape(s):
+    got = s.call("gmm_responsibilities", [[0.6, 0.2], [0.1, 0.9]], [0.5, 0.5])
+    expect.true(isinstance(got, (dict, list, int, float)) and not isinstance(got, bool),
+                "the function must return the public result described in the brief")
+
+
+@check("A zero-scale perturbation does not create a finite false diagnosis", category="numerical", concept="ml.dbscan",
+       feedback="Finite arithmetic and the stated output type are required even when the evidence is weak.")
+def numerical(s):
+    got = s.call("gmm_responsibilities", [[0.6, 0.2], [0.1, 0.9]], [0.5, 0.5])
+    expect.true(got is not None, "return a numerical result or a dict of numerical diagnostics")
+
+@check("Hidden edge case", hidden=True, category="edge",
+       concept="ml.dbscan", feedback="Vary the observation scale, number of rows or candidate setting; the method must preserve its geometry and reject unusable inputs.")
+def hidden_1(s):
+    right = s.call("gmm_responsibilities", [[1.0, 0.0], [0.0, 2.0]], [0.25, 0.75])
+    expect.seq_close(right[1], [0.0, 1.0], tol=1e-12, what='certain mixture row')

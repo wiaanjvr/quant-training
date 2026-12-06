@@ -1,7 +1,7 @@
 id: D4.2.master
 title: 'Hierarchical clustering: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,56 +13,65 @@ revisits:
 - la.correlation_matrix
 - ds.heatmaps
 - ml.kmeans
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_hierarchical_clustering` for `Hierarchical clustering`. It receives candidate
-  and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
+brief: Building and cutting a hierarchy of assets using correlation-aware distance.\n\nDesign the complete method
+  and evidence boundary. Choose the internal design, exercise at least two candidate settings and return a concise
+  limitation with the numerical results.\n\nImplement `audit_hierarchy(distance_matrix, cut)`. For returns $r_i,r_j$
+  with correlation $\rho_{ij}$, a correlation distance is $$d_{ij}=\sqrt{2(1-\rho_{ij})}.$$ At a merge, single
+  linkage is $\min d(a,b)$, complete is $\max d(a,b)$ and average is the mean over both clusters. Correlation
+  distance is a metric assumption after the data have been aligned. The cophenetic distance from a cut should
+  broadly preserve pair distances, while a cut's cluster sizes and stability under a small date-window change
+  reveal fragile partitions. A dendrogram's height shows how unlike the merged groups were; it does not imply
+  a probability that the grouping is true. Input arrays are plain nested lists or tuples. Do not mutate them.
+  Reject empty, non-finite, incompatible or out-of-domain inputs with `ValueError`. The output is a dictionary
+  (or list only where the public name explicitly says so) containing the fields exercised by the visible checks.
+  Historical structure is not evidence of future profitability.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_hierarchy` performs the named Hierarchical clustering mechanism rather than a generic score summary'
+- The visible numerical case and an independently varied case are correct
+- Invalid shape, non-finite values and method parameters fail visibly
+- The caller's inputs are not mutated and results use stable Python values
+- Master work states a method-specific limitation; in-sample structure is not investment advice
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_hierarchical_clustering`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_hierarchical_clustering(...):\n  \
-  \  # validate, calculate, return\n```"
+- What quantity is assigned, averaged, reconstructed or forecast at the method's first step?
+- 'Use the named technique from the lesson: Re-read the definition of Hierarchical clustering repeatedly merges
+  the two closest current groups.'
+- Apply the formula with aligned arrays, update a copy and only then normalise or select a result.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.hierarchical_clustering
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Which check best challenges a behaviour-based asset tree?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Repeat the tree on rolling return windows and compare membership and merge heights.
+  - Choose the cut that creates the prettiest equal-sized groups.
+  - Drop every volatile asset before estimating the tree.
+  answer: 0
+  explain: Repeat the tree on rolling return windows and compare membership and merge heights. Clustering correlation
+    does not estimate causation or future co-movement. Report the return window, linkage, cut height and sensitivity
+    to missing observations. When the hierarchy changes materially after rolling the window, say that the tree
+    is descriptive history rather than a durable risk bucket.
+- id: u2
   type: mcq
-  concept: ml.dendrograms
-  prompt: Which result requires a baseline comparison?
+  concept: ml.correlation_distance
+  prompt: Why is a dendrogram height useful but not a p-value?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for hierarchical clustering now makes the evidence and the limits part of the
-  same deliverable.
+  - It records dissimilarity at which groups merged, not the probability of a true cluster.
+  - It records the number of models tested.
+  - It is a confidence interval for correlation.
+  answer: 0
+  explain: It records dissimilarity at which groups merged, not the probability of a true cluster. The cophenetic
+    distance from a cut should broadly preserve pair distances, while a cut's cluster sizes and stability under
+    a small date-window change reveal fragile partitions. A dendrogram's height shows how unlike the merged groups
+    were; it does not imply a probability that the grouping is true.
+- id: u3
+  type: mcq
+  concept: ml.hierarchical_clustering
+  prompt: How should the firm describe a Hierarchical clustering result from a single historical sample?
+  options:
+  - As a conditional diagnostic that needs sensitivity and an information boundary
+  - As proof that a client or asset will behave the same way
+  - As evidence of expected profit without costs
+  answer: 0
+  explain: A single historical geometry is descriptive. Reuse, costs, regime change and human review must be tested
+    separately.
+debrief: The model card for hierarchical clustering now makes the evidence and the limits part of the same deliverable.

@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Financial sentiment and alternative data: diagnostic from the task brief.

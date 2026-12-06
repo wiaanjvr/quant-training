@@ -1,74 +1,62 @@
 # XGBoost, LightGBM and CatBoost
 
-## Why this topic exists
+## Different engineering around boosted trees
 
-Three contractors each insist a different boosting library is the best; Tobias wants them compared on the firm's own data, under the same validation, with the differences put in context of the noise.
+Three contractors recommend different boosting libraries. The common question is not which logo is fastest on a generic benchmark, but which complete procedure behaves reliably on Vale & Harrow's company-quarter data. The libraries implement boosted trees differently and their defaults are not neutral.
 
-In Classification, the firm treats **XGBoost: regularised objective and second-order splits** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+XGBoost uses a regularised objective with second-order gradient and Hessian information. For a candidate split with child gradient sums $G_L,G_R$, Hessian sums $H_L,H_R$, L2 penalty $\lambda$ and minimum-gain penalty $\gamma$, a simplified split gain is
 
-## The central method
+$$
+\operatorname{gain}
+=\frac12\left[
+\frac{G_L^2}{H_L+\lambda}
+\frac{G_R^2}{H_R+\lambda}
+-
+\frac{(G_L+G_R)^2}{H_L+H_R+\lambda}
+\right]-\gamma.
+$$
 
-The first working version is deliberately simple. Estimate **LightGBM: histograms and leaf-wise growth** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The parent penalty is part of the third term, and a split needs to exceed $\gamma$. Second-order information helps approximate the loss locally. It does not remove target leakage or prove a useful economic relation.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+## LightGBM and histogram growth
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+LightGBM bins continuous values into histograms to make split search fast. Leaf-wise tree growth repeatedly expands a promising leaf, while depth- and leaf-count controls limit asymmetry. Leaf-wise growth can reduce loss quickly but overfit sparse or small panels if the leaf budget is too large.
 
-## Evaluation and failure modes
+Histogram choices trade exact split position for speed. Very coarse bins can hide a meaningful financial threshold; very fine bins cost memory and expose extra small-sample splits. The same evaluation metric and date folds should be used when comparing these choices.
 
-The firm checks **CatBoost: ordered boosting and categorical features** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+## CatBoost and categorical variables
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+CatBoost handles categorical predictors with ordered target statistics rather than a pre-fitted one-hot matrix. Its ordered-boosting scheme reduces a categorical encoding's use of a row's own target. That is a leakage defence, but it is not a substitute for a valid as-of source, and category statistics may still cross a company or time boundary if preprocessing is misused.
 
-## Interpreting the result
+Sector or exchange categorical data are realistic candidates. Client identifiers, current watch-list labels or a category with a post-event definition are not. A library's category encoder cannot infer the economic role of a field.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+## A fair bake-off
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+All libraries need identical:
 
-## Practical checklist
+- observations and target definition;
+- time or group folds;
+- preprocessing pipeline;
+- metric and class weighting;
+- random seeds and trial count;
+- stopping rule and runtime or resource budget.
 
-Before the first submission in this lesson:
+If one library receives 200 tuned trials and another receives 20, the larger search has more chance to select validation noise. If defaults use different depth and learning rates, differences combine algorithm and search, not merely implementation.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+For visible child sums $G_L=2$, $H_L=2$, $G_R=1$, $H_R=1$, with no penalty, both sides split exactly in proportion to gradient and Hessian, so the simplified gain is zero. Add a different partition or penalty and recalculate; the objective rewards a useful change from the parent, not large raw totals.
 
-**XGBoost, LightGBM and CatBoost** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+## Validate the score difference
+
+A fold mean difference of 0.001 with fold-to-fold spread 0.02 is not a convincing reason to migrate. The paired differences across identical folds are the evidence. Calibration, alert capacity, training time and prediction latency may matter more than the small score rank.
+
+Multiple tuning trials can make the leaderboard optimistic. For a serious comparison, perform nested CV or a final untouched calendar period around each library's tuning procedure. Store library versions and deterministic controls because training results can change with the software build.
+
+## Choosing a library
+
+The firm's choice can be XGBoost for mature controls, LightGBM for scale, or CatBoost for strong categorical handling, but that sentence needs evidence from its own process. It can also be "none yet" if the model gain lies within noise or the operating deployment is harder.
+
+The output is a bounded model-engineering decision. A library's historical score is not proof of future investment value, and its ordered or histogram mechanism does not turn a classifier into an autonomous decision-maker. Research support still needs calibration, reviewable reasons and a model owner.
+
+## Name the difference a library is making
+
+For the three libraries, retain the selected depth, leaves, learning rate, category handling and second-order regularisation beside each fold score. A LightGBM speed gain created by leaf-wise growth is not the same comparison as CatBoost with ordered categories, and a XGBoost result with a different trial budget is not evidence of engine quality. Separate model-configuration effects from implementation effects. Before production, replay one fold with each saved configuration and seed; a version or nondeterministic histogram change should appear in the report rather than being hidden behind a refreshed leaderboard.

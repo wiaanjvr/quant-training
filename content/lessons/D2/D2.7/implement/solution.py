@@ -1,18 +1,12 @@
-import math
-
-
-def analyze_generalised_linear_models(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def poisson_deviance(counts, means):
+    """Calculate Poisson deviance for count observations."""
+    import math
+    if not counts or len(counts) != len(means):
+        raise ValueError("counts and means must align and be non-empty")
+    y_values = [float(value) for value in counts]
+    means = [float(value) for value in means]
+    if any(value < 0 or not value.is_integer() or not math.isfinite(value) for value in y_values):
+        raise ValueError("counts must be finite non-negative integers")
+    if any(value <= 0 or not math.isfinite(value) for value in means):
+        raise ValueError("means must be positive and finite")
+    return 2 * sum((value * math.log(value / mean) if value else 0.0) - (value - mean) for value, mean in zip(y_values, means))

@@ -1,74 +1,39 @@
 # Training, testing and generalisation
 
-## Why this topic exists
+## Three datasets have three different jobs
 
-A model that predicts which companies will cut their dividend scores 97 per cent on the data it was built from; Tobias asks what it would have scored on companies it had never seen.
+The dividend model produces 97% accuracy on the rows used to fit it. That number is evidence about memorisation until Tobias can see performance on observations excluded from fitting. Training data estimate parameters. Validation data guide preprocessing, features and model choice. The test set is opened once after that procedure is fixed. A fourth category, deployment data, will contain conditions and issuers the three historical sets never represented.
 
-In ML Fundamentals, the firm treats **Train, validation and test sets** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+For a company-quarter panel, random rows are not a safe shortcut. The same issuer has leverage, sector and accounting policies that persist across quarters. If Alden Metals appears in both train and test, the test contains familiar company fingerprints. A sound first split trains on earlier quarters and tests on later quarters. For a question about transfer to new issuers, group the rows so every company is wholly on one side. These answer different kinds of generalisation and should not be silently combined.
 
-## The central method
+## Generalisation is the performance gap
 
-The first working version is deliberately simple. Estimate **Generalisation error** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Suppose $L_{\text{train}}$ and $L_{\text{test}}$ are the same loss on different data. A tiny training loss is irrelevant when test loss is large. Generalisation error is the error on future draws from the intended population, but a historical test window estimates only that population and regime. The estimate improves when preprocessing, feature selection and tuning are all fitted inside the training side.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+The metric must match the target and unit. For an operating-margin forecast use RMSE or MAE in percentage points:
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+$$
+\operatorname{RMSE}=\sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i-\hat y_i)^2},
+\qquad
+\operatorname{MAE}=\frac{1}{n}\sum_{i=1}^{n}|y_i-\hat y_i|.
+$$
 
-## Evaluation and failure modes
+RMSE penalises a major error more strongly because the residual is squared. MAE gives a direct average miss. For classification, accuracy alone is weak under class imbalance; that issue becomes central in later lessons. $R^2$ is dimensionless and compares squared error with a baseline that predicts the mean, but a high training $R^2$ still says nothing about a held-out quarter.
 
-The firm checks **Loss functions and evaluation metrics** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+## A small held-out example
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Observed margins are 18, 21 and 16. A candidate predicts 19, 19 and 17. Its residuals are $-1$, $2$ and $-1$ percentage points, so MSE is $(1+4+1)/3=2$ and RMSE is $\sqrt{2}=1.41$. A baseline forecast of 20, 20 and 20 has MSE $(4+1+16)/3=7$, hence RMSE 2.65. The candidate improves the held-out error by about 1.23 points for this test period.
 
-## Interpreting the result
+That arithmetic is testable, but the conclusion is deliberately narrow. Three observations do not establish a production model. A longer test must show its dates, company count, whether any labels were corrected later and the distribution of errors by sector. A candidate can beat the baseline on average while performing badly on loss-making companies the advisers care about.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+## Leakage happens before fitting
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+The split does not protect data if the pipeline looks across it. A scaler's mean and standard deviation, an imputed median, a categorical encoder and a feature selector belong inside each training fit. If those objects are fitted on all rows first, the validation or test distribution has informed the model. Likewise, a "latest" company ratio computed with filings after the decision date contains future information even when the row itself is on the training side.
 
-## Practical checklist
+The order of operations is: split identities and dates; fit all learned transformations on the train fold; transform the untouched fold; score; record. `fit_transform` on train and `transform` on later rows makes this distinction visible. Reusing the final test to modify a feature or threshold silently converts it to validation evidence.
 
-Before the first submission in this lesson:
+## Evaluation evidence for Research
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Report candidate and baseline together, one unit at a time. For the margin model, report RMSE, MAE and the baseline model name. Add the test dates and company count. Inspect a chart or table of residuals rather than celebrating only the aggregate. Then state the one failure that could plausibly invalidate use, such as a change in accounting policy, scarce filings or an extreme rate regime.
 
-**Training, testing and generalisation** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A model with a small test improvement is not yet an allocation rule. It may warrant a research question if the reduction survives later periods and is larger than practical execution and data costs. Historical prediction is supporting evidence, not proof of future profitability or suitability. The test set becomes useful when it constrains the story rather than advertising it.

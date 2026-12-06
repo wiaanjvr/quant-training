@@ -1,1 +1,1 @@
-# Implement analyze_exponential_smoothing here.
+# Implement Exponential smoothing: the calculation from the task brief.

@@ -1,12 +1,11 @@
-import math
-
-
-def analyze_e3_8(values):
-    if not isinstance(values,(list,tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean),"reviewed":True}
+def assemble_context(candidates, token_budget, output_reserve):
+    if not isinstance(candidates,list) or not candidates or not isinstance(token_budget,int) or isinstance(token_budget,bool) or not isinstance(output_reserve,int) or isinstance(output_reserve,bool) or token_budget<=0 or output_reserve<0 or output_reserve>=token_budget:
+        raise ValueError("candidates and valid token budget required")
+    selected=[]; seen=set(); used=0; capacity=token_budget-output_reserve
+    for row in candidates:
+        if not isinstance(row,dict) or not all(k in row for k in ("id","text","tokens")): raise ValueError("chunk fields incomplete")
+        if row["tokens"]<=0 or not isinstance(row["tokens"],int): raise ValueError("positive integer token count required")
+        key=row["text"];
+        if key in seen or used+row["tokens"]>capacity: continue
+        seen.add(key); selected.append(row.copy()); used+=row["tokens"]
+    return {"chunks":selected,"used_tokens":used,"remaining":capacity-used,"output_reserve":output_reserve}

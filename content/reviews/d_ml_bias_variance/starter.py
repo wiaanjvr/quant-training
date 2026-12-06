@@ -1,1 +1,1 @@
-# Implement review_ml_bias_variance here.
+# Implement review_r_d_ml_bias_variance from the recall brief.

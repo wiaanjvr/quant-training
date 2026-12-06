@@ -4,7 +4,7 @@ npc: tobias
 location: quant_lab
 estimated_minutes: 75
 ticket:
-  subject: Cross-validation
+  subject: 'Cross-validation: turn the method into evidence'
   summary: Two random train-test splits of the same data rank two candidate models in opposite orders;
     Tobias asks which to believe and how big the difference would need to be to matter.
   dialog:
@@ -12,74 +12,74 @@ ticket:
     text: Two random train-test splits of the same data rank two candidate models in opposite orders;
       Tobias asks which to believe and how big the difference would need to be to matter.
   - who: player
-    text: I will treat cross-validation as a testable model-design decision, not a library demo.
-  - who: tobias
-    text: Define the information boundary, the baseline and the held-out comparison before touching the
-      result.
+    text: I will make cross-validation visible as a calculation, a validation comparison and a stated
+      limit.
   - who: ingrid
-    text: Keep the limitations visible. A score is not a licence to trade or advise.
+    text: Give me the point-in-time rule and an example where it can fail. A polished score is not enough.
+  - who: player
+    text: I will keep the baseline and the limitation with the result.
 questions:
 - id: q1
   type: mcq
   concept: ml.kfold
-  prompt: Which statement describes the principal role of Cross-validation in the firm's ML workflow?
-  options:
-  - It makes every model more profitable by adding complexity
-  - It creates an auditable step whose assumptions, evidence and limitations can be checked
-  - It removes the need for a baseline or validation period
+  prompt: In ordinary K-fold CV, how is a fold used?
   answer: 1
-  explain: Cross-validation is used as an auditable part of the model workflow. Complexity, data and a
-    historical score do not establish that the model generalises or that it can earn an implementable
-    return.
+  explain: Each fold rotates through the validation role and receives a model fitted on the other observations.
+  options:
+  - Every fold is always training data
+  - One partition validates while the remaining partitions fit the model
+  - Only the final fold is ever scored
+  - All folds share a pre-fitted scaler
 - id: q2
   type: numeric
   concept: ml.grouped_time_cv
-  prompt: A validation score is 0.74 and a naive baseline is 0.70. What is the unannualised score difference?
-  answer: 0.04
+  prompt: With 120 ordered rows, 40 initial train rows and 4 equal expanding test blocks, what is the
+    final block's training-row count?
+  answer: 100
+  explain: Three 20-row test blocks have been released before the final fold, so training contains 40
+    plus 60, or 100 rows.
   tolerance: 1.0e-06
-  explain: 'The arithmetic improvement is 0.74 minus 0.70, or 0.04. The improvement is not automatically
-    economic: the result still needs uncertainty, costs and an independent period.'
 - id: q3
-  type: predict
+  type: mcq
   concept: ml.cv_uncertainty
-  prompt: What does this small validation print?
-  code: 'candidate = 0.74
-
-    baseline = 0.70
-
-    print(f"{candidate - baseline:.2f}")
-
-    '
-  answer: '0.04'
-  explain: The print expression rounds the difference to two decimal places. This calculation is simple;
-    it is the interpretation of whether 0.04 is likely to remain, not just the calculation itself.
+  prompt: Why is the formula $s/\sqrt K$ not a complete measure of uncertainty for five adjacent quarters?
+  answer: 1
+  explain: The formula treats the fold scores as independent observations. Company links and consecutive
+    periods weaken that assumption.
+  options:
+  - It cannot be calculated on decimals
+  - The quarters may be correlated and not represent independent samples of market states
+  - It always doubles the standard error
+  - It requires an R-squared
 - id: q4
   type: mcq
-  concept: ml.grouped_time_cv
-  prompt: Which validation choice most clearly avoids using the future to choose the model?
-  options:
-  - Shuffling company-quarters across training and test rows
-  - Using the last period once after features, parameters and model choice are fixed
-  - Fitting preprocessing on all available rows before the split
+  concept: ml.nested_cv
+  prompt: Why wrap hyperparameter search in an outer CV loop?
   answer: 1
-  explain: A genuinely held-out period is untouched until the model and rule are fixed. Shuffling or preprocessing
-    the full history can carry information from the future or from the held-out period into the fit.
+  explain: Nested CV separates selection from final estimation so the best inner score is not reused as
+    unbiased outer evidence.
+  options:
+  - To make the inner score available as final proof
+  - To estimate the whole selection procedure on folds not used to choose its setting
+  - To remove the baseline
+  - To use the target twice
 explore:
-  intro: '**Test the workflow before fitting a model.** This playground for Cross-validation detects four
-    decisions: a candidate score, a naive baseline, a later test split and a fixed seed.'
+  intro: Work the cross-validation mechanism directly. Complete the three named concept calculations below;
+    the starter results are unset so that every experiment requires a calculation or decision rather than
+    a decorative score.
   experiments:
   - id: e1
-    prompt: Create `candidate_score` with a value above 0.70.
-    insight: The candidate is only a candidate until it passes a baseline comparison.
+    prompt: Set the final training boundary for four expanding folds.
+    insight: last_train_end should evaluate to 100. The value follows from the named concept; it is not
+      by itself evidence of future performance.
   - id: e2
-    prompt: Create `baseline_score` with the naive baseline 0.70 and `beats_baseline` as a boolean.
-    insight: A baseline prevents complexity from being mistaken for skill.
+    prompt: Set the final test start.
+    insight: fold_test_start should evaluate to 100. The value follows from the named concept; it is not
+      by itself evidence of future performance.
   - id: e3
-    prompt: Create `test_start_year` as 2026, after a training period ending in 2025.
-    insight: The test period must follow the training period for financial time series.
-  - id: e4
-    prompt: Create `seed` as 2026 and explain that random work should use it.
-    insight: A fixed seed makes a comparison reproducible without changing the underlying uncertainty.
+    prompt: Count the folds honestly.
+    insight: fold_count should evaluate to 4. The value follows from the named concept; it is not by itself
+      evidence of future performance.
 capability:
   id: d1_5_cross_validation
   name: Cross-validation

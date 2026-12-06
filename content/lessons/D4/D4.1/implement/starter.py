@@ -1,1 +1,1 @@
-# Implement analyze_k_means here.
+# Implement K-means: the calculation from the task brief.

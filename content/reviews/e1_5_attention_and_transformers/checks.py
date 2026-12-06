@@ -1,24 +1,26 @@
 from qcheck import check, expect
 
-@check("The recall summary is exact", concept="ai.attention")
-def exact(s):
-    got=s.call("review_e1_5",[2,4,6])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],4.0,kind="closed_form",what="mean")
-    expect.close(got["minimum"],2.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],6.0,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+@check("The named firm case is computed correctly", concept="ai.attention")
+def primary(s):
+    expect.equal(s.call("scaled_dot_attention", *([1.0,0.0],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]])), {"weights":[0.6697615493266569,0.3302384506733431],"output":[3.3209538026933725]}, what="documented firm result")
 
-@check("Empty input is rejected", category="edge", concept="ai.attention")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e1_5"),[])
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.attention")
+def boundary(s):
+    expect.equal(s.call("scaled_dot_attention", *([1.0],[[1.0],[1.0]],[[2.0],[4.0]])), {"weights":[0.5,0.5],"output":[3.0]}, what="documented boundary case")
 
-@check("Invalid input is rejected", category="edge", concept="ai.attention")
+@check("The interface is present and callable", category="quality", concept="ai.attention")
+def callable_interface(s):
+    expect.true(callable(s.fn("scaled_dot_attention")), "scaled_dot_attention must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.attention")
 def invalid(s):
-    expect.raises(ValueError,s.fn("review_e1_5"),[1,float("nan")])
+    expect.raises(Exception, s.fn("scaled_dot_attention"), None)
 
-@check("Hidden check", hidden=True, category="quality", concept="ai.attention", feedback="Revisit the concept and validate observations before returning a complete summary.")
-def hidden(s):
-    got=s.call("review_e1_5",[5])
-    expect.equal(got["count"],1,what="count")
-    expect.close(got["mean"],5.0,kind="closed_form",what="mean")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.attention")
+def deterministic(s):
+    expect.equal(s.call("scaled_dot_attention", *([1.0,0.0],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]])), s.call("scaled_dot_attention", *([1.0,0.0],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]])), what="repeat call")
+
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.attention", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("scaled_dot_attention", *([1.0],[[1.0],[1.0]],[[2.0],[4.0]]))
+    expect.equal(result, {"weights":[0.5,0.5],"output":[3.0]}, what="hidden boundary")

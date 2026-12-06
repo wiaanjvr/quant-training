@@ -1,73 +1,58 @@
 # Context construction
 
-Vale & Harrow needs this capability because the right passage was retrieved and the answer was still wrong: it sat ninth among fifteen near-duplicates, and nothing required the model to point to its source.
+## The research-archive problem
 
-## A firm-level problem
+The right passage was retrieved ninth, behind near duplicates, and the answer invents a citation. Search quality is necessary but insufficient; context construction must select, order, budget and enforce evidence use.
 
-The team cannot treat context construction as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
+This lesson builds a grounded-context assembly, where the model sees only the evidence the retrieval layer is willing to place behind a named source ID. The grounded-context assembly starts from candidate passages, token budget, output reserve, answer citations and a required fact; after duplicate text is removed, evidence fits the budget and citations are validated before answer release, the system must still distinguish a supported claim from missing evidence. That separation exposes a known citation ID attached to a passage that does not contain the claimed current fee and lets the firm stop at the responsible boundary instead of rewriting the answer prompt blindly.
 
-## Core ideas
+## The mechanism
 
-### Assembling context: ordering, deduplication and budgets
+Context assembly deduplicates candidate chunks, ranks by relevance and coverage, reserves output tokens, groups content by source and places decisive evidence where it is likely to be used. Citation enforcement accepts an answer only when every material claim points to an actual assembled passage and the passage supports it. Abstention is the correct result when evidence is absent, inaccessible or contradictory.
 
-Assembling context: ordering, deduplication and budgets gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
-
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
-
-This sketch is not a complete implementation of assembling context: ordering, deduplication and budgets, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
-
-### Forcing answers to cite retrieved passages
-
-Forcing answers to cite retrieved passages gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+The mechanism can be inspected with a deterministic miniature. The sandbox exercises the grounded-context assembly without a network, so citation-ID validity, semantic support, abstention correctness and evidence coverage can be inspected independently of a provider's prose.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+def assemble(candidates, token_budget, seen=None):
+    selected, used, seen = [], 0, set() if seen is None else seen
+    for row in candidates:
+        key = row.get("source_id")
+        if not key or key in seen or used + row["tokens"] > token_budget:
+            continue
+        selected.append(row); seen.add(key); used += row["tokens"]
+    return selected, used
+
+rows = [{"source_id":"A","tokens":40}, {"source_id":"A","tokens":35}, {"source_id":"B","tokens":50}]
+print(assemble(rows, 90))
 ```
 
-This sketch is not a complete implementation of forcing answers to cite retrieved passages, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Run the grounded-context assembly and predict the trace before reading the output. The request starts with candidate passages, token budget, output reserve, answer citations and a required fact. Follow the exact point where duplicate text is removed, evidence fits the budget and citations are validated before answer release, then identify the selected IDs, scores, metrics or state that another analyst can use to diagnose the run.
 
-### Abstaining when the evidence is not there
+## Follow the evidence through the pipeline
 
-Abstaining when the evidence is not there gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+For grounded-context assembly, the decisive trust transition is the point where duplicate text is removed, evidence fits the budget and citations are validated before answer release. Preserve the source, version and permission attributes required by the grounded-context assembly. A similar-looking record is not eligible for grounded-context assembly unless the date, access and task fields survive the operation that produces citation-ID validity, semantic support, abstention correctness and evidence coverage. Keep those constraints beside the trace for grounded-context assembly; a later prompt cannot recreate lost eligibility or source metadata.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+The useful experiment is no citation, an invented ID, duplicate text with different sources and conflicting facts. In particular, verify a known citation ID attached to a passage that does not contain the claimed current fee. A releasable grounded-context assembly returns the IDs, citation-ID validity, semantic support, abstention correctness and evidence coverage value or abstention state needed to diagnose a known citation ID attached to a passage that does not contain the claimed current fee. Rewording the answer cannot repair the specific grounded-context assembly failure shown by no citation, an invented ID, duplicate text with different sources and conflicting facts or a known citation ID attached to a passage that does not contain the claimed current fee.
 
-This sketch is not a complete implementation of abstaining when the evidence is not there, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## Diagnose failures by layer
 
-## How the pieces fit
+Use the following separation for investigation:
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+- source failure: required metadata, table structure or content version was not preserved;
+- retrieval failure: an eligible relevant item was absent or a disallowed item entered the candidate universe;
+- ranking or metric failure: the expected order or citation-ID validity, semantic support, abstention correctness and evidence coverage disagrees with the reviewed labels;
+- use failure: an assembled passage, citation or generated claim is interpreted outside its evidence.
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+These states point to different fixes. Re-indexing is not the answer to an unsupported citation, and stronger wording is not the answer to a known citation ID attached to a passage that does not contain the claimed current fee. Build a controlled case around no citation, an invented ID, duplicate text with different sources and conflicting facts for each layer that this lesson can affect.
 
-## Worked example
+## Evaluation, cost and governance
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
+Label citation support and abstention cases before adjusting context order or token budgets. For this lesson, each row should record candidate passages, token budget, output reserve, answer citations and a required fact and the expected citation-ID validity, semantic support, abstention correctness and evidence coverage. Report citation-ID validity, semantic support, abstention correctness and evidence coverage by the query or slice that exercises no citation, an invented ID, duplicate text with different sources and conflicting facts; a familiar company average can conceal the lesson's actual failure.
 
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
+Track selected input tokens, output reserve and claim-support checking. Expanding the grounded-context assembly may improve coverage while increasing selected input tokens, output reserve and claim-support checking, so the gain must be shown by the measured outcome. Any cached or indexed grounded-context assembly state must preserve the source, version and entitlement assumptions under which citation-ID validity, semantic support, abstention correctness and evidence coverage was calculated. The cheapest or fastest result is not eligible if a known citation ID attached to a passage that does not contain the claimed current fee.
 
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
+## Professional interpretation
 
-## Operational caveats
+A passing result shows that the grounded-context assembly met the declared evidence, filter, ranking or citation rules for the sampled corpus and version. valid citation syntax still requires passage support, source review and temporal correctness. Even a passing grounded-context assembly cannot make an incorrect or superseded source true, nor can its historical citation-ID validity, semantic support, abstention correctness and evidence coverage guarantee future documents or client outcomes.
 
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+Implement isolates the lesson's core operation. Apply exercises grounded-context assembly on a firm archive, while Master defends how citation-ID validity, semantic support, abstention correctness and evidence coverage and the failure state follow from the supplied evidence. The grounded-context assembly remains replayable research support because valid citation syntax still requires passage support, source review and temporal correctness; it is not autonomous advice or execution authority. It must never become autonomous advice or execution authority.

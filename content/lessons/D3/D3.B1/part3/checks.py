@@ -1,24 +1,27 @@
 from qcheck import check, expect
 
+@check("Project case 1", concept='ml.knn')
+def case_1(s):
+    s.expect_call('classifier_bakeoff_decision', *({'forest': {'gap': 0.055, 'se': 0.005}, 'knn': {'gap': 0.01, 'se': 0.02}}, 0.03, True), returns={'decision': 'forest', 'refusal': 'A model with unclear reasons, weak calibration or improvement within fold noise is refused.', 'limitations': 'One historical panel and a small number of folds cannot prove future downgrade prediction or justify autonomous decisions.'}, tol=1e-8)
 
-@check("The evidence summary is exact", concept="ml.knn")
-def summary(s):
-    got = s.call("d3_b1_part3", [0.70, 0.72, 0.80])
-    expect.equal(got["count"], 3, what="count")
-    expect.close(got["mean"], 0.74, kind="numerical", what="mean")
-    expect.close(got["minimum"], 0.70, kind="numerical", what="minimum")
-    expect.close(got["maximum"], 0.80, kind="numerical", what="maximum")
-    expect.close(got["baseline_gap"], 0.04, kind="numerical", what="baseline_gap")
-
-
-@check("The summary rejects unusable evidence", category="edge", concept="ml.knn")
+@check("Undefined project input", category="edge", concept='ml.knn')
 def invalid(s):
-    fn = s.fn("d3_b1_part3")
-    expect.raises(ValueError, fn, [])
+    expect.raises(ValueError, s.fn('classifier_bakeoff_decision'), *({}, 0.1, True))
 
+@check("The public function is documented", category="quality", concept='ml.knn')
+def documented(s):
+    expect.true(s.has_docstring('classifier_bakeoff_decision'),"Document the project contract.")
 
-@check("Hidden check", hidden=True, category="quality", concept="ml.knn",
-       feedback="The deliverable must include a limitations field that does not present historical performance as future profit.")
-def hidden(s):
-    got = s.call("d3_b1_part3", [0.5])
-    expect.true("future" in got["limitations"].lower(), "The limitations must address future performance.")
+@check("Visible project evidence is repeatable", category="quality", concept='ml.knn')
+def repeatable_visible(s):
+    one=s.call('classifier_bakeoff_decision', *({'forest': {'gap': 0.055, 'se': 0.005}, 'knn': {'gap': 0.01, 'se': 0.02}}, 0.03, True))
+    expect.equal(one,s.call('classifier_bakeoff_decision', *({'forest': {'gap': 0.055, 'se': 0.005}, 'knn': {'gap': 0.01, 'se': 0.02}}, 0.03, True)),what="repeat result")
+
+@check("Hidden check", hidden=True, category="edge", concept='ml.knn', feedback="A hidden project case preserves the same point-in-time and evaluation contract while changing the scenario. Apply the business rule, not the visible example.")
+def hidden_case(s):
+    s.expect_call('classifier_bakeoff_decision', *({'forest': {'gap': 0.055, 'se': 0.005}, 'knn': {'gap': 0.01, 'se': 0.02}}, 0.03, True), returns={'decision': 'forest', 'refusal': 'A model with unclear reasons, weak calibration or improvement within fold noise is refused.', 'limitations': 'One historical panel and a small number of folds cannot prove future downgrade prediction or justify autonomous decisions.'}, tol=1e-8)
+
+@check("Hidden check", hidden=True, category="quality", concept='ml.knn', feedback="A hidden case checks repeatable output and the exact result contract. Validate inputs and return the specified evidence without mutation.")
+def hidden_repeat(s):
+    first=s.call('classifier_bakeoff_decision', *({'forest': {'gap': 0.055, 'se': 0.005}, 'knn': {'gap': 0.01, 'se': 0.02}}, 0.03, True))
+    expect.equal(first, s.call('classifier_bakeoff_decision', *({'forest': {'gap': 0.055, 'se': 0.005}, 'knn': {'gap': 0.01, 'se': 0.02}}, 0.03, True)), what="repeated project result")

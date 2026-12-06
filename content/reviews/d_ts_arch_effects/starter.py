@@ -1,1 +1,1 @@
-# Implement review_ts_arch_effects here.
+# Implement review_d_ts_arch_effects(residual, variance, omega, alpha, beta).

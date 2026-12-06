@@ -1,1 +1,1 @@
-# Implement master_e1_8 here.
+# Implement Assessment: Fine-tuning and quantisation from the task brief.

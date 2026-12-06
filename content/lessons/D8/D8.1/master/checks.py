@@ -1,30 +1,38 @@
 from qcheck import check, expect
 
+@check("The interface returns the required return evidence", concept='rl.mdp')
+def result_shape(s):
+    got=s.call('mdp_return', [1, 2, -1], 0.9)
+    for key in ('return', 'last_reward', 'horizon', 'terminal'): expect.true(key in got, f"Missing required result {key}")
 
-@check("The model card contains the required evidence", concept="rl.mdp")
-def card_shape(s):
-    got = s.call("model_card_agents_environments_and_the_decision_loop", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("The central last_reward calculation is correct for case 1", category="numerical", concept='rl.mdp')
+def numerical_case_1(s):
+    got=s.call('mdp_return', [1, 2, -1], 0.9)
+    expect.close(got['last_reward'], -1.0, tol=1e-8, what='last_reward')
 
+@check("The central horizon calculation is correct for case 2", category="numerical", concept='rl.mdp')
+def numerical_case_2(s):
+    got=s.call('mdp_return', [1, 1, 1], 0.5, True)
+    expect.close(got['horizon'], 3, tol=1e-8, what='horizon')
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="rl.mdp")
-def tie(s):
-    got = s.call("model_card_agents_environments_and_the_decision_loop", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The diagnostic reports terminal consistently", category="quality", concept='rl.mdp')
+def diagnostic_consistency(s):
+    got=s.call('mdp_return', [1, 2, -1], 0.9)
+    expect.equal(got['terminal'], False, what='terminal')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.mdp')
+def documented(s):
+    expect.true(s.has_docstring('mdp_return'), "The public calculation needs a concise docstring.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="rl.mdp")
-def invalid(s):
-    fn = s.fn("model_card_agents_environments_and_the_decision_loop")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.mdp')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('mdp_return'), *([],))
 
+@check("Hidden check", hidden=True, category="numerical", concept='rl.mdp', feedback="Re-evaluate the central mechanism on an independent boundary-scale case; validate units and dimensions before returning it.")
+def hidden_alternate(s):
+    got=s.call('mdp_return', [0], 0.0)
+    expect.close(got['return'], 0.0, tol=1e-8, what='return')
 
-@check("Hidden check", hidden=True, category="correctness", concept="rl.mdp",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_agents_environments_and_the_decision_loop", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="edge", concept='rl.mdp', feedback="Reject incompatible dimensions, impossible parameters or unusable observations rather than allowing a downstream calculation to hide the fault.")
+def hidden_invalid(s):
+    expect.raises(ValueError, s.fn('mdp_return'), *([1], 1.2))

@@ -1,74 +1,47 @@
 # Hyperparameter optimisation
 
-## Why this topic exists
+## Choosing settings is part of the model
 
-After trying 500 settings, the best one scores well on the validation set; Ingrid asks whether the validation set has now been used so many times that it is training data.
+The model has 500 candidate settings and the best validation score is 0.79. Ingrid asks whether the validation fold has now become training data. The answer is yes for the purpose of tuning: choosing the maximum of noisy estimates consumes validation evidence. The procedure to assess is the search itself, not one score produced by the winning setting.
 
-In ML Fundamentals, the firm treats **Grid and random search** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Grid search enumerates a deliberate set $\Theta$. Random search samples settings, which is often more efficient when only a few hyperparameters matter. Bayesian optimisation uses a surrogate and past trial scores to target promising regions. Those methods differ in where trials are placed; none removes the need for an information-safe split, a comparable budget or uncertainty.
 
-## The central method
+For inner fold score $S_{k}(\theta)$ the selected setting is
 
-The first working version is deliberately simple. Estimate **Nested cross-validation** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+$$
+\hat\theta=
+\underset{\theta\in\Theta}{\arg\max}
+\frac{1}{K}\sum_{k=1}^{K} S_k(\theta).
+$$
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+The apparent inner mean is upward selected. It is not an untouched estimate of future performance.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Nested cross-validation answers two questions
 
-## Evaluation and failure modes
+Inner CV asks which setting should be used on a given outer training side. Outer CV asks how the entire "search, select and refit" procedure performs on an outer test fold. In code, every outer train fold owns a complete search object and pipeline. The corresponding outer test remains untouched. The final model can be refit on all permitted data only after this assessment, but its final production performance is not known from the outer training folds.
 
-The firm checks **Bayesian optimisation of hyperparameters in outline** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A held-out final calendar period is another useful boundary. Even nested CV on earlier data cannot tell how a 500-trial search behaves in a later regime. A report should contain both the nested procedure and the final test convention when enough history exists.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## A two-setting worked case
 
-## Interpreting the result
+One regularisation setting scores 0.61 and 0.63 on inner folds, for mean 0.62. Another scores 0.67 and 0.65, for mean 0.66. The second setting wins on the inner evidence. Suppose the untouched outer fold scores 0.64. The honest nested assessment for that fold is 0.64, not 0.66. The 0.02 optimism is the result of selection; the number is not itself a defect.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Random and Bayesian searches need a fixed seed and trial cap so the procedure can be reproduced. A later analyst cannot claim equivalence if one model receives 50 trials and another 500. Early stopping is a selection rule too: validation used to stop training cannot later be called the final test.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Search without fooling yourself
 
-## Practical checklist
+First define a finite, relevant domain. Log-spaced penalties, shallow-to-moderate depth and constrained learning rates are usually more meaningful than a decorative grid of thousands. Use a metric aligned with the decision and a same-fold baseline. Track failed trials, runtime and memory as part of the search.
 
-Before the first submission in this lesson:
+Multiple comparisons remain. More settings make at least one lucky score more likely. A one-standard-error rule can prefer the simplest setting whose mean is within the best mean plus uncertainty, but the standard error does not solve correlation among folds. A Bayesian optimiser can focus search but can also stop in an early high-scoring region. The acquisition rule and budget need to be recorded.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Nested CV costs time and may have too few outer periods for stable inference. If the outer evidence is limited, report that limitation rather than adding more inner settings until a number looks decisive.
 
-**Hyperparameter optimisation** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+## What to report to Risk
+
+Report the search space, number of successful trials, seed, chosen setting per outer fold, inner and outer scores, baseline, fold dispersion and runtime. A stable penalty chosen across periods says something different from a setting that swings by orders of magnitude.
+
+Tuning can identify a predictive model for the observed regime. It cannot prove that the optimised relationship will persist or that a higher score yields net economic return. Transaction costs, availability and changed accounting practices remain outside the selection statistic. The final deliverable is an optimised and bounded procedure, not an assertion that the winning parameter is an economic truth.
+
+## What a tuning log must preserve
+
+Keep a compact record for every trial: parameter dictionary, seed, inner-fold scores, the final mean, runtime and any failure. When random search samples a broad log range, a later reader must be able to distinguish a large alpha space from ten repeated nearby values. A Bayesian optimiser must also record its initial design, acquisition choices and stopping budget. If the model selector cannot replay the search that produced the outer result, the score is no longer an auditable procedure. This audit is especially useful when two contractor reports quote the same headline but hide different numbers of attempts.

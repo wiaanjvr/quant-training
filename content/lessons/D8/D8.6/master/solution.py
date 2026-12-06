@@ -1,26 +1,11 @@
-import math
-
-
-def model_card_actor_critic_methods(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def actor_critic_advantage(rewards, current_values, next_values, policy_log_prob, discount=0.99, terminal=None):
+    """Actor critic advantage with explicit validation."""
+    n=len(rewards)
+    if not n or not(len(current_values)==len(next_values)==len(policy_log_prob)==n): raise ValueError("trajectory columns are incompatible")
+    terminal=terminal or [False]*n
+    if len(terminal)!=n: raise ValueError("terminal mask is incompatible")
+    advantages=[]
+    for r,v,nv,d,lp in zip(rewards,current_values,next_values,terminal,policy_log_prob):
+        a=float(r)+(0 if d else float(discount)*float(nv))-float(v); advantages.append(a)
+    actor=sum(a*float(lp) for a,lp in zip(advantages,policy_log_prob))/n
+    return {"advantages":advantages,"actor_signal":actor,"critic_mse":sum(a*a for a in advantages)/n,"mean_advantage":sum(advantages)/n}

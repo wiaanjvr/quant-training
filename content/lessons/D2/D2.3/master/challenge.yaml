@@ -1,68 +1,54 @@
 id: D2.3.master
-title: 'Polynomial regression and model complexity: the model card'
+title: 'D2.3: Choose a curve with held-out evidence and a prediction boundary'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.basis_expansion
 - ml.complexity_control
+brief: Implement `select_polynomial_complexity(x, y, candidates, tolerance, query_x)`. For a fitting x/y sample,
+  receive candidates `degree` and `validation_losses`. Fit the OLS curve on x/y for each within-support degree.
+  Select the simplest degree within `tolerance` of the best validation mean. Return `degree`, `coefficients`,
+  `mean_validation_loss`, `comparison_count`, `support` and a `predictions` list at `query_x` where each row
+  states `x`, `prediction` and `extrapolating`.
+acceptance:
+- Validation mean selects a degree with a simplicity tolerance
+- The final coefficients and original-support range are returned
+- Every future query is explicitly marked for extrapolation
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.complexity_control
+  prompt: Degree 3 improves mean validation loss by 0.01 within broad fold noise. What should the selector
+    do?
+  answer: 0
+  explain: The simplicity tolerance avoids converting an uncertain tiny mean difference into extra complexity.
+  options:
+  - Prefer the lower allowed degree under the stated tolerance
+  - Always choose degree 3
+  - Use training loss
+  - Ignore the prediction range
+- id: u2
+  type: mcq
+  concept: ml.basis_expansion
+  prompt: A query x lies beyond the recorded support. Is the polynomial output fully validated?
+  answer: 0
+  explain: Support marks the observed x range. Arithmetic outside it is not out-of-sample validation.
+  options:
+  - No. It is a flagged extrapolation and requires domain caution
+  - Yes, polynomial arithmetic is exact
+  - Only if the degree is one
+  - The flag converts the value into a causal effect
 revisits:
 - ml.bias_variance
 - ml.learning_curves
 - ml.kfold
 - ml.overfitting
 - ml.regression_metrics
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_polynomial_regression_and_model_complexity` for `Polynomial regression and
-  model complexity`. It receives candidate and baseline scores and a fixed integer seed. Return a dictionary
-  with exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline
-  must be in `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical
-  score is not proof of future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_polynomial_regression_and_model_complexity`. Decide validation
-  for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_polynomial_regression_and_model_complexity(...):\n\
-  \    # validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.basis_expansion
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.complexity_control
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for polynomial regression and model complexity now makes the evidence and the
-  limits part of the same deliverable.

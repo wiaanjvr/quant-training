@@ -1,74 +1,52 @@
 # Cross-validation
 
-## Why this topic exists
+## A split is an information statement
 
-Two random train-test splits of the same data rank two candidate models in opposite orders; Tobias asks which to believe and how big the difference would need to be to matter.
+Two random train-test splits rank the dividend models differently. Tobias is not asking for one more split. He wants to know which validation design answers the research question and how uncertain the resulting ranking is. Cross-validation repeatedly assigns observations to train and validation, but its credibility depends on the observations assigned together.
 
-In ML Fundamentals, the firm treats **K-fold cross-validation** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+In ordinary K-fold cross-validation, the sample is partitioned into $K$ folds. Fold $k$ is validation once while the other $K-1$ folds are training. The mean cross-validated loss is
 
-## The central method
+$$
+\bar L_{CV}=\frac{1}{K}\sum_{k=1}^{K}L_k.
+$$
 
-The first working version is deliberately simple. Estimate **Grouped and time-ordered splits** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+A fold standard error often reported as $s_L/\sqrt K$ is a summary, not a licence to treat financial folds as independent trials. Consecutive quarters, overlapping company exposures and one market regime may share most of their uncertainty.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+## Choose a grouped or time-aware boundary
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+If the deployment claim is "will this model work for a new company?", use group validation and keep every issuer wholly in train or test. If the claim is "will it work next quarter?", use expanding or rolling dates in which the model train window ends before each validation window. A forecast model should not train on the crisis after the crisis it claims to predict.
 
-## Evaluation and failure modes
+Expanding time CV begins with at least a meaningful historical base and advances through validation blocks. A fixed rolling window can test adaptation when old relationships should decay. The exact choice must be stated before scores are compared. Do not average a random-fold result and a future-fold result into one number when they answer different questions.
 
-The firm checks **The uncertainty of a validation score** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Pipeline fitting belongs inside each split. Feature scaling, missing-value rules, target encodings, feature selection and hyperparameter choice are learned again. The cross-validation helper is responsible for reusing the whole estimator with the correct training rows.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## An expanding-window example
 
-## Interpreting the result
+With 120 ordered monthly rows and four validation folds after 40 initial training rows, 80 testable rows remain. Divide them into four equal blocks of 20:
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+| fold | training rows | validation rows |
+|---|---|---|
+| 1 | 0-39 | 40-59 |
+| 2 | 0-59 | 60-79 |
+| 3 | 0-79 | 80-99 |
+| 4 | 0-99 | 100-119 |
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Each fold trains only on the past and predicts the next unseen block. A leakage audit can check the last train date against the first validation date. For a group split, the table instead records which company ids were withheld and verifies no issuer crosses the boundary.
 
-## Practical checklist
+## What fold dispersion means
 
-Before the first submission in this lesson:
+Suppose paired candidate-minus-baseline gaps are -0.01, 0.02, 0.03, 0.04 and 0.01. The average is 0.018. The fold values disagree but the candidate is mostly positive. Compare the paired difference in each fold, not a mean candidate and mean baseline from different aggregation decisions. Estimate a standard error, inspect worst periods and consider the number of economically distinct regimes.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+If a single positive fold drives the average and the other four are negative, a mean hides the pattern. If all five differences are 0.01, the mean is consistent but tiny; ask whether 1 percentage point of classification score or margin error changes a decision after costs. Statistical variability and economic materiality are different checks.
 
-**Cross-validation** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+## Nested selection
+
+Cross-validation used to choose a model cannot also be reported as untouched final evidence. When a grid of depths, penalties or features is searched, an outer fold should wrap the whole selection procedure. Each outer training side runs inner CV and chooses a setting; the corresponding outer test estimates that tuned procedure. This is slower but answers the right question.
+
+Random seeds belong to each splitter and estimator. Grouped and time CV may have zero randomness, while a random forest does not. Record both.
+
+## A bounded firm conclusion
+
+The best use of CV is a reproducible comparison under the exact stated generalisation claim. It can rank models through several market periods and identify unstable ones. It cannot create more independent markets or show that a historic fold survives an unobserved regime. Tobias should see the fold-level gaps, baseline, standard deviation, grouping rule and selection budget with the mean.
+
+A model that passes only one favourable holdout does not earn a deployment change. A design that is weak on average but stable in the intended subgroup may still be operationally useful, while a larger but volatile gain can require further observation. The decision remains conditional on the evidence period and the firm's existing process.

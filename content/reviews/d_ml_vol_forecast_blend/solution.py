@@ -1,12 +1,4 @@
-import math
-
-
-def review_ml_vol_forecast_blend(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_inverse_error_blend(errors, forecasts):
+    """Concept recall: ml.vol_forecast_blend."""
+    if len(errors)!=len(forecasts) or not errors or any(e<0 for e in errors): raise ValueError("forecast inputs are invalid")
+    inv=[1/(e+1e-12) for e in errors]; w=[x/sum(inv) for x in inv]; return {"weights":w,"forecast":sum(a*b for a,b in zip(w,forecasts)),"models":len(w)}

@@ -1,20 +1,14 @@
 from qcheck import check, expect
 
+@check("Concept case 1", concept='ml.naive_bayes')
+def case_1(s):
+    s.expect_call('review_r_d_ml_naive_bayes', *(0.5, [0.8], [0.2]), returns=1.3862943611198906, tol=1e-8)
 
-@check("The recall calculation is exact", concept="ml.naive_bayes")
-def exact(s):
-    got = s.call("review_ml_naive_bayes", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.naive_bayes")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_naive_bayes"), [])
+@check("Edge case is rejected", category="edge", concept='ml.naive_bayes')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_r_d_ml_naive_bayes'), *(0.0, [0.5], [0.5]))
 
 
-@check("Invalid input is rejected", category="edge", concept="ml.naive_bayes")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_naive_bayes"), [1, float("nan")])
+@check("The concept calculation is repeatable", category="quality", concept='ml.naive_bayes')
+def repeatable(s):
+    expect.equal(s.call('review_r_d_ml_naive_bayes', *(0.5, [0.8], [0.2])), s.call('review_r_d_ml_naive_bayes', *(0.5, [0.8], [0.2])), what="repeat concept calculation")

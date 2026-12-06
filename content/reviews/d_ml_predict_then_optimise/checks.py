@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.predict_then_optimise mechanism is correct", concept='ml.predict_then_optimise')
+def mechanism(s):
+    got=s.call('review_inverse_variance_weights', [0.1, 0.2])
+    expect.equal(got['weights'], [0.6666666666666666, 0.3333333333333333], what='weights')
 
-@check("The recall calculation is exact", concept="ml.predict_then_optimise")
-def exact(s):
-    got = s.call("review_ml_predict_then_optimise", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.predict_then_optimise definition", category="numerical", concept='ml.predict_then_optimise')
+def second_scale(s):
+    got=s.call('review_inverse_variance_weights', [1, 1])
+    expect.close(got['concentration'], 0.5, tol=1e-8, what='concentration')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.predict_then_optimise")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_predict_then_optimise"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.predict_then_optimise")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_predict_then_optimise"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.predict_then_optimise')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_inverse_variance_weights'), *([0, 1],))

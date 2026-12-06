@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.portfolio_clustering mechanism is correct", concept='ml.portfolio_clustering')
+def mechanism(s):
+    got=s.call('review_correlation_distance', 0.5)
+    expect.close(got['distance'], 1.0, tol=1e-8, what='distance')
 
-@check("The recall calculation is exact", concept="ml.portfolio_clustering")
-def exact(s):
-    got = s.call("review_ml_portfolio_clustering", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.portfolio_clustering definition", category="numerical", concept='ml.portfolio_clustering')
+def second_scale(s):
+    got=s.call('review_correlation_distance', 1)
+    expect.equal(got['nearest'], True, what='nearest')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.portfolio_clustering")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_portfolio_clustering"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.portfolio_clustering")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_portfolio_clustering"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.portfolio_clustering')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_correlation_distance'), *(1.2,))

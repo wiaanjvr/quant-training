@@ -1,8 +1,9 @@
 id: D9.1.implement
-title: 'Return prediction and its limits: the calculation'
+title: 'Return prediction and its limits: calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: eleanor
+independent: false
 concepts:
 - ml.return_prediction_limits
 - ml.label_design
@@ -11,28 +12,32 @@ revisits:
 - qr.backtest_overfitting
 - qr.net_of_cost
 - qr.look_ahead_bias
+brief: A return label must name decision date, horizon and benchmark. Predictive rank becomes a portfolio
+  only after sizing, turnover and costs. Mira needs `signal_economics(signals, returns, transaction_cost=0.0)`,
+  using the concrete visible example `([0.9, 0.1, 0.5, -0.2], [0.03, -0.02, 0.01, -0.01], 0.0005)`. Implement
+  the calculation by hand in the smallest auditable form. Return `long_return, short_return, gross_spread,
+  net_spread, effective_observations`; reject incompatible dimensions, impossible values and empty inputs.
+  Your code must demonstrate the mechanism, not select a historical score.
+acceptance:
+- '`signal_economics` implements the stated D9.1 mechanism'
+- The visible example returns every named field with the correct units
+- Boundary cases for label a concrete horizon and convert one signal spread into a net figure after costs.
+  are rejected or handled explicitly
+- No score-card summary or hard-coded lesson output is used
+hints:
+- 'Start from the governing equation for return prediction and its limits. Which quantity is computed
+  first and which quantities cannot be inferred? '
+- Use the interface `signal_economics(signals, returns, transaction_cost=0.0)`; keep input validation
+  separate from the calculation.
+- A return label starts at an explicit decision time, ends at a horizon and may be defined as an excess
+  return over a benchmark. Returns have high noise relative to any persistent signal, so rank stability
+  and economic value net of costs matter more than a dramatic in-sample R-squared. A score becomes a portfolio
+  only through sizing, constraints and trades.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The return prediction and its limits result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `analyze_return_prediction_and_its_limits` for `Return prediction and its limits`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
-acceptance:
-- '`analyze_return_prediction_and_its_limits` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_return_prediction_and_its_limits`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_return_prediction_and_its_limits(...):\n\
-  \    # validate, calculate, return\n```"
-debrief: The firm now has a checked implementation for return prediction and its limits, with invalid
-  data surfaced rather than silently converted.

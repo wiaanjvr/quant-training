@@ -1,1 +1,1 @@
-# Implement apply_e3_8 here.
+# Implement Context construction: the firm workflow from the task brief.

@@ -1,30 +1,55 @@
 from qcheck import check, expect
 
+PLAN={"max_steps":5,"max_cost_usd":2.0,"tasks":[
+ {"id":"filings","depends_on":[],"cost_usd":0.5,"priority":1,"verified":True},
+ {"id":"ratios","depends_on":["filings"],"cost_usd":0.4,"priority":1,"verified":True},
+ {"id":"note","depends_on":["ratios"],"cost_usd":0.3,"priority":1,"verified":True}]}
 
-@check("The evidence card is complete", concept="agent.planning")
-def card(s):
-    got=s.call("model_card_e4_3",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("A dependency plan executes in order", concept="agent.planning")
+def order(s):
+    got=s.call("analyze_e4_3_master",PLAN)
+    expect.equal(got["completed"],["filings","ratios","note"],what="completed")
+    expect.close(got["cost_usd"],1.2,kind="numerical",what="cost_usd")
 
+@check("Priority breaks ties among available work", concept="agent.planning")
+def priority(s):
+    tasks=[{"id":"a","depends_on":[],"cost_usd":0.1,"priority":2,"verified":True},
+           {"id":"b","depends_on":[],"cost_usd":0.1,"priority":1,"verified":True}]
+    got=s.call("analyze_e4_3_master",dict(PLAN,tasks=tasks))
+    expect.equal(got["completed"],["b","a"],what="completed")
 
-@check("An exact tie is not success", category="edge", concept="agent.planning")
-def tie(s):
-    got=s.call("model_card_e4_3",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("The next whole task must fit the cost budget", category="edge", concept="agent.loop_budget")
+def cost_budget(s):
+    got=s.call("analyze_e4_3_master",dict(PLAN,max_cost_usd=0.6))
+    expect.equal(got["completed"],["filings"],what="completed")
+    expect.equal(got["stop_reason"],"cost_budget",what="stop_reason")
 
+@check("A step budget is enforced", category="edge", concept="agent.loop_budget")
+def step_budget(s):
+    got=s.call("analyze_e4_3_master",dict(PLAN,max_steps=2))
+    expect.equal(got["stop_reason"],"step_budget",what="stop_reason")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="agent.loop_budget")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e4_3"),-0.1,0.7,seed=2026)
+@check("Missing dependencies block the plan", category="edge", concept="agent.reflection")
+def missing(s):
+    tasks=[dict(PLAN["tasks"][0],id="orphan",depends_on=["unknown"])]
+    got=s.call("analyze_e4_3_master",dict(PLAN,tasks=tasks))
+    expect.equal(got["blocked"],["orphan"],what="blocked")
 
+@check("The plan remains unchanged", category="quality", concept="agent.planning")
+def immutable(s):
+    plan={"max_steps":2,"max_cost_usd":1.0,"tasks":[{"id":"a","depends_on":[],"cost_usd":0.1,"priority":1,"verified":True}]}
+    s.expect_no_mutation("analyze_e4_3_master",plan)
 
-@check("Hidden check",hidden=True,category="correctness",concept="agent.planning",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e4_3",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("Hidden", hidden=True, category="edge", concept="agent.reflection",
+       feedback="Cycles have no executable first task and must be reported as dependency blocks, not retried forever.")
+def hidden_cycle(s):
+    tasks=[{"id":"a","depends_on":["b"],"cost_usd":0.1,"priority":1,"verified":True},
+           {"id":"b","depends_on":["a"],"cost_usd":0.1,"priority":1,"verified":True}]
+    got=s.call("analyze_e4_3_master",dict(PLAN,tasks=tasks))
+    expect.equal(got["stop_reason"],"dependency",what="stop_reason")
+
+@check("Hidden", hidden=True, category="quality", concept="agent.loop_budget",
+       feedback="Duplicate task ids and malformed budget types cannot form a reliable plan.")
+def hidden_duplicates(s):
+    tasks=[PLAN["tasks"][0],dict(PLAN["tasks"][0])]
+    expect.raises(ValueError,s.fn("analyze_e4_3_master"),dict(PLAN,tasks=tasks))

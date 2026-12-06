@@ -1,19 +1,26 @@
 from qcheck import check, expect
 
-@check("Cosine similarity is exact", concept="ai.embeddings")
+@check("The named firm case is computed correctly", concept="ai.embeddings")
 def primary(s):
-    got=s.call("implement_e1_4",[1.0,0.0],[1.0,0.0])
-    expect.close(got["cosine_similarity"],1.0,kind="numerical",what="cosine_similarity")
+    expect.equal(s.call("cosine", *([1.0,0.0],[3.0,4.0])), 0.6, what="documented firm result")
 
-@check("Invalid vectors are rejected", category="edge", concept="ai.embeddings")
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.embeddings")
+def boundary(s):
+    expect.equal(s.call("cosine", *([1.0,1.0],[1.0,1.0])), 1.0, what="documented boundary case")
+
+@check("The interface is present and callable", category="quality", concept="ai.embeddings")
+def callable_interface(s):
+    expect.true(callable(s.fn("cosine")), "cosine must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.embeddings")
 def invalid(s):
-    expect.raises(ValueError,s.fn("implement_e1_4"),[0.0],[0.0])
+    expect.raises(Exception, s.fn("cosine"), None)
 
-@check("The result remains auditable", category="quality", concept="ai.embeddings")
-def complete(s):
-    expect.true(callable(s.fn("implement_e1_4")), "The interface must remain callable.")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.embeddings")
+def deterministic(s):
+    expect.equal(s.call("cosine", *([1.0,0.0],[3.0,4.0])), s.call("cosine", *([1.0,0.0],[3.0,4.0])), what="repeat call")
 
-@check("Hidden check", hidden=True, category="correctness", concept="ai.cosine_similarity", feedback="Divide the vector dot product by both vector magnitudes.")
-def hidden(s):
-    got=s.call("implement_e1_4",[1.0,0.0],[0.0,1.0])
-    expect.close(got["cosine_similarity"],0.0,kind="numerical",what="cosine_similarity")
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.embeddings", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("cosine", *([1.0,1.0],[1.0,1.0]))
+    expect.equal(result, 1.0, what="hidden boundary")

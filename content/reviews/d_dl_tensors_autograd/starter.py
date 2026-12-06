@@ -1,1 +1,3 @@
-# Implement review_dl_tensors_autograd here.
+def review_batches(length, batch_size):
+    """Implement the specification and raise ValueError for invalid inputs."""
+    raise NotImplementedError("Replace this placeholder")

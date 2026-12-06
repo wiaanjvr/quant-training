@@ -1,61 +1,65 @@
 # Financial statement extraction
 
-## The firm's problem
+Vale & Harrow is building **financial-statement extraction** because revenue is zero but operating profit is populated must not disappear behind fluent output. For financial-statement extraction, the practical question is not whether a model can describe the work. For financial-statement extraction, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-Tobias's analysts spend the first day of every results season typing figures out of PDFs; an extraction that is wrong one time in fifty, without saying which time, is worse than typing. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **ai.statement_extraction**: Extracting statements from filings into typed records
-- **ai.accounting_validation**: Validating extractions with accounting identities
-- **ai.extraction_review**: Confidence, exceptions and human review queues
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+Financial-statement extraction is an accounting reconciliation with locations, not a JSON formatting exercise.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+def reconcile(fields):
+    assets = fields["assets"]
+    liabilities = fields["liabilities"]
+    equity = fields["equity"]
+    residual = assets - liabilities - equity
+    return residual, abs(residual) <= 0.01
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+Every value carries company, period, currency and unit outside the numeric helper. A page must exist in the filing source list. A confidence score describes extraction uncertainty; it does not repair a failed identity. Revenue at zero is an exception rather than a division input, while free cash flow is recomputed from operating cash flow and capex.
 
-## From a demo to a reviewable service
+The Master task builds the review queue while preserving the source-attributed values. A missing field is a hard contract error; a non-zero balance residual, invalid page or weak location enters exceptions. The deliverable helps an analyst verify a filing. It is not evidence of the company's future cash flow or investment merit.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Financial-statement extraction applies AI to a concrete private-wealth research artefact. For financial-statement extraction, the input remains tied to a company, client, source, period, unit and permission context. In financial-statement extraction, generated language may propose structure or prose, but deterministic values and verified records define the result. A polished financial-statement extraction note is never allowed to replace the data that a reviewer can inspect. The decisive rule is to reconcile typed values, units, pages and accounting identities. For financial-statement extraction, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **Revenue is zero but operating profit is populated**. The expected outcome is **Do not calculate an operating margin**. For financial-statement extraction, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this financial-statement extraction case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact financial-statement extraction test value `0.01` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The analyst-facing evidence for financial-statement extraction keeps source dates and units beside material claims. It distinguishes a computed financial-statement extraction historical value from a scenario or an interpretation, and it records what could not be verified. For financial-statement extraction, client scope is a hard partition. A useful financial-statement extraction finding for one family must not be reused in another family's report simply because the investment topic is similar.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Tobias has a filing extraction queue. Implement `assess_e6_1(extraction)`. It contains `company_id`,
+`period`, `currency`, `unit`, `fields`, `source_pages` and `tolerance`. Each extracted field has `name`, `value`,
+`confidence`, `page` and `source_kind` (`reported` or `derived`). Validate unique names, finite values, confidence from
+0 to 1, and pages present in source_pages. Require assets, liabilities and equity; calculate
+`balance_residual = assets - liabilities - equity`, and require operating_profit, revenue and cash_from_operations,
+capex, so `margin = operating_profit / revenue` and `free_cash_flow = cash_from_operations - capex`. Return
+`values`, `balance_residual`, `balanced`, `operating_margin`, `free_cash_flow`, `exceptions` and `review_required`.
+The result is a source-attributed extraction, not a forecast.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the financial-statement extraction task, first validate the typed input. Then apply the financial-statement extraction mechanism, rather than a universal
+average or quality score. For financial-statement extraction, return fields that expose the result, exception, provenance and decision boundary.
+The expected financial-statement extraction success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for financial-statement extraction include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For financial-statement extraction, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In financial-statement extraction, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: llm.structured_outputs, llm.validation_retry, py.pydantic_validators, rag.table_chunks, fin.balance_sheet, fin.cash_flow_statement.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in financial-statement extraction is that the mechanism sees only the supplied records and policy version.
+A firm reviewing financial-statement extraction must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical financial-statement extraction pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves financial-statement extraction evidence that another engineer or analyst can replay.

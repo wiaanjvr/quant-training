@@ -1,61 +1,66 @@
 # Hallucination management
 
-## The firm's problem
+Vale & Harrow is building **claim and numeric verification** because the cited filing has the correct figure for last year, not the draft's as-of date must not disappear behind fluent output. For claim and numeric verification, the practical question is not whether a model can describe the work. For claim and numeric verification, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-A draft commentary states that a portfolio 'outperformed by 2.3 per cent'; the true figure was 1.3, the sentence read perfectly, and it was one review away from a client. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **prod.claim_verification**: Verifying claims against sources
-- **prod.numeric_verification**: Recomputing numbers instead of trusting generated ones
-- **prod.uncertainty_communication**: Communicating uncertainty and abstention to users
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+Hallucination management is strongest when a generated sentence becomes a claim with a named evidence key and verifiable value.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+def verify_claim(claim, evidence):
+    if not evidence["verified"]:
+        return "unsupported"
+    if claim["as_of"] > evidence["valid_through"]:
+        return "stale"
+    if claim["type"] == "numeric" and claim["value"] != evidence["value"]:
+        return "mismatch"
+    return "verified"
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+This verifier does not ask another model whether the draft sounds right. It recomputes the number from the evidence record and checks the period boundary. A citation to the right filing is still stale if the draft asks it to support a later date. Unverified evidence is not rescued by fluent wording.
 
-## From a demo to a reviewable service
+The Master task returns safe claims and separate mismatch, stale and unsupported queues. It deliberately leaves currency, period and source visible in the evidence even though the draft does not receive authority to reinterpret them. Verification can reject invented support; it cannot turn a historical statistic into a future investment claim.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Claim and numeric verification moves a local AI feature into an operating service. For claim and numeric verification, the service boundary is expressed as an SLO, a policy decision and a replayable record. The claim and numeric verification run must still be diagnosable when the provider, trace, evaluator or release version changes. For claim and numeric verification, a useful success path is one branch beside timeout, denial, privacy rejection and rollback. The decisive rule is to recompute numeric claims and bind every statement to dated verified evidence. For claim and numeric verification, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **The cited filing has the correct figure for last year, not the draft's as-of date**. The expected outcome is **Mark it stale and route it to review**. For claim and numeric verification, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this claim and numeric verification case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact claim and numeric verification test value `0` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The claim and numeric verification record connects feature and purpose to measured latency, cost, version, policy outcome and privacy-safe identifiers. For claim and numeric verification, do not log a raw client prompt merely because an incident might one day be easier to debug. The retained evidence for claim and numeric verification should be sufficient to replay the control without duplicating the sensitive content it guarded.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Eleanor asks the production verifier to check a drafted note, not rewrite it. Implement
+`assess_e5_5(draft)`. It contains `claims` and `evidence`, each a list. A claim has `id`, `type` (`numeric` or
+`text`), `text`, `value`, `evidence_id` and `as_of`. Evidence has `id`, `value`, `text`, `currency`, `period`,
+`valid_through` and `verified`. For numeric claims, value must equal evidence value and the claim `as_of` must not be
+after `valid_through`. Text claims require their evidence id and non-empty `text`; `verified` must be true for both.
+Return `verified`, `unsupported_ids`, `mismatches`, `stale_ids`, `requires_human` and `safe_claim_ids`. The function
+never calculates an investment interpretation and never replaces a mismatch with generated prose.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the claim and numeric verification task, first validate the typed input. Then apply the claim and numeric verification mechanism, rather than a universal
+average or quality score. For claim and numeric verification, return fields that expose the result, exception, provenance and decision boundary.
+The expected claim and numeric verification success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for claim and numeric verification include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For claim and numeric verification, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In claim and numeric verification, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: ai.hallucination, rag.citation_enforcement, rag.abstention, agent.reflection, llm.structured_outputs.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in claim and numeric verification is that the mechanism sees only the supplied records and policy version.
+A firm reviewing claim and numeric verification must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical claim and numeric verification pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves claim and numeric verification evidence that another engineer or analyst can replay.

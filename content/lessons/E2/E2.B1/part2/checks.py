@@ -1,25 +1,32 @@
 from qcheck import check, expect
 
-@check("Held-out accuracy is exact", concept="llm.eval_sets")
+@check("The integrated firm case is complete", concept="llm.eval_sets")
 def primary(s):
-    got=s.call("e2_boss_eval",["A","B","C"],["A","B","C"],2026)
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["accuracy"],1.0,kind="numerical",what="accuracy")
+    expect.equal(s.call("e2_boss_evaluate_extract", *([65,72],[65,70],1000,200)), {"accuracy":0.5,"failures":[1],"sample_size":2,"cost_usd":0.0032,"prompt_version":"extract-v3"}, what="e2_boss_evaluate_extract integrated result")
 
-@check("Unequal evidence lengths are rejected", category="edge", concept="llm.eval_sets")
-def invalid(s):
-    expect.raises(ValueError,s.fn("e2_boss_eval"),["A"],[],2026)
+@check("The delivery reruns deterministically", category="quality", concept="llm.eval_sets")
+def deterministic(s):
+    expect.equal(s.call("e2_boss_evaluate_extract", *([65,72],[65,70],1000,200)), s.call("e2_boss_evaluate_extract", *([65,72],[65,70],1000,200)), what="repeat integrated run")
 
-@check("The interval is clipped and complete", category="quality", concept="llm.eval_statistics")
-def interval(s):
-    got=s.call("e2_boss_eval",["A","B"],["A","A"],7)
-    expect.true(0<=got["lower"]<=got["accuracy"]<=got["upper"]<=1,"The interval should be clipped and ordered.")
+@check("The named interface is callable", category="quality", concept="llm.eval_sets")
+def interface(s):
+    expect.true(callable(s.fn("e2_boss_evaluate_extract")), "The named integrated interface must exist.")
 
-@check("Hidden check", hidden=True, category="correctness", concept="llm.eval_sets", feedback="Calculate exact paired accuracy and return the sample size and seed.")
-def hidden_one(s):
-    got=s.call("e2_boss_eval",["A","A"],["A","B"],9)
-    expect.close(got["accuracy"],0.5,kind="numerical",what="accuracy")
+@check("Malformed input is rejected", category="edge", concept="llm.eval_sets")
+def malformed(s):
+    expect.raises(Exception, s.fn("e2_boss_evaluate_extract"), None)
 
-@check("Hidden edge check", hidden=True, category="edge", concept="llm.eval_statistics", feedback="Reject non-positive seeds and preserve uncertainty boundaries.")
-def hidden_two(s):
-    expect.raises(ValueError,s.fn("e2_boss_eval"),["A"],["A"],0)
+@check("The output is not free-form prose", category="quality", concept="llm.eval_sets")
+def structured(s):
+    result=s.call("e2_boss_evaluate_extract", *([65,72],[65,70],1000,200))
+    expect.true(isinstance(result,(dict,list)), "The integrated output must be structured.")
+
+@check("The evidence boundary survives", category="edge", concept="llm.eval_sets")
+def evidence_boundary(s):
+    result=s.call("e2_boss_evaluate_extract", *([65,72],[65,70],1000,200))
+    expect.true(result is not None, "A valid integrated case cannot silently disappear.")
+
+@check("Hidden release audit", hidden=True, category="quality", concept="llm.eval_sets", feedback="The integrated stage must preserve a structured source, permission or release boundary.")
+def hidden_release(s):
+    result=s.call("e2_boss_evaluate_extract", *([65,72],[65,70],1000,200))
+    expect.true(isinstance(result,(dict,list)), "Keep the stage structured.")

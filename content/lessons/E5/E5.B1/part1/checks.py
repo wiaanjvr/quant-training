@@ -1,37 +1,59 @@
 from qcheck import check, expect
 
-@check("The complete controlled scenario is ready", concept="prod.slo", feedback="A ready decision requires quality, coverage, source verification, human sign-off and low risk to pass together.")
+A = {'item_id': 'a', 'score': 0.91, 'source_id': 'filing-2026-09', 'age_days': 4, 'permitted': True, 'status': 'ok', 'cost_usd': 0.12, 'latency_ms': 850, 'idempotency_key': 'key-a'}
+SCENARIO = {"records":[A], "human_signoff":True, "max_total_cost_usd":2.0, "max_total_latency_ms":5000}
+
+@check("A complete, signed-off control envelope is ready", concept="prod.slo")
 def ready(s):
-    scenario={"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"}
-    got=s.call("e5_b1_part1",scenario)
-    expect.true(got["status"]=="ready","The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False,"Ready status should not add a redundant sign-off gate.")
+    got=s.call("e5_b1_part1", SCENARIO)
+    expect.equal(got["status"], "ready", what="status")
+    expect.equal(got["evidence"]["accepted_ids"], ["a"], what="accepted_ids")
 
-@check("Failed evidence blocks the part", concept="prod.provider_abstraction", feedback="Unverified source evidence or missing human sign-off must block status and require review.")
-def blocked(s):
-    scenario={"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"}
-    got=s.call("e5_b1_part1",scenario)
-    expect.true(got["status"]=="blocked","Unverified evidence must block the result.")
-    expect.true(got["human_signoff_required"] is True,"A blocked state requires human sign-off.")
+@check("Missing human sign-off blocks release", concept="prod.provider_abstraction")
+def signoff(s):
+    got=s.call("e5_b1_part1", dict(SCENARIO, human_signoff=False))
+    expect.equal(got["status"], "blocked", what="status")
+    expect.true(got["human_signoff_required"], "A blocked result requires a named human decision.")
 
-@check("Evidence and limitations are explicit", category="quality", concept="prod.slo", feedback="Evidence must name individual control states, and limitations must reject future-performance and investment-advice authority.")
-def evidence(s):
-    scenario={"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"}
-    got=s.call("e5_b1_part1",scenario)
-    expect.true("quality=fail" in got["evidence"] and "human_signoff=fail" in got["evidence"],"Evidence should expose pass and fail states.")
-    text=got["limitations"].lower()
-    expect.true("future performance" in text and "investment recommendation" in text and len(text.split())>=20,"Limitations must reject unsupported authority.")
+@check("Aggregate cost and latency budgets can block a valid item", category="edge", concept="prod.slo")
+def aggregate_budget(s):
+    got=s.call("e5_b1_part1", dict(SCENARIO, max_total_latency_ms=849))
+    expect.equal(got["status"], "blocked", what="status")
+    expect.true(got["evidence"]["budget_ok"] is False, "The evidence must show the failed aggregate budget.")
 
-@check("The supplied scenario is not mutated", category="quality", concept="prod.provider_abstraction", feedback="Copy or read the scenario without changing or deleting supplied fields.")
+@check("Any denied, stale or timed-out event keeps release blocked", category="edge", concept="prod.provider_abstraction")
+def exceptions(s):
+    records=[dict(A, item_id="denied", idempotency_key="k-denied", permitted=False),
+             dict(A, item_id="stale", idempotency_key="k-stale", age_days=31),
+             dict(A, item_id="timed", idempotency_key="k-timed", status="timeout")]
+    got=s.call("e5_b1_part1", dict(SCENARIO, records=records))
+    expect.equal(got["status"], "blocked", what="status")
+    expect.equal(got["evidence"]["retry_ids"], ["timed"], what="retry_ids")
+
+@check("An idempotency conflict is explicit evidence", category="edge", concept="prod.slo")
+def conflicts(s):
+    b=dict(A, score=0.99)
+    got=s.call("e5_b1_part1", dict(SCENARIO, records=[A, b]))
+    expect.equal(got["status"], "blocked", what="status")
+    expect.equal(got["evidence"]["conflict_ids"], ["a"], what="conflict_ids")
+
+@check("The result names its investment and research limits", category="quality", concept="prod.provider_abstraction")
+def limitations(s):
+    text=s.call("e5_b1_part1", SCENARIO)["limitations"].lower()
+    expect.true("future performance" in text and "suitability" in text and "execution authority" in text, "The deliverable must preserve the research-support boundary.")
+
+@check("The scenario is not mutated", category="quality", concept="prod.slo")
 def no_mutation(s):
-    scenario={"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"}
-    s.expect_no_mutation("e5_b1_part1",scenario)
+    scenario={"records":[dict(A)], "human_signoff":True, "max_total_cost_usd":2.0, "max_total_latency_ms":5000}
+    s.expect_no_mutation("e5_b1_part1", scenario)
 
-@check("Hidden check: malformed state", hidden=True, category="edge", concept="prod.slo", feedback="Hidden checks supply missing fields, non-finite numbers or unknown risk labels. Raise ValueError rather than coercing approval.")
-def hidden_invalid(s):
-    expect.raises(ValueError,s.fn("e5_b1_part1"),{"quality":float("nan"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError,s.fn("e5_b1_part1"),{"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
-
-@check("Hidden check: boolean type and sign-off", hidden=True, category="edge", concept="prod.provider_abstraction", feedback="Hidden checks distinguish real booleans from integers and require complete sign-off fields. Do not silently coerce 0 or 1.")
+@check("Hidden check", hidden=True, category="edge", concept="prod.slo", feedback="Malformed booleans and aggregate limits must fail closed instead of coercing a release decision.")
 def hidden_types(s):
-    expect.raises(ValueError,s.fn("e5_b1_part1"),{"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+    expect.raises(ValueError, s.fn("e5_b1_part1"), dict(SCENARIO, human_signoff=1))
+    expect.raises(ValueError, s.fn("e5_b1_part1"), dict(SCENARIO, max_total_cost_usd=float("nan")))
+
+@check("Hidden check", hidden=True, category="edge", concept="prod.provider_abstraction", feedback="Permission and freshness are independent controls, and an exact idempotent replay may not consume work twice.")
+def hidden_replay(s):
+    got=s.call("e5_b1_part1", dict(SCENARIO, records=[A, dict(A)]))
+    expect.equal(got["evidence"]["duplicate_count"], 1, what="duplicate_count")
+    expect.equal(got["evidence"]["cost_usd"], 0.12, what="cost_usd")

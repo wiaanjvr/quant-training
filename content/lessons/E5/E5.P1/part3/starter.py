@@ -1,3 +1,1 @@
-def e5_p1_part3(scenario):
-    # Release and incident readiness: implement the complete contract.
-    raise NotImplementedError
+# Implement Release and incident readiness from the task brief.

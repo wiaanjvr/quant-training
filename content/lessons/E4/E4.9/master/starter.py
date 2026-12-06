@@ -1,1 +1,1 @@
-# Implement model_card_e4_9 for Agent evaluation.
+# Implement Agent evaluation: the evidence card from the task brief.

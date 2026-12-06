@@ -1,1 +1,1 @@
-# Implement analyze_q_learning here.
+# Implement Q-learning: calculation from the task brief.

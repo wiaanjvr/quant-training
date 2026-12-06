@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Q-learning: diagnostic from the task brief.

@@ -15,33 +15,62 @@ revisits:
 - dl.weight_decay_early_stopping
 - dl.small_data
 - dl.lstm_gru
-datasets:
-- v1/ml/panel.csv
-brief: Implement `d7_b1_part1`. Define the time boundary and baseline. It accepts a non-empty list of
-  finite scores, validates the values and returns a dictionary with `count`, `mean`, `minimum`, `maximum`,
-  `baseline_gap` and `limitations`. `baseline_gap` is the mean minus the 0.70 naive baseline. The limitations
-  string must explicitly say that historical performance is not proof of future results.
+brief: Build the hidden evidence frame. Start with the fitted sequence model forecasts, ridge forecasts,
+  simple moving-average forecasts and the aligned realised-volatility outcomes. Implement `sequence_forecast_report(model_predictions,
+  ridge_predictions, naive_predictions, actual, standard_error=0.01)` as the integrated part’s concrete
+  calculation. Use a common horizon and chronological holdout; compare MSE deltas and the stated uncertainty
+  before making any claim. If the network wins by more than 1.96 standard errors, pass that evidence into
+  the implementation review; otherwise the ridge or naive baseline remains the decision. A positive forecast
+  gain does not become an investment gain without costs and a later untouched period. Use the result from
+  this part as evidence for the next part; do not collapse the sequence into a generic score summary.
 acceptance:
-- The six keys are present
-- Count, mean and range are exact
-- '`baseline_gap` is mean minus 0.70'
-- Empty or invalid input raises ValueError
-- The limitations field rules out future-profit claims
+- The required technical calculation is correct on ordinary and boundary evidence
+- The function returns all named fields
+- Invalid inputs raise `ValueError`
+- The decision is conditional on baseline, uncertainty and costs
+- The limitation excludes claims that historical performance proves future results
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `d7_b1_part1`. Decide validation for empty inputs and invalid numbers
-  before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with count, mean, minimum, maximum, baseline_gap and limitations` only after the inputs
-  pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef d7_b1_part1(...):\n    # validate, calculate,\
-  \ return\n```"
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: 'Evidence and validation is complete: the evidence is reproducible and the interpretation has
-  a firm information boundary.'
+- Identify the evidence consumed by part 1 and the evidence produced for the next part.
+- Use the function interface shown in the brief and keep validation separate from the calculation.
+- The governing output fields are mse_model, mse_ridge, mse_naive, incremental_mse, credible_improvement,
+  decision; calculate each directly, then apply the decision rule.
+debrief: Build the hidden evidence frame is complete, and its named evidence can be traced into the next
+  committee decision without a score-card shortcut.
+understanding:
+- id: u1
+  type: mcq
+  concept: dl.loss_functions
+  prompt: Which evidence must align before the three volatility forecasters can be compared?
+  options:
+  - Model, ridge and naive predictions must share the same realised-volatility target date and horizon
+  - Only their first rows need to match
+  - Each forecast can use a different future target
+  - The simple forecast may borrow the test period
+  answer: 0
+  explain: The comparison is conditional on identical outcome timing; otherwise MSE differences measure
+    different tasks rather than model skill.
+- id: u2
+  type: mcq
+  concept: dl.loss_functions
+  prompt: What should Part 1 hand to the sequence-construction stage?
+  options:
+  - Aligned prediction gaps, MSEs and uncertainty for the common holdout
+  - A recommendation that the network must win
+  - Only the best model value
+  - A future realised-volatility path
+  answer: 0
+  explain: Part 2 needs the evidence boundary and error comparison, but it must not receive a predetermined
+    answer.
+- id: u3
+  type: mcq
+  concept: dl.loss_functions
+  prompt: When is the network improvement credible within this part?
+  options:
+  - The model MSE reduction exceeds the uncertainty rule and is also measured against ridge and the naive
+    forecast
+  - Its training loss reaches zero
+  - It beats only the weakest baseline
+  - The function returns more decimal places
+  answer: 0
+  explain: A credible comparison needs a meaningful margin against all named controls, while leaving costs
+    and deployment for Part 3.

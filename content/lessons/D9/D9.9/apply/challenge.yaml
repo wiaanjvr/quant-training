@@ -1,8 +1,9 @@
 id: D9.9.apply
-title: 'Portfolio optimisation using ML: the baseline comparison'
+title: 'Portfolio optimisation using ML: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: eleanor
+independent: false
 concepts:
 - ml.ml_covariance
 - ml.predict_then_optimise
@@ -12,33 +13,31 @@ revisits:
 - ml.portfolio_clustering
 - ml.vol_forecast_blend
 - la.covariance_matrix
+brief: D9.9 is now a research diagnostic. An unconstrained optimiser can place all weight on the estimate
+  with the largest optimistic error, so a precise solution is precisely wrong. Build `risk_controlled_weights(expected_returns,
+  variances, forecast_weight=0.5, risk_penalty=2.0)` so it accepts a changed batch of the same concrete
+  data structure as `([0.04, 0.02], [0.02, 0.01], 0.5, 2)`, but do not encode those values. Stress each
+  expected return and covariance estimate before accepting active weights. The deliverable must remain
+  valid for a second input scale and a failure path.
+acceptance:
+- The D9.9 mechanism is preserved when the concrete input shape changes
+- '`weights, maximum_weight, forecast_weight, neutral_weight` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for portfolio optimisation using ml. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `risk_controlled_weights(expected_returns, variances, forecast_weight=0.5, risk_penalty=2.0)`;
+  keep input validation separate from the calculation.
+- Predict-then-optimise sends estimated returns or covariance into a constrained allocator. Small forecast
+  errors are magnified by an optimiser that concentrates where estimated risk and return look best. Machine
+  learning is often better used to shrink covariance, cluster dependence or identify scenarios, while
+  explicit diversification and turnover penalties constrain the final decision.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The portfolio optimisation using ml result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_portfolio_optimisation_using_ml` for `Portfolio optimisation using ML`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_portfolio_optimisation_using_ml`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_portfolio_optimisation_using_ml(...):\n\
-  \    # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for portfolio optimisation using ml now separates a score from evidence
-  of improvement.

@@ -1,7 +1,7 @@
 id: D9.5.master
-title: 'Credit risk: the model card'
+title: 'Credit risk: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: eleanor
 independent: true
 concepts:
@@ -15,54 +15,68 @@ revisits:
 - ml.xgboost
 - fin.credit_ratings
 - ml.glm
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_credit_risk` for `Credit risk`. It receives candidate and baseline scores
-  and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
+brief: You are reviewing an unseen credit risk case. Implement `credit_threshold(probabilities, defaults,
+  false_alarm_cost=1.0, missed_cost=10.0, threshold=0.5)` for the contract exercised by the visible example
+  `([0.1, 0.4, 0.7, 0.9], [0, 0, 1, 1], 2, 10, 0.5)`, then apply it to independently chosen boundary and
+  alternate values. The hidden assessments change the data, not the interface. Report class counts, calibration
+  and expected action cost at a stated threshold. They do not copy the visible output. Return `true_positive,
+  false_positive, false_negative, true_negative, cost, precision` and write code that fails loudly on
+  bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D9.5 mechanism is correct on an unseen ordinary case
+- The contract `true_positive, false_positive, false_negative, true_negative, cost, precision` is correct
+  on an unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_credit_risk`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_credit_risk(...):\n    # validate,\
-  \ calculate, return\n```"
+- 'Start from the governing equation for credit risk. Which quantity is computed first and which quantities
+  cannot be inferred? '
+- Use the interface `credit_threshold(probabilities, defaults, false_alarm_cost=1.0, missed_cost=10.0,
+  threshold=0.5)`; keep input validation separate from the calculation.
+- Credit default models estimate a probability of a rare event. Discrimination asks whether eventual defaulters
+  receive higher scores; calibration asks whether a stated 5 per cent means about 5 in 100. AUC and KS
+  can look strong even when probabilities are systematically wrong, so Brier score and reliability plots
+  complete the view.
+debrief: The credit risk result is now a reproducible diagnostic rather than an opaque score. The final
+  interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.default_models
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: The threshold moves to reduce missed defaults from 3 to 1 but false alarms from 2 to 9. With
+    missed cost 10 and false cost 1, what happens?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Cost falls from 32 to 19, conditional on those counts and actions
+  - Cost rises from 32 to 19
+  - AUC necessarily improves
+  - Calibration is proved
+  answer: 0
+  explain: Expected action cost is 10 missed plus false alarms, evaluated at each threshold.
+- id: u2
   type: mcq
   concept: ml.scorecard_metrics
-  prompt: Which result requires a baseline comparison?
+  prompt: Why is AUC insufficient for early warning?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for credit risk now makes the evidence and the limits part of the same deliverable.
+  - The client action depends on the actual probability, base rate and asymmetric error costs
+  - AUC is an estimated probability
+  - AUC includes transaction cost
+  - AUC cannot rank observations
+  answer: 0
+  explain: Discrimination and calibrated decision cost answer distinct questions.
+- id: u3
+  type: mcq
+  concept: ml.default_models
+  prompt: Which statement keeps the conclusion about credit risk inside the evidence?
+  options:
+  - A score supports review, not automatic rejection; delayed labels, regime shifts and agency actions
+    change the loss matrix.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: A score supports review, not automatic rejection; delayed labels, regime shifts and agency
+    actions change the loss matrix. A high AUC can coexist with systematically high probabilities, and
+    rare-event validation can still choose a threshold on too few defaults.
+datasets:
+- v1/ml/panel.csv

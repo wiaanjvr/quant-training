@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+forest_probability = None  # Average 0.2, 0.7 and 0.9.
+forest_class = None  # Apply the 0.5 threshold.
+oob_company_grouped = None  # Ordinary bootstrap is not company-grouped.

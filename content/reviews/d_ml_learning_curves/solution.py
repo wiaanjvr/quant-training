@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_learning_curves(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_learning_curves(train, validation):
+    """Recall Learning and validation curves with a direct private-wealth example."""
+    if len(train)<2 or len(train)!=len(validation): raise ValueError("curves")
+    t=list(map(float,train)); v=list(map(float,validation)); gap=v[-1]-t[-1]
+    if t[-1]>.15 and gap<.04: return "underfitting"
+    return "overfitting" if gap>.05 and t[-1]<t[0] else "balanced"

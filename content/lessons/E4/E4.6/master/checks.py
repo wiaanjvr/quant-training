@@ -1,30 +1,51 @@
 from qcheck import check, expect
 
+OPS=[{"id":"price","outcome":"success","idempotent":True,"attempts_used":1,"max_attempts":3,"result":101.2},
+     {"id":"fx","outcome":"timeout","idempotent":True,"attempts_used":1,"max_attempts":3},
+     {"id":"send","outcome":"timeout","idempotent":False,"attempts_used":0,"max_attempts":3}]
 
-@check("The evidence card is complete", concept="agent.failure_taxonomy")
-def card(s):
-    got=s.call("model_card_e4_6",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("Successful tool output remains attributable", concept="agent.failure_taxonomy")
+def success(s):
+    expect.equal(s.call("analyze_e4_6_master",OPS)["accepted"][0]["result"],101.2,what="result")
 
+@check("Only a timeout with capacity may retry", category="edge", concept="agent.retries_timeouts")
+def retry(s):
+    expect.equal(s.call("analyze_e4_6_master",OPS)["retry_ids"],["fx"],what="retry_ids")
 
-@check("An exact tie is not success", category="edge", concept="agent.failure_taxonomy")
-def tie(s):
-    got=s.call("model_card_e4_6",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("A non-idempotent timeout escalates", category="edge", concept="agent.retries_timeouts")
+def unsafe_timeout(s):
+    expect.equal(s.call("analyze_e4_6_master",OPS)["escalated_ids"],["send"],what="escalated_ids")
 
+@check("Denied and invalid calls are not retried", concept="agent.failure_taxonomy")
+def no_retry(s):
+    ops=[dict(OPS[1],id="denied",outcome="denied"),dict(OPS[1],id="invalid",outcome="invalid")]
+    got=s.call("analyze_e4_6_master",ops)
+    expect.equal(got["retry_ids"],[],what="retry_ids")
+    expect.equal(got["omitted_ids"],["denied","invalid"],what="omitted_ids")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="agent.graceful_degradation")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e4_6"),-0.1,0.7,seed=2026)
+@check("Exhausted retry budget escalates", category="edge", concept="agent.retries_timeouts")
+def exhausted(s):
+    op=dict(OPS[1],attempts_used=3)
+    expect.equal(s.call("analyze_e4_6_master",[op])["escalated_ids"],["fx"],what="escalated_ids")
 
+@check("A degraded report names missing operations", category="quality", concept="agent.graceful_degradation")
+def incomplete(s):
+    got=s.call("analyze_e4_6_master",OPS)
+    expect.equal(got["incomplete_report"],["send"],what="incomplete_report")
 
-@check("Hidden check",hidden=True,category="correctness",concept="agent.failure_taxonomy",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e4_6",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("The operation log is preserved", category="quality", concept="agent.failure_taxonomy")
+def immutable(s):
+    ops=[{"id":"x","outcome":"not_found","idempotent":True,"attempts_used":0,"max_attempts":2}]
+    s.expect_no_mutation("analyze_e4_6_master",ops)
+
+@check("Hidden", hidden=True, category="edge", concept="agent.graceful_degradation",
+       feedback="A success outcome without a concrete result is not complete evidence and must appear as incomplete.")
+def hidden_success(s):
+    op={"id":"x","outcome":"success","idempotent":True,"attempts_used":0,"max_attempts":2}
+    got=s.call("analyze_e4_6_master",[op])
+    expect.equal(got["incomplete_report"],["x"],what="incomplete_report")
+
+@check("Hidden", hidden=True, category="quality", concept="agent.retries_timeouts",
+       feedback="Attempt counters and operation ids are typed retry controls, and duplicate ids make the failure log ambiguous.")
+def hidden_contract(s):
+    expect.raises(ValueError,s.fn("analyze_e4_6_master"),[OPS[0],dict(OPS[0])])

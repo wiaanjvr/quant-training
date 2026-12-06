@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Regularisation, dropout and batch normalisation: independent assessment from the task brief.

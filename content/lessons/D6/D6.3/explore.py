@@ -1,5 +1,10 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+probabilities=np.array([[.8,.2],[.2,.8],[.6,.4]])
+parameter=0.3
+def calculate(threshold):
+ if not 0<=threshold<=1: raise ValueError
+ p=probabilities.mean(axis=0); return {'mean':p.tolist(),'label':int(p[0]>=threshold)}
+result=calculate(parameter)
+sensitivity=calculate(.7)
+limitation=''

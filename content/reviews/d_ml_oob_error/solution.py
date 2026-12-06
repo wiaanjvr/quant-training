@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_oob_error(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_oob_error(tree_predictions, trained_rows, row_index):
+    """Recall Out-of-bag error with a direct private-wealth example."""
+    if not tree_predictions or row_index<0 or row_index>=len(trained_rows): raise ValueError("oob")
+    x=[float(p) for p,t in zip(tree_predictions,trained_rows) if int(row_index) not in t]
+    if not x: raise ValueError("no OOB trees")
+    return sum(x)/len(x)

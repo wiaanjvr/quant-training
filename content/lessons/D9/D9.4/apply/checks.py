@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required weights evidence", concept='ml.vol_forecast_blend')
+def result_shape(s):
+    got=s.call('blend_volatility', [0.1, 0.2], [0.12, 0.18], [0.11, 0.3], [0.11, 0.19])
+    for key in ('weights', 'blended', 'rmse', 'errors'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.vol_forecast_blend")
-def beats(s):
-    got = s.call("evaluate_volatility_forecasting_and_regime_detection", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central blended calculation is correct for case 1", category="numerical", concept='ml.vol_forecast_blend')
+def numerical_case_1(s):
+    got=s.call('blend_volatility', [0.1, 0.2], [0.12, 0.18], [0.11, 0.3], [0.11, 0.19])
+    expect.equal(got['blended'], [0.11000000000000001, 0.19090163935305698], what='blended')
 
+@check("The central rmse calculation is correct for case 2", category="numerical", concept='ml.vol_forecast_blend')
+def numerical_case_2(s):
+    got=s.call('blend_volatility', [0.1], [0.2], [0.1], [0.15])
+    expect.close(got['rmse'], 0.01666666666666669, tol=1e-8, what='rmse')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.vol_forecast_blend")
-def not_better(s):
-    got = s.call("evaluate_volatility_forecasting_and_regime_detection", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports errors consistently", category="quality", concept='ml.vol_forecast_blend')
+def diagnostic_consistency(s):
+    got=s.call('blend_volatility', [0.1, 0.2], [0.12, 0.18], [0.11, 0.3], [0.11, 0.19])
+    expect.equal(got['errors'], [0.00010000000000000005, 0.00010000000000000005, 0.006049999999999999], what='errors')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.vol_forecast_blend')
+def documented(s):
+    expect.true(s.has_docstring('blend_volatility'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.vol_forecast_blend")
-def invalid(s):
-    fn = s.fn("evaluate_volatility_forecasting_and_regime_detection")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.vol_forecast_blend",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_volatility_forecasting_and_regime_detection", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.vol_forecast_blend')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('blend_volatility'), *([], [], [], []))

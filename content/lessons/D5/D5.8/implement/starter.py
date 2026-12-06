@@ -1,1 +1,1 @@
-# Implement analyze_regime_and_change_point_detection here.
+# Implement Regime and change-point detection: the calculation from the task brief.

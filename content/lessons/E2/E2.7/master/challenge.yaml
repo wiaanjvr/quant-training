@@ -1,7 +1,7 @@
 id: E2.7.master
-title: 'Prompt caching: the independent assessment'
-type: production
-brief_mode: specified
+title: 'Assessment: Prompt caching'
+type: architecture
+brief_mode: open
 npc: dev
 independent: true
 concepts:
@@ -12,38 +12,52 @@ revisits:
 - llm.system_prompts
 - py.caching
 - ai.context_window
-brief: Implement `master_e2_7` as an independent model card. Receive candidate and baseline scores and a fixed seed. Return
-  candidate, baseline, difference, beats_baseline, seed and limitations. Historical evidence must not be presented as proof
-  of future performance.
+brief: A nightly workload repeats the same `prefix_tokens` for `requests`. Supply
+  `model_key` with model, prompt and source, plus entitlement and TTL. Implement `cache_release_plan(requests,
+  prefix_tokens, model_key, entitlement, ttl_minutes)` to calculate one uncached and
+  `requests-1` cached prefix costs under the stated illustrative rates, construct
+  the audience-scoped response key, and allow release only for an eligible entitlement.
+  State that savings omit changing inputs, outputs, misses and stale invalidation
+  risk.
 acceptance:
-- The six required fields are present
-- A tie or lower candidate does not beat the baseline
-- Scores outside [0, 1] and invalid seeds raise ValueError
-- The limitations field rules out future-profit claims
+- Prompt-prefix savings distinguish first miss from later cache hits
+- Response caching additionally keys the entitlement and TTL
+- An eligible response is not the same as a free full request
+- Stale source, prompt or model versions invalidate the key
 hints:
-- State the result fields and invalid cases for Prompt caching.
-- Use a deterministic calculation and preserve the information boundary.
-- Before finishing, test `master_e2_7` on a tie and on a candidate above baseline.
-debrief: The firm now has a reproducible, bounded deliverable for prompt caching.
+- 'Design `cache_release_plan(requests, prefix_tokens, model_key, entitlement, ttl_minutes)`
+  directly from: prompt-prefix savings distinguish first miss from later cache hits.'
+- 'Keep the distinction tested by this question explicit: Why does changing the source
+  version create a different response-cache key?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: Which item is not removed by a prompt-prefix cache hit?'
+debrief: 'Prompt caching now has a concrete, replayable master contract: prompt-prefix
+  savings distinguish first miss from later cache hits. The result remains research
+  support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: llm.prompt_caching
-  prompt: What is the best interpretation of a working Prompt caching result?
+  prompt: Why does changing the source version create a different response-cache key?
   options:
-  - It proves future investment performance
-  - It supports a specified role under stated limits
-  - It removes the need for human review
-  answer: 1
-  explain: The result can support a specified role, but it does not prove future performance or remove the need for review.
-- id: understand2
-  type: mcq
-  concept: llm.response_caching
-  prompt: Which field or note is essential in a firm-facing AI deliverable?
-  options:
-  - A limitation or governance statement
-  - A claim that the model is certain
-  - A guarantee of future returns
+  - The answer may now be stale and a new source state must be processed
+  - Tokenisers cannot read versions
+  - The prompt becomes free
+  - Entitlement no longer matters
   answer: 0
-  explain: A limitation or governance statement keeps the evidence connected to the authority and decisions the system may
-    support.
+  explain: 'The correct distinction is: The answer may now be stale and a new source
+    state must be processed This follows from the prompt, schema, tool, evaluation,
+    cost, cache or route state tested by this interface, not from fluent output alone.'
+- id: u2
+  type: mcq
+  concept: llm.prompt_caching
+  prompt: Which item is not removed by a prompt-prefix cache hit?
+  options:
+  - Request-specific input, output tokens, cache misses and invalidation risk
+  - All token cost
+  - The model version
+  - The audience boundary
+  answer: 0
+  explain: 'The correct distinction is: Request-specific input, output tokens, cache
+    misses and invalidation risk This follows from the prompt, schema, tool, evaluation,
+    cost, cache or route state tested by this interface, not from fluent output alone.'

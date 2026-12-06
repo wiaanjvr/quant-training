@@ -1,30 +1,38 @@
 from qcheck import check, expect
 
+@check("The interface returns the required nominal evidence", concept='ml.factor_discovery')
+def result_shape(s):
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    for key in ('nominal', 'bonferroni', 'benjamini_hochberg', 'expected_false', 'trials'): expect.true(key in got, f"Missing required result {key}")
 
-@check("The model card contains the required evidence", concept="ml.factor_discovery")
-def card_shape(s):
-    got = s.call("model_card_factor_discovery", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("The central bonferroni calculation is correct for case 1", category="numerical", concept='ml.factor_discovery')
+def numerical_case_1(s):
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    expect.close(got['bonferroni'], 0, tol=1e-8, what='bonferroni')
 
+@check("The central benjamini_hochberg calculation is correct for case 2", category="numerical", concept='ml.factor_discovery')
+def numerical_case_2(s):
+    got=s.call('discovery_report', [0.001, 0.002, 0.1], 0.05, 10)
+    expect.close(got['benjamini_hochberg'], 2, tol=1e-8, what='benjamini_hochberg')
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="ml.factor_discovery")
-def tie(s):
-    got = s.call("model_card_factor_discovery", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The diagnostic reports trials consistently", category="quality", concept='ml.factor_discovery')
+def diagnostic_consistency(s):
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    expect.close(got['trials'], 100, tol=1e-8, what='trials')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.factor_discovery')
+def documented(s):
+    expect.true(s.has_docstring('discovery_report'), "The public calculation needs a concise docstring.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="ml.factor_discovery")
-def invalid(s):
-    fn = s.fn("model_card_factor_discovery")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.factor_discovery')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('discovery_report'), *([],))
 
+@check("Hidden check", hidden=True, category="numerical", concept='ml.factor_discovery', feedback="Re-evaluate the central mechanism on an independent boundary-scale case; validate units and dimensions before returning it.")
+def hidden_alternate(s):
+    got=s.call('discovery_report', [0.001, 0.03, 0.04, 0.9], 0.05, 50)
+    expect.close(got['nominal'], 3, tol=1e-8, what='nominal')
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.factor_discovery",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_factor_discovery", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="edge", concept='ml.factor_discovery', feedback="Reject incompatible dimensions, impossible parameters or unusable observations rather than allowing a downstream calculation to hide the fault.")
+def hidden_invalid(s):
+    expect.raises(ValueError, s.fn('discovery_report'), *([-0.1, 0.2],))

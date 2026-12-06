@@ -1,12 +1,7 @@
 import math
 
-
-def review_dl_batch_norm(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_normalisation(values):
+    """Concept recall: dl.batch_norm."""
+    if len(values)<2: raise ValueError("at least two values are required")
+    mean=sum(values)/len(values); var=sum((x-mean)**2 for x in values)/len(values); scale=math.sqrt(var+1e-5)
+    return {"mean":mean,"variance":var,"normalised":[(float(x)-mean)/scale for x in values],"scale":scale}

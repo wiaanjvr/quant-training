@@ -1,22 +1,13 @@
-import math
+import numpy as np
 
-
-def evaluate_time_series_decomposition_and_stationarity(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def stationarity_diagnostics(values):
+    y = np.asarray(values, dtype=float)
+    if y.ndim != 1 or len(y) < 6 or not np.isfinite(y).all():
+        raise ValueError("need at least six finite observations")
+    first = np.diff(y); half = len(y) // 2
+    denom = float(np.dot(first[:-1], first[:-1]))
+    lag_one = float(np.dot(first[:-1], first[1:]) / denom) if denom > 0 else 0.0
+    mean_change = float(abs(y[:half].mean() - y[half:].mean()))
+    variance_ratio = float(np.var(y[half:]) / max(np.var(y[:half]), 1e-12))
+    return {"first_difference": first.tolist(), "lag_one": lag_one,
+            "half_mean_change": mean_change, "half_variance_ratio": variance_ratio}

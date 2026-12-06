@@ -1,1 +1,1 @@
-# Implement analyze_multiple_regression here.
+# Implement D2.2: Build a sector design row from the task brief.

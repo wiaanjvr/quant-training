@@ -1,12 +1,4 @@
-import math
-
-
-def review_ml_selection_stability(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_selection_stability(sets, threshold):
+    """Recall Stability of selected features with a direct private-wealth example."""
+    if not sets or not 0<=threshold<=1: raise ValueError("selection history")
+    names=set().union(*map(set,sets)); return sorted(n for n in names if sum(n in s for s in sets)/len(sets)>=threshold)

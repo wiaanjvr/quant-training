@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement DBSCAN and Gaussian mixture models: the model card from the task brief.

@@ -1,7 +1,7 @@
 id: D5.7.apply
 title: 'Feature-based forecasting: the baseline comparison'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: tobias
 concepts:
 - ts.lag_features
@@ -13,33 +13,27 @@ revisits:
 - ml.ridge
 - ts.purging_embargo
 - ds.pandas_rolling
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `evaluate_feature_based_forecasting` for `Feature-based forecasting`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
+brief: Feature-based forecasting lets one interface model lags, calendars, panel indicators and macro releases.
+  The benefit is breadth; the risk is feature construction that reads the target date. A direct forecast owns
+  each horizon, while a recursive forecast feeds previous predictions into future features.\n\nApply the mechanism
+  to a realistic held-out comparison. Choose the internal state representation, preserve the time order and compare
+  a named baseline.\n\nImplement `direct_ridge_forecast(train, holdout, lag, ridge)`. For origin $t$, a leakage-safe
+  lag feature is $$x_{t-k}=y_{t-k+h?}$$ with the latest input strictly no later than the forecast-origin cutoff.
+  A ridge objective for horizon $h$ is $$\min_\beta\lVert y_{t+h}-X_{t}\beta\rVert^2+\lambda\lVert\beta\rVert^2.$$
+  The calendar and revision timestamp are part of $X_t$. Inputs are one-dimensional finite series unless the signature
+  names matrices. Reject invalid shape, empty history, non-finite values and invalid temporal parameters with
+  `ValueError`. Do not mutate inputs. Use stable origin order and return the public fields exercised by the checks.
 acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
+- '`direct_ridge_forecast` performs the named Feature-based forecasting mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_feature_based_forecasting`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_feature_based_forecasting(...):\n  \
-  \  # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for feature-based forecasting now separates a score from evidence of
-  improvement.
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Feature-based forecasting formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
+debrief: The baseline comparison for feature-based forecasting now separates a score from evidence of improvement.

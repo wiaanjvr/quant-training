@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+residual = None  # Compute the positive binary residual.
+shrunk_update = None  # Apply learning rate 0.1.
+updated_score = None  # Add the update to 0.6.

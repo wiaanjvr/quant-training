@@ -1,1 +1,1 @@
-# Implement review_ml_kfold here.
+# Implement review_r_d_ml_kfold from the recall brief.

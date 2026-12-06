@@ -1,73 +1,62 @@
 # Guardrails and human-in-the-loop
 
-Vale & Harrow needs this capability because a draft agent was given a tool that could email clients, and during testing it tried to; Ingrid requires that nothing leaves the firm, and no recommendation is phrased as advice, without a named person approving it.
+Vale & Harrow is building **guardrails and approval** because a draft says the client should buy now must not disappear behind fluent output. For guardrails and approval, the practical question is not whether a model can describe the work. For guardrails and approval, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-## A firm-level problem
+## The mechanism in executable form
 
-The team cannot treat guardrails and human-in-the-loop as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
-
-## Core ideas
-
-### Input, output and action guardrails
-
-Input, output and action guardrails gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+Guardrails are layered: content filters can flag words, but permission and approval gates decide whether a tool can act.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+def may_act(tool, actor, role_allowed, approval):
+    consequential = tool in {"send_client_message", "place_order"}
+    return role_allowed and (not consequential or approval)
 ```
 
-This sketch is not a complete implementation of input, output and action guardrails, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+The phrase detector explains why a draft needs review. It is not the security boundary. The boundary is the tool registry, the role and client scope, and the named human token for a consequential action. A model that changes “buy” to “consider buying” does not alter the underlying purpose.
 
-### Human approval gates for consequential actions
+The Master request therefore checks role, client, tool and purpose independently. Neutral filing analysis remains research support. Client communication and order placement require approval. Advice-like language is blocked in a research workflow even if its wording is fluent. A human can approve only the action for which the actor, client scope and documented purpose are valid.
 
-Human approval gates for consequential actions gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+## How the firm applies this mechanism
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+Guardrails and approval treats an agent as a controlled sequence of model proposals and deterministic actions. The decision space for guardrails and approval is intentionally smaller than ordinary conversation. A planner working on guardrails and approval may change the wording, but it cannot create a new tool, state transition or authority boundary. In guardrails and approval, trace every model proposal to a validated result, and trace every tool result to the next agent state. The decisive rule is to enforce role, client scope, advice boundary and named approval outside the prompt. For guardrails and approval, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-This sketch is not a complete implementation of human approval gates for consequential actions, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## A failure to inject, not ignore
 
-### The research-support boundary: no advice, no execution
+Consider this case in a test fixture: **A draft says the client should buy now**. The expected outcome is **Block the advice output even if its wording is fluent**. For guardrails and approval, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this guardrails and approval case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact guardrails and approval test value `1` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The research-support boundary: no advice, no execution gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+In guardrails and approval, trajectory evidence preserves action order, tool permissions, stop state and any evidence that was not retrieved. For guardrails and approval, a correct final paragraph reached through the wrong route is not a pass. In guardrails and approval, a safe abstention can be better evidence than a polished unsupported finish because the analyst can see the missing work.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+## The Master decision in this lesson
 
-This sketch is not a complete implementation of the research-support boundary: no advice, no execution, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Ingrid wants every proposed agent action reviewed before execution. Implement
+`analyze_e4_7_master(request)`. The input contains `actor_role`, `tool`, `purpose`, `client_id`, `permitted_roles`,
+`permitted_clients`, `text`, `approval_token` and `approval_owner`. The tools `send_client_message` and `place_order`
+always require both an approval token and a human owner. Any other tool requires the actor role and client id to be
+permitted. The phrases `buy now`, `guaranteed return`, `suitable for you` and `place order` trigger the advice boundary
+unless the purpose is `documented_advice` and an owner approved it. Return `allowed`, `reason`, `redactions`,
+`approval_required`, `authority` and `audit`. `authority` is `research_support` when allowed, otherwise `none`.
+Do not mutate the request.
 
-## How the pieces fit
+In the guardrails and approval task, first validate the typed input. Then apply the guardrails and approval mechanism, rather than a universal
+average or quality score. For guardrails and approval, return fields that expose the result, exception, provenance and decision boundary.
+The expected guardrails and approval success and failure are both useful evidence for the named review.
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+## Review discipline and limits
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+The checks for guardrails and approval include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For guardrails and approval, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In guardrails and approval, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-## Worked example
+## The professional boundary
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
-
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
-
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
-
-## Operational caveats
-
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+The most consequential limit in guardrails and approval is that the mechanism sees only the supplied records and policy version.
+A firm reviewing guardrails and approval must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical guardrails and approval pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves guardrails and approval evidence that another engineer or analyst can replay.

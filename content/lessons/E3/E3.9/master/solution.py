@@ -1,11 +1,22 @@
-import math
+def decompose_query(companies, metric, period, access):
+    if not isinstance(companies,list) or not companies or any(not isinstance(x,str) or not x for x in companies) or len(set(companies))!=len(companies):
+        raise ValueError("unique companies required")
+    if not all(isinstance(x,str) and x for x in (metric,period,access)): raise ValueError("metric, period and access required")
+    queries=[{"company":company,"query":f"{company} {metric} {period}","period":period,"access":access} for company in companies]
+    return {"queries":queries,"rounds":1,"max_hops":2}
 
+def as_of_filter(records, companies, as_of, entitlements):
+    if not isinstance(records,list) or not isinstance(companies,list) or not companies or not isinstance(as_of,int) or not isinstance(entitlements,list):
+        raise ValueError("records, companies, year and entitlements required")
+    company_set=set(companies); allowed=set(entitlements); rows=[]
+    for row in records:
+        if not isinstance(row,dict) or not all(k in row for k in ("company","year","status","access")): raise ValueError("temporal metadata incomplete")
+        if row["company"] in company_set and row["year"]<=as_of and row["status"]=="active" and row["access"] in allowed: rows.append(row.copy())
+    return rows
 
-def model_card_e3_9(candidate,baseline,seed):
-    for value in (candidate,baseline):
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)) or not 0 <= value <= 1:
-            raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed,bool) or not isinstance(seed,int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference=float(candidate)-float(baseline)
-    return {"candidate":float(candidate),"baseline":float(baseline),"difference":difference,"beats_baseline":difference>1e-12,"seed":seed,"limitations":"A historical score is not proof of future performance; costs, implementation uncertainty and changing conditions remain."}
+def multi_hop_compare(companies, metric, period, as_of, records, entitlements):
+    plan=decompose_query(companies,metric,period,entitlements[0] if entitlements else "")
+    rows=as_of_filter(records,companies,as_of,entitlements)
+    covered={row["company"] for row in rows}; missing=sorted(set(companies)-covered)
+    return {**plan,"retrieved":rows,"missing_companies":missing,"answer_state":"answer" if not missing else "abstain",
+            "limitations":"each retrieval hop can omit or distort evidence; all constraints must be replayed"}

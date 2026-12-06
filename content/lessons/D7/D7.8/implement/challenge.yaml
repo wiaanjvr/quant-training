@@ -1,8 +1,9 @@
 id: D7.8.implement
-title: 'Recurrent networks, LSTMs and GRUs: the calculation'
+title: 'Recurrent networks, LSTMs and GRUs: calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: mira
+independent: false
 concepts:
 - dl.rnn
 - dl.lstm_gru
@@ -11,28 +12,32 @@ revisits:
 - dl.data_loaders
 - ml.temporal_leakage
 - ml.grouped_time_cv
+brief: A recurrent state carries previous inputs into the current step. Gates can preserve a gradient
+  path, while backpropagation through time still depends on the sampled history. Mira needs `rnn_sequence(values,
+  recurrent_weight, input_weight, bias)`, using the concrete visible example `([0.1, -0.2, 0.3], 0.8,
+  1, 0.0)`. Implement the calculation by hand in the smallest auditable form. Return `states, final, maximum,
+  steps`; reject incompatible dimensions, impossible values and empty inputs. Your code must demonstrate
+  the mechanism, not select a historical score.
+acceptance:
+- '`rnn_sequence` implements the stated D7.8 mechanism'
+- The visible example returns every named field with the correct units
+- Boundary cases for unroll a short sequence by hand and compare overlapping date windows. are rejected
+  or handled explicitly
+- No score-card summary or hard-coded lesson output is used
+hints:
+- 'Start from the governing equation for recurrent networks, lstms and grus. Which quantity is computed
+  first and which quantities cannot be inferred? '
+- Use the interface `rnn_sequence(values, recurrent_weight, input_weight, bias)`; keep input validation
+  separate from the calculation.
+- A recurrent network carries a hidden state across sequence positions. Backpropagation through time unrolls
+  those steps and repeatedly multiplies state Jacobians, which causes gradients to vanish or explode over
+  long histories. LSTMs and GRUs use gates so relevant information and a route for gradients can persist,
+  at the cost of more parameters and still no guarantee of long economic memory.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The recurrent networks, lstms and grus result is now a reproducible diagnostic rather than an
+  opaque score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `analyze_recurrent_networks_lstms_and_grus` for `Recurrent networks, LSTMs and GRUs`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
-acceptance:
-- '`analyze_recurrent_networks_lstms_and_grus` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_recurrent_networks_lstms_and_grus`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_recurrent_networks_lstms_and_grus(...):\n\
-  \    # validate, calculate, return\n```"
-debrief: The firm now has a checked implementation for recurrent networks, lstms and grus, with invalid
-  data surfaced rather than silently converted.

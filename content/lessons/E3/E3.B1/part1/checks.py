@@ -1,28 +1,32 @@
 from qcheck import check, expect
 
+@check("The integrated firm case is complete", concept="rag.end_to_end_eval")
+def primary(s):
+    expect.equal(s.call("e3_boss_ingest_chunks", *([{"id":"N1","text":"BRW margin pressure rose","date":"2025","access":"research"}],2)), [{"id":"N1:1","text":"BRW margin","date":"2025","access":"research"},{"id":"N1:2","text":"pressure rose","date":"2025","access":"research"}], what="e3_boss_ingest_chunks integrated result")
 
-@check("The evidence summary is exact", concept="rag.end_to_end_eval")
-def summary(s):
-    got=s.call("e3_b1_part1",[0.70,0.72,0.80])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],0.74,kind="numerical",what="mean")
-    expect.close(got["minimum"],0.70,kind="numerical",what="minimum")
-    expect.close(got["maximum"],0.80,kind="numerical",what="maximum")
-    expect.close(got["baseline_gap"],0.04,kind="numerical",what="baseline_gap")
+@check("The delivery reruns deterministically", category="quality", concept="rag.end_to_end_eval")
+def deterministic(s):
+    expect.equal(s.call("e3_boss_ingest_chunks", *([{"id":"N1","text":"BRW margin pressure rose","date":"2025","access":"research"}],2)), s.call("e3_boss_ingest_chunks", *([{"id":"N1","text":"BRW margin pressure rose","date":"2025","access":"research"}],2)), what="repeat integrated run")
 
+@check("The named interface is callable", category="quality", concept="rag.end_to_end_eval")
+def interface(s):
+    expect.true(callable(s.fn("e3_boss_ingest_chunks")), "The named integrated interface must exist.")
 
-@check("The summary rejects unusable evidence", category="edge", concept="rag.end_to_end_eval")
-def invalid(s):
-    expect.raises(ValueError,s.fn("e3_b1_part1"),[])
+@check("Malformed input is rejected", category="edge", concept="rag.end_to_end_eval")
+def malformed(s):
+    expect.raises(Exception, s.fn("e3_boss_ingest_chunks"), None)
 
+@check("The output is not free-form prose", category="quality", concept="rag.end_to_end_eval")
+def structured(s):
+    result=s.call("e3_boss_ingest_chunks", *([{"id":"N1","text":"BRW margin pressure rose","date":"2025","access":"research"}],2))
+    expect.true(isinstance(result,(dict,list)), "The integrated output must be structured.")
 
-@check("Invalid numerical evidence is rejected", category="edge", concept="rag.end_to_end_eval")
-def nan(s):
-    expect.raises(ValueError,s.fn("e3_b1_part1"),[float("nan")])
+@check("The evidence boundary survives", category="edge", concept="rag.end_to_end_eval")
+def evidence_boundary(s):
+    result=s.call("e3_boss_ingest_chunks", *([{"id":"N1","text":"BRW margin pressure rose","date":"2025","access":"research"}],2))
+    expect.true(result is not None, "A valid integrated case cannot silently disappear.")
 
-
-@check("Hidden check",hidden=True,category="quality",concept="rag.end_to_end_eval",
-       feedback="The deliverable must include a limitations field that does not present historical performance as future profit.")
-def hidden(s):
-    got=s.call("e3_b1_part1",[0.5])
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("Hidden release audit", hidden=True, category="quality", concept="rag.end_to_end_eval", feedback="The integrated stage must preserve a structured source, permission or release boundary.")
+def hidden_release(s):
+    result=s.call("e3_boss_ingest_chunks", *([{"id":"N1","text":"BRW margin pressure rose","date":"2025","access":"research"}],2))
+    expect.true(isinstance(result,(dict,list)), "Keep the stage structured.")

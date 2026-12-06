@@ -1,74 +1,58 @@
 # Gradient boosting
 
-## Why this topic exists
+## Fit the error that remains
 
-The random forest is stable but misses the subtler cases the analysts catch; a model that concentrates on its own mistakes might do better, or might memorise them.
+The random forest is stable but misses subtle cases. Gradient boosting builds a sequence in which each weak learner corrects the current ensemble:
 
-In Classification, the firm treats **Boosting as gradient descent in function space** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+F_m(x)=F_{m-1}(x)+\nu h_m(x).
+$$
 
-## The central method
+The learner $h_m$ approximates the negative gradient of the loss with respect to the current prediction. The learning rate $\nu$ shrinks its contribution. For squared error, fitting the negative gradient is fitting the residual $y-F_{m-1}(x)$. For log loss, the residual is a probability-scale gradient; a leaf still represents a local correction.
 
-The first working version is deliberately simple. Estimate **Learning rate, tree depth and early stopping** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+A score of 0.6 with a fitted weak prediction 0.4 and learning rate 0.1 becomes $0.6+0.1(0.4)=0.64$. Later learners add to the same score rather than averaging independent models.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+## Shrinkage and early stopping
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Slow learning with a small $\nu$ may need more rounds but lets the ensemble adjust cautiously. Fast updates can fit each residual noise point. Maximum depth, minimum child weight or leaf size, and the number of trees all control the effective interaction and variance.
 
-## Evaluation and failure modes
+Early stopping monitors an out-of-fold validation loss and stops after a patience period. That validation set has selected the number of trees and is no longer untouched final evidence. It must be inside training or a nested choice if an independent outer period is required.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+## A squared-loss example
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Start with a constant mean prediction. At the first round:
 
-## Interpreting the result
+| observation | target | current | residual |
+|---|---:|---:|---:|
+| A | 0.8 | 0.5 | 0.3 |
+| B | 0.1 | 0.5 | -0.4 |
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+A shallow tree fits residuals 0.3 and -0.4, perhaps using a feature that separates them. With $\nu=0.1$, its leaf updates are 0.03 and -0.04. The new prediction is closer to each target. A second tree can fit the new residuals. Errors of the final ensemble are the evidence, not the number of rounds.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Boosting is not a random forest
 
-## Practical checklist
+A random forest averages mostly independent bootstrap trees and is usually stable with many trees. Boosting learns sequentially, so later trees depend on the mistakes of earlier ones. A single incorrect target, regime or leaked feature can shape several subsequent rounds. Class imbalance affects the chosen gradient and must be represented in the loss or weights and in validation metrics.
 
-Before the first submission in this lesson:
+Gradient boosting can overfit in both training and validation if many configurations are compared. Keep model settings and stop rule on a declared search budget.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+## Inspect the residuals
 
-**Gradient boosting** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+Plot or tabulate validation residuals by company, sector and time. If a tree sequence gradually removes training error while a new quarter deteriorates, stop and reconsider the feature distribution. A low mean residual can hide one class of material missed cases.
+
+Feature importance from boost gain has the same split-cardinality caveat as trees. Permutation importance on held-out later data is often more directly tied to prediction. ICE and partial-dependence charts remain model descriptions, not causal interventions.
+
+## A tuned research process
+
+Select the learning rate, depth, number of rounds and regularisation with the same time-aware folds and baseline. A small rate with 500 rounds and a larger rate with 80 rounds are candidates in one search, but trial and compute budgets should be comparable. Record the final early-stopping iteration and validation curve.
+
+The method is valuable when smooth combinations and sequential correction predict better than a forest. It is dangerous when it memorises residual exceptions. A model that "catches subtle cases" can be praised only if the cases survive a later period and the output remains calibrated.
+
+## Use boundary
+
+A boosted watch-list probability can support research prioritisation. It is still trained on sampled histories and sensitive to data quality. The firm needs to state the loss, calibration, stopping fold, baseline and regime limitation. It should not claim that successive residual corrections have discovered an economic mechanism.
+
+An accurate historical ensemble does not autonomousli authorise a trade, downgrade or client message. It supplies a ranking or probability for the analyst process, with the same obligation to consider costs and suitability as every other model.
+
+## Read successive trees as a correction history
+
+Keep residuals or negative gradients after rounds 1, 10, 50 and the selected stopping round. Show one issuer that first improves and later moves in the wrong direction as weak learners become more local. The learning-rate path and loss curve will reveal whether additional rounds help a broad miss or fit exceptions. This trace is more informative than a final feature-importance plot alone. It also lets a reviewer test that early stopping consumed the monitored fold and that an untouched later period remains available for the model-selection procedure.

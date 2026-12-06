@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_blending(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ml_blending(first, second, target):
+ a=np.asarray(first,float); b=np.asarray(second,float); y=np.asarray(target,float)
+ if a.shape!=b.shape or b.shape!=y.shape or y.ndim!=1: raise ValueError("aligned blend")
+ d=a-b; w=float(np.dot(y-b,d)/np.dot(d,d)) if np.dot(d,d)>0 else .5; w=min(1,max(0,w))
+ return {"weight":w,"prediction":(w*a+(1-w)*b).tolist()}

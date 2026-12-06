@@ -1,3 +1,1 @@
-def e6_p1_part2(scenario):
-    # Accounting and source validation: implement the complete contract.
-    raise NotImplementedError
+# Implement Accounting and source validation from the task brief.

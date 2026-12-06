@@ -1,12 +1,8 @@
-import math
-
-
-def review_ml_umap(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ml_umap(original, embedded, k):
+ a=np.asarray(original,float); b=np.asarray(embedded,float)
+ if a.shape!=b.shape or a.ndim!=2 or not 1<=k<len(a): raise ValueError("invalid embedding")
+ def near(x):
+  d=np.linalg.norm(x[:,None]-x[None,:],axis=2); np.fill_diagonal(d,np.inf); return np.argsort(d)[:,:k]
+ aa,bb=near(a),near(b); score=np.mean([len(set(x).intersection(y))/k for x,y in zip(aa,bb)])
+ return {"overlap":float(score)}

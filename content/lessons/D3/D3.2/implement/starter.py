@@ -1,1 +1,1 @@
-# Implement analyze_naive_bayes_and_rare_events here.
+# Implement D3.2: Combine prior and feature likelihoods from the task brief.

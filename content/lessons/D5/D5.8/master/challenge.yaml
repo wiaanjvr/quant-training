@@ -1,7 +1,7 @@
 id: D5.8.master
 title: 'Regime and change-point detection: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -14,56 +14,67 @@ revisits:
 - prob.bayes
 - la.matrix_multiplication
 - ml.temporal_leakage
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_regime_and_change_point_detection` for `Regime and change-point detection`.
-  It receives candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly
-  `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline
-  must be in `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical
-  score is not proof of future performance.
+brief: 'A regime model is causal in time only if its probabilities and alerts are filtered with information available
+  at each date. Smoothing hindsight across the whole sample creates a clean crisis chart but cannot reproduce
+  the meeting-time question of when the firm would actually have known.\n\nDesign the full audit: compare candidate
+  settings, compare the baseline, report the forecast boundary and do not infer future profitability from history.\n\nImplement
+  `audit_online_regimes(values, references, threshold)`. For HMM predicted state $\tilde\alpha_t=P_t^\top\alpha_{t-1}$,
+  filtering is $$\alpha_t(j)\propto p(y_t\mid s_t=j)\tilde\alpha_t(j).$$ One-sided CUSUM is $C_t=\max(0,C_{t-1}+y_t-\mu-k)$
+  and an alert occurs after $C_t>h$. The reference mean and thresholds are fitted before the online run. Inputs
+  are one-dimensional finite series unless the signature names matrices. Reject invalid shape, empty history,
+  non-finite values and invalid temporal parameters with `ValueError`. Do not mutate inputs. Use stable origin
+  order and return the public fields exercised by the checks.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_online_regimes` performs the named Regime and change-point detection mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_regime_and_change_point_detection`. Decide validation for
-  empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_regime_and_change_point_detection(...):\n\
-  \    # validate, calculate, return\n```"
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Regime and change-point detection formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ts.hidden_markov
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: When is an online change-point alert usable?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - When its threshold and reference are fixed before the date and delay and false alarms are reported on rolling
+    periods.
+  - When the full crisis sample is added to label the start.
+  - When the alert is always exactly on the regime boundary.
+  answer: 0
+  explain: When its threshold and reference are fixed before the date and delay and false alarms are reported
+    on rolling periods. Regime names are model abstractions. A detected change is not a forecast of duration or
+    loss, and crisis periods can differ. Report false alarms, delay and no-alert outcomes; keep a no-regime baseline
+    for the investment policy test.
+- id: u2
   type: mcq
-  concept: ts.change_points
-  prompt: Which result requires a baseline comparison?
+  concept: ts.online_detection
+  prompt: What is the difference between an HMM filter and a smoother?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for regime and change-point detection now makes the evidence and the limits part
-  of the same deliverable.
+  - The filter uses observations through the current date; a smoother uses future observations and therefore adds
+    hindsight.
+  - Both must use the full future sample.
+  - A smoother never changes state probabilities.
+  answer: 0
+  explain: The filter uses observations through the current date; a smoother uses future observations and therefore
+    adds hindsight. Compare detection delay, false alarms and missed episodes on rolling origins. A smoothed state
+    path uses future evidence, so it cannot be the operational detector. Report posterior uncertainty and transition
+    persistence; a hard label at 0.51 is not certain.
+- id: u3
+  type: mcq
+  concept: ts.hidden_markov
+  prompt: An HMM assigns crisis-state probability 0.51 at this week's online filter. How should it be read?
+  options:
+  - As a weakly differentiated posterior that remains sensitive to the model and threshold, not a certain regime
+  - As proof that a crisis has started
+  - As a smoothed result that may safely use next week's likelihood
+  answer: 0
+  explain: A 0.51 posterior is only marginally above an even split. The filter should retain uncertainty,
+    threshold performance, transition persistence and the current information date rather than turning
+    a close probability into a categorical claim about a future regime.
+debrief: The model card for regime and change-point detection now makes the evidence and the limits part of the
+  same deliverable.

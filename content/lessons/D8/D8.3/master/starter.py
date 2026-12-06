@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Q-learning: independent assessment from the task brief.

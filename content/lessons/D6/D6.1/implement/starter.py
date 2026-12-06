@@ -1,1 +1,1 @@
-# Implement analyze_bagging here.
+# Implement Bagging: the calculation from the task brief.

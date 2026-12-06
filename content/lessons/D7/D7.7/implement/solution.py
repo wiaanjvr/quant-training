@@ -1,18 +1,7 @@
-import math
-
-
-def analyze_convolutional_neural_networks(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def conv1d_valid(values, kernel, stride=1, bias=0.0):
+    """Conv1d valid with explicit validation."""
+    if not values or not kernel or stride < 1 or len(kernel)>len(values): raise ValueError("values, kernel and stride are invalid")
+    out=[]
+    for start in range(0,len(values)-len(kernel)+1,stride):
+        out.append(sum(float(a)*float(b) for a,b in zip(values[start:start+len(kernel)],kernel))+float(bias))
+    return {"output":out,"length":len(out),"receptive_field":len(kernel),"parameters":len(kernel)+1}

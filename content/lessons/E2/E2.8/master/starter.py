@@ -1,1 +1,1 @@
-# Implement master_e2_8 here.
+# Implement Assessment: Model selection and routing from the task brief.

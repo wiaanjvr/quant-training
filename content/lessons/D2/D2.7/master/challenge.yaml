@@ -1,68 +1,55 @@
 id: D2.7.master
-title: 'Generalised linear models: the model card'
+title: 'D2.7: Compare a rate model with last-week operations'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.glm
 - ml.poisson_regression
 - ml.deviance
+brief: Implement `poisson_operations_review(counts, exposures, validation_counts, validation_exposures, baseline_rate)`.
+  Fit a training pooled rate from counts and exposure. Evaluate `validation_counts` and `validation_exposures`,
+  plus the naive rate from the immediately prior `baseline_rate`. Return rate, validation expected counts,
+  validation deviance, baseline deviance, dispersion estimate, and decision. Dispersion is Pearson chi-square
+  divided by validation observations minus one, and decision is `staffing_support` only if model deviance is
+  lower and dispersion lies between 0.5 and 2.0.
+acceptance:
+- A pooled rate is fitted only from training counts and exposure
+- Validation model and prior-rate means are compared with Poisson deviance
+- Dispersion outside a practical bound blocks staffing use
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.deviance
+  prompt: The model fits validation means exactly but dispersion is below 0.5 on one observation. What follows?
+  answer: 0
+  explain: A perfect fitted count on a tiny validation sample is not enough to establish a stable model. The
+    specified dispersion policy blocks adoption.
+  options:
+  - The sample gives too little dispersion evidence, so the policy correctly withholds a staffing claim
+  - Zero deviance proves stability
+  - The count should be replaced by accuracy
+  - Exposure is no longer needed
+- id: u2
+  type: mcq
+  concept: ml.poisson_regression
+  prompt: Why is the pooled rate divided by exposure, not by the number of weeks?
+  answer: 0
+  explain: Exposure aggregation weights weeks with different operating volume correctly.
+  options:
+  - The event process is rate per unit of opportunity; total failures over total exposure estimates that rate
+  - Weeks are always equal exposure
+  - It makes counts continuous by assumption
+  - It removes zeros
 revisits:
 - ml.logistic_regression
 - ml.cross_entropy
 - prob.common_distributions
 - stat.residual_analysis
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_generalised_linear_models` for `Generalised linear models`. It receives candidate
-  and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_generalised_linear_models`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_generalised_linear_models(...):\n\
-  \    # validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.glm
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.poisson_regression
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for generalised linear models now makes the evidence and the limits part of the
-  same deliverable.

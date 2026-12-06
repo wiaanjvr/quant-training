@@ -1,24 +1,26 @@
 from qcheck import check, expect
 
-@check("The recall summary is exact", concept="ai.llm_pretraining")
-def exact(s):
-    got=s.call("review_e1_6",[2,4,6])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],4.0,kind="closed_form",what="mean")
-    expect.close(got["minimum"],2.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],6.0,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+@check("The named firm case is computed correctly", concept="ai.llm_pretraining")
+def primary(s):
+    expect.equal(s.call("next_token_distribution", *([2.0,1.0,0.0],1.0,0.8)), {"probabilities":[0.6652409557748218,0.24472847105479764,0.09003057317038046],"allowed_token_ids":[0,1],"greedy_token_id":0,"factual_verification":"not established by sampling"}, what="documented firm result")
 
-@check("Empty input is rejected", category="edge", concept="ai.llm_pretraining")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e1_6"),[])
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.llm_pretraining")
+def boundary(s):
+    expect.equal(s.call("next_token_distribution", *([0.0,0.0],2.0,0.9)), {"probabilities":[0.5,0.5],"allowed_token_ids":[0,1],"greedy_token_id":0,"factual_verification":"not established by sampling"}, what="documented boundary case")
 
-@check("Invalid input is rejected", category="edge", concept="ai.llm_pretraining")
+@check("The interface is present and callable", category="quality", concept="ai.llm_pretraining")
+def callable_interface(s):
+    expect.true(callable(s.fn("next_token_distribution")), "next_token_distribution must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.llm_pretraining")
 def invalid(s):
-    expect.raises(ValueError,s.fn("review_e1_6"),[1,float("nan")])
+    expect.raises(Exception, s.fn("next_token_distribution"), None)
 
-@check("Hidden check", hidden=True, category="quality", concept="ai.llm_pretraining", feedback="Revisit the concept and validate observations before returning a complete summary.")
-def hidden(s):
-    got=s.call("review_e1_6",[5])
-    expect.equal(got["count"],1,what="count")
-    expect.close(got["mean"],5.0,kind="closed_form",what="mean")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.llm_pretraining")
+def deterministic(s):
+    expect.equal(s.call("next_token_distribution", *([2.0,1.0,0.0],1.0,0.8)), s.call("next_token_distribution", *([2.0,1.0,0.0],1.0,0.8)), what="repeat call")
+
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.llm_pretraining", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("next_token_distribution", *([0.0,0.0],2.0,0.9))
+    expect.equal(result, {"probabilities":[0.5,0.5],"allowed_token_ids":[0,1],"greedy_token_id":0,"factual_verification":"not established by sampling"}, what="hidden boundary")

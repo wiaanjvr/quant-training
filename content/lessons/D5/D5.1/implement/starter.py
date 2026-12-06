@@ -1,1 +1,1 @@
-# Implement analyze_time_series_decomposition_and_stationarity here.
+# Implement Time-series decomposition and stationarity: the calculation from the task brief.

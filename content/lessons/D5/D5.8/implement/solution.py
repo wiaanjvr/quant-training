@@ -1,18 +1,11 @@
-import math
+import numpy as np
 
-
-def analyze_regime_and_change_point_detection(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def cusum_alerts(values, reference, allowance, threshold):
+    y=np.asarray(values,float)
+    if y.ndim!=1 or not len(y) or not np.isfinite(y).all() or allowance<0 or threshold<=0 or not np.isfinite(reference):
+        raise ValueError("invalid CUSUM settings")
+    cumulative=0.0; path=[]; alerts=[]
+    for i,value in enumerate(y):
+        cumulative=max(0.0,cumulative+value-reference-allowance); path.append(cumulative)
+        if cumulative>threshold: alerts.append(i)
+    return {"path":path,"alerts":alerts}

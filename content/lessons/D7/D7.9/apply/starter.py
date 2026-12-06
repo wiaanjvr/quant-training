@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Attention and Transformers: diagnostic from the task brief.

@@ -1,21 +1,15 @@
-import math
+def filtered_search(records, entitlements, k):
+    if not isinstance(records,list) or not records or not isinstance(entitlements,list) or not isinstance(k,int) or isinstance(k,bool) or k<=0:
+        raise ValueError("records, entitlements and positive k required")
+    allowed=set(entitlements); eligible=[]
+    for row in records:
+        if not isinstance(row,dict) or not all(key in row for key in ("id","access","score","version")): raise ValueError("index metadata incomplete")
+        if row["access"] in allowed: eligible.append(row.copy())
+    eligible.sort(key=lambda row:(-float(row["score"]),row["id"]))
+    return eligible[:k]
 
-
-def apply_e3_5(records):
-    if not isinstance(records,(list,tuple)) or not records:
-        raise ValueError("records must be a non-empty list")
-    scores=[]
-    approved=[]
-    for record in records:
-        if not isinstance(record,dict):
-            raise ValueError("each record must be a dictionary")
-        name=record.get("name")
-        score=record.get("score")
-        if not isinstance(name,str) or not name.strip():
-            raise ValueError("a non-empty name is required")
-        if isinstance(score,bool) or not isinstance(score,(int,float)) or not math.isfinite(float(score)) or not 0 <= score <= 1:
-            raise ValueError("scores must be finite numbers between 0 and 1")
-        scores.append(float(score))
-        if score >= 0.70:
-            approved.append(name)
-    return {"count":len(records),"mean_score":sum(scores)/len(scores),"approved_names":approved,"reviewed":True}
+def audit_vector_store(records, entitlements, deleted_ids, k):
+    if not isinstance(deleted_ids,list): raise ValueError("deleted IDs required")
+    active=[row for row in records if row.get("id") not in set(deleted_ids)]
+    rows=filtered_search(active,entitlements,k) if active else []
+    return {"results":rows,"deleted_visible":[row for row in rows if row["id"] in deleted_ids],"visible_count":len(rows)}

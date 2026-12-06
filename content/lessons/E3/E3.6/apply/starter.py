@@ -1,1 +1,1 @@
-# Implement apply_e3_6 here.
+# Implement Hybrid search and reranking: the firm workflow from the task brief.

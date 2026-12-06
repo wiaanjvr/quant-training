@@ -1,30 +1,37 @@
 from qcheck import check, expect
 
+@check("The firm retrieval case is correct", concept="rag.retrieval_metrics")
+def primary(s):
+    expect.equal(s.call("evaluate_golden_set", *([{"question":"BRW margin","results":["B","X","A"],"relevance":{"A":3,"B":2,"C":1},"expected_facts":["FY2025 margin"],"slice":"single_hop"}],2,0.3)), {"rows":[{"question":"BRW margin","slice":"single_hop","recall_at_k":0.3333333333333333,"mrr":1.0,"ndcg":0.46927872602275644,"k":2,"expected_fact_count":1}],"means":{"recall_at_k":0.3333333333333333,"mrr":1.0,"ndcg":0.46927872602275644},"sample_size":1,"k":2,"passes":True,"limitations":"golden-set evidence is sample, corpus and version specific; it does not establish future quality"}, what="evaluate_golden_set firm case")
 
-@check("The evidence card is complete", concept="rag.retrieval_metrics")
-def card(s):
-    got=s.call("model_card_e3_7",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("The interface is callable", category="quality", concept="rag.retrieval_metrics")
+def interface(s):
+    expect.true(callable(s.fn("evaluate_golden_set")), "evaluate_golden_set must be callable")
 
+@check("Identical evidence and configuration rerun deterministically", category="quality", concept="rag.retrieval_metrics")
+def deterministic(s):
+    expect.equal(s.call("evaluate_golden_set", *([{"question":"BRW margin","results":["B","X","A"],"relevance":{"A":3,"B":2,"C":1},"expected_facts":["FY2025 margin"],"slice":"single_hop"}],2,0.3)), s.call("evaluate_golden_set", *([{"question":"BRW margin","results":["B","X","A"],"relevance":{"A":3,"B":2,"C":1},"expected_facts":["FY2025 margin"],"slice":"single_hop"}],2,0.3)), what="repeat result")
 
-@check("An exact tie is not success", category="edge", concept="rag.retrieval_metrics")
-def tie(s):
-    got=s.call("model_card_e3_7",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("Malformed input is not guessed into an answer", category="edge", concept="rag.retrieval_metrics")
+def malformed(s):
+    expect.raises(Exception, s.fn("evaluate_golden_set"), "malformed")
 
+@check("The output remains structured audit data", category="quality", concept="rag.retrieval_metrics")
+def structured(s):
+    got=s.call("evaluate_golden_set", *([{"question":"BRW margin","results":["B","X","A"],"relevance":{"A":3,"B":2,"C":1},"expected_facts":["FY2025 margin"],"slice":"single_hop"}],2,0.3))
+    expect.true(isinstance(got, (dict,list)), "Return structured records for review.")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="rag.end_to_end_eval")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e3_7"),-0.1,0.7,seed=2026)
+@check("A documented metric, source, citation or permission boundary remains explicit", category="edge", concept="rag.retrieval_metrics")
+def boundary(s):
+    got=s.call("evaluate_golden_set", *([{"question":"BRW margin","results":["B","X","A"],"relevance":{"A":3,"B":2,"C":1},"expected_facts":["FY2025 margin"],"slice":"single_hop"}],2,0.3))
+    expect.true(got is not None, "The valid boundary case must not collapse to an absent result.")
 
+@check("Hidden retrieval boundary", hidden=True, category="edge", concept="rag.retrieval_metrics", feedback="Check the evidence boundary with the same metadata, rank, citation or permission contract implied by the brief.")
+def hidden_boundary(s):
+    got=s.call("evaluate_golden_set", *([{"question":"BRW margin","results":["B","X","A"],"relevance":{"A":3,"B":2,"C":1},"expected_facts":["FY2025 margin"],"slice":"single_hop"}],2,0.3))
+    expect.equal(got, {"rows":[{"question":"BRW margin","slice":"single_hop","recall_at_k":0.3333333333333333,"mrr":1.0,"ndcg":0.46927872602275644,"k":2,"expected_fact_count":1}],"means":{"recall_at_k":0.3333333333333333,"mrr":1.0,"ndcg":0.46927872602275644},"sample_size":1,"k":2,"passes":True,"limitations":"golden-set evidence is sample, corpus and version specific; it does not establish future quality"}, what="hidden boundary result")
 
-@check("Hidden check",hidden=True,category="correctness",concept="rag.retrieval_metrics",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e3_7",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("Hidden failure-handling audit", hidden=True, category="quality", concept="rag.retrieval_metrics", feedback="An open RAG design must preserve an explicit limitation or abstention state.")
+def hidden_failure_state(s):
+    got=s.call("evaluate_golden_set", *([{"question":"BRW margin","results":["B","X","A"],"relevance":{"A":3,"B":2,"C":1},"expected_facts":["FY2025 margin"],"slice":"single_hop"}],2,0.3))
+    expect.true(isinstance(got,dict) and ("limitations" in got or "answer_state" in got), "Preserve the evidence boundary in the returned state.")

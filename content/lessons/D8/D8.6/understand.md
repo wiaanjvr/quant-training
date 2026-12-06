@@ -1,74 +1,37 @@
 # Actor-critic methods
 
-## Why this topic exists
+## The decision behind the method
 
-The policy-gradient agent learns, but so noisily that two training runs disagree on whether to hold bonds; a critic that judges each decision should steady it.
+The policy-gradient agent learns, but so noisily that two training runs disagree on whether to hold bonds; a critic that judges each decision should steady it. The firm must establish exactly how the actor consumes advantage while the critic reduces error between observed and estimated return; that is the test which turns advantage and actor-critic updates into a reproducible calculation. A missing or misscaled quantity in advantage and actor-critic updates can invalidate advantage mean, critic loss and terminal transitions separately, changing the sign, boundary or usable meaning of the result.
 
-In Reinforcement Learning, the firm treats **Actor-critic methods** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+Actor-critic methods use a policy actor and a value critic. The actor moves probabilities using an advantage, while the critic learns state values and supplies a lower-variance judgement. TD advantages approximate how much better an action was than expected but inherit critic error; generalised advantage adds a lambda-weighted sequence of TD errors. PPO limits how far a policy may move from its recent behaviour.
 
-The first working version is deliberately simple. Estimate **Advantage estimation** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+A_t=Q(s_t,a_t)-V(s_t)\approx r_t+\gamma V(s_{t+1})-V(s_t)
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, the actor consumes advantage while the critic reduces error between observed and estimated return. The first checks therefore target advantage mean, critic loss and terminal transitions separately; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **Trust regions and PPO in outline** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A transition yields reward -0.01 and the next value exceeds the current value by 0.04. Discounted by 0.99, its TD advantage is 0.0296, so the actor reinforces an action despite a negative immediate reward. A hand check gives a precise invariant: reward minus 0.01 plus 0.04 discounted continuation improvement gives a positive TD advantage of about 0.0296. The expected intermediate comes from the invariant “reward minus 0.01 plus 0.04 discounted continuation improvement gives a positive TD advantage of about 0.0296”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the advantage and actor-critic updates mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for advantage and actor-critic updates: the actor consumes advantage while the critic reduces error between observed and estimated return. Apply changes the concrete values for advantage and actor-critic updates; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering advantage and actor-critic updates and withholds a second ordinary case plus a failure such as advantage mean, critic loss and terminal transitions separately.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: reward minus 0.01 plus 0.04 discounted continuation improvement gives a positive TD advantage of about 0.0296. A reviewer can reconstruct the advantage and actor-critic updates intermediate from the case where reward minus 0.01 plus 0.04 discounted continuation improvement gives a positive TD advantage of about 0.0296, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because advantage mean, critic loss and terminal transitions separately must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Log policy loss, value loss, advantage mean, clipped fraction and entropy separately. Test multiple seeds and compare constrained PPO-style updates with a no-control behaviour policy. The decisive diagnostic is advantage mean, critic loss and terminal transitions separately. For advantage and actor-critic updates, place advantage mean, critic loss and terminal transitions separately beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A biased critic can create a plausible but harmful low-variance signal. Too much entropy encourages untargeted risk, while too much clipping hides failure to learn.
 
-**Actor-critic methods** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For advantage and actor-critic updates, the main honest limit is this: a biased critic may produce a smooth actor update in the wrong direction. For advantage and actor-critic updates, a correct value cannot resolve the substantive limit that a biased critic may produce a smooth actor update in the wrong direction; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of advantage mean, critic loss and terminal transitions separately, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which advantage and actor-critic updates values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing advantage and actor-critic updates mechanism; it is not a substitute for production or economic validation. Before accepting advantage and actor-critic updates, trace a normal case, the boundary implied by advantage mean, critic loss and terminal transitions separately, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

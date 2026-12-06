@@ -1,12 +1,5 @@
-import math
-
-
-def review_ml_svm_regularisation(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_svm_regularisation(w_norm):
+    """Recall Soft margins and the C parameter with a direct private-wealth example."""
+    n=float(w_norm)
+    if n<=0: raise ValueError("norm")
+    return 2/n

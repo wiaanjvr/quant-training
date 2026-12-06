@@ -1,22 +1,15 @@
 import math
 
-
-def evaluate_backpropagation_from_scratch(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def neuron_backward(inputs, target, weights, bias):
+    """Neuron backward with explicit validation."""
+    if not inputs or len(inputs) != len(weights):
+        raise ValueError("inputs and weights must be non-empty and equal length")
+    z = sum(float(x)*float(w) for x,w in zip(inputs,weights))+float(bias)
+    if z >= 0: prob=1/(1+math.exp(-z))
+    else:
+        ez=math.exp(z); prob=ez/(1+ez)
+    y=float(target)
+    if y not in (0.0,1.0): raise ValueError("target must be 0 or 1")
+    loss=-(y*math.log(max(prob,1e-15))+(1-y)*math.log(max(1-prob,1e-15)))
+    dz=prob-y
+    return {"probability":prob,"loss":loss,"grad_weights":[dz*float(x) for x in inputs],"grad_bias":dz}

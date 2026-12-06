@@ -1,1 +1,1 @@
-# Implement model_card_e3_7 for Retrieval evaluation.
+# Implement Assessment: Retrieval evaluation from the task brief.

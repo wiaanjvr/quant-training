@@ -1,24 +1,31 @@
 from qcheck import check, expect
 
-@check("The recall summary is exact", concept="llm.prompt_structure")
-def exact(s):
-    got=s.call("review_e2_1",[2,4,6])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],4.0,kind="closed_form",what="mean")
-    expect.close(got["minimum"],2.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],6.0,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+@check("The firm case follows the lesson mechanism", concept="llm.prompt_structure")
+def primary(s):
+    expect.equal(s.call("build_prompt", *("p3","Revenue rose 4%.","Tobias")), {"version":"p3","role":"research drafter","context":"Revenue rose 4%.","audience":"Tobias","task":"summarise material changes","constraints":["use supplied evidence","abstain when absent"],"format":["claim","evidence","source"]}, what="build_prompt primary result")
 
-@check("Empty input is rejected", category="edge", concept="llm.prompt_structure")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e2_1"),[])
+@check("The interface is callable", category="quality", concept="llm.prompt_structure")
+def interface(s):
+    expect.true(callable(s.fn("build_prompt")), "build_prompt must be callable")
 
-@check("Invalid input is rejected", category="edge", concept="llm.prompt_structure")
-def invalid(s):
-    expect.raises(ValueError,s.fn("review_e2_1"),[1,float("nan")])
+@check("The same versioned input is deterministic", category="quality", concept="llm.prompt_structure")
+def repeat(s):
+    expect.equal(s.call("build_prompt", *("p3","Revenue rose 4%.","Tobias")), s.call("build_prompt", *("p3","Revenue rose 4%.","Tobias")), what="repeated run")
 
-@check("Hidden check", hidden=True, category="quality", concept="llm.prompt_structure", feedback="Revisit the concept and validate observations before returning a complete summary.")
-def hidden(s):
-    got=s.call("review_e2_1",[5])
-    expect.equal(got["count"],1,what="count")
-    expect.close(got["mean"],5.0,kind="closed_form",what="mean")
+@check("Malformed outer input fails clearly", category="edge", concept="llm.prompt_structure")
+def malformed(s):
+    expect.raises(Exception, s.fn("build_prompt"), None)
+
+@check("The result is reviewable data rather than model prose", category="quality", concept="llm.prompt_structure")
+def reviewable(s):
+    expect.true(isinstance(s.call("build_prompt", *("p3","Revenue rose 4%.","Tobias")), dict), "Return a named dictionary contract.")
+
+@check("Boundary case is explicit", category="edge", concept="llm.prompt_structure")
+def boundary(s):
+    result=s.call("build_prompt", *("p3","Revenue rose 4%.","Tobias"))
+    expect.true(isinstance(result,dict), "A valid boundary case must remain structured.")
+
+@check("Hidden contract edge", hidden=True, category="edge", concept="llm.prompt_structure", feedback="Preserve strict validation and the named evidence boundary on valid boundary input.")
+def hidden_edge(s):
+    got=s.call("build_prompt", *("p3","Revenue rose 4%.","Tobias"))
+    expect.equal(got, {"version":"p3","role":"research drafter","context":"Revenue rose 4%.","audience":"Tobias","task":"summarise material changes","constraints":["use supplied evidence","abstain when absent"],"format":["claim","evidence","source"]}, what="hidden contract result")

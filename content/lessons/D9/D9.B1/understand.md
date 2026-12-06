@@ -1,74 +1,45 @@
 # The signal that stopped working
 
-## Why this topic exists
+## Diagnose before deciding
 
-A stock-ranking model that looked excellent in research has lagged for a year in live use; diagnose whether it was overfitted, crowded out or overtaken by a changed market, and write the memo telling the committee whether to retrain, retire or keep it.
+A stock-ranking model that once looked strong has lagged for a year. The technical task is to determine what changed without manufacturing a single story. Research overfitting, crowding, missing or restated data, altered costs, factor crowding and a changed market can all lower live performance. The boss therefore connects three parts: a diagnosis of decay, a drift-and-cost report, and a governed retrain, retire or controlled-review decision.
 
-In ML in Investment Management, the firm treats **The signal that stopped working** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Part 1 compares aligned research and live metrics on the same target horizon. A classifier score, information coefficient or quantile spread is not meaningful if the new window contains a different point-in-time universe or a new label definition. Coverage share records how much of the intended population the live system actually sees. Discovery trials enter the analysis because a shortlist of strong backtest results is easier to produce after thousands of transformations than from a preregistered candidate. The `trial_adjusted` field is deliberately a diagnostic: it does not prove the cause of the live gap.
 
-## The central method
+For metric vectors $m^{research}$ and $m^{live}$, the per-metric gap is
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+$$
+d_j=m_j^{research}-m_j^{live}.
+$$
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+The sign matters, but so does the support behind each value. Ten balanced research years and one live regime year are not symmetric samples. The function keeps the vector of gaps and coverage rather than reporting only the largest decline. That trace lets Part 2 separate a broad evidence problem from a change in one particular outcome.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Drift and net economics
 
-## Evaluation and failure modes
+Part 2 calculates two different quantities. Population stability index, or PSI, compares reference feature shares $p_b$ with current shares $q_b$:
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+$$
+PSI=\sum_b(q_b-p_b)\ln(q_b/p_b).
+$$
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A high PSI is an input-population warning. It does not say that the feature-outcome relation changed, and a low PSI does not prove the relation stayed constant. Concept drift needs delayed live outcomes. Data-quality or vendor coverage changes may therefore trigger investigation without requiring immediate retraining.
 
-## Interpreting the result
+The economic question is separate. A gross long-short or ranking spread must use observed turnover and a stated round-trip convention. If $S_g$ is gross spread, $T$ is turnover and $c$ is one-way cost, one practical rule is $S_{net}=S_g-2cT$. A predictive rank can remain statistically positive and still create a negative net result. The drift report passes `psi_change`, `net_spread`, turnover and an action to Part 3 without forcing PSI and economics into one score.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+## The retrain, retire or review rule
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Part 3 receives decay, net increment, PSI, explanation stability and a cost-stability flag. Retiring is appropriate when a deteriorated signal is not economically positive after costs. Retraining is considered only when net increment remains positive, drift is material, explanations are sufficiently stable and the implementation cost assumption is not itself changing. Otherwise the signal remains on controlled review with the old model, a simple fallback, or both.
 
-## Practical checklist
+Explainability supports this governance decision but does not replace it. A SHAP-style decomposition may show that the same features contribute in a different direction, or that one highly correlated accounting feature dominates. Contributions remain model- and background-specific. They can locate a hypothesis for investigation, but not prove the economic mechanism or tell the committee to execute a trade.
 
-Before the first submission in this lesson:
+Any retraining must be a new research project with point-in-time data, a time-ordered holdout, feature selection inside validation and the full discovery log. Tuning on the live year that exposed the problem would turn that diagnostic period into training data. The committee should ask what earlier model, simple ranking rule or no-signal portfolio the retrained model must beat in the next untouched period.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+## Diagnostics and failure states
 
-**The signal that stopped working** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+Use period-level live ranking performance, not only rows; two thousand company-months from forty market dates are not two thousand independent trials. Plot input availability and missingness by vintage, since a vendor revision can change the apparent history. Review calibration or rank residuals by sector, size and regime. A stable aggregate can hide a concentrated failure in the segment the firm trades.
+
+Check alert ownership as part of the model. A drift warning without a reviewer, label delay or fallback is not monitoring. The same is true of a retraining trigger with no stop condition. If costs break the net signal, retire or restrict it rather than relabelling the change as benign. If PSI fires with unchanged performance, investigate the input process before fitting a new model. If explanations collapse while costs remain stable, treat that as a reason to challenge the signal definition and feature attribution.
+
+## Honest committee conclusion
+
+The live year is evidence about one deployment, not a verdict on every machine-learning use. The signal may recover, remain unimplementable or prove dependent on a former coverage regime. The final memo must say which evidence supports retraining, retirement or controlled review and what later observation could change that decision. Historical research performance is not proof of future results. A newly fitted model, a positive holdout or a stable explanation also fails that proof. Vale & Harrow can only justify continued use through bounded evidence, monitored assumptions, explicit costs and a retirement path.

@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+last_train_end = None  # Set the final training boundary for four expanding folds.
+fold_test_start = None  # Set the final test start.
+fold_count = None  # Count the folds honestly.

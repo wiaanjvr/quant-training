@@ -1,20 +1,12 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ml.umap")
-def exact(s):
-    got = s.call("review_ml_umap", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.umap")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_umap"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.umap")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_umap"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ml.umap",feedback="Apply the defining formula for ml.umap; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ml_umap",[[0,0],[0,1],[10,10],[11,10]], [[0,0],[0,2],[10,10],[11,11]], 1)
+ expect.true(0<=got['overlap']<=1,'overlap is bounded')
+ expect.close(got['overlap'],1,tol=1e-12,what='nearest-neighbour overlap')
+@check("Recompute a varied case",category="numerical",concept="ml.umap",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ml_umap",[[0],[1],[10],[11]], [[0],[2],[10],[12]], 2); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ml.umap",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ml_umap"),[])

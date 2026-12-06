@@ -1,5 +1,10 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+
+path_lengths = np.array([8., 7.5, 2.])
+parameter = 10.0
+def calculate(value):
+    return (2.0 ** (-path_lengths / value)).tolist()
+result = calculate(parameter)
+sensitivity = calculate(4.0)
+limitation = ""

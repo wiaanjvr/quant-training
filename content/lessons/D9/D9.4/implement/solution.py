@@ -1,18 +1,11 @@
 import math
 
-
-def analyze_volatility_forecasting_and_regime_detection(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def blend_volatility(garch, realised, machine_learning, actual):
+    """Blend volatility with explicit validation."""
+    cols=[garch,realised,machine_learning]; n=len(actual)
+    if not n or any(len(c)!=n for c in cols): raise ValueError("forecast and actual rows must be non-empty and equal")
+    errors=[sum((float(p)-float(a))**2 for p,a in zip(c,actual))/n for c in cols]
+    inv=[1/(e+1e-12) for e in errors]; weights=[v/sum(inv) for v in inv]
+    blended=[sum(w*float(c[i]) for w,c in zip(weights,cols)) for i in range(n)]
+    rmse=math.sqrt(sum((p-a)**2 for p,a in zip(blended,actual))/n)
+    return {"weights":weights,"blended":blended,"rmse":rmse,"errors":errors}

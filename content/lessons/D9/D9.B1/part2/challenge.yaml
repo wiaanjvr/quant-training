@@ -15,33 +15,59 @@ revisits:
 - ml.data_drift
 - ml.concept_drift
 - ml.monitoring_plan
-datasets:
-- v1/ml/panel.csv
-brief: Implement `d9_b1_part2`. Build the reproducible model workflow. It accepts a non-empty list of
-  finite scores, validates the values and returns a dictionary with `count`, `mean`, `minimum`, `maximum`,
-  `baseline_gap` and `limitations`. `baseline_gap` is the mean minus the 0.70 naive baseline. The limitations
-  string must explicitly say that historical performance is not proof of future results.
+brief: Separate drift from economics. Consume reference and live PSI, gross spread, turnover and one-way
+  cost. Implement `drift_and_cost_report(reference_psi, live_psi, gross_spread, turnover, transaction_cost)`
+  as the integrated part’s concrete calculation. Compute PSI change and net spread after the actual round-trip
+  cost, then separate input drift from a non-economic signal. The action and cost evidence feed the final
+  retrain-or-retire review. Input drift can be benign and concept drift can occur without a dramatic feature
+  shift; neither label proves future recovery. Use the result from this part as evidence for the next
+  part; do not collapse the sequence into a generic score summary.
 acceptance:
-- The six keys are present
-- Count, mean and range are exact
-- '`baseline_gap` is mean minus 0.70'
-- Empty or invalid input raises ValueError
-- The limitations field rules out future-profit claims
+- The required technical calculation is correct on ordinary and boundary evidence
+- The function returns all named fields
+- Invalid inputs raise `ValueError`
+- The decision is conditional on baseline, uncertainty and costs
+- The limitation excludes claims that historical performance proves future results
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `d9_b1_part2`. Decide validation for empty inputs and invalid numbers
-  before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with count, mean, minimum, maximum, baseline_gap and limitations` only after the inputs
-  pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef d9_b1_part2(...):\n    # validate, calculate,\
-  \ return\n```"
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: 'Implementation is complete: the evidence is reproducible and the interpretation has a firm information
-  boundary.'
+- Identify the evidence consumed by part 2 and the evidence produced for the next part.
+- Use the function interface shown in the brief and keep validation separate from the calculation.
+- The governing output fields are psi_change, net_spread, turnover, action; calculate each directly, then
+  apply the decision rule.
+debrief: Separate drift from economics is complete, and its named evidence can be traced into the next
+  committee decision without a score-card shortcut.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.return_prediction_limits
+  prompt: Which two quantities must be separated in the drift-and-cost report?
+  options:
+  - Feature-population shift and cost-adjusted live spread
+  - Research trial count and model code length
+  - SHAP rank and target label count
+  - Gross spread and PSI as if interchangeable
+  answer: 0
+  explain: PSI describes the input population while the net spread answers an investment-economics question.
+- id: u2
+  type: mcq
+  concept: ml.return_prediction_limits
+  prompt: How is the live signal tested after implementation?
+  options:
+  - Subtract the actual two-sided transaction-cost convention from gross spread using observed turnover
+  - Use gross spread and report costs separately as prose only
+  - Apply zero cost in quiet regimes
+  - Average cost into PSI
+  answer: 0
+  explain: A real turnover path determines whether a predictive-looking spread remains economic after
+    implementation.
+- id: u3
+  type: mcq
+  concept: ml.return_prediction_limits
+  prompt: What should Part 2 hand to the final model decision?
+  options:
+  - PSI change, net spread, turnover and the governed action from the diagnosis
+  - A retraining command based on PSI alone
+  - Only the best month
+  - A future return assumption
+  answer: 0
+  explain: The final part needs separate evidence about population movement, economics and prior action,
+    not a single drift label.

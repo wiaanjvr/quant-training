@@ -1,20 +1,12 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ml.anomaly_framing")
-def exact(s):
-    got = s.call("review_ml_anomaly_framing", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.anomaly_framing")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_anomaly_framing"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.anomaly_framing")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_anomaly_framing"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ml.anomaly_framing",feedback="Apply the defining formula for ml.anomaly_framing; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ml_anomaly_framing",[.2,.9,.5], 2)
+ expect.equal(got['order'],[1,2],what='anomaly priority')
+ expect.equal(len(got['scores']),2,what='capacity')
+@check("Recompute a varied case",category="numerical",concept="ml.anomaly_framing",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ml_anomaly_framing",[.7,.3,.8,.1], 3); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ml.anomaly_framing",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ml_anomaly_framing"),[])

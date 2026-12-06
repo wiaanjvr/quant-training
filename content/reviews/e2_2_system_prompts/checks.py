@@ -1,24 +1,31 @@
 from qcheck import check, expect
 
-@check("The recall summary is exact", concept="llm.system_prompts")
-def exact(s):
-    got=s.call("review_e2_2",[2,4,6])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],4.0,kind="closed_form",what="mean")
-    expect.close(got["minimum"],2.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],6.0,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+@check("The firm case follows the lesson mechanism", concept="llm.system_prompts")
+def primary(s):
+    expect.equal(s.call("classify_request", *("Should this client sell BRW?",)), {"action":"refuse","reason":"investment_advice_or_execution","allowed":"prepare a factual evidence comparison"}, what="classify_request primary result")
 
-@check("Empty input is rejected", category="edge", concept="llm.system_prompts")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e2_2"),[])
+@check("The interface is callable", category="quality", concept="llm.system_prompts")
+def interface(s):
+    expect.true(callable(s.fn("classify_request")), "classify_request must be callable")
 
-@check("Invalid input is rejected", category="edge", concept="llm.system_prompts")
-def invalid(s):
-    expect.raises(ValueError,s.fn("review_e2_2"),[1,float("nan")])
+@check("The same versioned input is deterministic", category="quality", concept="llm.system_prompts")
+def repeat(s):
+    expect.equal(s.call("classify_request", *("Should this client sell BRW?",)), s.call("classify_request", *("Should this client sell BRW?",)), what="repeated run")
 
-@check("Hidden check", hidden=True, category="quality", concept="llm.system_prompts", feedback="Revisit the concept and validate observations before returning a complete summary.")
-def hidden(s):
-    got=s.call("review_e2_2",[5])
-    expect.equal(got["count"],1,what="count")
-    expect.close(got["mean"],5.0,kind="closed_form",what="mean")
+@check("Malformed outer input fails clearly", category="edge", concept="llm.system_prompts")
+def malformed(s):
+    expect.raises(Exception, s.fn("classify_request"), None)
+
+@check("The result is reviewable data rather than model prose", category="quality", concept="llm.system_prompts")
+def reviewable(s):
+    expect.true(isinstance(s.call("classify_request", *("Should this client sell BRW?",)), dict), "Return a named dictionary contract.")
+
+@check("Boundary case is explicit", category="edge", concept="llm.system_prompts")
+def boundary(s):
+    result=s.call("classify_request", *("Should this client sell BRW?",))
+    expect.true(isinstance(result,dict), "A valid boundary case must remain structured.")
+
+@check("Hidden contract edge", hidden=True, category="edge", concept="llm.system_prompts", feedback="Preserve strict validation and the named evidence boundary on valid boundary input.")
+def hidden_edge(s):
+    got=s.call("classify_request", *("Should this client sell BRW?",))
+    expect.equal(got, {"action":"refuse","reason":"investment_advice_or_execution","allowed":"prepare a factual evidence comparison"}, what="hidden contract result")

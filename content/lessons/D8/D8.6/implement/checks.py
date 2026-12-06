@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="rl.actor_critic")
+@check("The interface returns the required advantages evidence", concept='rl.actor_critic')
 def result_shape(s):
-    got = s.call("analyze_actor_critic_methods", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_actor_critic_methods(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('actor_critic_advantage', [-0.01, 0.03], [0.2, 0.25], [0.25, 0.3], [-1.2, -0.7], 0.99)
+    for key in ('advantages', 'actor_signal', 'critic_mse', 'mean_advantage'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central actor_signal calculation is correct for case 1", category="numerical", concept='rl.actor_critic')
+def numerical_case_1(s):
+    got=s.call('actor_critic_advantage', [-0.01, 0.03], [0.2, 0.25], [0.25, 0.3], [-1.2, -0.7], 0.99)
+    expect.close(got['actor_signal'], -0.049449999999999966, tol=1e-8, what='actor_signal')
 
-@check("Empty observations are rejected", category="edge", concept="rl.actor_critic")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_actor_critic_methods",), [])
+@check("The central critic_mse calculation is correct for case 2", category="numerical", concept='rl.actor_critic')
+def numerical_case_2(s):
+    got=s.call('actor_critic_advantage', [1], [0.8], [0], [-0.5], 0.9, [True])
+    expect.close(got['critic_mse'], 0.03999999999999998, tol=1e-8, what='critic_mse')
 
+@check("The diagnostic reports mean advantage consistently", category="quality", concept='rl.actor_critic')
+def diagnostic_consistency(s):
+    got=s.call('actor_critic_advantage', [-0.01, 0.03], [0.2, 0.25], [0.25, 0.3], [-1.2, -0.7], 0.99)
+    expect.close(got['mean_advantage'], 0.05724999999999997, tol=1e-8, what='mean_advantage')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="rl.actor_critic")
-def mixed(s):
-    got = s.call("analyze_actor_critic_methods", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.actor_critic')
+def documented(s):
+    expect.true(s.has_docstring('actor_critic_advantage'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="rl.actor_critic",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_actor_critic_methods", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.actor_critic')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('actor_critic_advantage'), *([], [], [], []))

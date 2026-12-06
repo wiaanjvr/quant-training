@@ -1,22 +1,7 @@
-import math
+import numpy as np
 
-
-def evaluate_voting_classifiers_and_model_combinations(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def soft_vote(probabilities, weights):
+ p=np.asarray(probabilities,float); w=np.asarray(weights,float)
+ if p.ndim!=3 or w.shape!=(p.shape[0],) or (p<0).any() or not np.allclose(p.sum(axis=2),1) or (w<0).any() or w.sum()<=0: raise ValueError("probabilities and weights invalid")
+ w=w/w.sum(); combined=np.tensordot(w,p,axes=(0,0))
+ return {"probabilities":combined.tolist(),"labels":np.argmax(combined,axis=1).tolist(),"weights":w.tolist()}

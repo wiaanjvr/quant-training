@@ -1,20 +1,7 @@
-import math
-
-
-def d3_p1_part2(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def quality_tier_metrics(labels, predicted_tiers, probabilities):
+    """Quality-tier evaluation for the stock classification models project."""
+    import math
+    if not labels or len(labels)!=len(predicted_tiers) or len(labels)!=len(probabilities): raise ValueError("aligned")
+    if any(x<0 or x>1 for x in probabilities): raise ValueError("probability")
+    accuracy=sum(a==b for a,b in zip(labels,predicted_tiers))/len(labels); brier=sum((int(a==pred)-p)**2 for a,pred,p in zip(labels,predicted_tiers,probabilities))/len(labels)
+    return {"accuracy":accuracy,"brier":round(brier,12),"rare_class_recall":sum(a==0 and p==0 for a,p in zip(labels,predicted_tiers))/sum(a==0 for a in labels) if 0 in labels else 0.}

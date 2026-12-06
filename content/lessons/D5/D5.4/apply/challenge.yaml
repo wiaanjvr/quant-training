@@ -1,7 +1,7 @@
 id: D5.4.apply
 title: 'Exponential smoothing: the baseline comparison'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: tobias
 concepts:
 - ts.exponential_smoothing
@@ -12,32 +12,27 @@ revisits:
 - ts.walk_forward_cv
 - ds.pandas_rolling
 - stat.confidence_intervals
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `evaluate_exponential_smoothing` for `Exponential smoothing`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
+brief: Smoothing states are updated one observation at a time. That makes the method understandable and responsive,
+  but initial levels, damping, seasonal period and interval calibration are model choices. Select them by the
+  horizon the firm uses rather than by in-sample fit alone.\n\nApply the mechanism to a realistic held-out comparison.
+  Choose the internal state representation, preserve the time order and compare a named baseline.\n\nImplement
+  `holt_forecast(values, alpha, beta, steps)`. Simple smoothing uses $$\ell_t=\alpha y_t+(1-\alpha)\ell_{t-1},\qquad
+  \hat y_{t+h|t}=\ell_t.$$ Holt adds $b_t=\beta(\ell_t-\ell_{t-1})+(1-\beta)b_{t-1}$ and forecast $\ell_t+hb_t$.
+  A Holt-Winters seasonal term repeats over the known period. Inputs are one-dimensional finite series unless
+  the signature names matrices. Reject invalid shape, empty history, non-finite values and invalid temporal parameters
+  with `ValueError`. Do not mutate inputs. Use stable origin order and return the public fields exercised by the
+  checks.
 acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
+- '`holt_forecast` performs the named Exponential smoothing mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_exponential_smoothing`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_exponential_smoothing(...):\n    # validate,\
-  \ calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Exponential smoothing formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
 debrief: The baseline comparison for exponential smoothing now separates a score from evidence of improvement.

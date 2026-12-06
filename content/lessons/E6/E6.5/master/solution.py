@@ -1,30 +1,30 @@
-import math
+from math import isfinite
 
-
-def assess_e6_5(scenario):
-    required = {"quality", "coverage", "source_verified", "human_signoff", "risk"}
-    if not isinstance(scenario, dict) or not required.issubset(scenario):
-        raise ValueError("scenario must contain all required fields")
-    for name in ("quality", "coverage"):
-        value = scenario[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(name + " must be a finite number")
-        value = float(value)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError(name + " must be between zero and one")
-    for name in ("source_verified", "human_signoff"):
-        if not isinstance(scenario[name], bool):
-            raise ValueError(name + " must be boolean")
-    if scenario["risk"] not in ("low", "medium", "high"):
-        raise ValueError("risk must be low, medium or high")
-    ready = (scenario["quality"] >= 0.8 and scenario["coverage"] >= 0.8
-             and scenario["source_verified"] and scenario["human_signoff"]
-             and scenario["risk"] == "low")
-    checks = {"quality":scenario["quality"] >= 0.8,"coverage":scenario["coverage"] >= 0.8,
-              "source_verified":scenario["source_verified"],"human_signoff":scenario["human_signoff"],
-              "low_risk":scenario["risk"] == "low"}
-    evidence = ", ".join(name+"="+("pass" if passed else "fail") for name, passed in checks.items())
-    limitations = ("The result is not evidence of future performance, investment suitability or autonomous advice. "
-                   "It is based only on the supplied scenario and requires a named human owner.")
-    return {"status":"ready" if ready else "blocked", "evidence":evidence,
-            "limitations":limitations, "human_signoff_required":not ready}
+def assess_e6_5(feed):
+    """Deduplicate and triage financial news without creating a trading signal."""
+    if not isinstance(feed,dict) or not {"articles","holdings","as_of_hour","max_age_hours","source_threshold"} <= feed.keys():
+        raise ValueError("feed contract is incomplete")
+    seen={}; conflicts=[]; events=[]; duplicates=0
+    for article in feed["articles"]:
+        if not isinstance(article,dict) or not {"id","hash","entity_id","headline","published_hour","source_reliability","materiality_score","source_id"} <= article.keys():
+            raise ValueError("article contract is incomplete")
+        h=article["hash"]
+        if h in seen:
+            prior=seen[h]
+            if (prior["entity_id"]!=article["entity_id"] or prior["materiality_score"]!=article["materiality_score"]
+                    or prior["headline"]!=article["headline"]):
+                conflicts.append(article["id"])
+            duplicates += 1; continue
+        seen[h]=article
+        age=feed["as_of_hour"]-article["published_hour"]
+        state="review" if (age > feed["max_age_hours"] or article["source_reliability"] < feed["source_threshold"]
+                          or article["entity_id"] not in feed["holdings"]) else "candidate"
+        events.append({"id":article["id"],"entity_id":article["entity_id"],"state":state,
+                       "age_hours":age,"materiality_score":article["materiality_score"],
+                       "source_id":article["source_id"],"not_a_signal":True})
+    events.sort(key=lambda x:x["id"])
+    review=[x["id"] for x in events if x["state"]=="review"]
+    candidate=[x["id"] for x in events if x["state"]=="candidate"]
+    return {"events":events,"duplicates":duplicates,"review_ids":review,"candidate_ids":candidate,
+            "source_conflicts":sorted(conflicts),
+            "triage_summary":{"candidate":len(candidate),"review":len(review),"conflicts":len(set(conflicts))}}

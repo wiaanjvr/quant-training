@@ -1,5 +1,12 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+series = np.array([1., 2., 3., 4., 5.])
+parameter = 0
+
+def calculate(lag):
+    if lag < 1: raise ValueError
+    return [[series[i-lag]] for i in range(lag,len(series))]
+try: result = calculate(parameter)
+except ValueError: result = None
+sensitivity = calculate(2)
+limitation = ''

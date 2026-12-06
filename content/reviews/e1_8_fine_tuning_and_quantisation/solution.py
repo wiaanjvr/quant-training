@@ -1,8 +1,5 @@
-import math
-def review_e1_8(values):
-    if not isinstance(values,(list,tuple)) or not values: raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)): raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean),"reviewed":True}
+def weight_storage(parameters, bits):
+    if not isinstance(parameters,int) or isinstance(parameters,bool) or parameters<=0 or bits not in (4,8,16,32):
+        raise ValueError("positive parameters and 4, 8, 16 or 32 bits required")
+    return {"bytes":parameters*bits//8,"parameters":parameters,"bits":bits,
+            "excludes":"runtime buffers, caches and adapter overhead"}

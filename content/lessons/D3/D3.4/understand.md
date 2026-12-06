@@ -1,74 +1,54 @@
 # Random forests
 
-## Why this topic exists
+## Average different views of an unstable tree
 
-A single decision tree for classifying company quality changes completely when ten companies are removed; Tobias wants a model that does not.
+A single quality-classification tree changes when ten companies are removed. A random forest builds many bootstrap trees, and at each split considers a random subset of features. Their averaged probability can be less variable than one greedy tree:
 
-In Classification, the firm treats **Random forests** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+\hat p(x)=\frac{1}{B}\sum_{b=1}^{B}p_b(x).
+$$
 
-## The central method
+Bootstrap sampling provides different training data and random feature subsets reduce correlation between trees. Both forms of randomness must have a seed for reproducibility. Averaging does not make the trees unbiased or correct: if every tree uses a leaked field, the forest is systematically wrong.
 
-The first working version is deliberately simple. Estimate **Out-of-bag error** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+## Out-of-bag evaluation
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+For a bootstrap sample, about one-third of original rows are omitted on average. Trees that did not train on row $i$ provide its out-of-bag (OOB) prediction:
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+$$
+\operatorname{OOB}_i=\ell\left(y_i,\frac{1}{|\mathcal T_i|}
+\sum_{b\in\mathcal T_i}p_b(x_i)\right),
+$$
 
-## Evaluation and failure modes
+where $\mathcal T_i$ is the set of trees that omitted row $i$. This is an internal check with no extra validation split. In panel data it is insufficient on its own. A tree can omit quarter 2023-Q2 of an issuer but train on its 2023-Q1 and Q4 rows. The company identity is still familiar, and future quarters can appear in another bootstrap role.
 
-The firm checks **Impurity importance and its biases** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Use company-grouped OOB or, more defensibly, a later time holdout. OOB is a useful training diagnostic, not the final answer to a time-dependent claim.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## Average votes and probabilities
 
-## Interpreting the result
+Tree probabilities 0.2, 0.7 and 0.8 average to approximately 0.567. A 0.5 threshold produces class one. A different threshold can be chosen for class cost and alert capacity. The forest class must not be confused with the calibration of the averaged number.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Random forests can output uncalibrated probabilities because the tree votes and leaf estimates are biased by depth, minimum samples and bootstrap. A separate calibration plot or validation mapping is required before the average is described as "chance".
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Feature importance has biases
 
-## Practical checklist
+Mean decrease in impurity sums reductions over every tree. Continuous and high-cardinality features receive many split opportunities and can rank above a genuinely useful low-cardinality field. Permutation importance, computed on held-out or grouped data, measures the loss increase after shuffling a feature. Correlated predictors can still divide the apparent importance.
 
-Before the first submission in this lesson:
+Stability can be assessed by comparing importance ranks across model seeds and time folds. A variable whose rank is top in one fold and twentieth in another should not be presented as a stable investment factor.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+## Why forests improve variance
 
-**Random forests** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+The variance of an average falls when components are independent. For correlated quantities, the reduction is limited. Trees in a random forest may share the same strong field and the same company history, so they are not independent economic evidence. More trees generally reduce Monte Carlo noise, but they do not create a new data-generating regime or remove an outcome leak.
+
+Tune forest depth, minimum leaf size, feature subset and class weighting with nested or inner CV. A large number of trees may be computationally cheap only after the size of the training and prediction service is known.
+
+## A stable but bounded model
+
+The forest can be useful for first-pass classification because its probability is less fragile than a single tree. Research should report OOB as a supplementary result, a later held-out score, calibration, class baseline, and both impurity and permutation evidence.
+
+The ensemble does not reveal a single causal path to company quality. It offers a repeatable model vote across many sample-specific rules. Analysts can use it to prioritise review, while the reasons and thresholds remain subject to data quality, company context and the investment process.
+
+## Do not confuse OOB with a later market
+
+For an Alden 2024-Q2 row, identify which trees omitted that row and which of them trained on Alden in 2024-Q1 or 2024-Q3. Count the latter as a company-familiarity exposure even though the exact row is out of bag. Build a separate final period after the model was fitted to provide the intended chronology test. On that period, compare averaged Brier score, calibration and permutation importance. This gives the forest two different questions: internal bootstrap stability and later-company performance. The office should not merge their answers into one OOB number.
+
+Keep the number of trees large enough that changing the seed does not change the score materially. More trees reduce Monte Carlo variation in this fitted forest but cannot create independent company groups.

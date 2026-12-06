@@ -1,1 +1,1 @@
-# Implement apply_e3_4 here.
+# Implement Embedding models and similarity search: the firm workflow from the task brief.

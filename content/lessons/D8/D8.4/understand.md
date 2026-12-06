@@ -1,74 +1,37 @@
 # Deep Q-networks
 
-## Why this topic exists
+## The decision behind the method
 
-With realistic state, such as drift, volatility, costs and tax lots, the table of values has more cells than there are atoms in the office; a network must stand in for it, and training it is fragile.
+With realistic state, such as drift, volatility, costs and tax lots, the table of values has more cells than there are atoms in the office; a network must stand in for it, and training it is fragile. The firm must establish exactly how the online network supplies current action values, a delayed target supplies continuation and a terminal mask removes bootstrap; that is the test which turns DQN targets and replay into a reproducible calculation. A missing or misscaled quantity in DQN targets and replay can invalidate TD-error tails, rising maximum Q, replay age and unequal batch columns, changing the sign, boundary or usable meaning of the result.
 
-In Reinforcement Learning, the firm treats **Function approximation with deep Q-networks** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+A deep Q-network approximates the action-value table with a neural network. Experience replay breaks nearby correlations by sampling stored transitions, and a target network freezes the bootstrap target for a period. Both help, but nonlinear approximation, bootstrapping and off-policy control are the deadly triad and can still diverge.
 
-The first working version is deliberately simple. Estimate **Experience replay and target networks** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+y=r+\gamma(1-d)\max_{a^\prime}Q_{target}(s^\prime,a^\prime),\qquad L=(Q_\theta(s,a)-y)^2
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, the online network supplies current action values, a delayed target supplies continuation and a terminal mask removes bootstrap. The first checks therefore target TD-error tails, rising maximum Q, replay age and unequal batch columns; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **The deadly triad: why deep reinforcement learning diverges** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+If the online and target networks use the same maximised noisy estimate, an overestimated action feeds itself. A delayed target is not a free lunch, but it separates the moving estimate from the label used for that update. A hand check gives a precise invariant: reward 0.1, next maximum 2.0 and discount 0.99 give target 2.08. The expected intermediate comes from the invariant “reward 0.1, next maximum 2.0 and discount 0.99 give target 2.08”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the DQN targets and replay mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for DQN targets and replay: the online network supplies current action values, a delayed target supplies continuation and a terminal mask removes bootstrap. Apply changes the concrete values for DQN targets and replay; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering DQN targets and replay and withholds a second ordinary case plus a failure such as TD-error tails, rising maximum Q, replay age and unequal batch columns.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: reward 0.1, next maximum 2.0 and discount 0.99 give target 2.08. A reviewer can reconstruct the DQN targets and replay intermediate from the case where reward 0.1, next maximum 2.0 and discount 0.99 give target 2.08, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because TD-error tails, rising maximum Q, replay age and unequal batch columns must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Track TD error, maximum Q, gradient norms, replay age and performance on held-out simulated regimes. Update target weights on a logged schedule and include a tabular or simple policy baseline. The decisive diagnostic is TD-error tails, rising maximum Q, replay age and unequal batch columns. For DQN targets and replay, place TD-error tails, rising maximum Q, replay age and unequal batch columns beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Replay stores observations from one simulator distribution. It improves sample reuse, not realism.
 
-**Deep Q-networks** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For DQN targets and replay, the main honest limit is this: replay reuses observations from one simulator distribution and cannot repair a missing-friction model. For DQN targets and replay, a correct value cannot resolve the substantive limit that replay reuses observations from one simulator distribution and cannot repair a missing-friction model; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of TD-error tails, rising maximum Q, replay age and unequal batch columns, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which DQN targets and replay values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing DQN targets and replay mechanism; it is not a substitute for production or economic validation. Before accepting DQN targets and replay, trace a normal case, the boundary implied by TD-error tails, rising maximum Q, replay age and unequal batch columns, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

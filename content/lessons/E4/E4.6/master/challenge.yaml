@@ -1,9 +1,8 @@
 id: E4.6.master
-title: "Failure handling: the evidence card"
+title: 'Failure handling: the evidence card'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: mira
-independent: true
 concepts:
 - agent.failure_taxonomy
 - agent.retries_timeouts
@@ -14,43 +13,60 @@ revisits:
 - se.rate_limiting
 - se.logging
 - llm.validation_retry
-brief: |
-  Implement `model_card_e4_6`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: 'The price service failed and the old agent retried 300 times. Implement
+
+  `analyze_e4_6_master(operations)` for a list of operation records. Each has `id`, `outcome` (`success`,
+  `timeout`,
+
+  `invalid`, `denied`, `not_found`), `idempotent`, `attempts_used`, `max_attempts` and optional `result`.
+  Classify
+
+  `timeout` as `retry` only if idempotent and attempts remain; otherwise `escalate`. `invalid`, `denied`
+  and missing
+
+  ids never retry. `success` returns its result. Return `accepted`, `retry_ids`, `escalated_ids`, `omitted_ids`
+  and
+
+  `incomplete_report`, where `incomplete_report` lists tool ids not accepted or retried. Also return `attempts_added`
+
+  for safe retries. A partial report must say what was omitted rather than silently fill it.'
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- The typed inputs and lesson-specific failure states are validated
+- The returned fields are derived from the actual agent mechanism, not aggregate scores
+- The decisive boundary case fails safely and remains visible
+- The supplied input is not mutated
+- The result remains research support with a named human decision where required
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e4_6`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- Name the state transitions and the exact result shape before writing the main loop.
+- Apply the hard boundary or verification rule before deriving a successful result.
+- Return the evidence needed to replay the decision, and keep consequential authority outside the function.
+debrief: The failure-aware agent control deliverable now exposes evidence, failure state and the decision
+  boundary rather than hiding them in model confidence.
+xp: 60
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: agent.failure_taxonomy
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: In the Master assessment, a write call times out and has no idempotency key. What is the main
+    interpretation question?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - 'Does the mechanism make the case explicit and apply this result: Escalate or reconcile instead of
+    replaying?'
+  - Did the model write the longest possible paragraph?
+  - Can the team ignore source and permission checks after a pass?
+  - Can the result be converted into a client promise?
+  answer: 0
+  explain: 'The assessment tests the agent failure handling boundary. Its required result is explicit:
+    Escalate or reconcile instead of replaying.'
+- id: u2
   type: mcq
-  concept: agent.graceful_degradation
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: agent.retries_timeouts
+  prompt: After the agent failure handling checks pass, what is still true?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
+  - The output becomes autonomous investment authority.
+  - The evidence is bounded to this implementation and a named person owns consequential use.
+  - No monitoring or incident route is needed.
+  - Future returns are now verified.
   answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  explain: Operational checks support a review decision. They do not transfer investment, suitability
+    or execution authority.

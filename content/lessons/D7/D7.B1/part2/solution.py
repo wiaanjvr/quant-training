@@ -1,20 +1,7 @@
-import math
-
-
-def d7_b1_part2(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def volatility_sequence_windows(values, window, horizon=1):
+    """Integrated boss assessment: Implementation."""
+    n=len(values)
+    if window<1 or horizon<1 or n < window+horizon: raise ValueError("window and horizon must leave complete samples")
+    x=[]; y=[]
+    for i in range(window,n-horizon+1): x.append([float(v) for v in values[i-window:i]]); y.append(float(values[i+horizon-1]))
+    return {"features":x,"targets":y,"rows":len(x),"last_target_index":n-1,"chronological":True}

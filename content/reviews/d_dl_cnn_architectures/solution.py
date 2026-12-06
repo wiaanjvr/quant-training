@@ -1,12 +1,5 @@
-import math
-
-
-def review_dl_cnn_architectures(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_convolution(values, kernel):
+    """Concept recall: dl.cnn_architectures."""
+    if not values or not kernel or len(kernel)>len(values): raise ValueError("valid convolution inputs are required")
+    out=[sum(float(a)*float(b) for a,b in zip(values[i:i+len(kernel)],kernel)) for i in range(len(values)-len(kernel)+1)]
+    return {"output":out,"length":len(out),"shared_parameters":len(kernel)}

@@ -1,74 +1,61 @@
 # Exponential smoothing
 
-## Why this topic exists
+## The forecast question
 
-Dev must forecast monthly client cash withdrawals so that enough is kept liquid; they rise every December and April, and he needs a range rather than a single figure.
+Smoothing states are updated one observation at a time. That makes the method understandable and responsive, but initial levels, damping, seasonal period and interval calibration are model choices. Select them by the horizon the firm uses rather than by in-sample fit alone.
 
-In Time-Series Machine Learning, the firm treats **Simple, Holt and Holt-Winters smoothing** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Dev forecasts monthly withdrawal cash, not a generic smooth line. The level, trend and seasonal component must express a cash amount at the meeting date.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **Prediction intervals** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Exponential smoothing writes a forecast as a recursively weighted average. Simple smoothing estimates level, Holt adds trend, and Holt-Winters adds a multiplicative or additive seasonal state. A single parameter controls how quickly an observation changes the state.
+
+Simple smoothing uses $$\ell_t=\alpha y_t+(1-\alpha)\ell_{t-1},\qquad \hat y_{t+h|t}=\ell_t.$$ Holt adds $b_t=\beta(\ell_t-\ell_{t-1})+(1-\beta)b_{t-1}$ and forecast $\ell_t+hb_t$. A Holt-Winters seasonal term repeats over the known period.
+
+A December forecast made in September can use the level and seasonal state through September. It must not use the eventual December client instruction to update the December seasonal factor.
+
+## Private-wealth example
+
+Dev's monthly withdrawal forecast must cover December and April seasonality and support a conservative liquidity decision. The point forecast is less useful than the upper interval at the cash-need horizon, but both remain conditional on client behaviour.
+
+If the smoothed level is 10, alpha is 0.5 and the latest withdrawal is 14, the new level is 12. With a trend state of 1, Holt's next forecast is 13; a seasonal state is added for known calendar effects.
+
+## Diagnostics
+
+Use rolling-origin error, compare with naive and seasonal-naive baselines, and inspect residual seasonality. Prediction intervals widen over the horizon and use residual scale or a simulation that retains the state uncertainty; a narrow band is not evidence of accuracy.
+
+Compare simple, Holt and Holt-Winters states on rolling origins. A lower in-sample MAE is not enough if the interval underestimates December, which is the horizon controlling the liquidity buffer.
+
+## Python workflow
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+level, observed, alpha = 10., 14., .5
+level = alpha * observed + (1-alpha) * level
+next_forecast = level
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The recurrence is in cash units. Multiplying later by 100 or confusing probability and amount will change the buffer interpretation even when the smoothing arithmetic is correct.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Initialisation, damped trends and a level shift can dominate a short sample. High alpha chases noise. An interval formed only from the fitted period ignores parameter and model uncertainty.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A high alpha reacts to one capital call as if it were the new level. A long trend can then carry that event beyond the month when the client need has already passed.
 
-## Interpreting the result
+## Baseline and interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The same-month-last-year withdrawal captures regular December seasonality. Retain it if its capacity error or interval performance is better than a sophisticated smooth without a business mechanism.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Smoothing is responsive rather than causal. It cannot anticipate a new client mandate or an exceptional capital call that has never entered the history. The liquidity buffer should remain policy-driven.
 
-## Practical checklist
+The forecast interval is an estimate from past residuals. A policy buffer must still allow for unscheduled client events that the smoothing history does not contain.
 
-Before the first submission in this lesson:
+## Delivery checklist
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Record alpha, trend damping, seasonal period, state initialisation, horizon and residual interval. Calculate the largest underforecast and keep the resulting liquidity action explicit.
 
-**Exponential smoothing** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A worked withdrawal path updates one month at a time from 10 to 14 and shows the three-month forecast from that final state. The December cash buffer uses the interval upper value, while the point forecast remains a state update. This separation prevents the smoother from hiding the action's risk tolerance.
+
+If one exceptional withdrawal changes the optimal alpha from 0.2 to 0.8, the smoother is describing influence rather than a stable client process. Show that row's residual and keep the buffer policy independent of the chosen alpha.
+
+The cash forecast package should retain level, trend, seasonal factor and interval half-width at the last observed month. Dev can reconcile each state and decide what operational liquidity buffer was used. A worked December line should also show the unseasonalised and seasonal-naive amounts, so the smoothing gain is traceable to a named state rather than to a hidden scaling convention. The state units are monthly cash withdrawals, with horizon attached.

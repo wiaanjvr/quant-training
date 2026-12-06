@@ -1,18 +1,7 @@
-import math
-
-
-def analyze_stock_classification(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def panel_rank_split(dates, actual, minimum_train_dates=2):
+    """Panel rank split with explicit validation."""
+    if not dates or len(dates)!=len(actual): raise ValueError("dates and actual must be non-empty and equal")
+    order=sorted(set(dates)); cut=max(1,min(int(minimum_train_dates),len(order)-1))
+    train_dates=set(order[:cut]); train=[float(v) for d,v in zip(dates,actual) if d in train_dates]; test=[float(v) for d,v in zip(dates,actual) if d not in train_dates]
+    if not test: raise ValueError("test period is empty")
+    return {"train_dates":order[:cut],"test_dates":order[cut:],"train_rows":len(train),"test_rows":len(test),"train_mean":sum(train)/len(train),"leakage":any(d in train_dates for d in order[cut:])}

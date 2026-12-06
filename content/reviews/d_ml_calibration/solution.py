@@ -1,12 +1,5 @@
-import math
-
-
-def review_ml_calibration(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_calibration(predicted_rate, observed_rate):
+    """Recall Probability calibration with a direct private-wealth example."""
+    p=float(predicted_rate); o=float(observed_rate)
+    if not 0<=p<=1 or not 0<=o<=1: raise ValueError("rates")
+    return p-o

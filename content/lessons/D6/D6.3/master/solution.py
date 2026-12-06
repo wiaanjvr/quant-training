@@ -1,26 +1,9 @@
-import math
+import numpy as np
 
-
-def model_card_voting_classifiers_and_model_combinations(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def audit_combination(predictions, actual, baseline, costs):
+ p=np.asarray(predictions,float); y=np.asarray(actual,float); b=np.asarray(baseline,float)
+ if p.ndim!=2 or y.shape!=p.shape[1:] or b.shape!=y.shape or not np.isfinite(p).all() or not np.isfinite(y).all() or not np.isfinite(b).all() or costs<0: raise ValueError("invalid forecasts")
+ combined=p.mean(axis=0); model=float(np.mean((combined-y)**2)); base=float(np.mean((b-y)**2)); single=float(min(np.mean((row-y)**2) for row in p))
+ return {"combined":combined.tolist(),"ensemble_loss":model,"best_single_loss":single,"baseline_loss":base,
+ "decision":"use_combination" if model+costs<min(base,single) else "retain_single",
+ "limitations":"Error cancellation depends on held-out diversity; a correlated committee can add only cost."}

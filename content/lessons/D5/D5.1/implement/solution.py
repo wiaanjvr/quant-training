@@ -1,18 +1,16 @@
-import math
+import numpy as np
 
-
-def analyze_time_series_decomposition_and_stationarity(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def decompose_series(values, period):
+    y = np.asarray(values, dtype=float)
+    if y.ndim != 1 or len(y) < 2 * period or not np.isfinite(y).all():
+        raise ValueError("need a finite one-dimensional series and at least two seasons")
+    if not isinstance(period, int) or period < 2:
+        raise ValueError("period must be an integer of at least two")
+    trend = np.convolve(y, np.ones(period) / period, mode="same")
+    detrended = y - trend
+    seasonal = np.array([np.mean(detrended[i::period]) for i in range(period)])
+    seasonal -= seasonal.mean()
+    fitted = np.resize(seasonal, len(y))
+    residual = y - trend - fitted
+    return {"trend": trend.tolist(), "seasonal": fitted.tolist(),
+            "residual": residual.tolist()}

@@ -1,12 +1,4 @@
-import math
-
-
-def review_ml_alert_triage(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_zscore_triage(scores, threshold, capacity):
+    """Concept recall: ml.alert_triage."""
+    if not scores or capacity<1: raise ValueError("triage inputs are invalid")
+    kept=sorted([float(s) for s in scores if s>=threshold],reverse=True)[:capacity]; return {"alerts":kept,"count":len(kept),"suppressed":len(scores)-len(kept)}

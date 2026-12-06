@@ -1,1 +1,1 @@
-# Implement analyze_convolutional_neural_networks here.
+# Implement Convolutional neural networks: calculation from the task brief.

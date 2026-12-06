@@ -1,1 +1,1 @@
-# Implement d2_b1_part1 here.
+# Implement The dividend-cut early warning: Point-in-time design row from the task brief.

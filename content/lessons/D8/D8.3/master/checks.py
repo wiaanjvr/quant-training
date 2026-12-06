@@ -1,30 +1,38 @@
 from qcheck import check, expect
 
+@check("The interface returns the required target evidence", concept='rl.td_learning')
+def result_shape(s):
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    for key in ('target', 'td_error', 'updated', 'bootstrap'): expect.true(key in got, f"Missing required result {key}")
 
-@check("The model card contains the required evidence", concept="rl.td_learning")
-def card_shape(s):
-    got = s.call("model_card_q_learning", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("The central td_error calculation is correct for case 1", category="numerical", concept='rl.td_learning')
+def numerical_case_1(s):
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    expect.close(got['td_error'], 0.54, tol=1e-8, what='td_error')
 
+@check("The central updated calculation is correct for case 2", category="numerical", concept='rl.td_learning')
+def numerical_case_2(s):
+    got=s.call('q_update', 2, -1, [], 0.5, 0.9, True)
+    expect.close(got['updated'], 0.5, tol=1e-8, what='updated')
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="rl.td_learning")
-def tie(s):
-    got = s.call("model_card_q_learning", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The diagnostic reports bootstrap consistently", category="quality", concept='rl.td_learning')
+def diagnostic_consistency(s):
+    got=s.call('q_update', 1, 0.4, [0.8, 1.2], 0.2, 0.95)
+    expect.close(got['bootstrap'], 1.14, tol=1e-8, what='bootstrap')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.td_learning')
+def documented(s):
+    expect.true(s.has_docstring('q_update'), "The public calculation needs a concise docstring.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="rl.td_learning")
-def invalid(s):
-    fn = s.fn("model_card_q_learning")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.td_learning')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('q_update'), *(1, 0, [], 0.2))
 
+@check("Hidden check", hidden=True, category="numerical", concept='rl.td_learning', feedback="Re-evaluate the central mechanism on an independent boundary-scale case; validate units and dimensions before returning it.")
+def hidden_alternate(s):
+    got=s.call('q_update', 0.5, -0.1, [0.3, 0.8], 0.4, 0.9)
+    expect.close(got['target'], 0.6200000000000001, tol=1e-8, what='target')
 
-@check("Hidden check", hidden=True, category="correctness", concept="rl.td_learning",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_q_learning", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="edge", concept='rl.td_learning', feedback="Reject incompatible dimensions, impossible parameters or unusable observations rather than allowing a downstream calculation to hide the fault.")
+def hidden_invalid(s):
+    expect.raises(ValueError, s.fn('q_update'), *(1, 0, [1], 0))

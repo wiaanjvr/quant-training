@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement PyTorch: diagnostic from the task brief.

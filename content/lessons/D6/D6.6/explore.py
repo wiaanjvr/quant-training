@@ -1,5 +1,11 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+losses=np.array([[0.2,0.4],[0.1,0.3]])
+costs=np.array([2.,1.])
+parameter=0.25
+def calculate(penalty):
+ if penalty<0: raise ValueError
+ return float((losses.mean(axis=0)+penalty*costs).argmin())
+result=calculate(parameter)
+sensitivity=calculate(0.)
+limitation=''

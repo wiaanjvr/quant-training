@@ -1,3 +1,1 @@
-def assess_e5_4(scenario):
-    # Specify the ready, blocked and sign-off states.
-    raise NotImplementedError
+# Implement Master: Evaluation in production from the task brief.

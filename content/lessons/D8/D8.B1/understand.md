@@ -1,74 +1,42 @@
 # The rebalancing agent on trial
 
-## Why this topic exists
+## The integrated decision
 
-Train a rebalancing agent on simulated regimes, test it against the firm's threshold rule on data it has never seen, and defend to Eleanor and Ingrid a recommendation on whether it belongs anywhere near client money or stays a research tool.
+Mira’s rebalancing agent is judged through an environment transition, a policy-value comparison and a deployment decision. Treating those as one backtest would hide the source of any gain. A transition that ignores cost can make a reward look attractive, a million simulator steps can exaggerate effective evidence, and a correctly discounted score can still fail outside the generator that produced it. The boss assessment therefore forces each result to preserve the assumptions consumed by the next part.
 
-In Reinforcement Learning, the firm treats **The rebalancing agent on trial** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Part 1 implements the portfolio transition. Current weights $w_t$ drift with asset returns $r_t$, an action $a_t$ proposes new long-only weights and turnover determines the implementation friction. A useful one-period relation is
 
-## The central method
+$$
+w_t^+=\frac{w_t\odot(1+r_t)}{\mathbf 1^T[w_t\odot(1+r_t)]},\qquad
+R_t=a_t^T r_t-2c\,\operatorname{turnover}_t,
+$$
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+where the factor of two records the firm’s chosen round-trip-cost convention. The function returns the post-return drift, trade vector, one-way turnover, cost and discounted reward. It rejects an action that does not sum to one or a path with mismatched assets. A reward with this explicit accounting can be criticised; a hidden “gross return minus something” cannot.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+## A state-action sequence with constraints
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The state must contain everything needed to determine the distribution of the next reward. At minimum that includes the current allocation, available market and regime variables, and any cost or constraint input. Holdings omitted from the state can make two apparently identical observations require different decisions. Tomorrow’s returns and future regime labels are not permissible state variables.
 
-## Evaluation and failure modes
+The action must remain executable throughout an episode. A portfolio that borrows at random, turns an equity ceiling into a suggestion, or ignores a client tax lot has solved a different problem. Terminal transitions receive no invented continuation. The same terminal convention must appear in tabular Bellman updates, Q-learning, DQN targets and the actor-critic assessment or one algorithm will be compared on a different horizon.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Part 2 discounts aligned agent and threshold-policy rewards with the same $\gamma$. If $R_{0:T}^a$ and $R_{0:T}^b$ are the two paths, compare
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+$$G^a=\sum_{t=0}^{T-1}\gamma^tR_t^a,\qquad G^b=\sum_{t=0}^{T-1}\gamma^tR_t^b.$$
 
-## Interpreting the result
+The path difference is not enough. It is paired with `effective_blocks`, the number of held-out regime blocks supporting the calculation, and the share of blocks where the agent wins. Millions of transitions can estimate a simulator quantity precisely while the firm still has only a handful of economic regimes.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+## Why blocks and baselines matter
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Replay, target networks and policy-gradient baselines change learning stability, not the substance of market evidence. A delayed Q target may reduce noisy bootstrapping. A critic may lower actor variance. Neither can test a policy on a new market structure that the simulator never generated. The threshold rule is therefore an implementation baseline as well as a modelling one: it is simple, transparent and has an explicit rebalance cost. If the agent does not beat it in held-out blocked regimes, additional parameter count has no earned operational role.
 
-## Practical checklist
+The final decision consumes the agent return, baseline return, block success share, cost and uncertainty. Controlled shadow deployment requires a net and uncertainty-adjusted advantage plus the stated block support. Otherwise the result is retained as research-only simulation. This threshold should be read as a committee control, not as a claim that one proportion proves a universal policy.
 
-Before the first submission in this lesson:
+## Diagnostics and simulation limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+At the transition level, inspect weights before and after drift, one-way turnover, infeasible-action rejection and terminal reward. At the learning level, inspect TD error, maximum Q, replay age, advantage mean and critic loss. At the policy level, report seed variability, policy concentration, entropy or clipping signals, and performance by regime block. A stable training curve with a broken reward is still a broken policy.
 
-**The rebalancing agent on trial** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+The simulation-to-reality gap is the central failure mode. A generator with realistic volatility but no transaction impact, taxes, stale prices or liquidity stress rewards tactics the live client portfolio cannot perform. More simulated episodes reduce Monte Carlo noise around that generator; they do not add independent market histories. The agent may exploit a missing state, a friendly terminal, or reward scaling that rewards turnover. Those defects should invalidate the result rather than be explained after a profitable chart.
+
+## Committee conclusion
+
+A research-only recommendation is a successful outcome when the evidence does not clear the gates. It preserves the threshold policy and specifies what must change in data, environment or performance before a later review. Shadow deployment remains observation, not execution authority. Vale & Harrow must monitor actions, costs, constraints and live outcomes with the portfolio manager accountable. No historical or simulated return guarantees a future client outcome, and no volume of replay converts a misspecified MDP into an investment promise.

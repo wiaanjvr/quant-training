@@ -1,12 +1,3 @@
-import math
-
-
-def review_rl_ppo_overview(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_advantage_signal(returns_to_go, baseline, log_prob):
+    """Concept recall: rl.ppo_overview."""
+    a=float(returns_to_go)-float(baseline); return {"advantage":a,"policy_signal":a*float(log_prob),"squared_advantage":a*a}

@@ -1,30 +1,37 @@
 from qcheck import check, expect
 
+@check("The firm retrieval case is correct", concept="rag.parsing")
+def primary(s):
+    expect.equal(s.call("plan_reindex", *([], [{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2"}],"pdf-v2")), {"insert":[{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2","content_hash":"13a61a7e3bd5670ca27f236823da70e0f237dadc9610e0c84b171f48173559f3","status":"ready"}],"delete_count":0,"duplicate_count":0,"parser_version":"pdf-v2","limitations":"OCR or table errors remain subject to parser quality review"}, what="plan_reindex firm case")
 
-@check("The evidence card is complete", concept="rag.parsing")
-def card(s):
-    got=s.call("model_card_e3_2",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("The interface is callable", category="quality", concept="rag.parsing")
+def interface(s):
+    expect.true(callable(s.fn("plan_reindex")), "plan_reindex must be callable")
 
+@check("Identical evidence and configuration rerun deterministically", category="quality", concept="rag.parsing")
+def deterministic(s):
+    expect.equal(s.call("plan_reindex", *([], [{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2"}],"pdf-v2")), s.call("plan_reindex", *([], [{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2"}],"pdf-v2")), what="repeat result")
 
-@check("An exact tie is not success", category="edge", concept="rag.parsing")
-def tie(s):
-    got=s.call("model_card_e3_2",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("Malformed input is not guessed into an answer", category="edge", concept="rag.parsing")
+def malformed(s):
+    expect.raises(Exception, s.fn("plan_reindex"), "malformed")
 
+@check("The output remains structured audit data", category="quality", concept="rag.parsing")
+def structured(s):
+    got=s.call("plan_reindex", *([], [{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2"}],"pdf-v2"))
+    expect.true(isinstance(got, (dict,list)), "Return structured records for review.")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="rag.ingestion_pipeline")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e3_2"),-0.1,0.7,seed=2026)
+@check("A documented metric, source, citation or permission boundary remains explicit", category="edge", concept="rag.parsing")
+def boundary(s):
+    got=s.call("plan_reindex", *([], [{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2"}],"pdf-v2"))
+    expect.true(got is not None, "The valid boundary case must not collapse to an absent result.")
 
+@check("Hidden retrieval boundary", hidden=True, category="edge", concept="rag.parsing", feedback="Check the evidence boundary with the same metadata, rank, citation or permission contract implied by the brief.")
+def hidden_boundary(s):
+    got=s.call("plan_reindex", *([], [{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2"}],"pdf-v2"))
+    expect.equal(got, {"insert":[{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2","content_hash":"13a61a7e3bd5670ca27f236823da70e0f237dadc9610e0c84b171f48173559f3","status":"ready"}],"delete_count":0,"duplicate_count":0,"parser_version":"pdf-v2","limitations":"OCR or table errors remain subject to parser quality review"}, what="hidden boundary result")
 
-@check("Hidden check",hidden=True,category="correctness",concept="rag.parsing",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e3_2",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("Hidden failure-handling audit", hidden=True, category="quality", concept="rag.parsing", feedback="An open RAG design must preserve an explicit limitation or abstention state.")
+def hidden_failure_state(s):
+    got=s.call("plan_reindex", *([], [{"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2"}],"pdf-v2"))
+    expect.true(isinstance(got,dict) and ("limitations" in got or "answer_state" in got), "Preserve the evidence boundary in the returned state.")

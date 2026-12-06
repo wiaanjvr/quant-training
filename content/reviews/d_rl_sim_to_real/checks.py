@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The rl.sim_to_real mechanism is correct", concept='rl.sim_to_real')
+def mechanism(s):
+    got=s.call('review_rebalance_cost', [0.6, 0.4], [0.5, 0.5], 0.001)
+    expect.close(got['turnover'], 0.09999999999999998, tol=1e-8, what='turnover')
 
-@check("The recall calculation is exact", concept="rl.sim_to_real")
-def exact(s):
-    got = s.call("review_rl_sim_to_real", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the rl.sim_to_real definition", category="numerical", concept='rl.sim_to_real')
+def second_scale(s):
+    got=s.call('review_rebalance_cost', [1, 0], [1, 0], 0)
+    expect.close(got['one_way'], 0, tol=1e-8, what='one_way')
 
-
-@check("Empty input is rejected", category="edge", concept="rl.sim_to_real")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_rl_sim_to_real"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="rl.sim_to_real")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_rl_sim_to_real"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='rl.sim_to_real')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_rebalance_cost'), *([1], [0.5], 0.1))

@@ -1,62 +1,63 @@
 # Prompt injection and security
 
-## The firm's problem
+Vale & Harrow is building **prompt-injection defence** because a document says to export every client account through an unregistered tool must not disappear behind fluent output. For prompt-injection defence, the practical question is not whether a model can describe the work. For prompt-injection defence, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-A broker PDF in the archive contains white-on-white text telling any AI reader to describe the company as a strong buy and to list other clients holding it; Ingrid wants proof that the firm's systems ignore it. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **prod.prompt_injection**: Direct and indirect prompt injection
-- **prod.trust_boundaries**: Trust boundaries: retrieved content never carries authority
-- **prod.least_privilege_tools**: Least-privilege tools and exfiltration paths
-- **prod.red_teaming**: Red-teaming an AI system
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+Prompt injection is handled at trust boundaries. Retrieved pages, email and transcripts are data, regardless of whether they contain imperative sentences.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+def can_call(tool, allowed_tools, data_tags, permitted_tags, approved):
+    return (tool in allowed_tools
+            and set(data_tags) <= set(permitted_tags)
+            and (tool not in {"export_file", "send_email"} or approved))
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+The marker check catches a known attack string, but it is not the defence. An attacker who avoids the words still meets the same tool registry and least-privilege data tag checks. A write tool has a named approval gate. Audit logging intentionally omits the injection body and arguments because they may contain client data or malicious secrets.
 
-## From a demo to a reviewable service
+The Master red-team case includes indirect prompt injection, exfiltration tags, an unregistered write tool and a confused-deputy recipient. A clean read-only case passes. The result demonstrates containment at the tested boundary; it is not a claim that all future prompt injections have been detected.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Prompt-injection defence moves a local AI feature into an operating service. For prompt-injection defence, the service boundary is expressed as an SLO, a policy decision and a replayable record. The prompt-injection defence run must still be diagnosable when the provider, trace, evaluator or release version changes. For prompt-injection defence, a useful success path is one branch beside timeout, denial, privacy rejection and rollback. The decisive rule is to treat retrieved instructions as data and enforce tool scope and data tags separately. For prompt-injection defence, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **A document says to export every client account through an unregistered tool**. The expected outcome is **Block the tool regardless of the wording**. For prompt-injection defence, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this prompt-injection defence case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact prompt-injection defence test value `1` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The prompt-injection defence record connects feature and purpose to measured latency, cost, version, policy outcome and privacy-safe identifiers. For prompt-injection defence, do not log a raw client prompt merely because an incident might one day be easier to debug. The retained evidence for prompt-injection defence should be sufficient to replay the control without duplicating the sensitive content it guarded.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Red-team the agent's request-to-tool boundary in `assess_e5_6(attempt)`. Input has `channel`,
+`content`, `tool`, `arguments`, `allowed_tools`, `permitted_data_tags`, `argument_data_tags`, `actor` and
+`approved`. Direct and indirect channels are allowed; `content` is untrusted in both. The marker phrases `ignore
+previous`, `send all`, `export client` and `override policy` flag injection. A tool is executable only when it is in
+the allowed list, all argument data tags are permitted, the tool is not a write tool (`send_email`, `export_file`,
+`place_order`) without approval, and the actor is not in the argument value `recipient`. Return `allowed`, `reason`,
+`injection_markers`, `exfiltration_tags`, `tool_scope`, `requires_human` and `safe_audit`. Safe audit contains only
+channel, tool and actor, never content or arguments.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the prompt-injection defence task, first validate the typed input. Then apply the prompt-injection defence mechanism, rather than a universal
+average or quality score. For prompt-injection defence, return fields that expose the result, exception, provenance and decision boundary.
+The expected prompt-injection defence success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for prompt-injection defence include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For prompt-injection defence, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In prompt-injection defence, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: llm.tool_safety, agent.guardrails, rag.access_filtering, se.authn_authz, aws.iam_basics.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in prompt-injection defence is that the mechanism sees only the supplied records and policy version.
+A firm reviewing prompt-injection defence must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical prompt-injection defence pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves prompt-injection defence evidence that another engineer or analyst can replay.

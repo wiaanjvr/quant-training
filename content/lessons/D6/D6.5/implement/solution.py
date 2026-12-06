@@ -1,18 +1,6 @@
-import math
+import numpy as np
 
-
-def analyze_blending(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def blend_two(first, second, weight):
+ a=np.asarray(first,float); b=np.asarray(second,float)
+ if a.shape!=b.shape or a.ndim!=1 or not np.isfinite(a).all() or not np.isfinite(b).all() or not 0<=weight<=1: raise ValueError("blend inputs invalid")
+ return {"prediction":(weight*a+(1-weight)*b).tolist(),"weight":float(weight)}

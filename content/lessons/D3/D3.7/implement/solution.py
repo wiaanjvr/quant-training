@@ -1,18 +1,10 @@
-import math
-
-
-def analyze_support_vector_machines(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def rbf_similarity(left, right, gamma, w_norm):
+    """Calculate an RBF kernel and a hard margin."""
+    import math
+    left = [float(value) for value in left]
+    right = [float(value) for value in right]
+    gamma = float(gamma)
+    norm = float(w_norm)
+    if not left or len(left) != len(right) or gamma <= 0 or norm <= 0 or not all(math.isfinite(value) for value in left + right + [gamma, norm]):
+        raise ValueError("vectors, gamma and normal-vector norm must be valid")
+    return {"rbf_similarity": math.exp(-gamma * sum((first - second) ** 2 for first, second in zip(left, right))), "margin": 2.0 / norm}

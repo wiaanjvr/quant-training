@@ -1,22 +1,13 @@
-import math
+import numpy as np
 
-
-def evaluate_autocorrelation(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def acf_diagnostics(values, max_lag):
+    y = np.asarray(values, dtype=float)
+    if y.ndim != 1 or len(y) < 5 or not np.isfinite(y).all():
+        raise ValueError("series must be finite")
+    if not isinstance(max_lag, int) or not 1 <= max_lag < len(y) - 1:
+        raise ValueError("max_lag is invalid")
+    c = y - y.mean(); denom = float(c @ c)
+    if denom == 0: raise ValueError("constant series")
+    acf = [float(c[k:] @ c[:-k] / denom) for k in range(1, max_lag + 1)]
+    q = len(y) * (len(y) + 2) * sum(a*a / (len(y)-k) for k, a in enumerate(acf, 1))
+    return {"acf": acf, "ljung_box": float(q), "lag_limit": max_lag}

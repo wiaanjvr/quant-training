@@ -1,12 +1,7 @@
-import math
-
-
-def review_ts_exponential_smoothing(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ts_exponential_smoothing(values, alpha):
+ y=np.asarray(values,float)
+ if y.ndim!=1 or not len(y) or not np.isfinite(y).all() or not 0<=alpha<=1: raise ValueError("invalid smoothing")
+ level=float(y[0])
+ for value in y[1:]: level=alpha*value+(1-alpha)*level
+ return {"level":level,"forecast":level}

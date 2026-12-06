@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Reinforcement learning for portfolio allocation: diagnostic from the task brief.

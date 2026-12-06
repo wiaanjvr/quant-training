@@ -1,7 +1,7 @@
 id: D5.8.apply
 title: 'Regime and change-point detection: the baseline comparison'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: tobias
 concepts:
 - ts.hidden_markov
@@ -13,33 +13,28 @@ revisits:
 - prob.bayes
 - la.matrix_multiplication
 - ml.temporal_leakage
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `evaluate_regime_and_change_point_detection` for `Regime and change-point detection`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
+brief: A regime model is causal in time only if its probabilities and alerts are filtered with information available
+  at each date. Smoothing hindsight across the whole sample creates a clean crisis chart but cannot reproduce
+  the meeting-time question of when the firm would actually have known.\n\nApply the mechanism to a realistic
+  held-out comparison. Choose the internal state representation, preserve the time order and compare a named baseline.\n\nImplement
+  `hmm_filter(likelihoods, initial, transition)`. For HMM predicted state $\tilde\alpha_t=P_t^\top\alpha_{t-1}$,
+  filtering is $$\alpha_t(j)\propto p(y_t\mid s_t=j)\tilde\alpha_t(j).$$ One-sided CUSUM is $C_t=\max(0,C_{t-1}+y_t-\mu-k)$
+  and an alert occurs after $C_t>h$. The reference mean and thresholds are fitted before the online run. Inputs
+  are one-dimensional finite series unless the signature names matrices. Reject invalid shape, empty history,
+  non-finite values and invalid temporal parameters with `ValueError`. Do not mutate inputs. Use stable origin
+  order and return the public fields exercised by the checks.
 acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
+- '`hmm_filter` performs the named Regime and change-point detection mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_regime_and_change_point_detection`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_regime_and_change_point_detection(...):\n\
-  \    # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for regime and change-point detection now separates a score from evidence
-  of improvement.
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Regime and change-point detection formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
+debrief: The baseline comparison for regime and change-point detection now separates a score from evidence of
+  improvement.

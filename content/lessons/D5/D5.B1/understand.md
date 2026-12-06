@@ -1,74 +1,79 @@
 # The forecast audit
 
-## Why this topic exists
+## Briefing
 
-Before the annual allocation meeting Eleanor asks for forecasts of inflation, rates and equity volatility with intervals; for each, show whether your best model beats the naive forecast out of sample, and where it does not, say so.
+Eleanor asks for inflation, rate and equity-volatility forecasts with intervals. For each series the audit must show an honest rolling baseline comparison, an interval, and when the more complex model does not earn a place.
 
-In Time-Series Machine Learning, the firm treats **The forecast audit** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+The work is an integration assessment. Each part must feed the next without copying an earlier
+answer. Inputs remain point in time, all forecasts are indexed by their origin and horizon, and every
+result is compared on the same observations with a baseline. The deliverable ends in one of deploy,
+monitor or retain-simple, not a decorative model score.
 
-## The central method
+## Information boundary
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Lock the last available observation for every origin. Publication dates, restatement timestamps and
+label horizons are part of the evidence. Fitting the future's mean, variance or regime on today's
+forecast is a leak. Where a target overlaps a test boundary, purge the overlapping training row and
+keep an embargo around the cut. A held-out period is not a buffer for model selection: all choices,
+thresholds and diagnostics must be fixed before its score is read.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+## Mechanisms
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Part 1 builds train and test origins without future data. Part 2 compares forecast loss and interval coverage with a seasonal-naive or level baseline. Part 3 combines the folds and makes one retained-model decision per series, with insufficient-evidence and no-improvement cases retained explicitly.
 
-## Evaluation and failure modes
+These mechanisms are complementary, not substitutes. Diagnostics tell you whether the assumed state
+has a stable structure; validation tells you whether that structure generalises; the operational
+decision tells you whether the improvement is material. An in-sample likelihood, a beautiful regime
+chart or one high-scoring fold cannot substitute for the complete chain.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+## Forecast and risk metrics
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Use an error or probability score in the series' native unit. Compare model and seasonal-naive loss on
+the same targets. For a volatility task, use realised variance and QLIKE rather than only return error.
+For a regime task, measure alert delay and false-alarm pressure at a declared threshold. For interval
+work, calculate empirical coverage and width by horizon; a 95% label is a design target, not guaranteed
+coverage.
 
-## Interpreting the result
+The sample average should not hide individual origins. Store each fold with training end, test start,
+model loss, baseline loss and the number of observations. Report the worst recent fold and any
+structural-break period. Selection uncertainty is narrower than economic uncertainty and neither
+implies a future investment return.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+## Robustness
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Repeat the workflow with a neighbouring train window, a second parameter set and the baseline. A
+forecast that improves only under one accidental alignment is not an operational model. Check that a
+small input perturbation moves the numerical result smoothly unless the method has a known discontinuity.
+A changed observation must not alter predictions issued earlier than it.
 
-## Practical checklist
+Use finite vector checks, explicit horizon checks and stable ordering. Do not impute future releases.
+If there are too few origins for the selected horizon, stop and report insufficient evidence. A complete
+calculation on an invalid population is still a bad audit.
 
-Before the first submission in this lesson:
+## Decision
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Retain the candidate when locked model loss is below baseline, interval coverage is defensible and the finding holds across origins. Monitor a small or unstable gain. Retain the baseline when the candidate is worse, too sparse or cannot improve the interval.
 
-**The forecast audit** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+The recommendation is conditional on publication timing, sampling window and regime. A model can be
+statistically useful and still fail the firm's operational hurdle. Conversely, no material improvement
+is a valid result: retain the baseline, record the tested alternatives and define the data or regime
+evidence that would justify another review.
+
+## Submission chain
+
+Part 1 prepares evidence and baseline diagnostics. Part 2 fits and validates the temporal mechanism
+without reading the final locked rows. Part 3 recomputes the locked metrics and makes the decision.
+Return plain Python values, leave caller evidence unchanged and include a limitations string that
+states what the time-series output cannot prove. A reviewer should be able to reproduce one fold from
+its origin and compare it with the baseline by hand.
+
+Forecasts support research and risk processes. They are not autonomous advice or execution authority.
+Client-facing use must retain the interval or uncertainty, data-release caveat and materiality rule.
+
+## Handover evidence
+
+For every result, retain the code version, feature release table and exact target dates. The handover
+must let another analyst reconstruct one origin without using the final database state. Keep failed
+parameter settings as part of the audit because they reveal whether the model was selected from a
+stable region. A narrow winner surrounded by invalid or sharply worse neighbours is not an easy
+replacement for the baseline, even when its locked score passes.

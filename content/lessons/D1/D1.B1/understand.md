@@ -1,74 +1,31 @@
 # The leaking model
 
-## Why this topic exists
+## The vendor claim
 
-A vendor demonstrates a model that predicts earnings surprises with 94 per cent accuracy and offers Eleanor the code; find every way it is fooling itself, rebuild the evaluation honestly and report the accuracy that remains.
+A contractor has shown Eleanor an earnings-surprise classifier with 94% accuracy and offered the source code. The performance is impressive because several parts of the data pipeline answer the question before the model sees it. One feature is filled after the earnings announcement, another is a restated historic filing, and the scaler and feature selector were fitted on every company-quarter. The code is now a forensic question rather than a purchase decision.
 
-In ML Fundamentals, the firm treats **The leaking model** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Recreate the claimed information boundary. List each feature with its original publication timestamp, source system and target relationship. A field received after the decision date is not rescued by the fact that it can be stored in a historic table today. A post-event corporate-action code and a "status" field derived from the announcement are target leakage even if neither is named earnings surprise. The audit in part 1 must return the unusable names and the usable point-in-time remainder.
 
-## The central method
+## Rebuild the evaluation
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Split the panel by forecast dates before fitting any preprocessing. An earnings announcement model should train on earlier publication dates and score a later block. Companies should be grouped where the research claim is transfer to an unseen issuer. The scaler, imputer, selector and tuned model belong inside a pipeline fitted only on each training side. A final test remains unavailable until the complete honest procedure has been fixed.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+Part 2 compares candidate and analyst-baseline scores on paired folds. Preserve the fold score, not a single average. Suppose leaked folds are 0.94, 0.91 and 0.93 and repaired folds are 0.74, 0.72 and 0.75. The 20-point decline is itself the key result. A 0.73 current-rule baseline leaves a small and uncertain candidate gap. The average must be shown with its standard error and the number of economically distinct periods.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Find every selection leak
 
-## Evaluation and failure modes
+The vendor selected twenty of 400 fields using all historic labels, then trained a classifier and opened "holdout" rows. Selection is part of fitting. Repeat it inside each training side, and expose the selected names. A feature that appears in one fold and a score that changes when the fold is removed should not become a stable investment story.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+The same reasoning applies to hyperparameters. If the contractor tried 500 settings, the best reported validation score is selected noise until an outer fold evaluates the whole selection process. Record seeds, trial count and early stopping. This boss is not complete because the clean score has been calculated once; it is complete when the score's procedure can be replayed.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## Interpret the repaired score
 
-## Interpreting the result
+Permutation importance can challenge which usable fields the rebuilt model relied on. A large dependence on market capitalisation or filing delay can explain much of the score without supporting an earnings-surprise mechanism. PDP and importance plots remain descriptions of the rebuilt model. They do not turn a forecast relation into a causal account of the company.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The deployment rule in part 3 rejects the vendor if any temporal, target or preprocessing leak remains. It also refuses a clean result when a mean gap is too small relative to uncertainty or calibration is poor. A "research only" result is appropriate only after leakage has been removed and the residual candidate case remains credible.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## The investment committee decision
 
-## Practical checklist
+Prepare four sentences for Eleanor. First, state what the vendor score used that was unavailable at decision time. Second, state the repaired candidate and baseline on identical folds. Third, state the uncertainty and the number of folds or companies behind the comparison. Fourth, state whether any client or investment action is allowed.
 
-Before the first submission in this lesson:
-
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
-
-**The leaking model** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+The permitted conclusion is narrow: this historic, point-in-time procedure produced the reported evidence. It does not prove future earnings-surprise accuracy, net return, or that an alert should trigger a trade. A rejected vendor model is a successful forensic outcome. The firm's objective is to avoid paying for confident contamination and to retain a reproducible process for the next claim.

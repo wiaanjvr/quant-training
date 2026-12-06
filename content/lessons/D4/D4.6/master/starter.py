@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Anomaly detection: the model card from the task brief.

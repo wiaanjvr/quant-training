@@ -1,20 +1,5 @@
-import math
-
-
-def d9_b1_part2(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def drift_and_cost_report(reference_psi, live_psi, gross_spread, turnover, transaction_cost):
+    """Integrated boss assessment: Implementation."""
+    if min(reference_psi,live_psi,gross_spread,transaction_cost,turnover)<0: raise ValueError("all report inputs must be non-negative")
+    net=float(gross_spread)-2*float(turnover)*float(transaction_cost)
+    return {"psi_change":float(live_psi)-float(reference_psi),"net_spread":net,"turnover":float(turnover),"action":"retire" if net<=0 else ("investigate" if live_psi>reference_psi+0.1 else "continue-monitoring")}

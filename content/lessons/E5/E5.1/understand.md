@@ -1,61 +1,66 @@
 # AI system architecture
 
-## The firm's problem
+Vale & Harrow is building **AI system routing** because an interactive query would finish only after its user deadline must not disappear behind fluent output. For AI system routing, the practical question is not whether a model can describe the work. For AI system routing, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-The research assistant runs from a notebook on Mira's workstation and forty people now depend on it; Eleanor asks what it would take to run it as a service the firm can stand behind. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **prod.ai_reference_architecture**: A reference architecture for an AI service
-- **prod.sync_async_workloads**: Interactive versus batch AI workloads
-- **prod.slo**: Service-level objectives for AI systems
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+Production architecture begins by routing a workload, because an interactive deadline and an overnight report are different operating products.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+def route(deadline_ms, estimate_ms, interactive):
+    policy_ms = 250
+    if interactive and estimate_ms + policy_ms <= deadline_ms:
+        return "sync"
+    if not interactive and estimate_ms <= 3_600_000:
+        return "async"
+    return "blocked"
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+The synchronous route reserves the policy, verification and delivery overhead inside the user deadline. The asynchronous route needs a durable id, queue age and checkpoint. A blocked interactive request does not fall through to an unchecked long-running model call; it exposes a research-only notice.
 
-## From a demo to a reviewable service
+The Master task assigns ownership to either the request handler or batch worker. It tests the exact deadline boundary, a short-lived queue and an excessive batch. The result is architecture evidence about a tested workload. It does not imply that either route has authority to send a client message or execute a transaction.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Ai system routing moves a local AI feature into an operating service. For AI system routing, the service boundary is expressed as an SLO, a policy decision and a replayable record. The AI system routing run must still be diagnosable when the provider, trace, evaluator or release version changes. For AI system routing, a useful success path is one branch beside timeout, denial, privacy rejection and rollback. The decisive rule is to route synchronous and asynchronous work inside distinct SLO and durability envelopes. For AI system routing, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **An interactive query would finish only after its user deadline**. The expected outcome is **Show the degraded research notice**. For AI system routing, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this AI system routing case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact AI system routing test value `2000` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The AI system routing record connects feature and purpose to measured latency, cost, version, policy outcome and privacy-safe identifiers. For AI system routing, do not log a raw client prompt merely because an incident might one day be easier to debug. The retained evidence for AI system routing should be sufficient to replay the control without duplicating the sensitive content it guarded.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Build the workload router for Vale & Harrow's AI service. Implement `assess_e5_1(request)`.
+The request has `request_id`, `interactive`, `estimated_ms`, `deadline_ms`, `requires_revision` and
+`max_queue_age_s`. Interactive work uses `sync` when estimated time plus 250 ms policy overhead fits the deadline;
+otherwise it is `blocked` with a useful refusal. A non-interactive job uses `async` only when `max_queue_age_s` is at
+least 30 and estimated work is no longer than 3,600,000 ms. Async jobs return a durable `job_id` equal to
+`job:` plus the request id. Return `path`, `job_id`, `timeout_ms`, `estimated_slo_met`, `degraded_mode` and
+`owner`. A blocked interactive request degrades to `research_only_notice`; an async job is owned by `batch_worker`.
+Do not infer an execution or advice authority from the route.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the AI system routing task, first validate the typed input. Then apply the AI system routing mechanism, rather than a universal
+average or quality score. For AI system routing, return fields that expose the result, exception, provenance and decision boundary.
+The expected AI system routing success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for AI system routing include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For AI system routing, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In AI system routing, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: se.layered_architecture, se.adr, agent.workflow_vs_agent, rag.architecture, aws.shared_responsibility.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in AI system routing is that the mechanism sees only the supplied records and policy version.
+A firm reviewing AI system routing must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical AI system routing pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves AI system routing evidence that another engineer or analyst can replay.

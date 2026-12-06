@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Volatility forecasting and regime detection: independent assessment from the task brief.

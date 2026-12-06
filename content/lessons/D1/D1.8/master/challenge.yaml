@@ -1,69 +1,57 @@
 id: D1.8.master
-title: 'Hyperparameter optimisation: the model card'
+title: 'D1.8: Judge a tuning procedure by outer evidence'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.grid_random_search
 - ml.nested_cv
 - ml.bayesian_tuning
+brief: Implement `hyperparameter_governance(outer_folds, trial_budget, trials_run, seed, minimum_improvement)`.
+  For each outer fold receive named `params`, inner CV trials, outer candidate score and baseline. Also receive
+  the recorded `trial_budget`, actual search `trials_run`, `seed` and a `minimum_improvement`. Return the selected
+  parameter per fold, mean outer improvement, maximum selected-count concentration, budget_ok, reproducible
+  and decision. Mark `research_candidate` only when every fold selects a parameter from its own inner trials,
+  the outer improvement meets the threshold, the run does not exceed the common budget, and the seed is a positive
+  integer.
+acceptance:
+- Inner settings are selected separately in each outer fold
+- Actual trial count, positive seed and common budget are governed
+- A large gain cannot bypass an unfair or unreproducible search
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.bayesian_tuning
+  prompt: A 25-trial run exceeds the recorded 10-trial common budget but scores well. Why refuse it?
+  answer: 0
+  explain: The search procedure has changed. Fair comparison requires the same budget and evidence accounting.
+  options:
+  - It had more opportunities to select noisy validation gains than the declared comparison procedure
+  - Bayesian search never uses scores
+  - The outer result is automatically invalid syntax
+  - The seed must be a string
+- id: u2
+  type: mcq
+  concept: ml.nested_cv
+  prompt: Why retain the parameter selected in each outer fold separately?
+  answer: 0
+  explain: The distribution of choices reveals stability and keeps selection evidence distinct from each untouched
+    outer estimate.
+  options:
+  - It shows how stable the search is across independent outer training periods
+  - It turns the outer score into an inner score
+  - It removes the baseline
+  - It guarantees the same optimum
 revisits:
 - ml.kfold
 - ml.cv_uncertainty
 - ml.overfitting
 - stat.multiple_testing
 - se.reproducibility
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_hyperparameter_optimisation` for `Hyperparameter optimisation`. It receives
-  candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`,
-  `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in
-  `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical score is
-  not proof of future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_hyperparameter_optimisation`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_hyperparameter_optimisation(...):\n\
-  \    # validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.grid_random_search
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.nested_cv
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for hyperparameter optimisation now makes the evidence and the limits part of
-  the same deliverable.

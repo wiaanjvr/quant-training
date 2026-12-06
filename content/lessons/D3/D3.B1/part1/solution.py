@@ -1,20 +1,5 @@
-import math
-
-
-def d3_b1_part1(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def watchlist_f2(tp, fp, fn, beta=2.0):
+    """Rare-event metric for the the classifier bake-off project."""
+    if min(tp,fp,fn)<0 or beta<=0: raise ValueError("confusion")
+    b2=float(beta)**2; d=(1+b2)*tp+b2*fn+fp
+    return (1+b2)*tp/d if d else 0.

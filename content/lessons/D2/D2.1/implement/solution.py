@@ -1,18 +1,12 @@
-import math
-
-
-def analyze_linear_regression_from_scratch(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def fit_line_normal_equations(x, y):
+    """Fit an OLS line with intercept."""
+    import numpy as np
+    features = np.asarray(x, dtype=float)
+    targets = np.asarray(y, dtype=float)
+    if features.ndim != 1 or targets.ndim != 1 or len(features) != len(targets) or len(features) < 2 or np.ptp(features) == 0:
+        raise ValueError("x and y must be aligned vectors and x must vary")
+    if not np.isfinite(features).all() or not np.isfinite(targets).all():
+        raise ValueError("x and y must be finite")
+    matrix = np.column_stack([np.ones(len(features)), features])
+    coefficients = np.linalg.lstsq(matrix, targets, rcond=None)[0]
+    return {"intercept": round(float(coefficients[0]), 12), "slope": round(float(coefficients[1]), 12)}

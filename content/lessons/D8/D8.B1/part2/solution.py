@@ -1,20 +1,6 @@
-import math
-
-
-def d8_b1_part2(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def rebalancing_policy_value(baseline_rewards, agent_rewards, block_count, discount=0.99):
+    """Integrated boss assessment: Implementation."""
+    if not baseline_rewards or len(baseline_rewards)!=len(agent_rewards) or block_count<1: raise ValueError("reward paths and block count are invalid")
+    def ret(xs): return sum((discount**i)*x for i,x in enumerate(xs))
+    a=ret(agent_rewards); b=ret(baseline_rewards); raw=[x-y for x,y in zip(agent_rewards,baseline_rewards)]
+    return {"agent_return":a,"baseline_return":b,"difference":a-b,"effective_blocks":min(block_count,len(raw)),"agent_wins":sum(v>0 for v in raw)}

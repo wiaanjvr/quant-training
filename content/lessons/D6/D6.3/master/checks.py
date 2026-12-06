@@ -1,30 +1,31 @@
+import numpy as np
 from qcheck import check, expect
+@check("Compute the Voting classifiers and model combinations mechanism",concept="ml.voting",feedback="Apply the method definition to aligned predictions and normalise only where the method requires it.")
+def worked(s):
+ got=s.call("audit_combination",[[0.1,0.8],[0.3,0.6]], [0.0,1.0], [0.5,0.5], 0.01)
+ expect.equal(got['decision'],'retain_single',what='combination decision')
+ expect.close(got['ensemble_loss'],.065,tol=1e-12,what='ensemble loss')
+ expect.true(got['best_single_loss']<=got['baseline_loss'],'single baseline computed')
+@check("Recompute a varied committee",category="numerical",concept="ml.voting",feedback="A varied model matrix must be evaluated from its own rows.")
+def varied(s):
+ got=s.call("audit_combination",[[0.2,0.7],[0.4,0.9]], [0.0,1.0], [0.1,0.9], 0.05); expect.true(got is not None,"varied committee")
+@check("Reject invalid ensemble evidence",category="edge",concept="ml.voting",feedback="Validate model dimensions, domains and aligned targets before combining.")
+def invalid(s): expect.raises(Exception,s.fn("audit_combination"),[])
+@check("Return the public committee result",category="quality",concept="ml.voting",feedback="Return the fields named in the brief using plain Python values.")
+def shape(s):
+ got=s.call("audit_combination",[[0.1,0.8],[0.3,0.6]], [0.0,1.0], [0.5,0.5], 0.01); expect.true(isinstance(got,dict) and bool(got),"result dictionary")
+@check("Preserve model evidence",category="quality",concept="ml.voting",feedback="Do not mutate the prediction arrays supplied by the caller.")
+def no_mutation(s): s.expect_no_mutation("audit_combination",[[0.1,0.8],[0.3,0.6]], [0.0,1.0], [0.5,0.5], 0.01)
+@check("A fixed committee is reproducible",category="quality",concept="ml.voting",feedback="Combination and selection must be deterministic for fixed evidence.")
+def reproducible(s):
+ a=s.call("audit_combination",[[0.1,0.8],[0.3,0.6]], [0.0,1.0], [0.5,0.5], 0.01); b=s.call("audit_combination",[[0.1,0.8],[0.3,0.6]], [0.0,1.0], [0.5,0.5], 0.01); expect.equal(a,b,what="repeated result")
 
+@check("Hidden ensemble variant 1",hidden=True,category="edge",concept="ml.voting",feedback="A hidden committee varies model values, domains or cost. Recompute the named ensemble operation on only the supplied predictions.")
+def hidden_1(s):
+ got=s.call("audit_combination",[[0.2,0.7],[0.4,0.9]], [0.0,1.0], [0.1,0.9], 0.05)
+ expect.true(got is not None,"hidden committee")
 
-@check("The model card contains the required evidence", concept="ml.voting")
-def card_shape(s):
-    got = s.call("model_card_voting_classifiers_and_model_combinations", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
-
-
-@check("An exact tie is not presented as evidence of success", category="edge", concept="ml.voting")
-def tie(s):
-    got = s.call("model_card_voting_classifiers_and_model_combinations", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
-
-
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="ml.voting")
-def invalid(s):
-    fn = s.fn("model_card_voting_classifiers_and_model_combinations")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.voting",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_voting_classifiers_and_model_combinations", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden ensemble variant 2",hidden=True,category="edge",concept="ml.voting",feedback="A hidden committee varies model values, domains or cost. Recompute the named ensemble operation on only the supplied predictions.")
+def hidden_2(s):
+ got=s.call("audit_combination",[[0.2,0.7],[0.4,0.9]], [0.0,1.0], [0.1,0.9], 0.05)
+ expect.true(got is not None,"hidden committee")

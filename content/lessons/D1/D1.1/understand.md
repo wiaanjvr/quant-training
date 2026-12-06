@@ -1,74 +1,42 @@
 # The learning problem
 
-## Why this topic exists
+## Begin with the firm's decision, not the algorithm
 
-Eleanor has read that competitors 'use machine learning' and asks what, concretely, it could do for a fundamental firm; four requests from four departments need sorting into problems a model can and cannot address.
+Eleanor has four apparently unrelated requests. Risk wants companies most likely to breach a covenant, Research wants groups of businesses with similar economics, Dev wants a system to spot an unusual settlement message, and Operations wants to choose an action when each response changes later queues. The phrase "use machine learning" does not choose a method for any of them. The first task is to state the decision, the observation time and the evidence that will exist when that decision must be made.
 
-In ML Fundamentals, the firm treats **Supervised, unsupervised, semi-supervised and reinforcement learning** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+A useful framing document contains five fields: population, unit of observation, target or reward, decision date and permitted action. For the covenant request, the unit can be one company-quarter and the target is whether a defined covenant measure will fall below its threshold during the next two quarters. For the settlement request, the row can be a message and the target is a reviewed urgent-or-routine label. Those are testable outcomes. "Find a better company" is not a target.
 
-## The central method
+## Four learning contracts
 
-The first working version is deliberately simple. Estimate **Framing a business question as a learning problem** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+**Supervised learning** has labels supplied for examples. It learns $f(x)\mapsto y$, where $x$ is available at the prediction time and $y$ is observed later. The example is a labelled history of dividend cuts. **Unsupervised learning** has no target: it estimates structure such as clusters or distances in $x$. It can group companies by balance-sheet shape, but a cluster is not by itself a risk rating. **Semi-supervised learning** uses both labelled and unlabelled observations, which is appropriate only when many observations share a defensible population and the extra unlabelled structure helps rather than hides label drift.
+
+**Reinforcement learning** has no fixed row-to-label task. An agent chooses actions $a_t$, sees state transitions and receives a reward $r_t$. It is only appropriate for a repeated sequential decision in which the reward and constraints can be specified. A classifier that flags a failed trade is not reinforcement learning merely because a person responds to the flag.
+
+## Construct a target and a baseline
+
+The target definition must be observable after the decision and reproducible from data. It needs a horizon, exact event rule and treatment of missing outcomes. A dividend "concern" is ambiguous; "ordinary cash dividend per share reduced by more than 25% within 365 days" is auditable. The target must not be reconstructed from fields that were only known after the event.
+
+The baseline is the current decision made simply. For a rare covenant event it may be the analyst rule "interest cover below 2.0 and cash conversion below 0.8". For a continuous margin forecast it may be last year's margin. For classification it may be the training prior. A model's score is meaningful only against the same dates, rows and metric. The naive comparison is not there to be weak. It is there to measure whether extra machinery changes the firm's decision.
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+def choose_paradigm(label_coverage, sequential_actions):
+    if sequential_actions:
+        return "reinforcement"
+    return {
+        "all": "supervised",
+        "some": "semi-supervised",
+        "none": "unsupervised",
+    }[label_coverage]
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Four worked tickets
 
-## Evaluation and failure modes
+The covenant ticket becomes supervised learning only after the exact breach definition and 24-month as-of target are fixed. Client clustering remains unsupervised and should be described as segmentation, not creditworthiness. The urgent-message detector is supervised because reviewed historical labels exist, but its base-rate baseline matters more than raw accuracy. If Operations proposes an action system for queues, reinforcement learning needs a safe simulator, transition model, costed reward and hard limits before any policy is trained.
 
-The firm checks **Naive baselines first** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Common failure modes are an outcome label that has already been revised into the feature row, a target that would not exist at model-run time, a metric that ignores the intended action and an unmeasured population shift. Semi-supervised learning is not a remedy for a wrong target, and more data do not rescue an impossible decision boundary.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## What the firm may conclude
 
-## Interpreting the result
+A framing exercise can rule a request in or out without fitting a single model. If Research cannot define a stable company-quarter outcome, the honest next step is data work, not a model. If a cluster is useful as a way to organise review, that is its use: it does not establish a future return. The notebook should therefore state one intended action, one prohibited action, a baseline, an information cut-off and the principal limitation.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
-
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
-
-## Practical checklist
-
-Before the first submission in this lesson:
-
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
-
-**The learning problem** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+None of these paradigms authorise trades or advice. A prediction or cluster enters Vale & Harrow's research process; analysts remain responsible for the economic interpretation and every client-specific decision. The output of this lesson is a model contract strong enough for a colleague to challenge before data science begins.

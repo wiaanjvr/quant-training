@@ -1,7 +1,7 @@
 id: D4.7.master
 title: 'Autoencoders: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -12,54 +12,65 @@ revisits:
 - ml.overfitting
 - ml.train_test_split
 - la.low_rank
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_autoencoders` for `Autoencoders`. It receives candidate and baseline scores
-  and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
+brief: Using a bottleneck to identify jointly implausible records by reconstruction error.\n\nDesign the complete
+  method and evidence boundary. Choose the internal design, exercise at least two candidate settings and return
+  a concise limitation with the numerical results.\n\nImplement `audit_autoencoder(normal_train, validation, normal_validation,
+  ranks)`. The mean squared reconstruction loss is $$L=\frac{1}{n}\sum_i \lVert x_i-\hat x_i\rVert_2^2.$$ For
+  linear encoder $W$ and decoder $V$, $\hat X=XWV$ is low rank. At the fixed rank, squared reconstruction is minimised
+  by PCA. A separate normal-data threshold maps per-row loss $e_i$ into an alert. Compare reconstruction error
+  with simple robust distances and PCA. Inspect errors by feature and client segment. Choose the alert threshold
+  on normal validation data or by review capacity, then keep one period for evaluation. Training an autoencoder
+  on all records teaches the detector the anomalies it is meant to find. Input arrays are plain nested lists or
+  tuples. Do not mutate them. Reject empty, non-finite, incompatible or out-of-domain inputs with `ValueError`.
+  The output is a dictionary (or list only where the public name explicitly says so) containing the fields exercised
+  by the visible checks. Historical structure is not evidence of future profitability.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_autoencoder` performs the named Autoencoders mechanism rather than a generic score summary'
+- The visible numerical case and an independently varied case are correct
+- Invalid shape, non-finite values and method parameters fail visibly
+- The caller's inputs are not mutated and results use stable Python values
+- Master work states a method-specific limitation; in-sample structure is not investment advice
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_autoencoders`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_autoencoders(...):\n    # validate,\
-  \ calculate, return\n```"
+- What quantity is assigned, averaged, reconstructed or forecast at the method's first step?
+- 'Use the named technique from the lesson: Re-read the definition of An autoencoder maps an input to a lower-dimensional
+  code and reconstructs it.'
+- Apply the formula with aligned arrays, update a copy and only then normalise or select a result.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.autoencoders
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Which period should set an autoencoder anomaly threshold?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Normal, point-in-time training or validation data separate from the final evaluation period.
+  - The entire future evaluation period.
+  - Only the largest reconstruction errors, after observing the labels.
+  answer: 0
+  explain: Normal, point-in-time training or validation data separate from the final evaluation period. High reconstruction
+    error says the row is poorly represented by the normal training manifold. It does not prove the filing is
+    wrong, and a network can learn bias from the reference population. Keep PCA and rule-based baselines when
+    the bottleneck adds no validated value.
+- id: u2
   type: mcq
   concept: ml.linear_autoencoder_pca
-  prompt: Which result requires a baseline comparison?
+  prompt: Why is a linear autoencoder equivalent to PCA at a fixed bottleneck rank?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
+  - The optimal linear squared-error reconstruction spans the highest-variance principal subspace.
+  - A decoder removes all covariance.
+  - Linear networks always overfit more than PCA.
+  answer: 0
+  explain: The optimal linear squared-error reconstruction spans the highest-variance principal subspace. Compare
+    reconstruction error with simple robust distances and PCA. Inspect errors by feature and client segment. Choose
+    the alert threshold on normal validation data or by review capacity, then keep one period for evaluation.
+    Training an autoencoder on all records teaches the detector the anomalies it is meant to find.
+- id: u3
+  type: mcq
+  concept: ml.autoencoders
+  prompt: How should the firm describe a Autoencoders result from a single historical sample?
+  options:
+  - As a conditional diagnostic that needs sensitivity and an information boundary
+  - As proof that a client or asset will behave the same way
+  - As evidence of expected profit without costs
+  answer: 0
+  explain: A single historical geometry is descriptive. Reuse, costs, regime change and human review must be tested
+    separately.
 debrief: The model card for autoencoders now makes the evidence and the limits part of the same deliverable.

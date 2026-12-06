@@ -1,7 +1,7 @@
 id: E3.1.master
-title: "RAG architecture: why retrieve at all: the evidence card"
+title: 'Assessment: RAG architecture: why retrieve at all'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,43 +13,55 @@ revisits:
 - ai.context_window
 - ai.adapt_or_retrieve
 - llm.prompt_structure
-brief: |
-  Implement `model_card_e3_1`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: Tobias supplies queries, archive rows `id/text/year/access`, as-of year, entitlements
+  and `required_queries`. Implement `audit_rag_run(queries, archive, as_of_year, entitlements,
+  required_queries)`. Retrieve and label each query, report missing required questions
+  and mark the trace complete only when every row has IDs or a deliberate abstention.
+  State that retrieved evidence is source-bounded and is not autonomous advice.
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- Trace completeness accepts only retrieved evidence or a deliberate no-evidence state
+- Missing required questions are listed explicitly
+- A stale or denied row cannot become a current source
+- The audit limitation separates grounded research from advice
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e3_1`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- 'Design `audit_rag_run(queries, archive, as_of_year, entitlements, required_queries)`
+  directly from: trace completeness accepts only retrieved evidence or a deliberate
+  no-evidence state.'
+- 'Keep the distinction tested by this question explicit: A highly relevant passage
+  has `access=''client:VH-14''` but the requester only has research. What state should
+  appear?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: What is an honest no-evidence RAG result?'
+debrief: 'RAG architecture: why retrieve at all now has a concrete, replayable master
+  contract: trace completeness accepts only retrieved evidence or a deliberate no-evidence
+  state. The result remains research support, with its mechanism-specific limitation
+  visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rag.architecture
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: A highly relevant passage has `access='client:VH-14'` but the requester
+    only has research. What state should appear?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - It is absent from retrieval; if no permitted evidence exists, the query abstains
+  - It is stripped of access and generated
+  - It ranks lower but remains cited
+  - Similarity grants permission
+  answer: 0
+  explain: 'The correct distinction is: It is absent from retrieval; if no permitted
+    evidence exists, the query abstains This follows from the retrieval, metric, citation,
+    permission or temporal state tested by this interface, not from a source-unaware
+    generation.'
+- id: u2
   type: mcq
-  concept: rag.failure_modes
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: rag.architecture
+  prompt: What is an honest no-evidence RAG result?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
+  - A fluent plausible answer
+  - '`answer_state=''abstain''` with a trace showing no eligible source'
+  - The model's general training facts
+  - A hidden retrieval miss
   answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  explain: 'The correct distinction is: `answer_state=''abstain''` with a trace showing
+    no eligible source This follows from the retrieval, metric, citation, permission
+    or temporal state tested by this interface, not from a source-unaware generation.'

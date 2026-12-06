@@ -1,7 +1,7 @@
 id: E6.5.master
 title: 'Master: Financial news analysis'
 type: production
-brief_mode: specified
+brief_mode: open
 npc: camille
 concepts:
 - ai.news_pipeline
@@ -13,66 +13,59 @@ revisits:
 - llm.routing
 - llm.token_costs
 - rag.bm25
-brief: 'Tobias has asked for an independent assessment of Financial news analysis.
-  Implement `assess_e6_5(scenario)`.
+brief: 'Implement the cautious news pipeline in `assess_e6_5(feed)`. It contains `articles`, `holdings`,
 
+  `as_of_hour`, `max_age_hours` and `source_threshold`. Each article has `id`, `hash`, `entity_id`, `headline`,
 
-  `scenario` is a dictionary with `quality`, `coverage`, `source_verified`, `human_signoff`
-  and `risk`. All fields are required. Quality and coverage are finite numbers from
-  0 to 1. Source and sign-off fields are booleans. Risk is `low`, `medium` or `high`.
+  `published_hour`, `source_reliability`, `materiality_score` and `source_id`. Drop exact duplicate hashes,
+  retaining
 
+  the earliest article id. Mark `review` when age exceeds max age, source reliability misses threshold
+  or entity is not
 
-  Return exactly `status`, `evidence`, `limitations` and `human_signoff_required`.
-  Status is `ready` only when quality and coverage are at least 0.8, source is verified,
-  human sign-off is true and risk is low. Otherwise status is `blocked`. Evidence
-  names which checks passed and failed. Limitations warn against future-performance,
-  suitability or advice claims. Human sign-off is required unless status is ready.'
+  in holdings. Otherwise mark `candidate`. Candidate items must not be called trading signals. Return
+  `events`,
+
+  `duplicates`, `review_ids`, `candidate_ids`, `source_conflicts` and `triage_summary`. Two non-identical
+  ids with the
+
+  same hash and different materiality/entity fields are a source conflict.'
 acceptance:
-- The contract validates all required fields
-- Ready and blocked states follow the complete predicate
-- Hidden cases test missing fields, non-finite values and mixed booleans
-- The result states what it does not establish
+- The typed inputs and lesson-specific failure states are validated
+- The returned fields are derived from the actual agent mechanism, not aggregate scores
+- The decisive boundary case fails safely and remains visible
+- The supplied input is not mutated
+- The result remains research support with a named human decision where required
 hints:
-- Name the five required fields and the exact ready predicate.
-- Validate types and ranges before comparing values.
-- Build evidence and limitations separately, then return the four keys.
+- Name the state transitions and the exact result shape before writing the main loop.
+- Apply the hard boundary or verification rule before deriving a successful result.
+- Return the evidence needed to replay the decision, and keep consequential authority outside the function.
+debrief: The a cautious financial-news pipeline deliverable now exposes evidence, failure state and the
+  decision boundary rather than hiding them in model confidence.
+xp: 60
 understanding:
 - id: u1
   type: mcq
   concept: ai.news_pipeline
-  prompt: A system passes a fixture for Financial news analysis but has not measured
-    the real task. What does that prove?
+  prompt: In the Master assessment, two copies share a hash but report different affected companies. What
+    is the main interpretation question?
   options:
-  - It is ready for all clients
-  - It proves only fixture behaviour, not production generalisation
-  - Its historical result predicts future profit
-  - No named human is accountable
-  answer: 1
-  explain: A fixture proves a small, known behaviour. Production readiness also needs
-    representative evaluation, operating controls and an accountable owner.
+  - 'Does the mechanism make the case explicit and apply this result: Raise a source conflict?'
+  - Did the model write the longest possible paragraph?
+  - Can the team ignore source and permission checks after a pass?
+  - Can the result be converted into a client promise?
+  answer: 0
+  explain: 'The assessment tests the financial news triage boundary. Its required result is explicit:
+    Raise a source conflict.'
 - id: u2
   type: mcq
   concept: ai.event_extraction
-  prompt: Which result should be treated as a successful safety outcome?
+  prompt: After the financial news triage checks pass, what is still true?
   options:
-  - A confident unsupported answer
-  - An abstention that explains missing evidence
-  - A low-quality answer copied from a cache
-  - A result without a source
+  - The output becomes autonomous investment authority.
+  - The evidence is bounded to this implementation and a named person owns consequential use.
+  - No monitoring or incident route is needed.
+  - Future returns are now verified.
   answer: 1
-  explain: Abstention is useful when evidence is missing. It prevents unsupported
-    model text becoming a firm-approved fact.
-- id: u3
-  type: mcq
-  concept: ai.news_caveats
-  prompt: What remains true after an automated check is ready?
-  options:
-  - A named person remains accountable
-  - The model gains authority to execute trades
-  - The result guarantees future performance
-  - Privacy controls are no longer needed
-  answer: 0
-  explain: Automation can prepare or verify work. A named person retains accountability,
-    and privacy and investment boundaries remain in force.
-debrief: The assessment distinguishes a controlled pass from evidence-free confidence.
-xp: 60
+  explain: Operational checks support a review decision. They do not transfer investment, suitability
+    or execution authority.

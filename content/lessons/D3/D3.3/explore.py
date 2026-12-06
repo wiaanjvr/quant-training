@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+parent_gini = None  # Compute combined Gini for three zeroes and two ones.
+weighted_child_gini = None  # Weight each child impurity.
+gain_positive = None  # The split reduces impurity.

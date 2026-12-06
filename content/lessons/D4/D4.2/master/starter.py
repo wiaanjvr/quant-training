@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Hierarchical clustering: the model card from the task brief.

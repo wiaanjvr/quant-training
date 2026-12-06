@@ -1,22 +1,23 @@
 import math
 
-
-def evaluate_activation_and_loss_functions(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def loss_report(actual, predicted, kind="mse", delta=0.1):
+    """Loss report with explicit validation."""
+    if len(actual) != len(predicted) or not actual:
+        raise ValueError("actual and predicted must be non-empty and equal length")
+    if delta <= 0:
+        raise ValueError("delta must be positive")
+    losses = []
+    gradients = []
+    for y, p in zip(actual, predicted):
+        y, p = float(y), float(p)
+        if kind == "mse":
+            r = p-y; losses.append(r*r); gradients.append(2*r)
+        elif kind == "huber":
+            r = p-y; a = abs(r)
+            losses.append(.5*r*r if a <= delta else delta*(a-.5*delta))
+            gradients.append(r if a <= delta else math.copysign(delta,r))
+        elif kind == "quantile":
+            r = y-p; q = .8; losses.append(max(q*r,(q-1)*r)); gradients.append(-q if r >= 0 else 1-q)
+        else: raise ValueError("kind must be mse, huber or quantile")
+    mean = sum(losses)/len(losses); grad = sum(gradients)/len(gradients)
+    return {"mean": mean, "largest": max(losses), "mean_gradient": grad, "kind": kind}

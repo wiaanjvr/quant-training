@@ -1,18 +1,14 @@
-import math
-
-
-def analyze_the_bias_variance_tradeoff(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def diagnose_learning_curve(train_losses, validation_losses):
+    """Diagnose the train and validation curve."""
+    if len(train_losses) != len(validation_losses) or len(train_losses) < 2:
+        raise ValueError("loss vectors must align and contain at least two points")
+    train = [float(value) for value in train_losses]
+    validation = [float(value) for value in validation_losses]
+    if any(value < 0 for value in train + validation):
+        raise ValueError("losses must be non-negative")
+    gap = validation[-1] - train[-1]
+    if train[-1] > 0.15 and abs(gap) < 0.04:
+        return "underfitting"
+    if gap > 0.05 and train[-1] < train[0]:
+        return "overfitting"
+    return "balanced"

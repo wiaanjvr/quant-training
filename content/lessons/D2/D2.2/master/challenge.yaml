@@ -1,13 +1,54 @@
 id: D2.2.master
-title: 'Multiple regression: the model card'
+title: 'D2.2: Test the sector omission on a later quarter'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.design_matrix
 - ml.inference_vs_prediction
 - ml.omitted_variables
+brief: Implement `sector_confounding_evaluation(rows, material_change)`. Rows each have `split`, `debt`, `sector`
+  and `margin`, where split is train or test. Fit debt-only and debt-plus-Utility-indicator models on train
+  and evaluate both on test. Return `crude`, `adjusted` coefficient objects, `test_rmse`, `rmse_improvement`,
+  `support`, and `finding`. `finding` is `composition_confounding` when the debt coefficient changes by at
+  least `material_change` and test RMSE improves, `predictive_only` when the adjusted model only predicts better,
+  and `no_material_change` otherwise.
+acceptance:
+- Both crude and sector-adjusted models are fitted on train and scored on identical test rows
+- The coefficient change is separated from the test RMSE improvement
+- The finding distinguishes confounding evidence from a purely predictive gain
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.omitted_variables
+  prompt: The adjusted debt coefficient falls but its model does not improve later RMSE. What finding is safest?
+  answer: 0
+  explain: Coefficient change is evidence about specification, while prediction and causal identification are
+    separate questions.
+  options:
+  - No automatic causal conclusion; report the changed conditional estimate and lack of validated predictive
+    gain
+  - Debt is certainly harmful
+  - The sector must be removed
+  - Use the crude coefficient as a causal lever
+- id: u2
+  type: mcq
+  concept: ml.design_matrix
+  prompt: The model is missing Utility rows in train. What happens?
+  answer: 0
+  explain: A conditional sector coefficient needs represented training rows in the groups it compares.
+  options:
+  - The sector contrast cannot be fitted from the requested train design and should be rejected
+  - Industrial becomes both classes
+  - Set the interaction to zero automatically
+  - Use the test rows to estimate Utility
 revisits:
 - stat.multicollinearity
 - stat.heteroscedasticity
@@ -15,56 +56,3 @@ revisits:
 - la.matrix_multiplication
 - ml.feature_scaling
 - la.pseudo_inverse
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_multiple_regression` for `Multiple regression`. It receives candidate and
-  baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_multiple_regression`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_multiple_regression(...):\n    # validate,\
-  \ calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.design_matrix
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.inference_vs_prediction
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for multiple regression now makes the evidence and the limits part of the same
-  deliverable.

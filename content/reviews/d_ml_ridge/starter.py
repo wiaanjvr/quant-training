@@ -1,1 +1,1 @@
-# Implement review_ml_ridge here.
+# Implement review_r_d_ml_ridge from the recall brief.

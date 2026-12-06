@@ -1,73 +1,56 @@
 # Vector databases
 
-Vale & Harrow needs this capability because a junior analyst's question about a listed company returned a passage from a confidential note about a client family that owns it; Ingrid shut the pilot down until retrieval respects who is asking.
+## The research-archive problem
 
-## A firm-level problem
+A junior analyst asks about a listed company and receives a confidential client passage. The index contains both content, so retrieval must treat entitlement as a hard constraint rather than hope the generator behaves.
 
-The team cannot treat vector databases as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
+This lesson builds a permissioned vector-store transition, where the model sees only the evidence the retrieval layer is willing to place behind a named source ID. The permissioned vector-store transition starts from vector rows with access and version, entitlements, deleted IDs and active version; after deletion and access define the candidate universe before score-based top-k is selected, the system must still distinguish a supported claim from missing evidence. That separation exposes a deleted confidential vector remaining visible through a stale cache or old index and lets the firm stop at the responsible boundary instead of rewriting the answer prompt blindly.
 
-## Core ideas
+## The mechanism
 
-### Vector stores and metadata filtering
+A vector store holds embeddings plus metadata and supports insert, update, delete and similarity query. Metadata filtering should be applied in a way that prevents inaccessible vectors from being considered. The index lifecycle tracks source version, tombstones old chunks and replays failed ingestion. Soft deletion alone is not enough if a stale object remains queryable.
 
-Vector stores and metadata filtering gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
-
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
-
-This sketch is not a complete implementation of vector stores and metadata filtering, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
-
-### Index updates, deletes and versioning
-
-Index updates, deletes and versioning gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+The mechanism can be inspected with a deterministic miniature. The sandbox exercises the permissioned vector-store transition without a network, so permission canaries, deletion latency and fraction of results on the active version can be inspected independently of a provider's prose.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+records = [
+    {"id": "r1", "text": "public market note", "access": "research"},
+    {"id": "r2", "text": "client family note", "access": "client:VH-14"},
+]
+
+def permitted(items, entitlements):
+    return [item for item in items if item["access"] in entitlements]
+
+print([item["id"] for item in permitted(records, {"research"})])
 ```
 
-This sketch is not a complete implementation of index updates, deletes and versioning, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Run the permissioned vector-store transition and predict the trace before reading the output. The request starts with vector rows with access and version, entitlements, deleted IDs and active version. Follow the exact point where deletion and access define the candidate universe before score-based top-k is selected, then identify the selected IDs, scores, metrics or state that another analyst can use to diagnose the run.
 
-### Access control at retrieval time: client confidentiality
+## Follow the evidence through the pipeline
 
-Access control at retrieval time: client confidentiality gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+For permissioned vector-store transition, the decisive trust transition is the point where deletion and access define the candidate universe before score-based top-k is selected. Preserve the source, version and permission attributes required by the permissioned vector-store transition. A similar-looking record is not eligible for permissioned vector-store transition unless the date, access and task fields survive the operation that produces permission canaries, deletion latency and fraction of results on the active version. Keep those constraints beside the trace for permissioned vector-store transition; a later prompt cannot recreate lost eligibility or source metadata.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+The useful experiment is a confidential high scorer, an empty safe universe and a mixed old/new version result. In particular, verify a deleted confidential vector remaining visible through a stale cache or old index. A releasable permissioned vector-store transition returns the IDs, permission canaries, deletion latency and fraction of results on the active version value or abstention state needed to diagnose a deleted confidential vector remaining visible through a stale cache or old index. Rewording the answer cannot repair the specific permissioned vector-store transition failure shown by a confidential high scorer, an empty safe universe and a mixed old/new version result or a deleted confidential vector remaining visible through a stale cache or old index.
 
-This sketch is not a complete implementation of access control at retrieval time: client confidentiality, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## Diagnose failures by layer
 
-## How the pieces fit
+Use the following separation for investigation:
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+- source failure: required metadata, table structure or content version was not preserved;
+- retrieval failure: an eligible relevant item was absent or a disallowed item entered the candidate universe;
+- ranking or metric failure: the expected order or permission canaries, deletion latency and fraction of results on the active version disagrees with the reviewed labels;
+- use failure: an assembled passage, citation or generated claim is interpreted outside its evidence.
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+These states point to different fixes. Re-indexing is not the answer to an unsupported citation, and stronger wording is not the answer to a deleted confidential vector remaining visible through a stale cache or old index. Build a controlled case around a confidential high scorer, an empty safe universe and a mixed old/new version result for each layer that this lesson can affect.
 
-## Worked example
+## Evaluation, cost and governance
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
+Define deletion and confidentiality canaries before changing vector-store or filter settings. For this lesson, each row should record vector rows with access and version, entitlements, deleted IDs and active version and the expected permission canaries, deletion latency and fraction of results on the active version. Report permission canaries, deletion latency and fraction of results on the active version by the query or slice that exercises a confidential high scorer, an empty safe universe and a mixed old/new version result; a familiar company average can conceal the lesson's actual failure.
 
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
+Track filter evaluation, safe candidate fill and the work of replacing raw, vector and cached copies. Expanding the permissioned vector-store transition may improve coverage while increasing filter evaluation, safe candidate fill and the work of replacing raw, vector and cached copies, so the gain must be shown by the measured outcome. Any cached or indexed permissioned vector-store transition state must preserve the source, version and entitlement assumptions under which permission canaries, deletion latency and fraction of results on the active version was calculated. The cheapest or fastest result is not eligible if a deleted confidential vector remaining visible through a stale cache or old index.
 
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
+## Professional interpretation
 
-## Operational caveats
+A passing result shows that the permissioned vector-store transition met the declared evidence, filter, ranking or citation rules for the sampled corpus and version. a correct similarity index is still unsafe if lifecycle and entitlement controls fail. Even a passing permissioned vector-store transition cannot make an incorrect or superseded source true, nor can its historical permission canaries, deletion latency and fraction of results on the active version guarantee future documents or client outcomes.
 
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+Implement isolates the lesson's core operation. Apply exercises permissioned vector-store transition on a firm archive, while Master defends how permission canaries, deletion latency and fraction of results on the active version and the failure state follow from the supplied evidence. The permissioned vector-store transition remains replayable research support because a correct similarity index is still unsafe if lifecycle and entitlement controls fail; it is not autonomous advice or execution authority. It must never become autonomous advice or execution authority.

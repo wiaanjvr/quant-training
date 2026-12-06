@@ -1,60 +1,42 @@
 # Neural network fundamentals
 
-## Why this topic exists
+## The firm problem
 
-Tobias wants to see how a tiny network turns features into learned representations and improves a loss through gradient updates.
+Tobias wants a way to picture the warning classifier before relying on it. A tiny deterministic network will show what a learned representation is doing without pretending that four lines reproduce a production model.
 
-In the firm, a model result is not a private-bank decision. It is an engineering and research artefact whose assumptions can be checked by another analyst. This lesson starts from that distinction.
+In this lesson, the warning-neuron audit is a research instrument: its purpose is to expose how one weighted input or the bias moves the logit and probability. It can transform feature values, weights and a bias for one company, but a neural score is triage evidence, not proof of a profit warning. That boundary matters when a saturated logit that hides an unstable or unintended activation: the output can look orderly while the underlying claim remains unproven.
 
-## What the mechanism is
+## The mechanism
 
-**Neural network fundamentals** is a set of decisions about representation, transformation, evidence and information boundaries. First name the mechanism and make the input and output explicit. Next compare a candidate with a baseline or existing process. Finally state failure modes that remain even when the calculation is correct.
+A dense neuron forms a weighted sum of inputs, adds a bias and applies a nonlinear activation. Several neurons form a layer; several layers transform raw columns into learned features and finally a score. During training, a loss measures a prediction's error. Backpropagation finds derivatives through the network, and gradient descent changes parameters by a small step opposite the loss gradient.
 
-A firm implementation should have a small, runnable interface rather than a hidden chain of assumptions. It validates usable inputs, computes a deterministic result and returns named fields. Another analyst can test, log and interpret it.
+The miniature should let an analyst trace feature values, weights and a bias for one company through the point where a dot product becomes a stable sigmoid probability and review flag. This is not a claim that a toy reproduces every behaviour of a frontier model. The controlled example isolates this mechanism so the player can separate score, probability and review threshold from any source or policy control outside the toy.
 
 ```python
-def explain_result(observations):
-    if not observations:
-        raise ValueError("At least one observation is required")
-    return {"mean": sum(observations) / len(observations), "count": len(observations)}
+from math import exp
+x = [1.0, -2.0]
+w = [0.7, -0.4]
+z = sum(a * b for a, b in zip(x, w)) + 0.2
+p = 1.0 / (1.0 + exp(-z))
+print(round(z, 2), round(p, 3))
 ```
 
-This example validates its input and names the output. The same pattern applies to the mechanisms in this lesson.
+Run the warning-neuron audit and predict what one controlled change should do. The input is feature values, weights and a bias for one company; the decisive intermediate state is the point where a dot product becomes a stable sigmoid probability and review flag. Change one value, then connect the observed movement to how one weighted input or the bias moves the logit and probability. If warning-neuron audit cannot connect its input change to how one weighted input or the bias moves the logit and probability, it is not transparent enough to reuse.
 
-## How it works in the controlled environment
+## A firm diagnostic rather than a demo
 
-The sandbox runs ordinary Python and controlled library code deterministically. These lessons make no external model call and use no network. That restriction is useful: it forces us to test the structure of an AI system without borrowing certainty from a remote service. Token approximations, softmax calculations, cosine similarity, Pydantic validation, caching arithmetic and routing rules can all be pure functions.
+The firm case should expose a saturated logit that hides an unstable or unintended activation. Keep the raw score, probability and review threshold beside the transformed result so an analyst can see, for example, which input produced the unexpected outcome. For this lesson, the useful baseline is a constant review queue or the existing human triage rule. Compare warning-neuron audit with a constant review queue or the existing human triage rule on identical cases; a nicer display does not matter unless how one weighted input or the bias moves the logit and probability improves.
 
-Keep these questions separate:
+The edge set should include dimension mismatch, non-finite features and a threshold at the decision boundary. These are not decorative error cases. They locate where the warning-neuron audit must reject an input, keep a missing state, or hand the result to a reviewer. Add a test in which the expected record is absent rather than convenient. Add a boundary near dimension mismatch, non-finite features and a threshold at the decision boundary where a silent coercion, rounding rule or default would alter the warning-neuron audit interpretation.
 
-| Question | Meaning in the firm |
-|---|---|
-| What is the input? | Information available at the time the function runs |
-| What transformation occurs? | The representation or calculation turning input into output |
-| What evidence supports it? | A held-out test, baseline, rule check or measured example |
-| What remains uncertain? | Numbers, negation, recency, data drift or sample uncertainty |
-| What authority does it have? | It supports analysis, never advice or execution |
+## Units, evidence and operating cost
 
-## Failure modes
+Label score, probability and review threshold explicitly. This warning-neuron audit is local and has no provider bill, although a future integration may add the cost of processing, storage or review around score, probability and review threshold. Record the configuration and source version beside those quantities. Re-running the same warning-neuron audit should reproduce the deterministic calculation, while any remaining sampling or configuration variation must be reported rather than hidden in an average.
 
-Vocabulary without mechanism is the first failure. Calling an ordinary rules engine AI does not prove that it learned from data. The second is a candidate without a baseline. A score can improve on an unavailable benchmark while losing to a simple house rule. The third is a clean implementation over a contaminated workflow. A held-out result is not held out if preprocessing, feature selection or model choice saw it first. The fourth is over-confidence in a fluent number. A deterministic calculation can be repeated exactly and still answer the wrong question.
+The internal representation used by warning-neuron audit is not, by itself, investment evidence. Use warning-neuron audit to inspect how one weighted input or the bias moves the logit and probability, then separately verify the source field and firm-specific identity, date or permission needed for the task. a neural score is triage evidence, not proof of a profit warning. No score or formatted state from warning-neuron audit can substitute for that verification of score, probability and review threshold.
 
-For language work, tokenisation changes the fragments received by the model. Embeddings preserve some geometric relations but can miss exact numbers, negation and recency. Attention weights describe context use inside a run, but a weight is not an investment conclusion. Sampling can turn a probable continuation into a fluent falsehood. Context windows limit what is visible. A cache can improve cost but can serve stale or sensitive results unless invalidation and scope are explicit.
+## Professional interpretation
 
-## Practical interpretation
+A pass means the declared warning-neuron audit handled the named inputs and failures for the tested population. State a constant review queue or the existing human triage rule, the edge cases and what remained uncertain. When dimension mismatch, non-finite features and a threshold at the decision boundary, warning-neuron audit should reject, review or abstain rather than invent a plausible continuation. The controlled warning-neuron audit history does not establish future profitability, suitability or the authority to act on how one weighted input or the bias moves the logit and probability.
 
-Report both the quantity and the evidence for that quantity. State the unit, validation population, date, baseline and uncertainty. Do not convert a small increase in a test metric into profitability or a client recommendation. Historical performance cannot establish future performance. A system must also respect data permissions, audit trails and human authority.
-
-Useful evidence can still justify a controlled pilot. The decision is whether evidence is sufficient for the specified role, not whether the system is perfect.
-
-## Practical checklist
-
-1. Name the input, output and transformation.
-2. Keep preprocessing, feature selection and model choice inside the evidence boundary.
-3. Compare against a named baseline.
-4. Use fixed seeds or deterministic settings where reruns matter.
-5. Validate structured fields and tool arguments before use.
-6. Record cost, latency and uncertainty when they affect the decision.
-7. State that outputs support research and do not execute or advise autonomously.
-
-**Neural network fundamentals** is complete only when code, evidence and limitation are visible together. Implement builds the core interface, Apply places it in a firm task and Master asks for an independent bounded result.
+Implement isolates the core transformation. Apply carries the warning-neuron audit onto named firm records and tests whether score, probability and review threshold remain traceable at its operating boundary. Master asks you to preserve how one weighted input or the bias moves the logit and probability while handling dimension mismatch, non-finite features and a threshold at the decision boundary and keeping the limitation visible. A reviewer of warning-neuron audit should be able to replay feature values, weights and a bias for one company, inspect the transformation and halt the workflow without reconstructing hidden assumptions.

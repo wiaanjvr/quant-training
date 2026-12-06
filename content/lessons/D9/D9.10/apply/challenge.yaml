@@ -1,8 +1,9 @@
 id: D9.10.apply
-title: 'Model monitoring and drift: the baseline comparison'
+title: 'Model monitoring and drift: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: eleanor
+independent: false
 concepts:
 - ml.data_drift
 - ml.concept_drift
@@ -13,33 +14,31 @@ revisits:
 - ml.cv_uncertainty
 - qr.out_of_sample_discipline
 - se.assertions
+brief: D9.10 is now a research diagnostic. A vendor data shift can trigger PSI with unchanged performance,
+  while an unchanged feature distribution can hide a changed target process. Build `monitoring_plan_score(reference,
+  current, recent_metric, reference_metric, threshold=0.1)` so it accepts a changed batch of the same
+  concrete data structure as `([0.5, 0.5], [0.7, 0.3], 0.7, 0.75, 0.1)`, but do not encode those values.
+  Separate data-signal and performance-signal actions, with enough labels and an owner. The deliverable
+  must remain valid for a second input scale and a failure path.
+acceptance:
+- The D9.10 mechanism is preserved when the concrete input shape changes
+- '`psi, metric_decay, action, requires_labels` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for model monitoring and drift. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `monitoring_plan_score(reference, current, recent_metric, reference_metric, threshold=0.1)`;
+  keep input validation separate from the calculation.
+- Data drift compares incoming feature populations with the development reference; concept drift is a
+  change in the relationship between features and outcome. Population stability tests can be useful without
+  labels, but only observed delayed performance answers whether the model still predicts. A monitoring
+  plan defines owner, cadence, warning and stop thresholds, investigation steps and retirement criteria.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The model monitoring and drift result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_model_monitoring_and_drift` for `Model monitoring and drift`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_model_monitoring_and_drift`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_model_monitoring_and_drift(...):\n \
-  \   # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for model monitoring and drift now separates a score from evidence of
-  improvement.

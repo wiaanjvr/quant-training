@@ -1,1 +1,1 @@
-# Implement apply_e2_5 here.
+# Implement Model evaluation: the firm workflow from the task brief.

@@ -1,74 +1,62 @@
 # ARIMA and SARIMA
 
-## Why this topic exists
+## The forecast question
 
-The economics note for the allocation meeting needs a twelve-month inflation forecast with an honest interval; the smoothing model's errors are still visibly patterned.
+ARIMA combines autoregression, moving-average errors and differencing. A SARIMA model adds seasonal copies of the same operations. The order grid is secondary to residual diagnostics and honest rolling validation; a small model with white residuals can be more useful than a complex candidate.
 
-In Time-Series Machine Learning, the firm treats **ARIMA models** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+The inflation report needs a path, so ARIMA's order and target transformation must be tied to CPI's seasonal and differencing structure. A single fitted residual average is not the deliverable.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **Seasonal ARIMA** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+ARIMA represents differenced values as an autoregressive and moving-average process. AR terms use observed past transformed values; MA terms use past forecast errors. SARIMA repeats AR, I and MA components at a seasonal period.
+
+A non-seasonal ARMA($p,q$) on a differenced series has $$y_t=c+\sum_{i=1}^p\phi_i y_{t-i}+\epsilon_t+\sum_{j=1}^q\theta_j\epsilon_{t-j}.$$ SARIMA adds powers of the seasonal lag operator, for example $(1-B^{12})$ for monthly seasonality after $d=0$ or one regular difference.
+
+An AR(1) one-step forecast at t uses the transformed CPI value released at t. In a recursive 12-month forecast, each later predicted value is explicitly fed only after the prior step.
+
+## Private-wealth example
+
+The allocation meeting needs a twelve-month inflation path and interval. ARIMA residual patterns can distinguish seasonal reporting from persistent shocks, but the economic path remains conditional on the period and on CPI revisions.
+
+A transformed last value of 2 and AR coefficient 0.4 gives a first forecast 0.8. If SARIMA has a seasonal AR term, it adds a separately fitted lag at the twelve-month position rather than using another copy of the latest point.
+
+## Diagnostics
+
+Choose a compact order grid by ACF and PACF, then use information criteria only within training. On rolling origins inspect residual ACF, Ljung-Box, scale and interval coverage. A fitted MA parameter near the invertibility boundary is a warning rather than a free improvement.
+
+Use ACF and PACF to narrow a compact order grid, then compare rolling residual ACF, order stability and forecast interval coverage. AIC inside training does not establish out-of-sample path accuracy.
+
+## Python workflow
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+history = [1., 2.]
+phi = .4
+first = phi * history[-1]
+history.append(first)
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The append creates a recursive second-step input. A direct h=2 forecast would instead fit a model for that horizon and would not append the h=1 output.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Order selection and residual diagnostics** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Applying full-sample differencing shifts the target, and fitting on a level with a unit root creates spurious precision. Orders selected by repeatedly reading the holdout overfit the release cadence. A wide interval may be honest but fail the operational loss.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Fitting the moving-average error sequence with future residuals or redifferencing after reading the holdout breaks the order comparison. Near-unit AR or MA roots also make the interval sensitive to small samples.
 
-## Interpreting the result
+## Baseline and interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Seasonal-naive inflation is the least surprising annual reference. Compare every model path at the same twelve horizons and report whether the complex model improves MAE and interval width together.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+A plausible interval is not a guarantee. Non-Gaussian shocks and parameter uncertainty widen the true forecast distribution, while structural changes can invalidate the order. Keep the smoothing or seasonal-naive baseline in the report.
 
-## Practical checklist
+A white residual sample says the chosen period supports the order. CPI revisions, policy shocks and a changed seasonal basket can invalidate it for the next allocation meeting.
 
-Before the first submission in this lesson:
+## Delivery checklist
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Save p, d, q, seasonal order, transformation, invertibility checks, residual diagnostics, all twelve forecasts and the inverse transform back to CPI level.
 
-**ARIMA and SARIMA** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A worked order comparison selects between AR(1) and AR(2) on training residuals, then writes both twelve-month paths against the seasonal-naive path. The report names the rejected order and the target month where each path diverges. Selection remains visible rather than being replaced by a single final curve.
+
+If two orders have nearly equal training criteria but opposite twelve-month paths, the release-time forecast is not stable. Retain the simpler order or report the range until the locked origins separate them.
+
+The model note should retain the chosen transformed path, rejected order paths and residual test at each month. Eleanor then sees that the final CPI line resulted from an order decision, not an unexplained black box. Inverting that path to CPI level and showing the twelve-month change makes the target unit explicit for every horizon.

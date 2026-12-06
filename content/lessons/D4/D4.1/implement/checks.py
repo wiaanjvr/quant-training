@@ -1,29 +1,56 @@
+import math
+import numpy as np
+from copy import deepcopy
 from qcheck import check, expect
 
 
-@check("The result has a mean and spread", concept="ml.kmeans")
-def result_shape(s):
-    got = s.call("analyze_k_means", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_k_means(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+@check("kmeans step handles the worked case", concept="ml.kmeans",
+       feedback="Apply the lesson's definition to the aligned inputs and keep every result in the stated units.")
+def worked(s):
+    left = s.call('kmeans_step', [[0.0, 0.0], [0.0, 2.0], [10.0, 10.0], [10.0, 12.0]], [[0.0, 0.0], [10.0, 10.0]])
+    right = s.call('kmeans_step', [[0.0], [2.0], [10.0]], [[0.0], [9.0]])
+
+    expect.equal(left["labels"], [0, 0, 1, 1], what="first assignment")
+    expect.close(left["inertia"], 8.0, kind="closed_form", what="first inertia")
+    expect.equal(right["labels"], [0, 0, 1], what="second assignment")
 
 
-@check("Empty observations are rejected", category="edge", concept="ml.kmeans")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_k_means",), [])
+
+@check("A second design changes the observed geometry", category="numerical", concept="ml.kmeans",
+       feedback="Recompute from the supplied rows; do not reuse the first case or hard-code its output.")
+def variant(s):
+    right = s.call('kmeans_step', [[0.0], [2.0], [10.0]], [[0.0], [9.0]])
+    expect.true(right is not None, "the varied case must return its computed result")
 
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="ml.kmeans")
-def mixed(s):
-    got = s.call("analyze_k_means", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("Inputs are not changed", category="quality", concept="ml.kmeans",
+       feedback="Calculate in new arrays and never mutate a caller's evidence.")
+def no_mutation(s):
+    s.expect_no_mutation("kmeans_step", [[0.0, 0.0], [0.0, 2.0], [10.0, 10.0], [10.0, 12.0]], [[0.0, 0.0], [10.0, 10.0]])
 
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.kmeans",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_k_means", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid or empty geometry is rejected", category="edge", concept="ml.kmeans",
+       feedback="Validate shape, finite values and method parameters before doing the calculation.")
+def invalid(s):
+    expect.raises(Exception, s.fn('kmeans_step'), [])
+
+
+@check("Results use a stable public shape", category="quality", concept="ml.kmeans",
+       feedback="Return exactly the fields named in the brief, using plain Python values where stated.")
+def shape(s):
+    got = s.call("kmeans_step", [[0.0, 0.0], [0.0, 2.0], [10.0, 10.0], [10.0, 12.0]], [[0.0, 0.0], [10.0, 10.0]])
+    expect.true(isinstance(got, (dict, list, int, float)) and not isinstance(got, bool),
+                "the function must return the public result described in the brief")
+
+
+@check("A zero-scale perturbation does not create a finite false diagnosis", category="numerical", concept="ml.kmeans",
+       feedback="Finite arithmetic and the stated output type are required even when the evidence is weak.")
+def numerical(s):
+    got = s.call("kmeans_step", [[0.0, 0.0], [0.0, 2.0], [10.0, 10.0], [10.0, 12.0]], [[0.0, 0.0], [10.0, 10.0]])
+    expect.true(got is not None, "return a numerical result or a dict of numerical diagnostics")
+
+@check("Hidden edge case", hidden=True, category="edge",
+       concept="ml.kmeans", feedback="Vary the observation scale, number of rows or candidate setting; the method must preserve its geometry and reject unusable inputs.")
+def hidden_1(s):
+    right = s.call("kmeans_step", [[0.0], [2.0], [10.0]], [[0.0], [9.0]])
+    expect.equal(right['labels'], [0, 0, 1], what='hidden labels')

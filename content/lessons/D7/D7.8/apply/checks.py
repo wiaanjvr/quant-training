@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required states evidence", concept='dl.rnn')
+def result_shape(s):
+    got=s.call('rnn_sequence', [0.1, -0.2, 0.3], 0.8, 1, 0.0)
+    for key in ('states', 'final', 'maximum', 'steps'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="dl.rnn")
-def beats(s):
-    got = s.call("evaluate_recurrent_networks_lstms_and_grus", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central final calculation is correct for case 1", category="numerical", concept='dl.rnn')
+def numerical_case_1(s):
+    got=s.call('rnn_sequence', [0.1, -0.2, 0.3], 0.8, 1, 0.0)
+    expect.close(got['final'], 0.20145507217497344, tol=1e-8, what='final')
 
+@check("The central maximum calculation is correct for case 2", category="numerical", concept='dl.rnn')
+def numerical_case_2(s):
+    got=s.call('rnn_sequence', [2, -1], 0.5, 0.2, 0.1)
+    expect.close(got['maximum'], 0.46211715726000974, tol=1e-8, what='maximum')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="dl.rnn")
-def not_better(s):
-    got = s.call("evaluate_recurrent_networks_lstms_and_grus", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports steps consistently", category="quality", concept='dl.rnn')
+def diagnostic_consistency(s):
+    got=s.call('rnn_sequence', [0.1, -0.2, 0.3], 0.8, 1, 0.0)
+    expect.close(got['steps'], 3, tol=1e-8, what='steps')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.rnn')
+def documented(s):
+    expect.true(s.has_docstring('rnn_sequence'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="dl.rnn")
-def invalid(s):
-    fn = s.fn("evaluate_recurrent_networks_lstms_and_grus")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.rnn",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_recurrent_networks_lstms_and_grus", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.rnn')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('rnn_sequence'), *([], 1, 1, 0))

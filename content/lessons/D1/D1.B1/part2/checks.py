@@ -1,24 +1,27 @@
 from qcheck import check, expect
 
+@check("Project case 1", concept='ml.problem_framing')
+def case_1(s):
+    s.expect_call('evaluate_folds', *([0.71, 0.74, 0.69], [0.7, 0.71, 0.7]), returns={'mean_gap': 0.01, 'se': 0.011547005384, 'beats_baseline': False}, tol=1e-8)
 
-@check("The evidence summary is exact", concept="ml.problem_framing")
-def summary(s):
-    got = s.call("d1_b1_part2", [0.70, 0.72, 0.80])
-    expect.equal(got["count"], 3, what="count")
-    expect.close(got["mean"], 0.74, kind="numerical", what="mean")
-    expect.close(got["minimum"], 0.70, kind="numerical", what="minimum")
-    expect.close(got["maximum"], 0.80, kind="numerical", what="maximum")
-    expect.close(got["baseline_gap"], 0.04, kind="numerical", what="baseline_gap")
-
-
-@check("The summary rejects unusable evidence", category="edge", concept="ml.problem_framing")
+@check("Undefined project input", category="edge", concept='ml.problem_framing')
 def invalid(s):
-    fn = s.fn("d1_b1_part2")
-    expect.raises(ValueError, fn, [])
+    expect.raises(ValueError, s.fn('evaluate_folds'), *([0.7], [0.7]))
 
+@check("The public function is documented", category="quality", concept='ml.problem_framing')
+def documented(s):
+    expect.true(s.has_docstring('evaluate_folds'),"Document the project contract.")
 
-@check("Hidden check", hidden=True, category="quality", concept="ml.problem_framing",
-       feedback="The deliverable must include a limitations field that does not present historical performance as future profit.")
-def hidden(s):
-    got = s.call("d1_b1_part2", [0.5])
-    expect.true("future" in got["limitations"].lower(), "The limitations must address future performance.")
+@check("Visible project evidence is repeatable", category="quality", concept='ml.problem_framing')
+def repeatable_visible(s):
+    one=s.call('evaluate_folds', *([0.71, 0.74, 0.69], [0.7, 0.71, 0.7]))
+    expect.equal(one,s.call('evaluate_folds', *([0.71, 0.74, 0.69], [0.7, 0.71, 0.7])),what="repeat result")
+
+@check("Hidden check", hidden=True, category="edge", concept='ml.problem_framing', feedback="A hidden project case preserves the same point-in-time and evaluation contract while changing the scenario. Apply the business rule, not the visible example.")
+def hidden_case(s):
+    s.expect_call('evaluate_folds', *([0.71, 0.74, 0.69], [0.7, 0.71, 0.7]), returns={'mean_gap': 0.01, 'se': 0.011547005384, 'beats_baseline': False}, tol=1e-8)
+
+@check("Hidden check", hidden=True, category="quality", concept='ml.problem_framing', feedback="A hidden case checks repeatable output and the exact result contract. Validate inputs and return the specified evidence without mutation.")
+def hidden_repeat(s):
+    first=s.call('evaluate_folds', *([0.71, 0.74, 0.69], [0.7, 0.71, 0.7]))
+    expect.equal(first, s.call('evaluate_folds', *([0.71, 0.74, 0.69], [0.7, 0.71, 0.7])), what="repeated project result")

@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Backpropagation from scratch: diagnostic from the task brief.

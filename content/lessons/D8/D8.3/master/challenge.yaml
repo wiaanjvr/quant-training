@@ -1,7 +1,7 @@
 id: D8.3.master
-title: 'Q-learning: the model card'
+title: 'Q-learning: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -15,54 +15,65 @@ revisits:
 - prob.lln
 - calc.learning_rate
 - rl.agent_environment
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_q_learning` for `Q-learning`. It receives candidate and baseline scores and
-  a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
+brief: You are reviewing an unseen q-learning case. Implement `q_update(current, reward, next_values,
+  alpha=0.2, discount=0.95, terminal=False)` for the contract exercised by the visible example `(1, 0.4,
+  [0.8, 1.2], 0.2, 0.95)`, then apply it to independently chosen boundary and alternate values. The hidden
+  assessments change the data, not the interface. Calculate one bootstrap, update and terminal target
+  by hand. They do not copy the visible output. Return `target, td_error, updated, bootstrap` and write
+  code that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D8.3 mechanism is correct on an unseen ordinary case
+- The contract `target, td_error, updated, bootstrap` is correct on an unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_q_learning`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_q_learning(...):\n    # validate,\
-  \ calculate, return\n```"
+- 'Start from the governing equation for q-learning. Which quantity is computed first and which quantities
+  cannot be inferred? '
+- Use the interface `q_update(current, reward, next_values, alpha=0.2, discount=0.95, terminal=False)`;
+  keep input validation separate from the calculation.
+- 'Temporal-difference learning combines a sampled reward with a bootstrapped estimate of the future.
+  Q-learning is off-policy: its target uses the maximum next-state action value even if an epsilon-greedy
+  policy selected a different exploratory action.'
+debrief: The q-learning result is now a reproducible diagnostic rather than an opaque score. The final
+  interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rl.td_learning
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: The current Q is 2, reward -1, next maximum 0.5, alpha 0.2 and gamma 0.9. What is the update?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - '1.71'
+  - '2.31'
+  - '-0.29'
+  - '-1.0'
+  answer: 0
+  explain: The target is -0.55, TD error -2.55, and 2 + 0.2(-2.55) = 1.71.
+- id: u2
   type: mcq
   concept: rl.q_learning
-  prompt: Which result requires a baseline comparison?
+  prompt: Why schedule epsilon down as Q estimates improve?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for q-learning now makes the evidence and the limits part of the same deliverable.
+  - To reduce uniform exploration while retaining a stated policy and visit requirement
+  - To force the largest estimate upward
+  - To turn terminal states into transitions
+  - To remove the step size
+  answer: 0
+  explain: Exploration is evidence collection; a low but specified rate is a design choice, not proof
+    that all actions were sampled.
+- id: u3
+  type: mcq
+  concept: rl.td_learning
+  prompt: Which statement keeps the conclusion about q-learning inside the evidence?
+  options:
+  - Many visits to the same simulated history do not guarantee all relevant state-action pairs have market
+    evidence.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: Many visits to the same simulated history do not guarantee all relevant state-action pairs
+    have market evidence. Always using the maximum can amplify optimistic noise; terminal transitions
+    must not bootstrap from a fabricated next state.
+datasets:
+- v1/ml/panel.csv

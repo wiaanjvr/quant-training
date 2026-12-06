@@ -1,18 +1,12 @@
-import math
-
-
-def analyze_multiple_regression(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def build_regression_design_row(debt, sector, levels, interaction=False):
+    """Build a sector design row."""
+    if not isinstance(levels, list) or not levels or len(set(levels)) != len(levels) or sector not in levels:
+        raise ValueError("levels must be unique and contain sector")
+    if not isinstance(interaction, bool):
+        raise ValueError("interaction must be boolean")
+    value = float(debt)
+    indicators = [1.0 if sector == level else 0.0 for level in levels[1:]]
+    row = [1.0, value] + indicators
+    if interaction:
+        row += [value * indicator for indicator in indicators]
+    return row

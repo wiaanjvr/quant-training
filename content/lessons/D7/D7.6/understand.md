@@ -1,74 +1,37 @@
 # Regularisation, dropout and batch normalisation
 
-## Why this topic exists
+## The decision behind the method
 
-The firm has forty years of monthly data, which is 480 rows; a network with 200,000 parameters memorises them in seconds and Ingrid wants to know why anyone expected otherwise.
+The firm has forty years of monthly data, which is 480 rows; a network with 200,000 parameters memorises them in seconds and Ingrid wants to know why anyone expected otherwise. The firm must establish exactly how dropout masks training units, weight decay adds a norm penalty and early stopping chooses a validation epoch; that is the test which turns regularisation on small samples into a reproducible calculation. A missing or misscaled quantity in regularisation on small samples can invalidate train-eval mode, validation-gap reversal and batch-normalisation leakage across dates, changing the sign, boundary or usable meaning of the result.
 
-In Deep Learning, the firm treats **Weight decay and early stopping** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+Regularisation constrains the functions supported by limited data. Weight decay adds a parameter norm, early stopping stops at the best validation checkpoint, dropout masks units during training, and normalisation changes feature statistics. Batch normalisation estimates moments across the current batch; layer normalisation estimates them within each row and is safer for small, uneven batches.
 
-The first working version is deliberately simple. Estimate **Dropout** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+L_{wd}=L_{data}+\lambda\|W\|_2^2,\qquad \tilde h_j=m_jh_j/q,\quad m_j\sim\operatorname{Bernoulli}(q)
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, dropout masks training units, weight decay adds a norm penalty and early stopping chooses a validation epoch. The first checks therefore target train-eval mode, validation-gap reversal and batch-normalisation leakage across dates; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **Batch and layer normalisation** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A 480-row monthly dataset cannot support 200,000 independent estimates. If a network reaches zero training error while validation error rises after epoch 12, epoch 12 is evidence; epoch 40 is not. A hand check gives a precise invariant: a 480-row monthly panel cannot estimate 200,000 independent parameters from a single regime. The expected intermediate comes from the invariant “a 480-row monthly panel cannot estimate 200,000 independent parameters from a single regime”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the regularisation on small samples mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for regularisation on small samples: dropout masks training units, weight decay adds a norm penalty and early stopping chooses a validation epoch. Apply changes the concrete values for regularisation on small samples; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering regularisation on small samples and withholds a second ordinary case plus a failure such as train-eval mode, validation-gap reversal and batch-normalisation leakage across dates.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: a 480-row monthly panel cannot estimate 200,000 independent parameters from a single regime. A reviewer can reconstruct the regularisation on small samples intermediate from the case where a 480-row monthly panel cannot estimate 200,000 independent parameters from a single regime, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because train-eval mode, validation-gap reversal and batch-normalisation leakage across dates must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Track train-validation gaps, checkpoint by validation, repeat regularisation choices across time folds and compare to ridge or another simple model. Check dropout and normalisation behaviour in train and eval modes. The decisive diagnostic is train-eval mode, validation-gap reversal and batch-normalisation leakage across dates. For regularisation on small samples, place train-eval mode, validation-gap reversal and batch-normalisation leakage across dates beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Regularisation is not a substitute for time-aware validation. Batch statistics can leak information across dates in a careless design, and a model selected with many peeks at the same validation period still has an optimistic score.
 
-**Regularisation, dropout and batch normalisation** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For regularisation on small samples, the main honest limit is this: regularisation controls capacity but cannot create more independent market histories. For regularisation on small samples, a correct value cannot resolve the substantive limit that regularisation controls capacity but cannot create more independent market histories; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of train-eval mode, validation-gap reversal and batch-normalisation leakage across dates, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which regularisation on small samples values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing regularisation on small samples mechanism; it is not a substitute for production or economic validation. Before accepting regularisation on small samples, trace a normal case, the boundary implied by train-eval mode, validation-gap reversal and batch-normalisation leakage across dates, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

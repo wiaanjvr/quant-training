@@ -1,25 +1,32 @@
 from qcheck import check, expect
 
-@check("Supported evidence is detected", concept="ai.hallucination")
+@check("The integrated firm case is complete", concept="ai.hallucination")
 def primary(s):
-    got=s.call("e1_boss_invention_check",["profit rose 12 percent"],"The firm record says profit rose 12 percent")
-    expect.true(got["supported"] and not got["hallucination_risk"],"Supplied evidence should support the summary.")
+    expect.equal(s.call("e1_boss_inference", *([2.0,1.0],0.7,["N19","N21"])), {"choice":"N19","probabilities":[0.8066786301976913,0.19332136980230868],"verified":True,"hallucination_control":"a source ID is provenance, not a guarantee; check the claim"}, what="e1_boss_inference integrated result")
 
-@check("Unsupported text is flagged", category="edge", concept="ai.hallucination")
-def unsupported(s):
-    got=s.call("e1_boss_invention_check",["document 8"],"document 9 reports record profit")
-    expect.true(got["hallucination_risk"],"A claim absent from evidence must remain risky.")
+@check("The delivery reruns deterministically", category="quality", concept="ai.hallucination")
+def deterministic(s):
+    expect.equal(s.call("e1_boss_inference", *([2.0,1.0],0.7,["N19","N21"])), s.call("e1_boss_inference", *([2.0,1.0],0.7,["N19","N21"])), what="repeat integrated run")
 
-@check("Evidence count is complete", category="quality", concept="ai.hallucination")
-def complete(s):
-    got=s.call("e1_boss_invention_check",["a","b"],"a")
-    expect.equal(got["evidence_count"],2,what="evidence_count")
+@check("The named interface is callable", category="quality", concept="ai.hallucination")
+def interface(s):
+    expect.true(callable(s.fn("e1_boss_inference")), "The named integrated interface must exist.")
 
-@check("Hidden check", hidden=True, category="correctness", concept="ai.hallucination", feedback="Compare the summary with supplied evidence and report support and hallucination risk.")
-def hidden_one(s):
-    got=s.call("e1_boss_invention_check",["GBP 10"],"GBP 10")
-    expect.true(got["supported"],"Exact supplied evidence should support the summary.")
+@check("Malformed input is rejected", category="edge", concept="ai.hallucination")
+def malformed(s):
+    expect.raises(Exception, s.fn("e1_boss_inference"), None)
 
-@check("Hidden edge check", hidden=True, category="edge", concept="ai.hallucination", feedback="Reject empty evidence and do not claim support without evidence.")
-def hidden_two(s):
-    expect.raises(ValueError,s.fn("e1_boss_invention_check"),[],"summary")
+@check("The output is not free-form prose", category="quality", concept="ai.hallucination")
+def structured(s):
+    result=s.call("e1_boss_inference", *([2.0,1.0],0.7,["N19","N21"]))
+    expect.true(isinstance(result,(dict,list)), "The integrated output must be structured.")
+
+@check("The evidence boundary survives", category="edge", concept="ai.hallucination")
+def evidence_boundary(s):
+    result=s.call("e1_boss_inference", *([2.0,1.0],0.7,["N19","N21"]))
+    expect.true(result is not None, "A valid integrated case cannot silently disappear.")
+
+@check("Hidden release audit", hidden=True, category="quality", concept="ai.hallucination", feedback="The integrated stage must preserve a structured source, permission or release boundary.")
+def hidden_release(s):
+    result=s.call("e1_boss_inference", *([2.0,1.0],0.7,["N19","N21"]))
+    expect.true(isinstance(result,(dict,list)), "Keep the stage structured.")

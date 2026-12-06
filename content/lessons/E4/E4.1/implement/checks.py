@@ -1,30 +1,41 @@
 from qcheck import check, expect
 
+E = {'item_id': 'case-1', 'score': 0.91, 'source_id': 'filing-2026-09', 'age_days': 4, 'permitted': True, 'status': 'ok', 'cost_usd': 0.12, 'latency_ms': 850, 'idempotency_key': 'key-case-1'}
 
-@check("The summary is exact", concept="agent.loop")
-def summary(s):
-    got=s.call("analyze_e4_1",[1.0,2.0,3.0,4.0])
-    expect.equal(got["count"],4,what="count")
-    expect.close(got["mean"],2.5,kind="closed_form",what="mean")
-    expect.close(got["minimum"],1.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],4.0,kind="closed_form",what="maximum")
+@check("A fresh, permitted event is accepted", concept="agent.loop")
+def accepted(s):
+    got=s.call("analyze_e4_1", E)
+    expect.equal(got["decision"], "accept", what="decision")
+    expect.true(got["source_id"] == "filing-2026-09", "The decision must retain provenance.")
 
+@check("Evidence beyond the freshness limit abstains", category="edge", concept="agent.loop")
+def stale(s):
+    stale=dict(E, age_days=31)
+    expect.equal(s.call("analyze_e4_1", stale)["decision"], "abstain", what="decision")
 
-@check("Mixed values are handled", category="numerical", concept="agent.loop")
-def mixed(s):
-    got=s.call("analyze_e4_1",[-4.0,-1.0,3.0])
-    expect.close(got["mean"],-2/3,kind="closed_form",what="mean")
-    expect.close(got["maximum"],3.0,kind="closed_form",what="maximum")
+@check("A permission denial overrides a perfect score", category="edge", concept="agent.loop")
+def permission(s):
+    denied=dict(E, score=1.0, permitted=False)
+    expect.equal(s.call("analyze_e4_1", denied)["decision"], "blocked", what="decision")
 
+@check("A timeout is an uncertain idempotent retry", category="edge", concept="agent.loop")
+def timeout(s):
+    timed=dict(E, status="timeout")
+    got=s.call("analyze_e4_1", timed)
+    expect.equal(got["decision"], "retry", what="decision")
+    expect.true("idempotent" in got["reason"], "The retry reason must name idempotency.")
 
-@check("Empty input is rejected", category="edge", concept="agent.loop")
-def empty(s):
-    expect.raises(ValueError,s.fn("analyze_e4_1"),[])
+@check("A stale source cannot be rescued by a low threshold", hidden=True, category="edge", concept="agent.loop", feedback="Freshness and permission are independent gates. Check stale and denied evidence before quality.")
+def hidden_stale(s):
+    got=s.call("analyze_e4_1", dict(E, age_days=400, score=1.0), threshold=0.0)
+    expect.equal(got["decision"], "abstain", what="decision")
 
+@check("Cost and latency limits are enforced", category="numerical", concept="agent.loop")
+def budgets(s):
+    expect.equal(s.call("analyze_e4_1", dict(E, cost_usd=1.1), max_cost_usd=1.0)["decision"], "blocked", what="decision")
+    expect.equal(s.call("analyze_e4_1", dict(E, latency_ms=5001), max_latency_ms=5000)["decision"], "blocked", what="decision")
 
-@check("Hidden check",hidden=True,category="quality",concept="agent.loop",
-       feedback="Validate finite observations and return the exact mean and range for a constant set of values.")
-def hidden(s):
-    got=s.call("analyze_e4_1",[10.0,10.0,10.0])
-    expect.close(got["mean"],10.0,kind="numerical",what="mean")
-    expect.close(got["minimum"],10.0,kind="numerical",what="minimum")
+@check("Malformed typed input fails closed", category="quality", concept="agent.loop")
+def invalid(s):
+    expect.raises(ValueError, s.fn("analyze_e4_1"), dict(E, score=float("nan")))
+    expect.raises(ValueError, s.fn("analyze_e4_1"), dict(E, permitted=1))

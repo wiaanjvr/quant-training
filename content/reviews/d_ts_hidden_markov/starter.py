@@ -1,1 +1,1 @@
-# Implement review_ts_hidden_markov here.
+# Implement review_d_ts_hidden_markov(likelihoods, initial, transition).

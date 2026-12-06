@@ -1,13 +1,55 @@
 id: D1.9.master
-title: 'Model interpretability: the model card'
+title: 'D1.9: Produce an interpretation audit for the investment committee'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
 - ml.permutation_importance
 - ml.partial_dependence
 - ml.interpretability_limits
+brief: Implement `interpret_model_evidence(feature_records)`. Receive a list of feature records, each with
+  `name`, `baseline_loss`, `permuted_losses`, `correlated_with` and `pdp_range`. Build importance and return
+  exactly `features`, `most_reliant`, `unstable_correlations`, `out_of_support_features` and `interpretation`.
+  A feature is out of support when `pdp_range` has minimum below `observed_min` or maximum above `observed_max`.
+  Interpretation must classify the model result as `reviewable` only when the largest importance is positive
+  and every plotted feature is in support; otherwise `qualified`.
+acceptance:
+- Importance is computed from held-out loss on each feature
+- Correlated and out-of-support explanations are explicitly qualified
+- A 'reviewable' interpretation does not imply causation
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.permutation_importance
+  prompt: Payout cover has the largest importance but is correlated with cash conversion. What may the committee
+    say?
+  answer: 0
+  explain: Permutation importance is conditional on the other correlated variables and cannot isolate their
+    economic roles.
+  options:
+  - The fitted model relied on their shared signal; it does not isolate which ratio has causal importance
+  - Payout cover is proven causal
+  - Cash conversion is unmodelled
+  - The loss is now a probability
+- id: u2
+  type: mcq
+  concept: ml.partial_dependence
+  prompt: One PDP grid point extends outside the observed range. What should the report return?
+  answer: 0
+  explain: Extrapolated model response is a weak explanation. The support warning belongs with the plot and
+    result.
+  options:
+  - A qualified interpretation and an out-of-support flag
+  - A guaranteed counterfactual effect
+  - A higher importance by construction
+  - The point should be hidden without disclosure
 revisits:
 - stat.coefficient_inference
 - stat.multicollinearity
@@ -15,56 +57,3 @@ revisits:
 - ml.selection_leakage
 - ds.chart_design
 - stat.exchangeability
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_model_interpretability` for `Model interpretability`. It receives candidate
-  and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_model_interpretability`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_model_interpretability(...):\n   \
-  \ # validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.permutation_importance
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.partial_dependence
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for model interpretability now makes the evidence and the limits part of the same
-  deliverable.

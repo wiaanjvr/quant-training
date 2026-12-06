@@ -1,74 +1,37 @@
 # Activation and loss functions
 
-## Why this topic exists
+## The decision behind the method
 
-A first network trained on returns learns nothing at all; the loss is dominated by three crash days and the activations have saturated.
+A first network trained on returns learns nothing at all; the loss is dominated by three crash days and the activations have saturated. The firm must establish exactly how sigmoid, tanh, ReLU and the target-specific loss must be checked as one output path; that is the test which turns activation gradients and loss scale into a reproducible calculation. A missing or misscaled quantity in activation gradients and loss scale can invalidate gradient saturation, derivative at a ReLU zero and one-tail loss concentration, changing the sign, boundary or usable meaning of the result.
 
-In Deep Learning, the firm treats **Sigmoid, tanh, ReLU and their gradients** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+Activations shape gradients and the functions a network can compose. Sigmoid and tanh saturate for large inputs, ReLU passes a constant positive gradient but can die, and smooth parameterisations trade exactly those faults for others. The loss must match the target: squared error assumes a useful mean, cross-entropy scores a probability, Huber limits one observation, and quantile loss targets a specified tail or percentile.
 
-The first working version is deliberately simple. Estimate **Choosing a loss: MSE, cross-entropy, Huber and quantile** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+L_{Huber}^{\delta}(r)=\begin{cases}\tfrac12r^2&|r|\le\delta\\\delta(|r|-\tfrac12\delta)&|r|>\delta\end{cases}
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, sigmoid, tanh, ReLU and the target-specific loss must be checked as one output path. The first checks therefore target gradient saturation, derivative at a ReLU zero and one-tail loss concentration; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **Vanishing and exploding gradients** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A crash-day residual of 0.30 contributes 0.045 to MSE but only 0.0275 to Huber loss with delta 0.10. The robust loss does not erase the day; it stops that day alone setting the step direction. A hand check gives a precise invariant: a residual of 0.30 has MSE loss 0.045 but Huber loss 0.0275 when delta is 0.10. The expected intermediate comes from the invariant “a residual of 0.30 has MSE loss 0.045 but Huber loss 0.0275 when delta is 0.10”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the activation gradients and loss scale mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for activation gradients and loss scale: sigmoid, tanh, ReLU and the target-specific loss must be checked as one output path. Apply changes the concrete values for activation gradients and loss scale; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering activation gradients and loss scale and withholds a second ordinary case plus a failure such as gradient saturation, derivative at a ReLU zero and one-tail loss concentration.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: a residual of 0.30 has MSE loss 0.045 but Huber loss 0.0275 when delta is 0.10. A reviewer can reconstruct the activation gradients and loss scale intermediate from the case where a residual of 0.30 has MSE loss 0.045 but Huber loss 0.0275 when delta is 0.10, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because gradient saturation, derivative at a ReLU zero and one-tail loss concentration must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Plot activation histograms by layer, gradient norms and loss by observation. Compare mean, median and tail loss rather than celebrating a lower aggregate that hides three badly treated clients. The decisive diagnostic is gradient saturation, derivative at a ReLU zero and one-tail loss concentration. For activation gradients and loss scale, place gradient saturation, derivative at a ReLU zero and one-tail loss concentration beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Combining a sigmoid output with the wrong target scale or using MSE for a calibrated binary probability can produce smooth-looking but misleading training. Gradient clipping may stabilise an implementation yet cannot turn a misspecified target into useful evidence.
 
-**Activation and loss functions** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For activation gradients and loss scale, the main honest limit is this: a loss may control a crash day without making its probability or tail direction economically calibrated. For activation gradients and loss scale, a correct value cannot resolve the substantive limit that a loss may control a crash day without making its probability or tail direction economically calibrated; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of gradient saturation, derivative at a ReLU zero and one-tail loss concentration, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which activation gradients and loss scale values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing activation gradients and loss scale mechanism; it is not a substitute for production or economic validation. Before accepting activation gradients and loss scale, trace a normal case, the boundary implied by gradient saturation, derivative at a ReLU zero and one-tail loss concentration, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

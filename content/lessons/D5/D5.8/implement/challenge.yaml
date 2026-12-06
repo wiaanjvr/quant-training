@@ -1,7 +1,7 @@
 id: D5.8.implement
 title: 'Regime and change-point detection: the calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: tobias
 concepts:
 - ts.hidden_markov
@@ -11,28 +11,27 @@ revisits:
 - prob.conditional
 - prob.bayes
 - la.matrix_multiplication
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `analyze_regime_and_change_point_detection` for `Regime and change-point detection`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
+brief: A regime model is causal in time only if its probabilities and alerts are filtered with information available
+  at each date. Smoothing hindsight across the whole sample creates a clean crisis chart but cannot reproduce
+  the meeting-time question of when the firm would actually have known.\n\nBuild the core mechanism from the specification
+  and validate the temporal input.\n\nImplement `cusum_alerts(values, reference, allowance, threshold)`. For HMM
+  predicted state $\tilde\alpha_t=P_t^\top\alpha_{t-1}$, filtering is $$\alpha_t(j)\propto p(y_t\mid s_t=j)\tilde\alpha_t(j).$$
+  One-sided CUSUM is $C_t=\max(0,C_{t-1}+y_t-\mu-k)$ and an alert occurs after $C_t>h$. The reference mean and
+  thresholds are fitted before the online run. Inputs are one-dimensional finite series unless the signature names
+  matrices. Reject invalid shape, empty history, non-finite values and invalid temporal parameters with `ValueError`.
+  Do not mutate inputs. Use stable origin order and return the public fields exercised by the checks.
 acceptance:
-- '`analyze_regime_and_change_point_detection` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
+- '`cusum_alerts` performs the named Regime and change-point detection mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_regime_and_change_point_detection`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_regime_and_change_point_detection(...):\n\
-  \    # validate, calculate, return\n```"
-debrief: The firm now has a checked implementation for regime and change-point detection, with invalid
-  data surfaced rather than silently converted.
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Regime and change-point detection formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
+debrief: The firm now has a checked implementation for regime and change-point detection, with invalid data surfaced
+  rather than silently converted.

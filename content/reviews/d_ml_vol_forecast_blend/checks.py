@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.vol_forecast_blend mechanism is correct", concept='ml.vol_forecast_blend')
+def mechanism(s):
+    got=s.call('review_inverse_error_blend', [0.2, 0.1], [0.3, 0.2])
+    expect.equal(got['weights'], [0.3333333333344445, 0.6666666666655555], what='weights')
 
-@check("The recall calculation is exact", concept="ml.vol_forecast_blend")
-def exact(s):
-    got = s.call("review_ml_vol_forecast_blend", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.vol_forecast_blend definition", category="numerical", concept='ml.vol_forecast_blend')
+def second_scale(s):
+    got=s.call('review_inverse_error_blend', [0, 0.1], [0.2, 0.3])
+    expect.close(got['models'], 2, tol=1e-8, what='models')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.vol_forecast_blend")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_vol_forecast_blend"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.vol_forecast_blend")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_vol_forecast_blend"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.vol_forecast_blend')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_inverse_error_blend'), *([], []))

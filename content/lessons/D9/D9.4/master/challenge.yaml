@@ -1,7 +1,7 @@
 id: D9.4.master
-title: 'Volatility forecasting and regime detection: the model card'
+title: 'Volatility forecasting and regime detection: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: eleanor
 independent: true
 concepts:
@@ -14,56 +14,68 @@ revisits:
 - ts.online_detection
 - ml.forecast_combination
 - qr.regime_caveats
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_volatility_forecasting_and_regime_detection` for `Volatility forecasting
-  and regime detection`. It receives candidate and baseline scores and a fixed integer seed. Return a
-  dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`.
-  Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The limitations text must state
-  that a historical score is not proof of future performance.
+brief: You are reviewing an unseen volatility forecasting and regime detection case. Implement `blend_volatility(garch,
+  realised, machine_learning, actual)` for the contract exercised by the visible example `([0.1, 0.2],
+  [0.12, 0.18], [0.11, 0.3], [0.11, 0.19])`, then apply it to independently chosen boundary and alternate
+  values. The hidden assessments change the data, not the interface. Compare component errors, blend them,
+  and report performance by regime. They do not copy the visible output. Return `weights, blended, rmse,
+  errors` and write code that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D9.4 mechanism is correct on an unseen ordinary case
+- The contract `weights, blended, rmse, errors` is correct on an unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_volatility_forecasting_and_regime_detection`. Decide validation
-  for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_volatility_forecasting_and_regime_detection(...):\n\
-  \    # validate, calculate, return\n```"
+- 'Start from the governing equation for volatility forecasting and regime detection. Which quantity is
+  computed first and which quantities cannot be inferred? '
+- Use the interface `blend_volatility(garch, realised, machine_learning, actual)`; keep input validation
+  separate from the calculation.
+- Volatility models use scale persistence that is often more predictable than returns. A GARCH model uses
+  recent shocks, realised volatility aggregates intraday squares and a supervised model can add exogenous
+  features. A blend should be fitted from forecasts and real outcomes in the training past, ideally with
+  weights constrained to remain interpretable.
+debrief: The volatility forecasting and regime detection result is now a reproducible diagnostic rather
+  than an opaque score. The final interpretation still depends on an honest baseline, costs and future
+  conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.vol_forecast_blend
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Two component errors are 0.1 and 0.4. What relative inverse-error emphasis is implied?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - About 80 per cent on the first and 20 per cent on the second, before any regularisation
+  - Equal weight
+  - Twice as much on the second
+  - All weight on the second
+  answer: 0
+  explain: Inverse error puts four times the weight on the lower-error component when weights are normalised.
+- id: u2
   type: mcq
   concept: ml.regime_aware_models
-  prompt: Which result requires a baseline comparison?
+  prompt: Why can regime labels be hindsight?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for volatility forecasting and regime detection now makes the evidence and the
-  limits part of the same deliverable.
+  - A label fitted through the entire path may know the future state boundary that a live model cannot
+    see
+  - Volatility has no persistence
+  - Online labels never change
+  - A real-time state is identical to an ex post class
+  answer: 0
+  explain: A live regime model must use only available state when the forecast is made.
+- id: u3
+  type: mcq
+  concept: ml.vol_forecast_blend
+  prompt: Which statement keeps the conclusion about volatility forecasting and regime detection inside
+    the evidence?
+  options:
+  - Volatility is more persistent than returns, but a stress forecast is conditional and does not bound
+    a future tail loss.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: Volatility is more persistent than returns, but a stress forecast is conditional and does not
+    bound a future tail loss. A regime label fitted on the full path uses hindsight and an average volatility
+    score can hide poor stress-period forecasts.
+datasets:
+- v1/ml/panel.csv

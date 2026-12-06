@@ -1,8 +1,10 @@
-import math
-def review_e2_3(values):
-    if not isinstance(values,(list,tuple)) or not values: raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)): raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean),"reviewed":True}
+def validate_fact_sheet(payload):
+    if not isinstance(payload,dict): raise ValueError("JSON object required")
+    required={"fund_id","fee_bps","currency"}
+    if not required<=set(payload): raise ValueError("required fields missing")
+    if set(payload)!=required: raise ValueError("unknown field")
+    if not isinstance(payload["fund_id"],str) or not payload["fund_id"].strip(): raise ValueError("fund_id required")
+    fee=payload["fee_bps"]
+    if not isinstance(fee,int) or isinstance(fee,bool) or not 0<=fee<=1000: raise ValueError("fee_bps must be 0..1000 bps")
+    if payload["currency"] not in {"USD","GBP","EUR","ZAR"}: raise ValueError("unsupported currency")
+    return {"fund_id":payload["fund_id"],"fee_bps":fee,"currency":payload["currency"],"validated":True}

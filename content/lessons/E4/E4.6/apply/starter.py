@@ -1,1 +1,1 @@
-# Implement apply_e4_6 here.
+# Implement Failure handling: the firm workflow from the task brief.

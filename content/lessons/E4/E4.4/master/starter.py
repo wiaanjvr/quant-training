@@ -1,1 +1,1 @@
-# Implement model_card_e4_4 for Memory and state management.
+# Implement Memory and state management: the evidence card from the task brief.

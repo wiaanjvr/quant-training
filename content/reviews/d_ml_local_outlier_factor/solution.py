@@ -1,12 +1,5 @@
-import math
-
-
-def review_ml_local_outlier_factor(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ml_local_outlier_factor(scores, capacity):
+ s=np.asarray(scores,float)
+ if s.ndim!=1 or not len(s) or not np.isfinite(s).all() or not 1<=capacity<=len(s): raise ValueError("invalid anomaly queue")
+ return {"order":np.argsort(-s,kind='stable')[:capacity].tolist(),"scores":np.sort(s)[::-1][:capacity].tolist()}

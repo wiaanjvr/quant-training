@@ -1,1 +1,1 @@
-# Implement review_ml_gd_regression here.
+# Implement review_r_d_ml_gd_regression from the recall brief.

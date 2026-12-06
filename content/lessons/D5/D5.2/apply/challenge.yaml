@@ -1,7 +1,7 @@
 id: D5.2.apply
 title: 'Autocorrelation: the baseline comparison'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: tobias
 concepts:
 - ts.acf_pacf
@@ -12,32 +12,27 @@ revisits:
 - stat.pearson_spearman
 - stat.autocorrelated_errors
 - prob.independence
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `evaluate_autocorrelation` for `Autocorrelation`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
+brief: 'The practical workflow starts by asking what created the time dependence. Stale marks, interpolation and
+  aggregation can produce smoothness without a market mechanism. Use ACF, PACF and white-noise diagnostics on
+  model residuals, and compare a lagged model with a no-lag baseline on the same origins.\n\nApply the mechanism
+  to a realistic held-out comparison. Choose the internal state representation, preserve the time order and compare
+  a named baseline.\n\nImplement `acf_diagnostics(values, max_lag)`. The sample autocorrelation at lag $k$ is
+  $$\hat\rho_k=\frac{\sum_{t=k+1}^T(y_t-\bar y)(y_{t-k}-\bar y)}{\sum_{t=1}^T(y_t-\bar y)^2}.$$ The Ljung-Box
+  statistic sums scaled autocorrelations and approximates a chi-square distribution under weak white noise: $$Q=T(T+2)\sum_{k=1}^h\hat\rho_k^2/(T-k).$$
+  Inputs are one-dimensional finite series unless the signature names matrices. Reject invalid shape, empty history,
+  non-finite values and invalid temporal parameters with `ValueError`. Do not mutate inputs. Use stable origin
+  order and return the public fields exercised by the checks.'
 acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
+- '`acf_diagnostics` performs the named Autocorrelation mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_autocorrelation`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_autocorrelation(...):\n    # validate,\
-  \ calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Autocorrelation formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
 debrief: The baseline comparison for autocorrelation now separates a score from evidence of improvement.

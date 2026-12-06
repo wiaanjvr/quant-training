@@ -1,7 +1,7 @@
 id: E3.2.master
-title: "Document ingestion: the evidence card"
+title: 'Assessment: Document ingestion'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -14,43 +14,53 @@ revisits:
 - py.lazy_pipelines
 - py.pydantic_models
 - ds.data_cleaning
-brief: |
-  Implement `model_card_e3_2`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: The index contains `existing` source records and a new batch `incoming`. Implement
+  `plan_reindex(existing, incoming, parser_version)`. Idempotently prepare the incoming
+  records, return rows whose source/hash pair is absent from existing, a duplicate
+  count and the parser version. Delete count covers existing source versions no longer
+  represented. State that OCR and table errors still require parser-quality review.
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- Only content versions absent from the existing source/hash set are inserted
+- Repeated incoming bytes are deduplicated before planning
+- Parser version remains visible for reproduction
+- OCR and table extraction remain a quality boundary despite a valid hash
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e3_2`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- 'Design `plan_reindex(existing, incoming, parser_version)` directly from: only content
+  versions absent from the existing source/hash set are inserted.'
+- 'Keep the distinction tested by this question explicit: Why can a filename and hash
+  be insufficient as ingestion metadata?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: What is an idempotent re-index run expected to do?'
+debrief: 'Document ingestion now has a concrete, replayable master contract: only
+  content versions absent from the existing source/hash set are inserted. The result
+  remains research support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rag.parsing
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: Why can a filename and hash be insufficient as ingestion metadata?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - They do not supply source date, access class or parser state needed for safe retrieval
+  - Hashes replace content
+  - Dates are not useful
+  - Parser versions change the filename
+  answer: 0
+  explain: 'The correct distinction is: They do not supply source date, access class
+    or parser state needed for safe retrieval This follows from the retrieval, metric,
+    citation, permission or temporal state tested by this interface, not from a source-unaware
+    generation.'
+- id: u2
   type: mcq
-  concept: rag.ingestion_pipeline
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: rag.parsing
+  prompt: What is an idempotent re-index run expected to do?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
-  answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  - Create the same stable records and avoid duplicating an unchanged source/hash/parser
+    combination
+  - Duplicate every chunk
+  - Delete all changed bytes
+  - Treat OCR text as verified truth
+  answer: 0
+  explain: 'The correct distinction is: Create the same stable records and avoid duplicating
+    an unchanged source/hash/parser combination This follows from the retrieval, metric,
+    citation, permission or temporal state tested by this interface, not from a source-unaware
+    generation.'

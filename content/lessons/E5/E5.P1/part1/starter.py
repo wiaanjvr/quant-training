@@ -1,3 +1,1 @@
-def e5_p1_part1(scenario):
-    # Architecture and service contract: implement the complete contract.
-    raise NotImplementedError
+# Implement Architecture and service contract from the task brief.

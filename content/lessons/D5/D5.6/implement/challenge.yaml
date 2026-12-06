@@ -1,7 +1,7 @@
 id: D5.6.implement
 title: 'GARCH: forecasting volatility: the calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: tobias
 concepts:
 - ts.arch_effects
@@ -11,28 +11,27 @@ revisits:
 - ts.walk_forward_cv
 - prob.fat_tails
 - prob.standard_deviation
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `analyze_garch_forecasting_volatility` for `GARCH: forecasting volatility`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
+brief: A volatility model changes the scale of an error rather than guaranteeing the direction of return. GARCH
+  recursion links today's variance to yesterday's squared shock and variance, so calibration, stationarity and
+  tail assumptions govern the interval and the risk limit.\n\nBuild the core mechanism from the specification
+  and validate the temporal input.\n\nImplement `garch_variances(returns, omega, alpha, beta, initial_variance)`.
+  For zero-mean residual $r_t$, GARCH(1,1) uses $$\sigma_t^2=\omega+\alpha r_{t-1}^2+\beta\sigma_{t-1}^2.$$ Long-run
+  variance is $\omega/(1-\alpha-\beta)$ when $\alpha+\beta<1$. A GARCH likelihood combines the variance recursion
+  with a distribution for the standardised residual. Inputs are one-dimensional finite series unless the signature
+  names matrices. Reject invalid shape, empty history, non-finite values and invalid temporal parameters with
+  `ValueError`. Do not mutate inputs. Use stable origin order and return the public fields exercised by the checks.
 acceptance:
-- '`analyze_garch_forecasting_volatility` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
+- '`garch_variances` performs the named GARCH: forecasting volatility mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_garch_forecasting_volatility`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_garch_forecasting_volatility(...):\n\
-  \    # validate, calculate, return\n```"
-debrief: 'The firm now has a checked implementation for garch: forecasting volatility, with invalid data
-  surfaced rather than silently converted.'
+- What observation is available at the forecast origin, and what observation is only available later?
+- 'Use the GARCH: forecasting volatility formula or state update from the lesson, not a generic mean.'
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
+debrief: 'The firm now has a checked implementation for garch: forecasting volatility, with invalid data surfaced
+  rather than silently converted.'

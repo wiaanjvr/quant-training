@@ -1,74 +1,61 @@
 # Logistic regression
 
-## Why this topic exists
+## Predict a probability, then make a decision
 
-Camille's income clients need warning before a dividend is cut; a model that says '30 per cent chance' must be right about three times in ten, or the advisers will stop listening.
+Camille needs warning before a dividend is cut. The target is binary, but the most useful output is not only a label. Logistic regression models a linear log-odds score:
 
-In Regression, the firm treats **Logistic regression and log-odds** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+\eta=x^\top\beta,
+\qquad
+p(y=1\mid x)=\sigma(\eta)=\frac{1}{1+e^{-\eta}}.
+$$
 
-## The central method
+The fitted coefficient changes the log-odds, not probability by a constant amount. At one point on the curve a one-unit change has a different probability effect than at another. Maximum-likelihood estimation is equivalent to minimising binary cross-entropy:
 
-The first working version is deliberately simple. Estimate **Cross-entropy loss and maximum likelihood** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+$$
+L=-\frac{1}{n}\sum_i
+\big[y_i\log p_i+(1-y_i)\log(1-p_i)\big].
+$$
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+A confident error is expensive. If the label is one and the model returns 0.01, the log loss is high. Probabilities of exactly zero or one require care because $\log 0$ is undefined.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## The base rate matters
 
-## Evaluation and failure modes
+Dividend cuts may be rare. If cuts occur in one of 200 companies, predicting "no cut" for all rows achieves 99.5% accuracy and zero recall. The model has not found any event. Precision asks how many alerts were true, recall asks how many true events were found, and the precision-recall curve exposes the operating range.
 
-The firm checks **Precision, recall, ROC and precision-recall curves** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+At threshold $t$, predict one when $p\geq t$. A 0.5 threshold is a default, not a business optimum. If missing a dividend cut is costly for a client income portfolio but analysts can review 30 companies a week, Camille should define a target recall or alert capacity and choose a threshold on validation, not on the final test.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## Calibration and ranking
 
-## Interpreting the result
+ROC AUC measures ranking across all thresholds. It can look useful when precision remains too low to operate. A calibrated model answers a different question: among cases scored around 0.30, does a cut happen roughly three times in ten? A reliability table groups predictions into bins and compares mean forecast with observed rate.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Calibration can change through time, base rate and sector. A Brier score $\frac{1}{n}\sum (p_i-y_i)^2$ can measure squared probability error. A calibration map must be fitted only on permitted training data and then applied to later predictions.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## A visible check
 
-## Practical checklist
+For labels $[1,0]$ and probabilities $[0.8,0.25]$, cross-entropy is
 
-Before the first submission in this lesson:
+$$
+-[\log(0.8)+\log(0.75)]/2
+\approx0.2554.
+$$
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+At threshold 0.5 the predictions are one, zero: perfect in this tiny example. That does not establish reliability. In a larger test, report confusion counts, precision, recall, false-alert count, Brier score and calibration by probability bucket.
 
-**Logistic regression** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+## Failure modes
+
+Perfect separation can drive ordinary logistic-regression coefficients to infinity without regularisation. Highly correlated accounting features can make them unstable. A target event label that was revised later creates leakage before calibration is considered.
+
+Threshold decisions can also leak when chosen on the final test. The threshold is a policy hyperparameter. The model's score and the threshold's operating cost must be reviewed on the same information boundary as the model.
+
+## Advice boundary
+
+A predicted 30% cut probability supports a research review list. It is not advice that a holding should be sold and not a guarantee that three of every ten companies in a client portfolio will cut. The class threshold, base rate and review population must stay attached to the percentage.
+
+The model can be useful when calibrated, better than the analyst or prior baseline in later periods and operationally reviewable. A raw AUC lift with poor calibration or 50 alerts per quarter for two true cuts may still be refused. Report what the probability means and the costed threshold so a colleague can challenge the decision.
+
+## The adviser workflow in one probability bucket
+
+Create a held-out reliability table with ten bins or with bins of operational size. In a 0.20 to 0.30 bucket, compare the mean forecast with the observed cut rate. Suppose it contains 40 holdings, mean forecast 0.27 and seven cuts: the observed rate 0.175 is lower. Investigate sector and base-rate drift before changing the threshold. The class decision can still be useful at a lower cut-off, but the number 27% cannot be repeated to an adviser unchanged. Keep that bucket, the alert count and missed cases together so ranking, calibration and queue capacity cannot be confused.
+
+Record the candidate thresholds that were infeasible. A recall-maximising cut-off that flags every holding is mathematically well defined but operationally absent from the eligible list. That separation makes it possible to audit the final choice without reopening the final period.

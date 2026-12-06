@@ -1,1 +1,1 @@
-# Implement review_ts_purging_embargo here.
+# Implement review_d_ts_purging_embargo(n, train, test).

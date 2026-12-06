@@ -1,7 +1,7 @@
 id: D1.2.master
-title: 'Training, testing and generalisation: the model card'
+title: 'D1.2: Design the final margin-model evaluation'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -9,62 +9,49 @@ concepts:
 - ml.generalisation
 - ml.loss_metrics
 - ml.sklearn_api
+brief: Implement `evaluate_generalisation_proposal(folds, minimum_improvement)`. Tobias supplies a list of
+  fold dictionaries. Each fold has `train_end`, `test_start`, `actual`, `candidate` and `baseline` vectors.
+  Return a report with exactly `folds`, `mean_rmse`, `mean_baseline_rmse`, `mean_improvement`, `rmse_by_fold`,
+  `chronology_valid` and `decision`. A fold is invalid if dates overlap, vectors do not align, or the candidate
+  uses a future test period. Average only paired folds. Decision is `research_candidate` when every fold is
+  chronology-valid and average improvement is at least `minimum_improvement`; otherwise `baseline`.
+acceptance:
+- Every fold uses paired actual, candidate and baseline rows
+- Chronology and metric results are reported before a decision is made
+- The business threshold is explicit and a tie with the baseline does not constitute profit
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.train_test_split
+  prompt: A high-scoring fold starts before its train_end. What must the evaluation decision be?
+  answer: 0
+  explain: The result violates the information claim. A score cannot repair a later test date being before
+    or inside training.
+  options:
+  - Invalid chronology and therefore no research-candidate decision
+  - Use the highest score
+  - Ignore dates after scoring
+  - Call it a random fold
+- id: u2
+  type: mcq
+  concept: ml.generalisation
+  prompt: The candidate's RMSE improves the baseline on one later fold. Which conclusion is permitted?
+  answer: 0
+  explain: One held-out fold is evidence for the stated evaluation, not a universal or economic guarantee.
+  options:
+  - It met the stated comparison for that fold, subject to the validation process and broader period evidence
+  - It will remain accurate forever
+  - Preprocessing can now be fitted on the full test
+  - The model is causal
 revisits:
 - ml.baselines
 - stat.estimators
 - stat.sampling_distribution
 - ds.numpy_random
 - se.reproducibility
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_training_testing_and_generalisation` for `Training, testing and generalisation`.
-  It receives candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly
-  `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline
-  must be in `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical
-  score is not proof of future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_training_testing_and_generalisation`. Decide validation for
-  empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_training_testing_and_generalisation(...):\n\
-  \    # validate, calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.train_test_split
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.generalisation
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for training, testing and generalisation now makes the evidence and the limits
-  part of the same deliverable.

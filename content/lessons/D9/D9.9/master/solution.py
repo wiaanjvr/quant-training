@@ -1,26 +1,10 @@
-import math
-
-
-def model_card_portfolio_optimisation_using_ml(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def risk_controlled_weights(expected_returns, variances, forecast_weight=0.5, risk_penalty=2.0):
+    """Risk controlled weights with explicit validation."""
+    n=len(expected_returns)
+    if n!=2 or len(variances)!=2 or any(v<=0 for v in variances): raise ValueError("this allocation requires exactly two positive variances")
+    q=float(forecast_weight)
+    if not 0<=q<=1 or risk_penalty<=0: raise ValueError("forecast weight and risk penalty are invalid")
+    mu=[q*float(x)+(1-q)*(sum(expected_returns)/n) for x in expected_returns]
+    raw=(float(mu[0])-float(mu[1]))/float(risk_penalty)+float(variances[1])/(float(variances[0])+float(variances[1]))
+    w=max(0.0,min(1.0,raw)); weights=[w,1-w]
+    return {"weights":weights,"maximum_weight":max(weights),"forecast_weight":q,"neutral_weight":.5}

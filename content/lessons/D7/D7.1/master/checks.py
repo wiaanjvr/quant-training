@@ -1,30 +1,38 @@
 from qcheck import check, expect
 
+@check("The interface returns the required logit evidence", concept='dl.perceptron')
+def result_shape(s):
+    got=s.call('dense_forward', [0.8, 0.3], [0.6, -0.4], 0.1)
+    for key in ('logit', 'output', 'class', 'threshold_margin'): expect.true(key in got, f"Missing required result {key}")
 
-@check("The model card contains the required evidence", concept="dl.perceptron")
-def card_shape(s):
-    got = s.call("model_card_perceptrons_and_neural_network_fundamentals", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("The central output calculation is correct for case 1", category="numerical", concept='dl.perceptron')
+def numerical_case_1(s):
+    got=s.call('dense_forward', [0.8, 0.3], [0.6, -0.4], 0.1)
+    expect.close(got['output'], 0.45999999999999996, tol=1e-8, what='output')
 
+@check("The central class calculation is correct for case 2", category="numerical", concept='dl.perceptron')
+def numerical_case_2(s):
+    got=s.call('dense_forward', [-0.5, 1.0], [0.4, -0.6], -0.1, 'identity')
+    expect.close(got['class'], 0, tol=1e-8, what='class')
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="dl.perceptron")
-def tie(s):
-    got = s.call("model_card_perceptrons_and_neural_network_fundamentals", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The diagnostic reports threshold margin consistently", category="quality", concept='dl.perceptron')
+def diagnostic_consistency(s):
+    got=s.call('dense_forward', [0.8, 0.3], [0.6, -0.4], 0.1)
+    expect.close(got['threshold_margin'], 0.45999999999999996, tol=1e-8, what='threshold_margin')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.perceptron')
+def documented(s):
+    expect.true(s.has_docstring('dense_forward'), "The public calculation needs a concise docstring.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="dl.perceptron")
-def invalid(s):
-    fn = s.fn("model_card_perceptrons_and_neural_network_fundamentals")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.perceptron')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('dense_forward'), *([], [], 0))
 
+@check("Hidden check", hidden=True, category="numerical", concept='dl.perceptron', feedback="Re-evaluate the central mechanism on an independent boundary-scale case; validate units and dimensions before returning it.")
+def hidden_alternate(s):
+    got=s.call('dense_forward', [0.3, -0.4], [0.2, 0.8], -0.15, 'relu')
+    expect.close(got['logit'], -0.41000000000000003, tol=1e-8, what='logit')
 
-@check("Hidden check", hidden=True, category="correctness", concept="dl.perceptron",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_perceptrons_and_neural_network_fundamentals", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="edge", concept='dl.perceptron', feedback="Reject incompatible dimensions, impossible parameters or unusable observations rather than allowing a downstream calculation to hide the fault.")
+def hidden_invalid(s):
+    expect.raises(ValueError, s.fn('dense_forward'), *([1.0], [1.0], 0, 'sigmoid'))

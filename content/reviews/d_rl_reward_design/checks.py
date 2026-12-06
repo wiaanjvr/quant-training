@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The rl.reward_design mechanism is correct", concept='rl.reward_design')
+def mechanism(s):
+    got=s.call('review_discounted_return', [1, 2, -1], 0.9)
+    expect.close(got['total'], 1.99, tol=1e-8, what='total')
 
-@check("The recall calculation is exact", concept="rl.reward_design")
-def exact(s):
-    got = s.call("review_rl_reward_design", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the rl.reward_design definition", category="numerical", concept='rl.reward_design')
+def second_scale(s):
+    got=s.call('review_discounted_return', [1, 1], 0)
+    expect.close(got['horizon'], 2, tol=1e-8, what='horizon')
 
-
-@check("Empty input is rejected", category="edge", concept="rl.reward_design")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_rl_reward_design"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="rl.reward_design")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_rl_reward_design"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='rl.reward_design')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_discounted_return'), *([], 1))

@@ -1,18 +1,8 @@
-import math
-
-
-def analyze_random_forests(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def random_forest_vote(tree_probabilities, threshold=0.5):
+    """Average tree probabilities before thresholding."""
+    import math
+    probabilities = [float(value) for value in tree_probabilities]
+    if not probabilities or any(not math.isfinite(value) or not 0 <= value <= 1 for value in probabilities) or not 0 <= threshold <= 1:
+        raise ValueError("probabilities and threshold must be valid")
+    mean = sum(probabilities) / len(probabilities)
+    return {"mean_probability": mean, "predicted_class": int(mean >= threshold)}

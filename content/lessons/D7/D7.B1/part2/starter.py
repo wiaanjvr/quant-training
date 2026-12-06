@@ -1,1 +1,1 @@
-# Implement d7_b1_part2 here.
+# Implement The honest network: Implementation from the task brief.

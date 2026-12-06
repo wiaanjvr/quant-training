@@ -15,33 +15,61 @@ revisits:
 - rl.instability
 - rl.actor_critic
 - rl.portfolio_env
-datasets:
-- v1/ml/panel.csv
-brief: Implement `d8_b1_part1`. Define the time boundary and baseline. It accepts a non-empty list of
-  finite scores, validates the values and returns a dictionary with `count`, `mean`, `minimum`, `maximum`,
-  `baseline_gap` and `limitations`. `baseline_gap` is the mean minus the 0.70 naive baseline. The limitations
-  string must explicitly say that historical performance is not proof of future results.
+brief: Specify and execute one portfolio transition. Take current weights, a feasible target action, contemporaneous
+  asset returns, costs and discount. Implement `portfolio_mdp_step(weights, action, state_returns, transaction_cost=0.001,
+  gamma=0.99)` as the integrated part’s concrete calculation. Apply the target after stating weights drift,
+  enforce long-only full-investment weights and compute turnover plus immediate net reward. The transition
+  reward feeds the policy comparison without allowing an agent to trade impossible positions. The environment’s
+  net reward is only correct conditional on its state, friction and return-process assumptions. Use the
+  result from this part as evidence for the next part; do not collapse the sequence into a generic score
+  summary.
 acceptance:
-- The six keys are present
-- Count, mean and range are exact
-- '`baseline_gap` is mean minus 0.70'
-- Empty or invalid input raises ValueError
-- The limitations field rules out future-profit claims
+- The required technical calculation is correct on ordinary and boundary evidence
+- The function returns all named fields
+- Invalid inputs raise `ValueError`
+- The decision is conditional on baseline, uncertainty and costs
+- The limitation excludes claims that historical performance proves future results
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `d8_b1_part1`. Decide validation for empty inputs and invalid numbers
-  before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with count, mean, minimum, maximum, baseline_gap and limitations` only after the inputs
-  pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef d8_b1_part1(...):\n    # validate, calculate,\
-  \ return\n```"
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: 'Evidence and validation is complete: the evidence is reproducible and the interpretation has
-  a firm information boundary.'
+- Identify the evidence consumed by part 1 and the evidence produced for the next part.
+- Use the function interface shown in the brief and keep validation separate from the calculation.
+- The governing output fields are reward, turnover, cost, discounted_reward, next_weights; calculate each
+  directly, then apply the decision rule.
+debrief: Specify and execute one portfolio transition is complete, and its named evidence can be traced
+  into the next committee decision without a score-card shortcut.
+understanding:
+- id: u1
+  type: mcq
+  concept: rl.mdp
+  prompt: Which order of operations produces a valid portfolio-environment reward?
+  options:
+  - Drift holdings, apply the feasible target trade, then subtract the resulting turnover cost from return
+  - Subtract cost before applying market returns
+  - Use starting weights as if no drift occurred
+  - Ignore long-only constraints during training
+  answer: 0
+  explain: The reward follows the actual cash-generating state and trades, so delayed cost or missing
+    drift changes the MDP.
+- id: u2
+  type: mcq
+  concept: rl.mdp
+  prompt: What evidence should Part 1 pass to policy comparison?
+  options:
+  - Net reward and costed turnover for each valid transition under the common discount
+  - A terminal return without state transitions
+  - Only the best action sequence
+  - Unconstrained pre-cost returns
+  answer: 0
+  explain: Discounted policy evidence can only be compared if the transition reward has the same implementation
+    assumptions.
+- id: u3
+  type: mcq
+  concept: rl.mdp
+  prompt: Why must impossible portfolio actions fail inside the environment?
+  options:
+  - Otherwise the agent receives reward for a state transition unavailable to the firm
+  - Invalid actions always have lower Q-values
+  - Costs remove all allocation constraints
+  - Simulator rewards do not need units
+  answer: 0
+  explain: An agent exploiting an invalid simplex or short constraint is a simulator loophole rather than
+    a portfolio policy.

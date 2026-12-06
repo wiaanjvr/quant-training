@@ -1,31 +1,41 @@
-import math
 from qcheck import check, expect
 
-@check("The mean and pass state are exact", concept="prod.ai_reference_architecture", feedback="Validate the items first, calculate the arithmetic mean and compare it with the threshold; keep count and review state separate.")
-def mean_pass(s):
-    got = s.call("implement_e5_1", [0.9, 0.8, 0.85], threshold=0.8)
-    expect.close(got["score"], 0.85, kind="closed_form", what="score")
-    expect.true(got["passed"] is True, "The score 0.85 meets a threshold of 0.8.")
-    expect.equal(got["count"], 3, what="count")
+E = {'item_id': 'case-1', 'score': 0.91, 'source_id': 'filing-2026-09', 'age_days': 4, 'permitted': True, 'status': 'ok', 'cost_usd': 0.12, 'latency_ms': 850, 'idempotency_key': 'key-case-1'}
 
-@check("Review is required below the threshold", concept="prod.sync_async_workloads", feedback="A below-threshold result must remain visible and set review_required; it must not be silently promoted.")
-def below(s):
-    got = s.call("implement_e5_1", [0.4, 0.6], threshold=0.8)
-    expect.true(got["passed"] is False, "The mean 0.5 is below 0.8.")
-    expect.true(got["review_required"] is True, "Failed checks require review.")
+@check("A fresh, permitted event is accepted", concept="prod.ai_reference_architecture")
+def accepted(s):
+    got=s.call("implement_e5_1", E)
+    expect.equal(got["decision"], "accept", what="decision")
+    expect.true(got["source_id"] == "filing-2026-09", "The decision must retain provenance.")
 
-@check("Small samples require review", category="edge", concept="prod.slo", feedback="A small but passing sample must still trigger review; item count is a separate reliability control.")
-def small(s):
-    got = s.call("implement_e5_1", [0.9], threshold=0.8)
-    expect.true(got["passed"] is True, "A sample of one at 0.9 passes the threshold.")
-    expect.true(got["review_required"] is True, "A one-item sample is not enough for production release.")
+@check("Evidence beyond the freshness limit abstains", category="edge", concept="prod.ai_reference_architecture")
+def stale(s):
+    stale=dict(E, age_days=31)
+    expect.equal(s.call("implement_e5_1", stale)["decision"], "abstain", what="decision")
 
-@check("Empty input is rejected", category="edge", concept="prod.ai_reference_architecture", feedback="There is no mean for an empty list, so reject the input instead of inventing a score.")
-def empty(s):
-    expect.raises(ValueError, s.fn("implement_e5_1"), [])
+@check("A permission denial overrides a perfect score", category="edge", concept="prod.ai_reference_architecture")
+def permission(s):
+    denied=dict(E, score=1.0, permitted=False)
+    expect.equal(s.call("implement_e5_1", denied)["decision"], "blocked", what="decision")
 
-@check("Invalid and non-finite values are rejected", category="edge", concept="prod.sync_async_workloads", feedback="Reject strings, booleans and non-finite numbers before calculating or releasing a result.")
+@check("A timeout is an uncertain idempotent retry", category="edge", concept="prod.ai_reference_architecture")
+def timeout(s):
+    timed=dict(E, status="timeout")
+    got=s.call("implement_e5_1", timed)
+    expect.equal(got["decision"], "retry", what="decision")
+    expect.true("idempotent" in got["reason"], "The retry reason must name idempotency.")
+
+@check("A stale source cannot be rescued by a low threshold", hidden=True, category="edge", concept="prod.ai_reference_architecture", feedback="Freshness and permission are independent gates. Check stale and denied evidence before quality.")
+def hidden_stale(s):
+    got=s.call("implement_e5_1", dict(E, age_days=400, score=1.0), threshold=0.0)
+    expect.equal(got["decision"], "abstain", what="decision")
+
+@check("Cost and latency limits are enforced", category="numerical", concept="prod.ai_reference_architecture")
+def budgets(s):
+    expect.equal(s.call("implement_e5_1", dict(E, cost_usd=1.1), max_cost_usd=1.0)["decision"], "blocked", what="decision")
+    expect.equal(s.call("implement_e5_1", dict(E, latency_ms=5001), max_latency_ms=5000)["decision"], "blocked", what="decision")
+
+@check("Malformed typed input fails closed", category="quality", concept="prod.ai_reference_architecture")
 def invalid(s):
-    expect.raises(ValueError, s.fn("implement_e5_1"), [0.5, float("nan")])
-    expect.raises(ValueError, s.fn("implement_e5_1"), [True, 0.5])
-    expect.raises(ValueError, s.fn("implement_e5_1"), [0.5], threshold=1.2)
+    expect.raises(ValueError, s.fn("implement_e5_1"), dict(E, score=float("nan")))
+    expect.raises(ValueError, s.fn("implement_e5_1"), dict(E, permitted=1))

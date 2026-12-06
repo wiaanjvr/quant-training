@@ -1,7 +1,7 @@
 id: E4.6.apply
-title: "Failure handling: the firm workflow"
+title: 'Failure handling: the firm workflow'
 type: production
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
 concepts:
 - agent.failure_taxonomy
@@ -12,19 +12,38 @@ revisits:
 - se.rate_limiting
 - se.logging
 - llm.validation_retry
-brief: |
-  Implement `apply_e4_6`. It receives a non-empty list of record dictionaries. Each record has a non-empty string `name` and finite numeric `score` in `[0,1]`. Return exactly `count`, `mean_score`, `approved_names` and `reviewed`. Approved names have scores at least 0.70, in input order. Reject malformed input with `ValueError`.
+brief: 'Camille has a batch from failure-aware agent control. Implement `analyze_e4_6_apply(records, ...)`
+  to enforce the same per-event contract across a non-empty list.
+
+
+  Exact replay of an `idempotency_key` increments `duplicate_count` and performs no second operation.
+  A reused key with different evidence is a conflict for every affected item. Preserve separate accepted,
+  blocked, conflict and retry identifiers; return per-item decisions in stable item-id order, total cost,
+  total latency and a human-review flag. Make no mutation.
+
+
+  The workload boundary is yours to design within the specified behaviour. Include a limitation that says
+  the controls do not establish future performance, client suitability or autonomous investment authority.
+  The firm must be able to inspect the reason for every withheld or retried record.
+
+
+  **Lesson-specific application.** Treat item_id as the failed external operation, status as its failure
+  class, and idempotency_key as the key required for a safe timeout replay. A retry and a graceful abstention
+  remain different visible outcomes.'
 acceptance:
-- "Approved names and mean score are exact"
-- "Malformed records raise ValueError"
-- "Names preserve input order"
-- "The `reviewed` field is True"
+- The full typed contract is validated without coercion
+- Status, permission, timeout, stale evidence, cost and latency controls are applied in the stated order
+- Exact replay is idempotent and changed payloads are conflicts
+- The result exposes evidence and a human-review decision
+- No supplied dictionary or list is mutated
+- Limitations preserve the research-support boundary
 hints:
-- "Start by naming the inputs and exact result shape for `apply_e4_6`."
-- "Validate empty, non-numeric and non-finite values before calculation."
-- "Use the lesson concept as an explicit rule, not a decorative label."
-- "Build the plain Python dictionary only after the inputs pass validation."
-- "\"Use a small implementation such:\\n\\n```python\\ndef apply_e4_6(...):\\n    #\
-  \ validate, calculate, return\\n```\""
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+- Map the exact input fields and output fields before implementing the policy.
+- Classify status, permission and freshness before score or budget so a strong number cannot override
+  a hard control.
+- A timeout is an idempotent reconciliation state; a changed payload under an existing key is a conflict.
+- Use one validation helper and do not mutate any supplied dictionary or list.
+- Return visible provenance and reason fields, then state the research-support limitation.
+debrief: The failure-aware agent control deliverable now exposes evidence, failure state and the decision
+  boundary rather than hiding them in model confidence.
+xp: 40

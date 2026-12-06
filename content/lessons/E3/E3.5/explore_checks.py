@@ -1,22 +1,17 @@
 from qcheck import check, expect
 
+@check("Experiment e1 exposes the retrieval control", id="e1", concept="rag.vector_stores")
+def e1(s):
+    expect.true(s.var("safe_top") == "P1", "Complete the named experiment and inspect the resulting evidence state.")
 
-@check("A primary setting is named", id="e1", concept="rag.vector_stores")
-def primary(s):
-    expect.true(s.var("primary_setting") == "Vector stores and metadata filtering", "Set primary_setting to the named rag.vector_stores concept.")
+@check("Experiment e2 exposes the retrieval control", id="e2", concept="rag.vector_stores")
+def e2(s):
+    expect.true(s.var("index_version") == "index-7", "Complete the named experiment and inspect the resulting evidence state.")
 
+@check("Experiment e3 exposes the retrieval control", id="e3", concept="rag.vector_stores")
+def e3(s):
+    expect.true(s.var("delete_verified") is True, "Complete the named experiment and inspect the resulting evidence state.")
 
-@check("A secondary setting is named", id="e2", concept="rag.index_lifecycle")
-def secondary(s):
-    expect.true(s.var("secondary_setting") == "Index updates, deletes and versioning", "Set secondary_setting to the named rag.index_lifecycle concept.")
-
-
-@check("A metric is measured", id="e3", concept="rag.access_filtering")
-def metric(s):
-    got=s.var("metric_value")
-    expect.true(isinstance(got,(int,float)) and abs(got-0.75)<1e-9, "Set metric_value to 0.75.")
-
-
-@check("The experiment is reproducible", id="e4", concept="rag.vector_stores")
-def seed(s):
-    expect.true(s.var("seed") == 2026, "Set seed to 2026.")
+@check("The retrieval audit is replayable", id="e4", concept="rag.vector_stores")
+def e4(s):
+    expect.true(set(s.var("audit_fields")) == {"source_id", "version", "entitlement", "as_of"}, "Set audit_fields to the four required request and source dimensions.")

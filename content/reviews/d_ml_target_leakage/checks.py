@@ -1,20 +1,13 @@
 from qcheck import check, expect
 
+@check("Concept case 1", concept='ml.target_leakage')
+def case_1(s):
+    s.expect_call('review_r_d_ml_target_leakage', *([{'name': 'cash', 'available_on': '2024-01-02'}, {'name': 'cut', 'available_on': '2024-06-02'}], '2024-06-01'), returns=['cut'], tol=1e-8)
 
-@check("The recall calculation is exact", concept="ml.target_leakage")
-def exact(s):
-    got = s.call("review_ml_target_leakage", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("Concept case 2", concept='ml.target_leakage')
+def case_2(s):
+    s.expect_call('review_r_d_ml_target_leakage', *([{'name': 'cash', 'available_on': '2024-01-02'}], '2024-06-01'), returns=[], tol=1e-8)
 
-
-@check("Empty input is rejected", category="edge", concept="ml.target_leakage")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_target_leakage"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.target_leakage")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_target_leakage"), [1, float("nan")])
+@check("Edge case is rejected", category="edge", concept='ml.target_leakage')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_r_d_ml_target_leakage'), *([{'name': 'cash'}], '2024-06-01'))

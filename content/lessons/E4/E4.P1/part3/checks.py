@@ -1,30 +1,59 @@
 from qcheck import check, expect
 
+A = {'item_id': 'a', 'score': 0.91, 'source_id': 'filing-2026-09', 'age_days': 4, 'permitted': True, 'status': 'ok', 'cost_usd': 0.12, 'latency_ms': 850, 'idempotency_key': 'key-a'}
+SCENARIO = {"records":[A], "human_signoff":True, "max_total_cost_usd":2.0, "max_total_latency_ms":5000}
 
-@check("The decision card is complete", concept="agent.advice_boundary")
-def card(s):
-    got=s.call("e4_p1_part3",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The decision card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("A complete, signed-off control envelope is ready", concept="agent.advice_boundary")
+def ready(s):
+    got=s.call("e4_p1_part3", SCENARIO)
+    expect.equal(got["status"], "ready", what="status")
+    expect.equal(got["evidence"]["accepted_ids"], ["a"], what="accepted_ids")
 
+@check("Missing human sign-off blocks release", concept="agent.advice_boundary")
+def signoff(s):
+    got=s.call("e4_p1_part3", dict(SCENARIO, human_signoff=False))
+    expect.equal(got["status"], "blocked", what="status")
+    expect.true(got["human_signoff_required"], "A blocked result requires a named human decision.")
 
-@check("A tie is not success", category="edge", concept="agent.advice_boundary")
-def tie(s):
-    got=s.call("e4_p1_part3",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("Aggregate cost and latency budgets can block a valid item", category="edge", concept="agent.advice_boundary")
+def aggregate_budget(s):
+    got=s.call("e4_p1_part3", dict(SCENARIO, max_total_latency_ms=849))
+    expect.equal(got["status"], "blocked", what="status")
+    expect.true(got["evidence"]["budget_ok"] is False, "The evidence must show the failed aggregate budget.")
 
+@check("Any denied, stale or timed-out event keeps release blocked", category="edge", concept="agent.advice_boundary")
+def exceptions(s):
+    records=[dict(A, item_id="denied", idempotency_key="k-denied", permitted=False),
+             dict(A, item_id="stale", idempotency_key="k-stale", age_days=31),
+             dict(A, item_id="timed", idempotency_key="k-timed", status="timeout")]
+    got=s.call("e4_p1_part3", dict(SCENARIO, records=records))
+    expect.equal(got["status"], "blocked", what="status")
+    expect.equal(got["evidence"]["retry_ids"], ["timed"], what="retry_ids")
 
-@check("Invalid inputs are rejected", category="quality", concept="agent.advice_boundary")
-def invalid(s):
-    expect.raises(ValueError,s.fn("e4_p1_part3"),-0.1,0.7,seed=2026)
+@check("An idempotency conflict is explicit evidence", category="edge", concept="agent.advice_boundary")
+def conflicts(s):
+    b=dict(A, score=0.99)
+    got=s.call("e4_p1_part3", dict(SCENARIO, records=[A, b]))
+    expect.equal(got["status"], "blocked", what="status")
+    expect.equal(got["evidence"]["conflict_ids"], ["a"], what="conflict_ids")
 
+@check("The result names its investment and research limits", category="quality", concept="agent.advice_boundary")
+def limitations(s):
+    text=s.call("e4_p1_part3", SCENARIO)["limitations"].lower()
+    expect.true("future performance" in text and "suitability" in text and "execution authority" in text, "The deliverable must preserve the research-support boundary.")
 
-@check("Hidden check",hidden=True,category="quality",concept="agent.advice_boundary",
-       feedback="The decision part must preserve the seed, measure the baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("e4_p1_part3",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("The scenario is not mutated", category="quality", concept="agent.advice_boundary")
+def no_mutation(s):
+    scenario={"records":[dict(A)], "human_signoff":True, "max_total_cost_usd":2.0, "max_total_latency_ms":5000}
+    s.expect_no_mutation("e4_p1_part3", scenario)
+
+@check("Hidden check", hidden=True, category="edge", concept="agent.advice_boundary", feedback="Malformed booleans and aggregate limits must fail closed instead of coercing a release decision.")
+def hidden_types(s):
+    expect.raises(ValueError, s.fn("e4_p1_part3"), dict(SCENARIO, human_signoff=1))
+    expect.raises(ValueError, s.fn("e4_p1_part3"), dict(SCENARIO, max_total_cost_usd=float("nan")))
+
+@check("Hidden check", hidden=True, category="edge", concept="agent.advice_boundary", feedback="Permission and freshness are independent controls, and an exact idempotent replay may not consume work twice.")
+def hidden_replay(s):
+    got=s.call("e4_p1_part3", dict(SCENARIO, records=[A, dict(A)]))
+    expect.equal(got["evidence"]["duplicate_count"], 1, what="duplicate_count")
+    expect.equal(got["evidence"]["cost_usd"], 0.12, what="cost_usd")

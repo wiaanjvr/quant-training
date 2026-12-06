@@ -1,18 +1,11 @@
 import math
 
-
-def analyze_regularisation_dropout_and_batch_normalisation(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def regularisation_report(train_losses, validation_losses, weights, keep_probability=0.8):
+    """Regularisation report with explicit validation."""
+    if not train_losses or len(train_losses)!=len(validation_losses): raise ValueError("loss histories must be non-empty and equal length")
+    q=float(keep_probability)
+    if not 0 < q <= 1: raise ValueError("keep_probability must be in (0, 1]")
+    best=min(range(len(validation_losses)),key=lambda i:validation_losses[i])
+    norm=math.sqrt(sum(float(w)*float(w) for w in weights))
+    gap=float(train_losses[best])-float(validation_losses[best])
+    return {"best_epoch":best+1,"best_validation":float(validation_losses[best]),"weight_norm":norm,"retained_fraction":q,"train_validation_gap":gap}

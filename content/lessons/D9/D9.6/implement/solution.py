@@ -1,18 +1,7 @@
-import math
-
-
-def analyze_financial_anomaly_detection_and_portfolio_cluste(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def triage_alerts(scores, categories, minimum_score=1.5, capacity=10):
+    """Triage alerts with explicit validation."""
+    if len(scores)!=len(categories) or not scores: raise ValueError("scores and categories must be non-empty and equal")
+    if capacity < 1: raise ValueError("capacity must be positive")
+    ranked=sorted(zip(range(len(scores)),[float(s) for s in scores],categories),key=lambda x:x[1],reverse=True)
+    alerts=[{"row":i,"score":s,"category":c} for i,s,c in ranked if s>=minimum_score][:int(capacity)]
+    return {"alerts":alerts,"alert_count":len(alerts),"suppressed":len(scores)-len(alerts),"top_score":ranked[0][1]}

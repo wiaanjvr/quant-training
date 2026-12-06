@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+ridge_denominator = None  # Add X squared sum 2 and lambda 2.
+ridge_coefficient = None  # Divide numerator 4 by denominator 4.
+intercept_penalised = None  # Do not normally penalise the intercept.

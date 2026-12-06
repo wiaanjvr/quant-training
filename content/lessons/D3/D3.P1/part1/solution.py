@@ -1,20 +1,6 @@
-import math
-
-
-def d3_p1_part1(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def quality_feature_contract(debt_equity, roe, payout_cover, available_on, decision_date):
+    """Quarterly feature contract for the stock classification models project."""
+    import math
+    nums=list(map(float,(debt_equity,roe,payout_cover)))
+    if not all(math.isfinite(x) for x in nums) or str(available_on)>str(decision_date): raise ValueError("point-in-time features")
+    return {"features":{"debt_equity":nums[0],"roe":nums[1],"payout_cover":nums[2]},"as_of":str(decision_date)}

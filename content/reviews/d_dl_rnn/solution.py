@@ -1,12 +1,6 @@
-import math
-
-
-def review_dl_rnn(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_recurrent_state(values, carry):
+    """Concept recall: dl.rnn."""
+    if not values: raise ValueError("sequence must not be empty")
+    h=0.0; state=[]
+    for x in values: h=float(carry)*h+float(x); state.append(h)
+    return {"states":state,"final":h,"steps":len(state)}

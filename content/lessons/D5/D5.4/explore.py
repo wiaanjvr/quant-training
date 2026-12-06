@@ -1,5 +1,13 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+series = np.array([10., 12., 11., 15.])
+parameter = 1.0
+
+def calculate(alpha):
+    if not 0 <= alpha <= 1: raise ValueError
+    level = series[0]
+    for value in series[1:]: level = alpha * value + (1-alpha) * level
+    return float(level)
+result = calculate(parameter)
+sensitivity = calculate(0.0)
+limitation = ''

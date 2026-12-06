@@ -1,1 +1,1 @@
-# Implement model_card_e3_1 for RAG architecture: why retrieve at all.
+# Implement Assessment: RAG architecture: why retrieve at all from the task brief.

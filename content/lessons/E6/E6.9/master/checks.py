@@ -1,37 +1,67 @@
 from qcheck import check, expect
 
-@check("A fully controlled scenario is ready", concept="ai.research_workflow", feedback="Ready requires quality and coverage of at least 0.8, verified source evidence, human sign-off and low risk.")
+def task(role,status="accepted",cost=0.1,lat=100):
+    return {"id":role,"role":role,"company_id":"NB","as_of":20261205,"status":status,
+            "source_ids":[role+"-src"],"cost_usd":cost,"latency_ms":lat,"idempotency_key":"key-"+role,"revision":1}
+W={"company_id":"NB","as_of":20261205,"tasks":[task("retrieval"),task("calculation"),task("challenge"),task("draft")],
+   "cost_budget_usd":0.5,"latency_budget_ms":500,"human_reviewer":"tobias"}
+
+@check("A complete team with sceptical challenge is ready", concept="ai.research_workflow")
 def ready(s):
-    got = s.call("assess_e6_9", {"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "ready", "The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False, "A ready scenario does not require another sign-off gate.")
+    got=s.call("assess_e6_9",W)
+    expect.true(got["ready"],"All specialist roles and a named reviewer are present.")
+    expect.close(got["cost_usd"],0.4,kind="numerical",what="cost_usd")
 
-@check("A missing or failed control blocks use", concept="ai.research_team_agents", feedback="Source verification or sign-off failures must change status to blocked and retain an explicit sign-off requirement.")
-def blocked(s):
-    got = s.call("assess_e6_9", {"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "blocked", "Unverified source evidence must block readiness.")
-    expect.true(got["human_signoff_required"] is True, "A blocked result requires human review.")
+@check("Missing challenge blocks the join", category="edge", concept="ai.research_team_agents")
+def challenge(s):
+    got=s.call("assess_e6_9",dict(W,tasks=[x for x in W["tasks"] if x["role"]!="challenge"]))
+    expect.true(not got["ready"],"A fluent draft without sceptical review fails.")
 
-@check("Evidence names each check", category="quality", concept="ai.workflow_evaluation", feedback="Evidence should identify individual control outcomes, not replace them with a single confident sentence.")
-def evidence(s):
-    got = s.call("assess_e6_9", {"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"})
-    expect.true("quality=fail" in got["evidence"] and "source_verified=pass" in got["evidence"], "Evidence must show both pass and fail states.")
+@check("Timeout remains an unresolved retry", category="edge", concept="ai.research_workflow")
+def timeout(s):
+    tasks=[dict(x,status="timeout") if x["role"]=="calculation" else x for x in W["tasks"]]
+    got=s.call("assess_e6_9",dict(W,tasks=tasks))
+    expect.equal(got["retry_ids"],["calculation"],what="retry_ids")
 
-@check("Limitations reject unsupported authority", category="quality", concept="ai.research_workflow", feedback="Limitations must state that future performance and autonomous advice are not established and that a human owner remains necessary.")
-def limitations(s):
-    got = s.call("assess_e6_9", {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    text = got["limitations"].lower()
-    expect.true("future performance" in text and "autonomous advice" in text and len(got["limitations"].split()) >= 20, "Limitations must cover the evidence boundary.")
+@check("A different company or date is blocked", category="edge", concept="ai.workflow_evaluation")
+def scope(s):
+    tasks=[dict(x,company_id="OTHER") if x["role"]=="retrieval" else x for x in W["tasks"]]
+    expect.equal(s.call("assess_e6_9",dict(W,tasks=tasks))["blocked_ids"],["retrieval"],what="blocked_ids")
 
-@check("Missing fields are rejected", category="edge", concept="ai.research_team_agents", feedback="A complete five-field scenario is required; missing state must raise rather than default to approval.")
-def missing(s):
-    expect.raises(ValueError, s.fn("assess_e6_9"), {"quality":0.9,"coverage":0.9})
+@check("Changed evidence under one idempotency key conflicts", category="edge", concept="ai.research_team_agents")
+def conflict(s):
+    changed=dict(W["tasks"][0],id="retrieval-2",revision=2,idempotency_key="key-retrieval")
+    got=s.call("assess_e6_9",dict(W,tasks=W["tasks"]+[changed]))
+    expect.equal(got["conflict_ids"],["retrieval-2"],what="conflict_ids")
 
-@check("Hidden check: non-finite quality and invalid risk", hidden=True, category="edge", concept="ai.research_team_agents", feedback="Hidden scenarios use non-finite or out-of-range values and unknown risk labels. Validate every field before readiness.")
-def hidden_invalid(s):
-    expect.raises(ValueError, s.fn("assess_e6_9"), {"quality":float("inf"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError, s.fn("assess_e6_9"), {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
+@check("Exact duplicate task messages are not charged twice", category="numerical", concept="ai.workflow_evaluation")
+def duplicate(s):
+    exact=dict(W["tasks"][0],id="retrieval-2")
+    got=s.call("assess_e6_9",dict(W,tasks=W["tasks"]+[exact]))
+    expect.equal(got["duplicate_count"],1,what="duplicate_count")
+    expect.close(got["cost_usd"],0.4,kind="numerical",what="cost_usd")
 
-@check("Hidden check: mixed boolean types", hidden=True, category="edge", concept="ai.workflow_evaluation", feedback="Booleans must be real bool values, not 0 or 1; hidden checks distinguish approval from integer coercion.")
-def hidden_types(s):
-    expect.raises(ValueError, s.fn("assess_e6_9"), {"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+@check("Critical-path latency and total cost are separate budgets", category="numerical", concept="ai.workflow_evaluation")
+def budgets(s):
+    got=s.call("assess_e6_9",dict(W,cost_budget_usd=0.39))
+    expect.true(not got["ready"],"Team cost must fit the budget.")
+    expect.equal(got["critical_latency_ms"],100,what="critical_latency_ms")
+
+@check("Human review and authority remain explicit", category="quality", concept="ai.research_workflow")
+def authority(s):
+    got=s.call("assess_e6_9",dict(W,human_reviewer=None))
+    expect.true(not got["ready"],"No workflow may self-approve.")
+    expect.equal(got["authority"],"research_support",what="authority")
+
+@check("Hidden", hidden=True, category="edge", concept="ai.workflow_evaluation",
+       feedback="Every accepted specialist result needs at least one source; a fluent unsourced task is blocked at the join.")
+def hidden_source(s):
+    tasks=[dict(x,source_ids=[]) if x["role"]=="draft" else x for x in W["tasks"]]
+    expect.equal(s.call("assess_e6_9",dict(W,tasks=tasks))["blocked_ids"],["draft"],what="blocked_ids")
+
+@check("Hidden", hidden=True, category="quality", concept="ai.research_team_agents",
+       feedback="Task ids and operation keys have different jobs: ids identify a record, keys establish exact replay or conflict.")
+def hidden_ids(s):
+    changed=dict(W["tasks"][0],revision=2)
+    got=s.call("assess_e6_9",dict(W,tasks=W["tasks"]+[changed]))
+    expect.equal(got["conflict_ids"],["retrieval"],what="conflict_ids")

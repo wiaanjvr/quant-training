@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The dl.cnn_architectures mechanism is correct", concept='dl.cnn_architectures')
+def mechanism(s):
+    got=s.call('review_convolution', [1, 2, 3, 4], [1, -1])
+    expect.equal(got['output'], [-1.0, -1.0, -1.0], what='output')
 
-@check("The recall calculation is exact", concept="dl.cnn_architectures")
-def exact(s):
-    got = s.call("review_dl_cnn_architectures", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the dl.cnn_architectures definition", category="numerical", concept='dl.cnn_architectures')
+def second_scale(s):
+    got=s.call('review_convolution', [2, 2], [1, 1])
+    expect.close(got['shared_parameters'], 2, tol=1e-8, what='shared_parameters')
 
-
-@check("Empty input is rejected", category="edge", concept="dl.cnn_architectures")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_dl_cnn_architectures"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="dl.cnn_architectures")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_dl_cnn_architectures"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='dl.cnn_architectures')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_convolution'), *([], []))

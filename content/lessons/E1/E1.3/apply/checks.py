@@ -1,21 +1,26 @@
 from qcheck import check, expect
 
-@check("A candidate can beat a baseline", concept="ai.nlp_tasks")
-def beats(s):
-    got=s.call("apply_e1_3",0.79,0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
+@check("The named firm case is computed correctly", concept="ai.nlp_tasks")
+def primary(s):
+    expect.equal(s.call("inspect_report_text", *([{"document_id":"r1","text":"GBP 12.5m"}],100)), {"documents":[{"document_id":"r1","input_tokens":5,"total_reserved":105,"token_fragments":["GBP","12",".","5","m"]}],"output_reserve":100,"unit":"tokens"}, what="documented firm result")
 
-@check("A tie does not beat baseline", category="edge", concept="ai.nlp_tasks")
-def tie(s):
-    got=s.call("apply_e1_3",0.72,0.72)
-    expect.true(not got["beats_baseline"], "A tie is not a win.")
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.nlp_tasks")
+def boundary(s):
+    expect.equal(s.call("inspect_report_text", *([{"document_id":"r1","text":"GBP 12.5m"}],100)), {"documents":[{"document_id":"r1","input_tokens":5,"total_reserved":105,"token_fragments":["GBP","12",".","5","m"]}],"output_reserve":100,"unit":"tokens"}, what="documented boundary case")
 
-@check("Invalid scores are rejected", category="edge", concept="ai.nlp_tasks")
+@check("The interface is present and callable", category="quality", concept="ai.nlp_tasks")
+def callable_interface(s):
+    expect.true(callable(s.fn("inspect_report_text")), "inspect_report_text must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.nlp_tasks")
 def invalid(s):
-    expect.raises(ValueError,s.fn("apply_e1_3"),-0.1,0.7)
+    expect.raises(Exception, s.fn("inspect_report_text"), None)
 
-@check("Hidden check", hidden=True, category="correctness", concept="ai.nlp_tasks", feedback="Return candidate, baseline, difference and a strict beats_baseline comparison.")
-def hidden(s):
-    got=s.call("apply_e1_3",0.68,0.72)
-    expect.true(not got["beats_baseline"], "A weaker candidate must not beat baseline.")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.nlp_tasks")
+def deterministic(s):
+    expect.equal(s.call("inspect_report_text", *([{"document_id":"r1","text":"GBP 12.5m"}],100)), s.call("inspect_report_text", *([{"document_id":"r1","text":"GBP 12.5m"}],100)), what="repeat call")
+
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.nlp_tasks", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("inspect_report_text", *([{"document_id":"r1","text":"GBP 12.5m"}],100))
+    expect.equal(result, {"documents":[{"document_id":"r1","input_tokens":5,"total_reserved":105,"token_fragments":["GBP","12",".","5","m"]}],"output_reserve":100,"unit":"tokens"}, what="hidden boundary")

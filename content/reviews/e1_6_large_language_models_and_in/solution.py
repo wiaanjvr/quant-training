@@ -1,8 +1,15 @@
-import math
-def review_e1_6(values):
-    if not isinstance(values,(list,tuple)) or not values: raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)): raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean),"reviewed":True}
+def next_token_distribution(logits, temperature, top_p):
+    from math import exp,isfinite
+    if not isinstance(logits,list) or not logits or not all(isinstance(x,(int,float)) and not isinstance(x,bool) and isfinite(x) for x in logits):
+        raise ValueError("finite logits required")
+    if not isinstance(temperature,(int,float)) or isinstance(temperature,bool) or temperature<=0 or not 0 < float(top_p) <= 1:
+        raise ValueError("temperature must be positive and top_p in (0, 1]")
+    scaled=[float(x)/float(temperature) for x in logits]; peak=max(scaled)
+    exps=[exp(x-peak) for x in scaled]; total=sum(exps); probs=[x/total for x in exps]
+    ordered=sorted(range(len(probs)),key=lambda i:(-probs[i],i))
+    kept=[]; cumulative=0.0
+    for index in ordered:
+        kept.append(index); cumulative+=probs[index]
+        if cumulative>=float(top_p): break
+    return {"probabilities":probs,"allowed_token_ids":kept,"greedy_token_id":ordered[0],
+            "factual_verification":"not established by sampling"}

@@ -1,18 +1,10 @@
-import math
+import re
 
-
-def analyze_financial_sentiment_and_alternative_data(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def sentiment_alignment(texts, publication_hours, price_hours, positive, negative):
+    """Sentiment alignment with explicit validation."""
+    if not texts or len(texts)!=len(publication_hours) or len(texts)!=len(price_hours): raise ValueError("event columns must be equal and non-empty")
+    pos=set(positive); neg=set(negative); rows=[]
+    for text,pub,trade in zip(texts,publication_hours,price_hours):
+        words=re.findall(r"[a-z]+",text.lower()); hits_p=sum(w in pos for w in words); hits_n=sum(w in neg for w in words)
+        rows.append({"score":(hits_p-hits_n)/(1+len(words)),"tradable":float(pub)<=float(trade)})
+    return {"rows":rows,"mean_score":sum(r['score'] for r in rows)/len(rows),"tradable_count":sum(r['tradable'] for r in rows),"events":len(rows)}

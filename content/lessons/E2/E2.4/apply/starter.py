@@ -1,1 +1,1 @@
-# Implement apply_e2_4 here.
+# Implement Function calling and tool calling: the firm workflow from the task brief.

@@ -1,37 +1,52 @@
 from qcheck import check, expect
 
-@check("A fully controlled scenario is ready", concept="prod.pii_handling", feedback="Ready requires quality and coverage of at least 0.8, verified source evidence, human sign-off and low risk.")
-def ready(s):
-    got = s.call("assess_e5_7", {"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "ready", "The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False, "A ready scenario does not require another sign-off gate.")
+P={"purpose":"research","region":"uk","provider_regions":["uk","eu"],"record":{"client_name":"M Vela","account":"A-1","revenue_m":10.5},
+   "required_fields":["revenue_m","client_name"],"labels":["M Vela"],"retention_days":3,"approval_owner":None}
 
-@check("A missing or failed control blocks use", concept="prod.data_residency_ai", feedback="Source verification or sign-off failures must change status to blocked and retain an explicit sign-off requirement.")
-def blocked(s):
-    got = s.call("assess_e5_7", {"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "blocked", "Unverified source evidence must block readiness.")
-    expect.true(got["human_signoff_required"] is True, "A blocked result requires human review.")
+@check("Only required fields cross the provider boundary", concept="prod.pii_handling")
+def minimise(s):
+    got=s.call("assess_e5_7",P)
+    expect.true("account" not in got["minimised_record"],"Extra account data must be removed.")
+    expect.equal(got["minimised_record"]["client_name"],"[REDACTED]",what="client_name")
 
-@check("Evidence names each check", category="quality", concept="prod.policy_guardrails", feedback="Evidence should identify individual control outcomes, not replace them with a single confident sentence.")
-def evidence(s):
-    got = s.call("assess_e5_7", {"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"})
-    expect.true("quality=fail" in got["evidence"] and "source_verified=pass" in got["evidence"], "Evidence must show both pass and fail states.")
+@check("Removal and redaction are counted", category="quality", concept="prod.pii_handling")
+def counts(s):
+    got=s.call("assess_e5_7",P)
+    expect.equal(got["removed_fields"],["account"],what="removed_fields")
+    expect.equal(got["redactions"],1,what="redactions")
 
-@check("Limitations reject unsupported authority", category="quality", concept="prod.pii_handling", feedback="Limitations must state that future performance and autonomous advice are not established and that a human owner remains necessary.")
-def limitations(s):
-    got = s.call("assess_e5_7", {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    text = got["limitations"].lower()
-    expect.true("future performance" in text and "autonomous advice" in text and len(got["limitations"].split()) >= 20, "Limitations must cover the evidence boundary.")
+@check("Disallowed residency blocks the request", category="edge", concept="prod.data_residency_ai")
+def region(s):
+    got=s.call("assess_e5_7",dict(P,region="us"))
+    expect.true(not got["allowed"],"Data cannot route outside permitted regions.")
+    expect.equal(got["minimised_record"],{},what="minimised_record")
 
-@check("Missing fields are rejected", category="edge", concept="prod.data_residency_ai", feedback="A complete five-field scenario is required; missing state must raise rather than default to approval.")
-def missing(s):
-    expect.raises(ValueError, s.fn("assess_e5_7"), {"quality":0.9,"coverage":0.9})
+@check("Client reporting requires named approval", category="edge", concept="prod.policy_guardrails")
+def report(s):
+    got=s.call("assess_e5_7",dict(P,purpose="client_report"))
+    expect.true(got["requires_human"],"Regulated communication needs an owner.")
 
-@check("Hidden check: non-finite quality and invalid risk", hidden=True, category="edge", concept="prod.data_residency_ai", feedback="Hidden scenarios use non-finite or out-of-range values and unknown risk labels. Validate every field before readiness.")
-def hidden_invalid(s):
-    expect.raises(ValueError, s.fn("assess_e5_7"), {"quality":float("inf"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError, s.fn("assess_e5_7"), {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
+@check("Extended retention requires audit approval", category="edge", concept="prod.policy_guardrails")
+def retention(s):
+    got=s.call("assess_e5_7",dict(P,retention_days=8))
+    expect.true(not got["allowed"],"Eight-day retention is not automatically permitted.")
 
-@check("Hidden check: mixed boolean types", hidden=True, category="edge", concept="prod.policy_guardrails", feedback="Booleans must be real bool values, not 0 or 1; hidden checks distinguish approval from integer coercion.")
-def hidden_types(s):
-    expect.raises(ValueError, s.fn("assess_e5_7"), {"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+@check("A named owner permits an approved extended audit path", concept="prod.policy_guardrails")
+def approved(s):
+    got=s.call("assess_e5_7",dict(P,retention_days=8,approval_owner="ingrid"))
+    expect.true(got["allowed"],"The approved exception follows the policy.")
+
+@check("The original record is unchanged", category="quality", concept="prod.pii_handling")
+def immutable(s):
+    p=dict(P,record=dict(P["record"])); s.expect_no_mutation("assess_e5_7",p)
+
+@check("Hidden", hidden=True, category="edge", concept="prod.data_residency_ai",
+       feedback="Minimisation still occurs only for an allowed region; a denied request must not return the minimised private record.")
+def hidden_region(s):
+    got=s.call("assess_e5_7",dict(P,region="apac"))
+    expect.equal(got["minimised_record"],{},what="minimised_record")
+
+@check("Hidden", hidden=True, category="quality", concept="prod.pii_handling",
+       feedback="A retention duration is a non-negative integer, not a boolean or negative coercion.")
+def hidden_retention(s):
+    expect.raises(ValueError,s.fn("assess_e5_7"),dict(P,retention_days=True))

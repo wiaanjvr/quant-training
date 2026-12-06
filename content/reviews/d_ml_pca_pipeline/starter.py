@@ -1,1 +1,1 @@
-# Implement review_ml_pca_pipeline here.
+# Implement review_d_ml_pca_pipeline(rows, components).

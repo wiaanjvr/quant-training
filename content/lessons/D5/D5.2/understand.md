@@ -1,74 +1,61 @@
 # Autocorrelation
 
-## Why this topic exists
+## The forecast question
 
-A private-credit fund reports returns that are suspiciously smooth; Ingrid wants to know whether this month's return is partly last month's, restated.
+The practical workflow starts by asking what created the time dependence. Stale marks, interpolation and aggregation can produce smoothness without a market mechanism. Use ACF, PACF and white-noise diagnostics on model residuals, and compare a lagged model with a no-lag baseline on the same origins.
 
-In Time-Series Machine Learning, the firm treats **The autocorrelation and partial autocorrelation functions** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Ingrid is testing whether a private-credit return contains persistence or simply repeats stale prices. The target is the residual on a fixed monthly reporting calendar, with restated NAV dates attached.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **White noise and the Ljung-Box test** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Autocorrelation measures the linear relationship of a series with its own lags. Partial autocorrelation removes the intermediate lags and helps distinguish autoregressive from moving-average structure. White-noise residuals should have small, unpatterned correlations within sampling uncertainty.
+
+The sample autocorrelation at lag $k$ is $$\hat\rho_k=\frac{\sum_{t=k+1}^T(y_t-\bar y)(y_{t-k}-\bar y)}{\sum_{t=1}^T(y_t-\bar y)^2}.$$ The Ljung-Box statistic sums scaled autocorrelations and approximates a chi-square distribution under weak white noise: $$Q=T(T+2)\sum_{k=1}^h\hat\rho_k^2/(T-k).$$
+
+Lag one means the return published by the prior month's cutoff. It cannot mean the final historical NAV that appeared later. The ACF and PACF must therefore be regenerated from the point-in-time panel at every audit origin.
+
+## Private-wealth example
+
+Ingrid can ask whether a private-credit fund's smooth monthly returns are genuinely linked in time or created by delayed valuations. The estimate must use one reporting frequency, preserve restatement timestamps and distinguish autocorrelation in prices from returns.
+
+Centred alternating values 1, -1, 1 and -1 have lag-one ACF -1 and lag-two ACF +1. A true AR(1) tail decays geometrically, so the exact alternating pattern is a useful contrast.
+
+## Diagnostics
+
+Read the ACF cutoff or decay together with PACF tails, residual plots and the number of lags. A significant Ljung-Box result says residual dependence remains; a non-significant result is not proof of independence and may reflect low power or stale data.
+
+Compare raw ACF, detrended residual ACF and residual partial ACF. Count how many lags were inspected before trusting a Ljung-Box result, and compare a no-lag return baseline on the same observations.
+
+## Python workflow
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+x = np.array([1., -1., 1., -1.])
+rho1 = np.dot(x[1:], x[:-1]) / np.dot(x, x)
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The common denominator is the total centred sum of squares. The -1 result follows from every adjacent pair having opposite sign; it is not a market return probability.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Autoregressive and moving-average processes** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Spurious persistence can arise from a trend rather than a true AR mechanism. A smooth NAV based on stale marks produces autocorrelation from reporting practice. Looking at a first significant lag in a large grid creates multiple-comparison bias.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A fund's quarterly appraisal can make every monthly value inherit an earlier mark. Calling that sequence an exploitable return predictor would confuse valuation practice with economic memory.
 
-## Interpreting the result
+## Baseline and interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The zero-lag or constant-mean return uses exactly the same target rows. A model that captures a small ACF but loses on direct error or liquidity-adjusted implementation has not earned a place.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Correlated returns do not imply an implementable predictor: reporting lag, costs and liquidity may explain them. Report residual ACF/PACF, test lags and the sampling period, not merely a red bar in a correlogram.
 
-## Practical checklist
+Serial correlation is evidence about the observed reporting process. It does not by itself create tradability, because a client cannot realise a lagged private mark at the model's assumed price.
 
-Before the first submission in this lesson:
+## Delivery checklist
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Retain the publication cutoff, lag grid, sample size, ACF denominator, PACF method and Ljung-Box lags. Flag stale valuation and aggregation as alternative mechanisms.
 
-**Autocorrelation** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A worked private-credit check computes each lag on the same valuation-release calendar and marks the first residual that remains significant after trend removal. It then tests whether the same lag predicts another vendor's reporting series. Agreement supports a reporting-mechanism investigation; it does not create an implementable trade.
+
+A surprising lag-one correlation of 0.6 should be checked with the NAV restatement schedule. If replacing final marks with point-in-time values moves it toward zero, the apparent signal came from later valuation knowledge. The ACF failure is useful precisely because it identifies an information-boundary error.
+
+The return audit should retain raw published NAV, restated NAV, lagged residual and the appraisal date. A chart without those fields cannot distinguish serial market behaviour from the vendor's monthly marking process. The PACF convention and tested lag range should accompany each bar.

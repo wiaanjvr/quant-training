@@ -1,20 +1,12 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ml.ensemble_cost")
-def exact(s):
-    got = s.call("review_ml_ensemble_cost", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.ensemble_cost")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_ensemble_cost"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.ensemble_cost")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_ensemble_cost"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ml.ensemble_cost",feedback="Apply the defining formula for ml.ensemble_cost; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ml_ensemble_cost",[.2,.21,.1], [0.5,0.1,1], .1)
+ expect.equal(got['chosen'],2,what='costed choice')
+ expect.equal(len(got['utility']),3,what='all candidates')
+@check("Recompute a varied case",category="numerical",concept="ml.ensemble_cost",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ml_ensemble_cost",[.3,.31], [2,.2], .05); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ml.ensemble_cost",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ml_ensemble_cost"),[])

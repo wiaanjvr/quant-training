@@ -1,73 +1,64 @@
 # Failure handling
 
-Vale & Harrow needs this capability because the price service was down for ten minutes; the agent called it 300 times, then wrote a report that silently left out every valuation figure.
+Vale & Harrow is building **agent failure handling** because a write call times out and has no idempotency key must not disappear behind fluent output. For agent failure handling, the practical question is not whether a model can describe the work. For agent failure handling, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-## A firm-level problem
+## The mechanism in executable form
 
-The team cannot treat failure handling as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
-
-## Core ideas
-
-### How agents fail: loops, tool errors, drift and silent wrong answers
-
-How agents fail: loops, tool errors, drift and silent wrong answers gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+A timeout is not the same failure as permission denial. It is uncertain: the remote tool may have completed after the caller stopped waiting.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+def retry_policy(outcome, idempotent, attempts_used, max_attempts):
+    if outcome == "success":
+        return "accept"
+    if outcome == "timeout":
+        return "retry" if idempotent and attempts_used < max_attempts else "escalate"
+    return "omit"
 ```
 
-This sketch is not a complete implementation of how agents fail: loops, tool errors, drift and silent wrong answers, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Only a timeout can be retried here, and only when a stable idempotency key permits reconciliation. Invalid arguments and denied access indicate a permanent defect. Repeating them cannot make the call valid. The retry budget is a count plus backoff, not `while True`.
 
-### Retries, timeouts and idempotent tools
+Graceful degradation is a report contract. If the FX service remains unavailable, the research output names the missing conversion instead of copying a previous rate. The Master task classifies each operation into accepted, retry, escalate and omitted groups, then lists the incomplete components. That visible omission is the difference between a partial tool and a partial story presented as complete.
 
-Retries, timeouts and idempotent tools gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+## How the firm applies this mechanism
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+Agent failure handling treats an agent as a controlled sequence of model proposals and deterministic actions. The decision space for agent failure handling is intentionally smaller than ordinary conversation. A planner working on agent failure handling may change the wording, but it cannot create a new tool, state transition or authority boundary. In agent failure handling, trace every model proposal to a validated result, and trace every tool result to the next agent state. The decisive rule is to distinguish timeout ambiguity, permanent errors and safe idempotent retry. For agent failure handling, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-This sketch is not a complete implementation of retries, timeouts and idempotent tools, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## A failure to inject, not ignore
 
-### Degrading gracefully and reporting what was not done
+Consider this case in a test fixture: **A write call times out and has no idempotency key**. The expected outcome is **Escalate or reconcile instead of replaying**. For agent failure handling, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this agent failure handling case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact agent failure handling test value `3` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-Degrading gracefully and reporting what was not done gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+In agent failure handling, trajectory evidence preserves action order, tool permissions, stop state and any evidence that was not retrieved. For agent failure handling, a correct final paragraph reached through the wrong route is not a pass. In agent failure handling, a safe abstention can be better evidence than a polished unsupported finish because the analyst can see the missing work.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+## The Master decision in this lesson
 
-This sketch is not a complete implementation of degrading gracefully and reporting what was not done, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+The price service failed and the old agent retried 300 times. Implement
+`analyze_e4_6_master(operations)` for a list of operation records. Each has `id`, `outcome` (`success`, `timeout`,
+`invalid`, `denied`, `not_found`), `idempotent`, `attempts_used`, `max_attempts` and optional `result`. Classify
+`timeout` as `retry` only if idempotent and attempts remain; otherwise `escalate`. `invalid`, `denied` and missing
+ids never retry. `success` returns its result. Return `accepted`, `retry_ids`, `escalated_ids`, `omitted_ids` and
+`incomplete_report`, where `incomplete_report` lists tool ids not accepted or retried. Also return `attempts_added`
+for safe retries. A partial report must say what was omitted rather than silently fill it.
 
-## How the pieces fit
+In the agent failure handling task, first validate the typed input. Then apply the agent failure handling mechanism, rather than a universal
+average or quality score. For agent failure handling, return fields that expose the result, exception, provenance and decision boundary.
+The expected agent failure handling success and failure are both useful evidence for the named review.
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+## Review discipline and limits
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+The checks for agent failure handling include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For agent failure handling, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In agent failure handling, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-## Worked example
+## The professional boundary
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
-
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
-
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
-
-## Operational caveats
-
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+The most consequential limit in agent failure handling is that the mechanism sees only the supplied records and policy version.
+A firm reviewing agent failure handling must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical agent failure handling pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves agent failure handling evidence that another engineer or analyst can replay.

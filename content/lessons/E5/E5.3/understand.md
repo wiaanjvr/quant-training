@@ -1,61 +1,70 @@
 # Observability and tracing
 
-## The firm's problem
+Vale & Harrow is building **privacy-aware tracing** because a child span names a parent absent from the trace must not disappear behind fluent output. For privacy-aware tracing, the practical question is not whether a model can describe the work. For privacy-aware tracing, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-An analyst reports that the assistant gave a wrong figure on Tuesday afternoon; there is no record of what was retrieved, which model answered or what it was shown. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **prod.llm_tracing**: Tracing spans across prompts, retrieval and tools
-- **prod.ai_metrics**: Quality, cost and latency metrics
-- **prod.trace_privacy**: Logging prompts without leaking client data
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+A useful trace connects retrieval, model and tool spans, but it should not become an accidental copy of every client prompt.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+import hashlib
+
+def safe_span(span):
+    principal_hash = hashlib.sha256(
+        str(span["client_number"]).encode()
+    ).hexdigest()[:12]
+    return {
+        "span_id": span["span_id"],
+        "duration_ms": span["duration_ms"],
+        "source_id": span["source_id"],
+        "principal_hash": principal_hash,
+    }
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+Parent ids preserve the causal path. Tokens and cost are aggregated for operations, while duration is the end-to-end span time. The raw prompt and client number are omitted. A hash supports correlation only when the source system controls re-identification; the hash is not proof of anonymity.
 
-## From a demo to a reviewable service
+The Master trace normaliser also rejects a duplicate span, unknown span type, missing parent and retention above thirty days. It counts privacy events so the team can see how much reduction occurred. This is observability for diagnosis, not a permission to retain detailed client text in an ordinary log.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Privacy-aware tracing moves a local AI feature into an operating service. For privacy-aware tracing, the service boundary is expressed as an SLO, a policy decision and a replayable record. The privacy-aware tracing run must still be diagnosable when the provider, trace, evaluator or release version changes. For privacy-aware tracing, a useful success path is one branch beside timeout, denial, privacy rejection and rollback. The decisive rule is to retain timings and identities for diagnosis without retaining prompts or client numbers. For privacy-aware tracing, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **A child span names a parent absent from the trace**. The expected outcome is **Reject the broken trace graph**. For privacy-aware tracing, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this privacy-aware tracing case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact privacy-aware tracing test value `30` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The privacy-aware tracing record connects feature and purpose to measured latency, cost, version, policy outcome and privacy-safe identifiers. For privacy-aware tracing, do not log a raw client prompt merely because an incident might one day be easier to debug. The retained evidence for privacy-aware tracing should be sufficient to replay the control without duplicating the sensitive content it guarded.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Implement privacy-aware trace normalisation in `assess_e5_3(request)`. The request has `trace_id`,
+`purpose`, `spans` and `retention_days`. Each span has `span_id`, `parent_id`, `kind`, `duration_ms`, `tokens`,
+`cost_usd`, `status`, `prompt`, `client_number` and `source_id`. Keep only trace-safe fields: ids, kind, duration,
+tokens, cost, status, source id and SHA-256-derived 12-character `principal_hash` from client number. Discard
+`prompt`. Reject duplicate span ids, negative metrics, unknown kind (`retrieve`, `model`, `tool`, `verify`) and
+retention over 30 days. Return `trace_id`, `purpose`, `spans`, `span_count`, `duration_ms`, `tokens`, `cost_usd` and
+`privacy_events`. Parent references must point to a known span or be `None`.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the privacy-aware tracing task, first validate the typed input. Then apply the privacy-aware tracing mechanism, rather than a universal
+average or quality score. For privacy-aware tracing, return fields that expose the result, exception, provenance and decision boundary.
+The expected privacy-aware tracing success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for privacy-aware tracing include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For privacy-aware tracing, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In privacy-aware tracing, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: se.logging, se.log_design, agent.trajectory_eval, llm.token_costs, llm.latency_budget.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in privacy-aware tracing is that the mechanism sees only the supplied records and policy version.
+A firm reviewing privacy-aware tracing must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical privacy-aware tracing pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves privacy-aware tracing evidence that another engineer or analyst can replay.

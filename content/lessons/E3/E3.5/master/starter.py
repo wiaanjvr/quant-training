@@ -1,1 +1,1 @@
-# Implement model_card_e3_5 for Vector databases.
+# Implement Assessment: Vector databases from the task brief.

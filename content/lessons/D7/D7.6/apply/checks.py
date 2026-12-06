@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required best epoch evidence", concept='dl.weight_decay_early_stopping')
+def result_shape(s):
+    got=s.call('regularisation_report', [0.8, 0.5, 0.2, 0.1], [0.9, 0.55, 0.5, 0.7], [0.2, -0.3, 0.1], 0.8)
+    for key in ('best_epoch', 'best_validation', 'weight_norm', 'retained_fraction', 'train_validation_gap'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="dl.weight_decay_early_stopping")
-def beats(s):
-    got = s.call("evaluate_regularisation_dropout_and_batch_normalisation", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central best_validation calculation is correct for case 1", category="numerical", concept='dl.weight_decay_early_stopping')
+def numerical_case_1(s):
+    got=s.call('regularisation_report', [0.8, 0.5, 0.2, 0.1], [0.9, 0.55, 0.5, 0.7], [0.2, -0.3, 0.1], 0.8)
+    expect.close(got['best_validation'], 0.5, tol=1e-8, what='best_validation')
 
+@check("The central weight_norm calculation is correct for case 2", category="numerical", concept='dl.weight_decay_early_stopping')
+def numerical_case_2(s):
+    got=s.call('regularisation_report', [1, 0.5], [0.8, 0.7], [1], 1.0)
+    expect.close(got['weight_norm'], 1.0, tol=1e-8, what='weight_norm')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="dl.weight_decay_early_stopping")
-def not_better(s):
-    got = s.call("evaluate_regularisation_dropout_and_batch_normalisation", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports train validation gap consistently", category="quality", concept='dl.weight_decay_early_stopping')
+def diagnostic_consistency(s):
+    got=s.call('regularisation_report', [0.8, 0.5, 0.2, 0.1], [0.9, 0.55, 0.5, 0.7], [0.2, -0.3, 0.1], 0.8)
+    expect.close(got['train_validation_gap'], -0.3, tol=1e-8, what='train_validation_gap')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.weight_decay_early_stopping')
+def documented(s):
+    expect.true(s.has_docstring('regularisation_report'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="dl.weight_decay_early_stopping")
-def invalid(s):
-    fn = s.fn("evaluate_regularisation_dropout_and_batch_normalisation")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.weight_decay_early_stopping",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_regularisation_dropout_and_batch_normalisation", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.weight_decay_early_stopping')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('regularisation_report'), *([], [], []))

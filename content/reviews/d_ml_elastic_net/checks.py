@@ -1,20 +1,17 @@
 from qcheck import check, expect
 
+@check("Concept case 1", concept='ml.elastic_net')
+def case_1(s):
+    s.expect_call('review_r_d_ml_elastic_net', *(2.0, 0.5), returns=1.5, tol=1e-8)
 
-@check("The recall calculation is exact", concept="ml.elastic_net")
-def exact(s):
-    got = s.call("review_ml_elastic_net", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("Concept case 2", concept='ml.elastic_net')
+def case_2(s):
+    s.expect_call('review_r_d_ml_elastic_net', *(0.2, 0.5), returns=0.0, tol=1e-8)
 
+@check("Concept case 3", concept='ml.elastic_net')
+def case_3(s):
+    s.expect_call('review_r_d_ml_elastic_net', *(-2.0, 0.5), returns=-1.5, tol=1e-8)
 
-@check("Empty input is rejected", category="edge", concept="ml.elastic_net")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_elastic_net"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.elastic_net")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_elastic_net"), [1, float("nan")])
+@check("Edge case is rejected", category="edge", concept='ml.elastic_net')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_r_d_ml_elastic_net'), *(1.0, -1.0))

@@ -1,1 +1,1 @@
-# Implement analyze_autocorrelation here.
+# Implement Autocorrelation: the calculation from the task brief.

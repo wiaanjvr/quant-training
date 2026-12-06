@@ -1,8 +1,9 @@
 id: D9.4.apply
-title: 'Volatility forecasting and regime detection: the baseline comparison'
+title: 'Volatility forecasting and regime detection: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: eleanor
+independent: false
 concepts:
 - ml.vol_forecast_blend
 - ml.regime_aware_models
@@ -12,34 +13,32 @@ revisits:
 - ts.hidden_markov
 - ts.online_detection
 - ml.forecast_combination
+brief: D9.4 is now a research diagnostic. A regime label fitted on the full path uses hindsight and an
+  average volatility score can hide poor stress-period forecasts. Build `blend_volatility(garch, realised,
+  machine_learning, actual)` so it accepts a changed batch of the same concrete data structure as `([0.1,
+  0.2], [0.12, 0.18], [0.11, 0.3], [0.11, 0.19])`, but do not encode those values. Compare component errors,
+  blend them, and report performance by regime. The deliverable must remain valid for a second input scale
+  and a failure path.
+acceptance:
+- The D9.4 mechanism is preserved when the concrete input shape changes
+- '`weights, blended, rmse, errors` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for volatility forecasting and regime detection. Which quantity is
+  computed first and which quantities cannot be inferred? '
+- Use the interface `blend_volatility(garch, realised, machine_learning, actual)`; keep input validation
+  separate from the calculation.
+- Volatility models use scale persistence that is often more predictable than returns. A GARCH model uses
+  recent shocks, realised volatility aggregates intraday squares and a supervised model can add exogenous
+  features. A blend should be fitted from forecasts and real outcomes in the training past, ideally with
+  weights constrained to remain interpretable.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The volatility forecasting and regime detection result is now a reproducible diagnostic rather
+  than an opaque score. The final interpretation still depends on an honest baseline, costs and future
+  conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_volatility_forecasting_and_regime_detection` for `Volatility forecasting and
-  regime detection`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_volatility_forecasting_and_regime_detection`. Decide validation
-  for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_volatility_forecasting_and_regime_detection(...):\n\
-  \    # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for volatility forecasting and regime detection now separates a score
-  from evidence of improvement.

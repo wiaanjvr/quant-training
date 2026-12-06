@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Autoencoders: the model card from the task brief.

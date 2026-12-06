@@ -1,22 +1,11 @@
-import math
-
-
-def evaluate_factor_discovery(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def discovery_report(p_values, alpha=0.05, trials=None):
+    """Discovery report with explicit validation."""
+    if not p_values or any(p<0 or p>1 for p in p_values): raise ValueError("p-values must be in [0, 1]")
+    if not 0 < alpha < 1: raise ValueError("alpha must be in (0, 1)")
+    m=len(p_values) if trials is None else int(trials)
+    if m < len(p_values): raise ValueError("trials cannot be smaller than tested p-values")
+    bonferroni=[p <= alpha/m for p in p_values]; ordered=sorted(enumerate(p_values),key=lambda x:x[1]); bh=[False]*len(p_values); largest=-1
+    for rank,(idx,p) in enumerate(ordered,1):
+        if p <= alpha*rank/m: largest=rank
+    for rank,(idx,p) in enumerate(ordered,1): bh[idx]=rank<=largest
+    return {"nominal":sum(p<=alpha for p in p_values),"bonferroni":sum(bonferroni),"benjamini_hochberg":sum(bh),"expected_false":m*alpha,"trials":m}

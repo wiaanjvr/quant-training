@@ -1,73 +1,58 @@
 # Chunking
 
-Vale & Harrow needs this capability because the system retrieves the bottom half of an income statement without its column headings, and the model reports last year's revenue as this year's.
+## The research-archive problem
 
-## A firm-level problem
+A retrieved chunk begins with the lower half of an income statement and misses the column headings. Last year's revenue is reported as this year's. Chunking must preserve semantic and tabular context, not just meet a size.
 
-The team cannot treat chunking as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
+This lesson builds a structure-aware chunk set, where the model sees only the evidence the retrieval layer is willing to place behind a named source ID. The structure-aware chunk set starts from document ID, date, access, prose sections and table rows with headings; after sections and rows are split while their source, period, unit and column context stay attached, the system must still distinguish a supported claim from missing evidence. That separation exposes a revenue value retained without the 2025/2024 GBP million headings and lets the firm stop at the responsible boundary instead of rewriting the answer prompt blindly.
 
-## Core ideas
+## The mechanism
 
-### Fixed, structural and semantic chunking
+Fixed chunks split by token count; structural chunks follow headings and paragraphs; semantic chunks group locally related text. Overlap helps capture a boundary-spanning fact but duplicates content and top-k slots. A contextual header repeats document, section, company, period and source metadata. Tables are often kept as a row with headers, units and title rather than cut as raw flattened text.
 
-Fixed, structural and semantic chunking gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
-
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
-
-This sketch is not a complete implementation of fixed, structural and semantic chunking, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
-
-### Overlap and contextual headers
-
-Overlap and contextual headers gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+The mechanism can be inspected with a deterministic miniature. The sandbox exercises the structure-aware chunk set without a network, so boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget can be inspected independently of a provider's prose.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+table = [
+    ["metric", "2025 GBPm", "2024 GBPm"],
+    ["Revenue", "128.4", "119.1"],
+]
+
+def row_chunks(rows, header):
+    columns = rows[0]
+    return [header + " | " + "; ".join(f"{c}={v}" for c,v in zip(columns,row))
+            for row in rows[1:]]
+
+print(row_chunks(table, "BRW income statement"))
 ```
 
-This sketch is not a complete implementation of overlap and contextual headers, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Run the structure-aware chunk set and predict the trace before reading the output. The request starts with document ID, date, access, prose sections and table rows with headings. Follow the exact point where sections and rows are split while their source, period, unit and column context stay attached, then identify the selected IDs, scores, metrics or state that another analyst can use to diagnose the run.
 
-### Keeping financial tables intact
+## Follow the evidence through the pipeline
 
-Keeping financial tables intact gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+For structure-aware chunk set, the decisive trust transition is the point where sections and rows are split while their source, period, unit and column context stay attached. Preserve the source, version and permission attributes required by the structure-aware chunk set. A similar-looking record is not eligible for structure-aware chunk set unless the date, access and task fields survive the operation that produces boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget. Keep those constraints beside the trace for structure-aware chunk set; a later prompt cannot recreate lost eligibility or source metadata.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+The useful experiment is a section larger than the cap, uneven table rows, boundary overlap and duplicate table facts. In particular, verify a revenue value retained without the 2025/2024 GBP million headings. A releasable structure-aware chunk set returns the IDs, boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget value or abstention state needed to diagnose a revenue value retained without the 2025/2024 GBP million headings. Rewording the answer cannot repair the specific structure-aware chunk set failure shown by a section larger than the cap, uneven table rows, boundary overlap and duplicate table facts or a revenue value retained without the 2025/2024 GBP million headings.
 
-This sketch is not a complete implementation of keeping financial tables intact, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## Diagnose failures by layer
 
-## How the pieces fit
+Use the following separation for investigation:
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+- source failure: required metadata, table structure or content version was not preserved;
+- retrieval failure: an eligible relevant item was absent or a disallowed item entered the candidate universe;
+- ranking or metric failure: the expected order or boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget disagrees with the reviewed labels;
+- use failure: an assembled passage, citation or generated claim is interpreted outside its evidence.
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+These states point to different fixes. Re-indexing is not the answer to an unsupported citation, and stronger wording is not the answer to a revenue value retained without the 2025/2024 GBP million headings. Build a controlled case around a section larger than the cap, uneven table rows, boundary overlap and duplicate table facts for each layer that this lesson can affect.
 
-## Worked example
+## Evaluation, cost and governance
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
+Freeze chunk-boundary and table cases before tuning overlap, size or structural splitting. For this lesson, each row should record document ID, date, access, prose sections and table rows with headings and the expected boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget. Report boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget by the query or slice that exercises a section larger than the cap, uneven table rows, boundary overlap and duplicate table facts; a familiar company average can conceal the lesson's actual failure.
 
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
+Track token count after overlap and the context slots occupied by repeated headers. Expanding the structure-aware chunk set may improve coverage while increasing token count after overlap and the context slots occupied by repeated headers, so the gain must be shown by the measured outcome. Any cached or indexed structure-aware chunk set state must preserve the source, version and entitlement assumptions under which boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget was calculated. The cheapest or fastest result is not eligible if a revenue value retained without the 2025/2024 GBP million headings.
 
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
+## Professional interpretation
 
-## Operational caveats
+A passing result shows that the structure-aware chunk set met the declared evidence, filter, ranking or citation rules for the sampled corpus and version. a legal chunk size is not proof that semantic and tabular evidence survived. Even a passing structure-aware chunk set cannot make an incorrect or superseded source true, nor can its historical boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget guarantee future documents or client outcomes.
 
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+Implement isolates the lesson's core operation. Apply exercises structure-aware chunk set on a firm archive, while Master defends how boundary recall, table-row retrieval, duplicate pressure and answer quality at a token budget and the failure state follow from the supplied evidence. The structure-aware chunk set remains replayable research support because a legal chunk size is not proof that semantic and tabular evidence survived; it is not autonomous advice or execution authority. It must never become autonomous advice or execution authority.

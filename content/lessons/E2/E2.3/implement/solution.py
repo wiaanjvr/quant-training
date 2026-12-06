@@ -1,9 +1,10 @@
-from pydantic import BaseModel, Field, ValidationError
-class implement_e2_3_Record(BaseModel):
-    fund_name: str = Field(min_length=1)
-    fee_bps: float = Field(ge=0)
-    benchmark: str = Field(min_length=1)
-def implement_e2_3(payload):
-    if not isinstance(payload,dict): raise ValueError("payload must be a dictionary")
-    try: return implement_e2_3_Record.model_validate(payload).model_dump()
-    except ValidationError as exc: raise ValueError("payload does not match the structured record") from exc
+def validate_fact_sheet(payload):
+    if not isinstance(payload,dict): raise ValueError("JSON object required")
+    required={"fund_id","fee_bps","currency"}
+    if not required<=set(payload): raise ValueError("required fields missing")
+    if set(payload)!=required: raise ValueError("unknown field")
+    if not isinstance(payload["fund_id"],str) or not payload["fund_id"].strip(): raise ValueError("fund_id required")
+    fee=payload["fee_bps"]
+    if not isinstance(fee,int) or isinstance(fee,bool) or not 0<=fee<=1000: raise ValueError("fee_bps must be 0..1000 bps")
+    if payload["currency"] not in {"USD","GBP","EUR","ZAR"}: raise ValueError("unsupported currency")
+    return {"fund_id":payload["fund_id"],"fee_bps":fee,"currency":payload["currency"],"validated":True}

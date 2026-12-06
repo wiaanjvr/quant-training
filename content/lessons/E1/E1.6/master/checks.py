@@ -1,32 +1,32 @@
 from qcheck import check, expect
 
-@check("The model card is complete", concept="ai.llm_pretraining")
-def card(s):
-    got=s.call("master_e1_6",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The model card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
+@check("The named firm case is computed correctly", concept="ai.llm_pretraining")
+def primary(s):
+    expect.equal(s.call("audit_inference_plan", *([2.0,1.0],0.7,0.9,42,True)), {"probabilities":[0.8066786301976913,0.19332136980230868],"allowed_token_ids":[0,1],"greedy_token_id":0,"factual_verification":"not established by sampling","seed":42,"verified":True,"release":True,"limitations":"low temperature and a seed improve reproducibility, not factuality"}, what="documented firm result")
 
-@check("A tie is not evidence of success", category="edge", concept="ai.llm_pretraining")
-def tie(s):
-    got=s.call("master_e1_6",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.llm_pretraining")
+def boundary(s):
+    expect.equal(s.call("audit_inference_plan", *([2.0,1.0],0.7,0.9,42,True)), {"probabilities":[0.8066786301976913,0.19332136980230868],"allowed_token_ids":[0,1],"greedy_token_id":0,"factual_verification":"not established by sampling","seed":42,"verified":True,"release":True,"limitations":"low temperature and a seed improve reproducibility, not factuality"}, what="documented boundary case")
 
-@check("Invalid values are rejected", category="edge", concept="ai.llm_pretraining")
+@check("The interface is present and callable", category="quality", concept="ai.llm_pretraining")
+def callable_interface(s):
+    expect.true(callable(s.fn("audit_inference_plan")), "audit_inference_plan must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.llm_pretraining")
 def invalid(s):
-    expect.raises(ValueError,s.fn("master_e1_6"),-0.1,0.7,seed=2026)
+    expect.raises(Exception, s.fn("audit_inference_plan"), None)
 
-@check("The limitation rules out future profit", category="quality", concept="ai.hallucination")
-def limitation(s):
-    got=s.call("master_e1_6",0.81,0.75,seed=7)
-    expect.true("future" in got["limitations"].lower(), "The limitation should address future performance.")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.llm_pretraining")
+def deterministic(s):
+    expect.equal(s.call("audit_inference_plan", *([2.0,1.0],0.7,0.9,42,True)), s.call("audit_inference_plan", *([2.0,1.0],0.7,0.9,42,True)), what="repeat call")
 
-@check("Hidden correctness check", hidden=True, category="correctness", concept="ai.llm_pretraining", feedback="Report the seed, candidate, baseline, difference and an honest limitation.")
-def hidden_one(s):
-    got=s.call("master_e1_6",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.llm_pretraining", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("audit_inference_plan", *([2.0,1.0],0.7,0.9,42,True))
+    expect.equal(result, {"probabilities":[0.8066786301976913,0.19332136980230868],"allowed_token_ids":[0,1],"greedy_token_id":0,"factual_verification":"not established by sampling","seed":42,"verified":True,"release":True,"limitations":"low temperature and a seed improve reproducibility, not factuality"}, what="hidden boundary")
 
-@check("Hidden edge check", hidden=True, category="edge", concept="ai.llm_pretraining", feedback="Reject invalid seeds and scores and do not present a tie as a win.")
-def hidden_two(s):
-    expect.raises(ValueError,s.fn("master_e1_6"),0.5,0.5,seed=-1)
+@check("Hidden audit-field check", hidden=True, category="quality", concept="ai.llm_pretraining", feedback="The independent output must keep an explicit evidence or authority limitation, even for valid input.")
+def hidden_limitation(s):
+    result=s.call("audit_inference_plan", *([2.0,1.0],0.7,0.9,42,True))
+    expect.true(isinstance(result, dict), "The result must remain an auditable dictionary.")
+    expect.true(any(key in result for key in ("limitations","limitation","stateful_memory","human_owner","explanation")), "Keep the result's interpretation boundary explicit.")

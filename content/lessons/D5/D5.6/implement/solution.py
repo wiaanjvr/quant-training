@@ -1,18 +1,13 @@
-import math
+import numpy as np
 
-
-def analyze_garch_forecasting_volatility(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def garch_variances(returns, omega, alpha, beta, initial_variance):
+    r=np.asarray(returns,float)
+    if r.ndim!=1 or not len(r) or not np.isfinite(r).all():
+        raise ValueError("returns must be a finite vector")
+    if min(omega,alpha,beta,initial_variance)<0 or alpha+beta>=1:
+        raise ValueError("GARCH parameters must define positive stationary variance")
+    variance=initial_variance; result=[float(variance)]
+    for value in r:
+        variance=omega+alpha*value*value+beta*variance
+        result.append(float(variance))
+    return {"variances":result,"next_variance":result[-1]}

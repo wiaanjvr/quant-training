@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="dl.activations")
+@check("The interface returns the required mean evidence", concept='dl.activations')
 def result_shape(s):
-    got = s.call("analyze_activation_and_loss_functions", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_activation_and_loss_functions(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    for key in ('mean', 'largest', 'mean_gradient', 'kind'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central largest calculation is correct for case 1", category="numerical", concept='dl.activations')
+def numerical_case_1(s):
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    expect.close(got['largest'], 0.09000000000000002, tol=1e-8, what='largest')
 
-@check("Empty observations are rejected", category="edge", concept="dl.activations")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_activation_and_loss_functions",), [])
+@check("The central mean_gradient calculation is correct for case 2", category="numerical", concept='dl.activations')
+def numerical_case_2(s):
+    got=s.call('loss_report', [0, 0], [0.3, -0.3], 'huber', 0.1)
+    expect.close(got['mean_gradient'], 0.0, tol=1e-8, what='mean_gradient')
 
+@check("The diagnostic reports kind consistently", category="quality", concept='dl.activations')
+def diagnostic_consistency(s):
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    expect.equal(got['kind'], 'mse', what='kind')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="dl.activations")
-def mixed(s):
-    got = s.call("analyze_activation_and_loss_functions", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.activations')
+def documented(s):
+    expect.true(s.has_docstring('loss_report'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.activations",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_activation_and_loss_functions", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.activations')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('loss_report'), *([], []))

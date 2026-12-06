@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_pipelines(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_pipelines(fields, decision_date):
+    """Recall Pipelines that keep preprocessing inside the fold with a direct private-wealth example."""
+    if not isinstance(fields,list): raise ValueError("fields")
+    for f in fields:
+        if "name" not in f or "available_on" not in f: raise ValueError("audit fields")
+    return [f["name"] for f in fields if str(f["available_on"])>str(decision_date)]

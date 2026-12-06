@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+identical_kernel = None  # An identical pair has RBF similarity one.
+unit_pair_kernel = None  # Compute exp(-1) for squared distance 2 and gamma 0.5.
+high_c_margin = None  # Increasing C usually permits a narrower soft margin.

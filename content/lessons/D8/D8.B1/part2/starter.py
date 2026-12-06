@@ -1,1 +1,1 @@
-# Implement d8_b1_part2 here.
+# Implement The rebalancing agent on trial: Implementation from the task brief.

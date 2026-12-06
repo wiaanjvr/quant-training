@@ -1,33 +1,50 @@
 from qcheck import check, expect
 
-@check("A batch is approved only with enough eligible records", concept="prod.ai_reference_architecture", feedback="Eligibility requires quality, coverage and a non-high risk; three eligible records are needed for approval.")
-def batch_status(s):
-    records = [{"quality":0.9,"coverage":0.9,"risk":"low"}, {"quality":0.85,"coverage":0.85,"risk":"medium"}, {"quality":0.95,"coverage":0.82,"risk":"low"}]
-    got = s.call("apply_e5_1", records)
-    expect.equal(got["eligible_count"], 3, what="eligible_count")
-    expect.equal(got["blocked_count"], 0, what="blocked_count")
-    expect.true(got["status"] == "approved", "Three eligible records give approved status.")
+A = {'item_id': 'a', 'score': 0.91, 'source_id': 'filing-2026-09', 'age_days': 4, 'permitted': True, 'status': 'ok', 'cost_usd': 0.12, 'latency_ms': 850, 'idempotency_key': 'key-a'}
+B = {'item_id': 'b', 'score': 0.91, 'source_id': 'note-2026-10', 'age_days': 4, 'permitted': True, 'status': 'ok', 'cost_usd': 0.12, 'latency_ms': 850, 'idempotency_key': 'key-b'}
 
-@check("Blocked records remain visible", concept="prod.sync_async_workloads", feedback="Low coverage or low quality must increase blocked_count rather than being silently removed.")
-def blocked(s):
-    records = [{"quality":0.9,"coverage":0.7,"risk":"low"}, {"quality":0.95,"coverage":0.9,"risk":"low"}]
-    got = s.call("apply_e5_1", records, minimum_coverage=0.8)
-    expect.equal(got["eligible_count"], 1, what="eligible_count")
-    expect.equal(got["blocked_count"], 1, what="blocked_count")
+@check("Every accepted item remains attributable", concept="prod.ai_reference_architecture")
+def accepted(s):
+    got=s.call("apply_e5_1", [A, B])
+    expect.equal(got["accepted_ids"], ["a", "b"], what="accepted_ids")
+    expect.equal(got["accepted_count"], 2, what="accepted_count")
 
-@check("High risk forces manual review", category="edge", concept="prod.slo", feedback="A high-risk record prevents automatic approval even when other records pass.")
-def high_risk(s):
-    records = [{"quality":0.9,"coverage":0.9,"risk":"low"}, {"quality":0.9,"coverage":0.9,"risk":"low"}, {"quality":0.9,"coverage":0.9,"risk":"high"}]
-    got = s.call("apply_e5_1", records)
-    expect.true(got["status"] == "manual_review", "High risk forces manual_review.")
+@check("Exact replay is idempotent", category="edge", concept="prod.ai_reference_architecture")
+def idempotent(s):
+    got=s.call("apply_e5_1", [A, dict(A)])
+    expect.equal(got["duplicate_count"], 1, what="duplicate_count")
+    expect.equal(got["accepted_count"], 1, what="accepted_count")
 
-@check("The limitations are explicit", category="quality", concept="prod.ai_reference_architecture", feedback="The limitations should say what the supplied records do not establish and contain no investment promise.")
-def limitations(s):
-    got = s.call("apply_e5_1", [{"quality":0.9,"coverage":0.9,"risk":"low"}])
-    expect.true(isinstance(got["limitations"], str) and len(got["limitations"]) >= 20, "limitations must be explicit prose.")
+@check("A reused operation key with changed evidence is a conflict", category="edge", concept="prod.ai_reference_architecture")
+def conflict(s):
+    changed=dict(A, score=0.99)
+    got=s.call("apply_e5_1", [A, changed])
+    expect.equal(got["conflict_ids"], ["a"], what="conflict_ids")
+    expect.true(got["requires_human"], "Conflicts require reconciliation.")
 
-@check("Malformed records are rejected", category="edge", concept="prod.sync_async_workloads", feedback="Missing fields, invalid ranges and unknown risk values must raise ValueError before a status is returned.")
-def malformed(s):
-    expect.raises(ValueError, s.fn("apply_e5_1"), [{"quality":0.9}])
-    expect.raises(ValueError, s.fn("apply_e5_1"), [{"quality":float("nan"),"coverage":0.9,"risk":"low"}])
-    expect.raises(ValueError, s.fn("apply_e5_1"), [{"quality":0.9,"coverage":0.9,"risk":"unknown"}])
+@check("Timeouts stay visible rather than becoming silent successes", category="edge", concept="prod.ai_reference_architecture")
+def timeout(s):
+    got=s.call("apply_e5_1", [dict(A, status="timeout")])
+    expect.equal(got["retry_ids"], ["a"], what="retry_ids")
+
+@check("Permission failures and stale evidence are separated", category="edge", concept="prod.ai_reference_architecture")
+def separated(s):
+    got=s.call("apply_e5_1", [dict(A, permitted=False), dict(B, age_days=99)])
+    expect.equal(got["blocked_ids"], ["a"], what="blocked_ids")
+    reasons={d["item_id"]:d["reason"] for d in got["decisions"]}
+    expect.true("stale" in reasons["b"], "Stale evidence must explain why it abstained.")
+
+@check("Batch costs and latency are measured once per unique operation", category="numerical", concept="prod.ai_reference_architecture")
+def totals(s):
+    got=s.call("apply_e5_1", [A, B, dict(A)])
+    expect.close(got["total_cost_usd"], 0.24, kind="numerical", what="total_cost_usd")
+    expect.close(got["total_latency_ms"], 1700.0, kind="numerical", what="total_latency_ms")
+
+@check("Input records are preserved", category="quality", concept="prod.ai_reference_architecture")
+def no_mutation(s):
+    records=[dict(A), dict(B)]
+    s.expect_no_mutation("apply_e5_1", records)
+
+@check("Hidden check", hidden=True, category="edge", concept="prod.ai_reference_architecture", feedback="The same item can have several permission, freshness and operating boundaries. Malformed states and changed idempotent payloads must fail closed.")
+def hidden_types(s):
+    expect.raises(ValueError, s.fn("apply_e5_1"), [dict(A, status="unknown")])

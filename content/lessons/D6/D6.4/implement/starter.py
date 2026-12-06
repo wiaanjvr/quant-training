@@ -1,1 +1,1 @@
-# Implement analyze_stacking here.
+# Implement Stacking: the calculation from the task brief.

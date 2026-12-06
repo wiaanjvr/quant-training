@@ -1,22 +1,20 @@
-import math
-
-
-def evaluate_ridge_regression(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def ridge_regularisation_path(x, y, penalties):
+    """Build and compare a ridge path."""
+    import numpy as np
+    features = np.asarray(x, dtype=float)
+    target = np.asarray(y, dtype=float)
+    if features.ndim != 1 or len(features) != len(target) or not len(features) or not penalties:
+        raise ValueError("x, y and penalties are invalid")
+    if not np.isfinite(features).all() or not np.isfinite(target).all():
+        raise ValueError("x and y must be finite")
+    result = []
+    denominator = float(features @ features)
+    numerator = float(features @ target)
+    for penalty in penalties:
+        penalty = float(penalty)
+        if penalty < 0 or not np.isfinite(penalty) or denominator + penalty == 0:
+            raise ValueError("penalties must be finite and non-negative")
+        coefficient = numerator / (denominator + penalty)
+        residual = target - coefficient * features
+        result.append({"penalty": penalty, "coefficient": coefficient, "train_mse": float(np.mean(residual ** 2))})
+    return result

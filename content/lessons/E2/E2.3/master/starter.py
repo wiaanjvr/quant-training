@@ -1,1 +1,1 @@
-# Implement master_e2_3 here.
+# Implement Assessment: Structured outputs, JSON schemas and Pydantic from the task brief.

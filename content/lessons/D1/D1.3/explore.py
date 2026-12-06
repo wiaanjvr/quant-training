@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+final_train_loss = None  # Set the final training loss for an overfit tree.
+final_validation_loss = None  # Set the larger validation loss.
+diagnosis_gap = None  # Compute the final gap.

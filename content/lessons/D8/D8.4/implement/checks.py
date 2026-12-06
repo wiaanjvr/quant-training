@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="rl.dqn")
+@check("The interface returns the required targets evidence", concept='rl.dqn')
 def result_shape(s):
-    got = s.call("analyze_deep_q_networks", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_deep_q_networks(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('dqn_targets', [0.1, -0.2], [[1, 2], [3, 1]], [False, True], [1.5, 0.2], 0.99)
+    for key in ('targets', 'mean_td_error', 'mean_squared_td', 'terminal_targets'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central mean_td_error calculation is correct for case 1", category="numerical", concept='rl.dqn')
+def numerical_case_1(s):
+    got=s.call('dqn_targets', [0.1, -0.2], [[1, 2], [3, 1]], [False, True], [1.5, 0.2], 0.99)
+    expect.close(got['mean_td_error'], -0.09000000000000002, tol=1e-8, what='mean_td_error')
 
-@check("Empty observations are rejected", category="edge", concept="rl.dqn")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_deep_q_networks",), [])
+@check("The central mean_squared_td calculation is correct for case 2", category="numerical", concept='rl.dqn')
+def numerical_case_2(s):
+    got=s.call('dqn_targets', [1], [[0, 0]], [True], [0.8])
+    expect.close(got['mean_squared_td'], 0.03999999999999998, tol=1e-8, what='mean_squared_td')
 
+@check("The diagnostic reports terminal targets consistently", category="quality", concept='rl.dqn')
+def diagnostic_consistency(s):
+    got=s.call('dqn_targets', [0.1, -0.2], [[1, 2], [3, 1]], [False, True], [1.5, 0.2], 0.99)
+    expect.close(got['terminal_targets'], 1, tol=1e-8, what='terminal_targets')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="rl.dqn")
-def mixed(s):
-    got = s.call("analyze_deep_q_networks", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.dqn')
+def documented(s):
+    expect.true(s.has_docstring('dqn_targets'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="rl.dqn",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_deep_q_networks", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.dqn')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('dqn_targets'), *([], [], [], []))

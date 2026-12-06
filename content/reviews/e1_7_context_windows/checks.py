@@ -1,24 +1,26 @@
 from qcheck import check, expect
 
-@check("The recall summary is exact", concept="ai.context_window")
-def exact(s):
-    got=s.call("review_e1_7",[2,4,6])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],4.0,kind="closed_form",what="mean")
-    expect.close(got["minimum"],2.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],6.0,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+@check("The named firm case is computed correctly", concept="ai.context_window")
+def primary(s):
+    expect.equal(s.call("fit_context", *([{"id":"risk","tokens":900},{"id":"accounts","tokens":500}],1600,400)), {"included_ids":["risk"],"omitted_ids":["accounts"],"input_tokens":900,"headroom":300,"output_reserve":400}, what="documented firm result")
 
-@check("Empty input is rejected", category="edge", concept="ai.context_window")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e1_7"),[])
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.context_window")
+def boundary(s):
+    expect.equal(s.call("fit_context", *([{"id":"long","tokens":100},{"id":"tail","tokens":60}],120,20)), {"included_ids":["long"],"omitted_ids":["tail"],"input_tokens":100,"headroom":0,"output_reserve":20}, what="documented boundary case")
 
-@check("Invalid input is rejected", category="edge", concept="ai.context_window")
+@check("The interface is present and callable", category="quality", concept="ai.context_window")
+def callable_interface(s):
+    expect.true(callable(s.fn("fit_context")), "fit_context must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.context_window")
 def invalid(s):
-    expect.raises(ValueError,s.fn("review_e1_7"),[1,float("nan")])
+    expect.raises(Exception, s.fn("fit_context"), None)
 
-@check("Hidden check", hidden=True, category="quality", concept="ai.context_window", feedback="Revisit the concept and validate observations before returning a complete summary.")
-def hidden(s):
-    got=s.call("review_e1_7",[5])
-    expect.equal(got["count"],1,what="count")
-    expect.close(got["mean"],5.0,kind="closed_form",what="mean")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.context_window")
+def deterministic(s):
+    expect.equal(s.call("fit_context", *([{"id":"risk","tokens":900},{"id":"accounts","tokens":500}],1600,400)), s.call("fit_context", *([{"id":"risk","tokens":900},{"id":"accounts","tokens":500}],1600,400)), what="repeat call")
+
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.context_window", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("fit_context", *([{"id":"long","tokens":100},{"id":"tail","tokens":60}],120,20))
+    expect.equal(result, {"included_ids":["long"],"omitted_ids":["tail"],"input_tokens":100,"headroom":0,"output_reserve":20}, what="hidden boundary")

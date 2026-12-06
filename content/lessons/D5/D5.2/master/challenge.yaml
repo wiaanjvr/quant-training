@@ -1,7 +1,7 @@
 id: D5.2.master
 title: 'Autocorrelation: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,54 +13,65 @@ revisits:
 - stat.pearson_spearman
 - stat.autocorrelated_errors
 - prob.independence
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_autocorrelation` for `Autocorrelation`. It receives candidate and baseline
-  scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`,
-  `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive
-  integer. The limitations text must state that a historical score is not proof of future performance.
+brief: 'The practical workflow starts by asking what created the time dependence. Stale marks, interpolation and
+  aggregation can produce smoothness without a market mechanism. Use ACF, PACF and white-noise diagnostics on
+  model residuals, and compare a lagged model with a no-lag baseline on the same origins.\n\nDesign the full audit:
+  compare candidate settings, compare the baseline, report the forecast boundary and do not infer future profitability
+  from history.\n\nImplement `audit_serial_dependence(residuals, baseline_residuals, max_lag)`. The sample autocorrelation
+  at lag $k$ is $$\hat\rho_k=\frac{\sum_{t=k+1}^T(y_t-\bar y)(y_{t-k}-\bar y)}{\sum_{t=1}^T(y_t-\bar y)^2}.$$
+  The Ljung-Box statistic sums scaled autocorrelations and approximates a chi-square distribution under weak white
+  noise: $$Q=T(T+2)\sum_{k=1}^h\hat\rho_k^2/(T-k).$$ Inputs are one-dimensional finite series unless the signature
+  names matrices. Reject invalid shape, empty history, non-finite values and invalid temporal parameters with
+  `ValueError`. Do not mutate inputs. Use stable origin order and return the public fields exercised by the checks.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_serial_dependence` performs the named Autocorrelation mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_autocorrelation`. Decide validation for empty inputs and
-  invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_autocorrelation(...):\n    # validate,\
-  \ calculate, return\n```"
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Autocorrelation formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ts.acf_pacf
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: How should a private-credit return ACF be interpreted?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Investigate stale valuation, reporting lag and liquidity before calling the pattern a tradable predictive
+    relationship.
+  - Treat a positive first lag as guaranteed next-month return.
+  - Drop the lag because all financial returns are i.i.d.
+  answer: 0
+  explain: 'Investigate stale valuation, reporting lag and liquidity before calling the pattern a tradable predictive
+    relationship. Correlated returns do not imply an implementable predictor: reporting lag, costs and liquidity
+    may explain them. Report residual ACF/PACF, test lags and the sampling period, not merely a red bar in a correlogram.'
+- id: u2
   type: mcq
-  concept: ts.white_noise_tests
-  prompt: Which result requires a baseline comparison?
+  concept: ts.ar_ma_processes
+  prompt: What does an AR(1)-like geometric PACF pattern support?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
+  - Persistent direct dependence on the first lag can be modelled autoregressively, after trend and residual context
+    are checked.
+  - There is no temporal dependence.
+  - Every lag is independent by construction.
+  answer: 0
+  explain: Persistent direct dependence on the first lag can be modelled autoregressively, after trend and residual
+    context are checked. Read the ACF cutoff or decay together with PACF tails, residual plots and the number
+    of lags. A significant Ljung-Box result says residual dependence remains; a non-significant result is not
+    proof of independence and may reflect low power or stale data.
+- id: u3
+  type: mcq
+  concept: ts.acf_pacf
+  prompt: Why is positive lag-one autocorrelation in a private-credit return not yet a predictive signal?
+  options:
+  - Stale appraisals, reporting delay or a trend can create dependence without an implementable return mechanism
+  - Any positive correlation guarantees next month's return will be positive
+  - ACF is defined only for returns with no missing observations
+  answer: 0
+  explain: Private-credit marks can repeat because valuations are stale or publication dates overlap,
+    not because the next realisable return is predictable. The point-in-time residual ACF must be
+    separated from valuation practice, trend, costs and liquidity before any forecasting claim is made.
 debrief: The model card for autocorrelation now makes the evidence and the limits part of the same deliverable.

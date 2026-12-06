@@ -1,30 +1,46 @@
+import math
 from qcheck import check, expect
 
+def nested_close(actual, expected, path="result"):
+    if isinstance(expected, dict):
+        expect.is_type(actual, dict, what=path)
+        expect.equal(set(actual), set(expected), what=f"{path} keys")
+        for key in expected:
+            nested_close(actual[key], expected[key], f"{path}.{key}")
+    elif isinstance(expected, (list, tuple)):
+        expect.true(isinstance(actual, (list, tuple)) and len(actual) == len(expected), f"{path} length does not match")
+        for index, (got, wanted) in enumerate(zip(actual, expected)):
+            nested_close(got, wanted, f"{path}[{index}]")
+    elif isinstance(expected, float):
+        expect.true(isinstance(actual, (int, float)) and math.isclose(actual, expected, rel_tol=1e-8, abs_tol=1e-8), f"{path}: {actual!r} != {expected!r}")
+    else:
+        expect.equal(actual, expected, what=path)
 
-@check("The model card contains the required evidence", concept="ml.glm")
-def card_shape(s):
-    got = s.call("model_card_generalised_linear_models", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("Visible master case 1", category="correctness", concept='ml.glm')
+def visible_1(s):
+    nested_close(s.call('poisson_operations_review', *([1, 1], [1000, 1000], [2, 2], [2000, 2000], 0.002)), {'rate': 0.001, 'expected_counts': [2.0, 2.0], 'model_deviance': 0.0, 'baseline_deviance': 2.4548225555204377, 'dispersion': 0.0, 'decision': 'baseline'})
 
+@check("Invalid domain input is rejected", category="edge", concept='ml.glm')
+def invalid_input(s):
+    expect.raises(ValueError, s.fn('poisson_operations_review'), *([], [], [1], [1], 0.1))
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="ml.glm")
-def tie(s):
-    got = s.call("model_card_generalised_linear_models", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The calculation is repeatable", category="quality", concept='ml.glm')
+def repeatable(s):
+    first = s.call('poisson_operations_review', *([1, 1], [1000, 1000], [2, 2], [2000, 2000], 0.002))
+    expect.equal(first, s.call('poisson_operations_review', *([1, 1], [1000, 1000], [2, 2], [2000, 2000], 0.002)), what="repeat result")
 
+@check("The public function is documented", category="quality", concept='ml.glm')
+def documented(s):
+    expect.true(s.has_docstring('poisson_operations_review'), "Document the public task contract.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="ml.glm")
-def invalid(s):
-    fn = s.fn("model_card_generalised_linear_models")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Caller-owned records are not mutated", category="quality", concept='ml.glm')
+def unchanged(s):
+    s.expect_no_mutation('poisson_operations_review', *([1, 1], [1000, 1000], [2, 2], [2000, 2000], 0.002))
 
+@check("Hidden check", hidden=True, category='edge', concept='ml.deviance', feedback="A hidden case changes the domain inputs while preserving the named concept and information boundary. Apply the general calculation or decision rule rather than memorising a visible row.")
+def hidden_1(s):
+    nested_close(s.call('poisson_operations_review', *([1], [10], [3], [30], 0.05)), {'rate': 0.1, 'expected_counts': [3.0], 'model_deviance': 0.0, 'baseline_deviance': 1.1588830833596715, 'dispersion': 0.0, 'decision': 'baseline'})
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.glm",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_generalised_linear_models", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="numerical", concept='ml.deviance', feedback="A second hidden case checks that the method is valid beyond the first example and still respects the task contract.")
+def hidden_second(s):
+    nested_close(s.call('poisson_operations_review', *([1], [10], [3], [30], 0.05)), {'rate': 0.1, 'expected_counts': [3.0], 'model_deviance': 0.0, 'baseline_deviance': 1.1588830833596715, 'dispersion': 0.0, 'decision': 'baseline'})

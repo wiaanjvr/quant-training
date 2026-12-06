@@ -1,20 +1,13 @@
 from qcheck import check, expect
 
+@check("Concept case 1", concept='ml.deviance')
+def case_1(s):
+    s.expect_call('review_r_d_ml_deviance', *([0, 1, 2], [1.0, 1.0, 1.0]), returns=2.772588722239781, tol=1e-8)
 
-@check("The recall calculation is exact", concept="ml.deviance")
-def exact(s):
-    got = s.call("review_ml_deviance", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("Concept case 2", concept='ml.deviance')
+def case_2(s):
+    s.expect_call('review_r_d_ml_deviance', *([1, 2], [1.0, 2.0]), returns=0.0, tol=1e-8)
 
-
-@check("Empty input is rejected", category="edge", concept="ml.deviance")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_deviance"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.deviance")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_deviance"), [1, float("nan")])
+@check("Edge case is rejected", category="edge", concept='ml.deviance')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_r_d_ml_deviance'), *([0], [0.0]))

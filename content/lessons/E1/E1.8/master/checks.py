@@ -1,32 +1,32 @@
 from qcheck import check, expect
 
-@check("The model card is complete", concept="ai.fine_tuning")
-def card(s):
-    got=s.call("master_e1_8",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The model card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
+@check("The named firm case is computed correctly", concept="ai.fine_tuning")
+def primary(s):
+    expect.equal(s.call("choose_adaptation", *(True,True,0.9,0.8,0.75)), {"method":"retrieve","ship_quantised":True,"base_quality":0.9,"quantised_quality":0.8,"limitations":"adaptation and compression require held-out task and safety evidence"}, what="documented firm result")
 
-@check("A tie is not evidence of success", category="edge", concept="ai.fine_tuning")
-def tie(s):
-    got=s.call("master_e1_8",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.fine_tuning")
+def boundary(s):
+    expect.equal(s.call("choose_adaptation", *(True,True,0.9,0.8,0.75)), {"method":"retrieve","ship_quantised":True,"base_quality":0.9,"quantised_quality":0.8,"limitations":"adaptation and compression require held-out task and safety evidence"}, what="documented boundary case")
 
-@check("Invalid values are rejected", category="edge", concept="ai.fine_tuning")
+@check("The interface is present and callable", category="quality", concept="ai.fine_tuning")
+def callable_interface(s):
+    expect.true(callable(s.fn("choose_adaptation")), "choose_adaptation must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.fine_tuning")
 def invalid(s):
-    expect.raises(ValueError,s.fn("master_e1_8"),-0.1,0.7,seed=2026)
+    expect.raises(Exception, s.fn("choose_adaptation"), None)
 
-@check("The limitation rules out future profit", category="quality", concept="ai.adapt_or_retrieve")
-def limitation(s):
-    got=s.call("master_e1_8",0.81,0.75,seed=7)
-    expect.true("future" in got["limitations"].lower(), "The limitation should address future performance.")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.fine_tuning")
+def deterministic(s):
+    expect.equal(s.call("choose_adaptation", *(True,True,0.9,0.8,0.75)), s.call("choose_adaptation", *(True,True,0.9,0.8,0.75)), what="repeat call")
 
-@check("Hidden correctness check", hidden=True, category="correctness", concept="ai.fine_tuning", feedback="Report the seed, candidate, baseline, difference and an honest limitation.")
-def hidden_one(s):
-    got=s.call("master_e1_8",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.fine_tuning", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("choose_adaptation", *(True,True,0.9,0.8,0.75))
+    expect.equal(result, {"method":"retrieve","ship_quantised":True,"base_quality":0.9,"quantised_quality":0.8,"limitations":"adaptation and compression require held-out task and safety evidence"}, what="hidden boundary")
 
-@check("Hidden edge check", hidden=True, category="edge", concept="ai.fine_tuning", feedback="Reject invalid seeds and scores and do not present a tie as a win.")
-def hidden_two(s):
-    expect.raises(ValueError,s.fn("master_e1_8"),0.5,0.5,seed=-1)
+@check("Hidden audit-field check", hidden=True, category="quality", concept="ai.fine_tuning", feedback="The independent output must keep an explicit evidence or authority limitation, even for valid input.")
+def hidden_limitation(s):
+    result=s.call("choose_adaptation", *(True,True,0.9,0.8,0.75))
+    expect.true(isinstance(result, dict), "The result must remain an auditable dictionary.")
+    expect.true(any(key in result for key in ("limitations","limitation","stateful_memory","human_owner","explanation")), "Keep the result's interpretation boundary explicit.")

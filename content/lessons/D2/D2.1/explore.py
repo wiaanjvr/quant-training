@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+slope = None  # Fit y=1+2x.
+intercept = None  # Recover the intercept.
+prediction_at_five = None  # Evaluate without treating it as a guarantee.

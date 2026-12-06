@@ -1,7 +1,7 @@
 id: D8.2.master
-title: 'Policies and value functions: the model card'
+title: 'Policies and value functions: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -15,56 +15,66 @@ revisits:
 - stat.stationary_distribution
 - la.linear_systems
 - prob.conditional_distributions
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_policies_and_value_functions` for `Policies and value functions`. It receives
-  candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`,
-  `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in
-  `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical score is
-  not proof of future performance.
+brief: You are reviewing an unseen policies and value functions case. Implement `bellman_backup(rewards,
+  continuation, probabilities, discount=0.9)` for the contract exercised by the visible example `([0.04,
+  0.02], [0.1, 0.6], [0.3, 0.7], 0.9)`, then apply it to independently chosen boundary and alternate values.
+  The hidden assessments change the data, not the interface. Check Bellman residuals and validate the
+  probability mass of every backup. They do not copy the visible output. Return `action_value, immediate,
+  continuation, transitions` and write code that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D8.2 mechanism is correct on an unseen ordinary case
+- The contract `action_value, immediate, continuation, transitions` is correct on an unseen alternate-scale
+  case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_policies_and_value_functions`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_policies_and_value_functions(...):\n\
-  \    # validate, calculate, return\n```"
+- 'Start from the governing equation for policies and value functions. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `bellman_backup(rewards, continuation, probabilities, discount=0.9)`; keep input validation
+  separate from the calculation.
+- A policy maps states to actions or action probabilities. A value function is the expected discounted
+  return from a state under a policy, and an action value includes the next action. Bellman equations
+  turn a one-step transition plus a continuation value into a recursion. With a known finite MDP, dynamic
+  programming repeatedly improves or evaluates a policy.
+debrief: The policies and value functions result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rl.policies
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: A terminal transition has no next state. What continuation term belongs in the Bellman backup?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Zero
+  - The maximum across all non-terminal states
+  - The terminal reward duplicated
+  - The initial state value
+  answer: 0
+  explain: Terminal states stop the continuation, even when arrays contain placeholders.
+- id: u2
   type: mcq
   concept: rl.value_functions
-  prompt: Which result requires a baseline comparison?
+  prompt: What can exact value iteration prove?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for policies and value functions now makes the evidence and the limits part of
-  the same deliverable.
+  - The value-optimal policy for the stated finite transition model
+  - The future profitability of an unmodelled market
+  - The best neural architecture
+  - A positive simulator return
+  answer: 0
+  explain: Dynamic-programming optimality is conditional on the MDP specification.
+- id: u3
+  type: mcq
+  concept: rl.policies
+  prompt: Which statement keeps the conclusion about policies and value functions inside the evidence?
+  options:
+  - Exact dynamic programming proves an answer for the stated MDP, not for a non-stationary investment
+    market.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: Exact dynamic programming proves an answer for the stated MDP, not for a non-stationary investment
+    market. A plausible policy table hides errors in terminal handling, probability normalisation or a
+    state that was omitted from the MDP.
+datasets:
+- v1/ml/panel.csv

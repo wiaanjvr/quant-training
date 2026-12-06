@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+inner_best_mean = None  # Calculate the winning inner mean.
+outer_used_for_selection = None  # Do not select on the outer period.
+trial_count = None  # Count the tested settings.

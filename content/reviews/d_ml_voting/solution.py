@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_voting(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ml_voting(probabilities, weights):
+ p=np.asarray(probabilities,float); w=np.asarray(weights,float)
+ if p.ndim!=3 or w.shape!=(len(p),) or (w<0).any() or w.sum()<=0: raise ValueError("invalid vote")
+ w=w/w.sum(); out=np.tensordot(w,p,axes=(0,0))
+ return {"probabilities":out.tolist(),"labels":np.argmax(out,axis=1).tolist()}

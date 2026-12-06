@@ -1,73 +1,65 @@
 # Planning and reflection
 
-Vale & Harrow needs this capability because asked to compare three retailers, the agent researched the first in exhaustive depth, ran out of budget and reported on one; it needs a plan, a check on its own work and a limit.
+Vale & Harrow is building **plan and reflection** because a task's dependency is absent from the plan must not disappear behind fluent output. For plan and reflection, the practical question is not whether a model can describe the work. For plan and reflection, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-## A firm-level problem
+## The mechanism in executable form
 
-The team cannot treat planning and reflection as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
-
-## Core ideas
-
-### Plan-then-execute and task decomposition
-
-Plan-then-execute and task decomposition gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+Planning fails visibly at dependencies and budgets, so “reflection” is a verification task rather than a second unrestricted model loop.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+def ready_tasks(tasks, completed):
+    return sorted(
+        (task for task in tasks
+         if task["state"] == "pending"
+         and all(dep in completed for dep in task["depends_on"])),
+        key=lambda task: (task["priority"], task["id"]),
+    )
 ```
 
-This sketch is not a complete implementation of plan-then-execute and task decomposition, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+The deterministic scheduler selects the next whole task, not an arbitrary model preference. It spends from both step and monetary budgets. If a dependency is absent or cyclic, the plan becomes a dependency exception. A reflection step may mark evidence unverified, but it cannot erase the task cost or extend the agreed budget.
 
-### Self-critique and verification steps
+In the Master task the plan covers three retailers. The scheduler starts independent source tasks, waits for filing extraction before ratio calculation, and refuses to start a task that would exceed the remaining cost. Equal priorities are resolved by id so a repeated run produces the same trajectory. This controls the common failure where one company consumes the entire context window.
 
-Self-critique and verification steps gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+## How the firm applies this mechanism
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+Plan and reflection treats an agent as a controlled sequence of model proposals and deterministic actions. The decision space for plan and reflection is intentionally smaller than ordinary conversation. A planner working on plan and reflection may change the wording, but it cannot create a new tool, state transition or authority boundary. In plan and reflection, trace every model proposal to a validated result, and trace every tool result to the next agent state. The decisive rule is to schedule only dependency-ready work that fits step and cost budgets. For plan and reflection, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-This sketch is not a complete implementation of self-critique and verification steps, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## A failure to inject, not ignore
 
-### Step, token and cost budgets
+Consider this case in a test fixture: **A task's dependency is absent from the plan**. The expected outcome is **Report a dependency block, not another model retry**. For plan and reflection, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this plan and reflection case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact plan and reflection test value `1` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-Step, token and cost budgets gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+In plan and reflection, trajectory evidence preserves action order, tool permissions, stop state and any evidence that was not retrieved. For plan and reflection, a correct final paragraph reached through the wrong route is not a pass. In plan and reflection, a safe abstention can be better evidence than a polished unsupported finish because the analyst can see the missing work.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+## The Master decision in this lesson
 
-This sketch is not a complete implementation of step, token and cost budgets, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+The three-retailer research plan must share work fairly. Implement `analyze_e4_3_master(plan)`.
+`plan` contains `tasks`, `max_steps` and `max_cost_usd`. Each task has a unique `id`, `depends_on`, positive
+`cost_usd`, `priority` and boolean `verified`. Tasks are available when every dependency has completed. Execute
+available tasks in ascending `(priority, id)` order while both budgets permit the entire next task. A task with a
+dependency not present is blocked. Return `completed`, `blocked`, `step_count`, `cost_usd`, `remaining_budget_usd` and
+`stop_reason` (`complete`, `step_budget`, `cost_budget` or `dependency`). Verification is a required flag: an unverified
+task completes but blocks final completion. Do not mutate the plan.
 
-## How the pieces fit
+In the plan and reflection task, first validate the typed input. Then apply the plan and reflection mechanism, rather than a universal
+average or quality score. For plan and reflection, return fields that expose the result, exception, provenance and decision boundary.
+The expected plan and reflection success and failure are both useful evidence for the named review.
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+## Review discipline and limits
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+The checks for plan and reflection include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For plan and reflection, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In plan and reflection, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-## Worked example
+## The professional boundary
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
-
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
-
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
-
-## Operational caveats
-
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+The most consequential limit in plan and reflection is that the mechanism sees only the supplied records and policy version.
+A firm reviewing plan and reflection must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical plan and reflection pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves plan and reflection evidence that another engineer or analyst can replay.

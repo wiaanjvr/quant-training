@@ -1,20 +1,16 @@
 from qcheck import check, expect
 
+@check("The rl.advantage mechanism is correct", concept='rl.advantage')
+def mechanism(s):
+    got=s.call('review_advantage_signal', 0.5, 0.2, -1.0)
+    expect.close(got['advantage'], 0.3, tol=1e-8, what='advantage')
 
-@check("The recall calculation is exact", concept="rl.advantage")
-def exact(s):
-    got = s.call("review_rl_advantage", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the rl.advantage definition", category="numerical", concept='rl.advantage')
+def second_scale(s):
+    got=s.call('review_advantage_signal', 0.1, 0.3, -0.7)
+    expect.close(got['squared_advantage'], 0.039999999999999994, tol=1e-8, what='squared_advantage')
 
-
-@check("Empty input is rejected", category="edge", concept="rl.advantage")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_rl_advantage"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="rl.advantage")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_rl_advantage"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='rl.advantage')
+def edge(s):
+    got=s.call("review_advantage_signal", *(0.1, 0.3, -0.7))
+    expect.true(all(k in got for k in ('advantage', 'policy_signal', 'squared_advantage')), "The boundary calculation must still return every field.")

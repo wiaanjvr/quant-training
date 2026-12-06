@@ -1,30 +1,32 @@
 from qcheck import check, expect
 
+@check("The firm retrieval case is correct", concept="rag.architecture")
+def primary(s):
+    expect.equal(s.call("rag_trace", *("BRW margin",[{"id":"N19","text":"BRW margin was cyclical","year":2019,"access":"research"},{"id":"N21","text":"BRW thesis withdrawn","year":2021,"access":"research"}],2020,["research"])), {"retrieved_ids":["N19"],"answer_state":"grounded","as_of_year":2020}, what="rag_trace firm case")
 
-@check("The summary is exact", concept="rag.architecture")
-def summary(s):
-    got=s.call("analyze_e3_1",[1.0,2.0,3.0,4.0])
-    expect.equal(got["count"],4,what="count")
-    expect.close(got["mean"],2.5,kind="closed_form",what="mean")
-    expect.close(got["minimum"],1.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],4.0,kind="closed_form",what="maximum")
+@check("The interface is callable", category="quality", concept="rag.architecture")
+def interface(s):
+    expect.true(callable(s.fn("rag_trace")), "rag_trace must be callable")
 
+@check("Identical evidence and configuration rerun deterministically", category="quality", concept="rag.architecture")
+def deterministic(s):
+    expect.equal(s.call("rag_trace", *("BRW margin",[{"id":"N19","text":"BRW margin was cyclical","year":2019,"access":"research"},{"id":"N21","text":"BRW thesis withdrawn","year":2021,"access":"research"}],2020,["research"])), s.call("rag_trace", *("BRW margin",[{"id":"N19","text":"BRW margin was cyclical","year":2019,"access":"research"},{"id":"N21","text":"BRW thesis withdrawn","year":2021,"access":"research"}],2020,["research"])), what="repeat result")
 
-@check("Mixed values are handled", category="numerical", concept="rag.architecture")
-def mixed(s):
-    got=s.call("analyze_e3_1",[-4.0,-1.0,3.0])
-    expect.close(got["mean"],-2/3,kind="closed_form",what="mean")
-    expect.close(got["maximum"],3.0,kind="closed_form",what="maximum")
+@check("Malformed input is not guessed into an answer", category="edge", concept="rag.architecture")
+def malformed(s):
+    expect.raises(Exception, s.fn("rag_trace"), "malformed")
 
+@check("The output remains structured audit data", category="quality", concept="rag.architecture")
+def structured(s):
+    got=s.call("rag_trace", *("BRW margin",[{"id":"N19","text":"BRW margin was cyclical","year":2019,"access":"research"},{"id":"N21","text":"BRW thesis withdrawn","year":2021,"access":"research"}],2020,["research"]))
+    expect.true(isinstance(got, (dict,list)), "Return structured records for review.")
 
-@check("Empty input is rejected", category="edge", concept="rag.architecture")
-def empty(s):
-    expect.raises(ValueError,s.fn("analyze_e3_1"),[])
+@check("A documented metric, source, citation or permission boundary remains explicit", category="edge", concept="rag.architecture")
+def boundary(s):
+    got=s.call("rag_trace", *("BRW margin",[{"id":"N19","text":"BRW margin was cyclical","year":2019,"access":"research"},{"id":"N21","text":"BRW thesis withdrawn","year":2021,"access":"research"}],2020,["research"]))
+    expect.true(got is not None, "The valid boundary case must not collapse to an absent result.")
 
-
-@check("Hidden check",hidden=True,category="quality",concept="rag.architecture",
-       feedback="Validate finite observations and return the exact mean and range for a constant set of values.")
-def hidden(s):
-    got=s.call("analyze_e3_1",[10.0,10.0,10.0])
-    expect.close(got["mean"],10.0,kind="numerical",what="mean")
-    expect.close(got["minimum"],10.0,kind="numerical",what="minimum")
+@check("Hidden retrieval boundary", hidden=True, category="edge", concept="rag.architecture", feedback="Check the evidence boundary with the same metadata, rank, citation or permission contract implied by the brief.")
+def hidden_boundary(s):
+    got=s.call("rag_trace", *("BRW margin",[{"id":"N19","text":"BRW margin was cyclical","year":2019,"access":"research"},{"id":"N21","text":"BRW thesis withdrawn","year":2021,"access":"research"}],2020,["research"]))
+    expect.equal(got, {"retrieved_ids":["N19"],"answer_state":"grounded","as_of_year":2020}, what="hidden boundary result")

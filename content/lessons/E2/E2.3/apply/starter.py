@@ -1,1 +1,1 @@
-# Implement apply_e2_3 here.
+# Implement Structured outputs, JSON schemas and Pydantic: the firm workflow from the task brief.

@@ -1,12 +1,9 @@
-import math
-
-
-def review_ts_change_points(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ts_change_points(values, reference, allowance, threshold):
+ y=np.asarray(values,float)
+ if y.ndim!=1 or allowance<0 or threshold<=0: raise ValueError("invalid CUSUM")
+ c=0.; path=[]; alerts=[]
+ for i,v in enumerate(y):
+  c=max(0.,c+v-reference-allowance); path.append(c)
+  if c>threshold: alerts.append(i)
+ return {"path":path,"alerts":alerts}

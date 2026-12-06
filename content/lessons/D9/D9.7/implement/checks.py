@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="ml.text_features")
+@check("The interface returns the required rows evidence", concept='ml.text_features')
 def result_shape(s):
-    got = s.call("analyze_financial_sentiment_and_alternative_data", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_financial_sentiment_and_alternative_data(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('sentiment_alignment', ['Profit rose', 'Loss widened'], [18, 7], [9, 9], ['profit'], ['loss'])
+    for key in ('rows', 'mean_score', 'tradable_count', 'events'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central mean_score calculation is correct for case 1", category="numerical", concept='ml.text_features')
+def numerical_case_1(s):
+    got=s.call('sentiment_alignment', ['Profit rose', 'Loss widened'], [18, 7], [9, 9], ['profit'], ['loss'])
+    expect.close(got['mean_score'], 0.0, tol=1e-8, what='mean_score')
 
-@check("Empty observations are rejected", category="edge", concept="ml.text_features")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_financial_sentiment_and_alternative_data",), [])
+@check("The central tradable_count calculation is correct for case 2", category="numerical", concept='ml.text_features')
+def numerical_case_2(s):
+    got=s.call('sentiment_alignment', ['stable outlook'], [8], [9], ['stable'], [])
+    expect.close(got['tradable_count'], 1, tol=1e-8, what='tradable_count')
 
+@check("The diagnostic reports events consistently", category="quality", concept='ml.text_features')
+def diagnostic_consistency(s):
+    got=s.call('sentiment_alignment', ['Profit rose', 'Loss widened'], [18, 7], [9, 9], ['profit'], ['loss'])
+    expect.close(got['events'], 2, tol=1e-8, what='events')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="ml.text_features")
-def mixed(s):
-    got = s.call("analyze_financial_sentiment_and_alternative_data", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.text_features')
+def documented(s):
+    expect.true(s.has_docstring('sentiment_alignment'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.text_features",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_financial_sentiment_and_alternative_data", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.text_features')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('sentiment_alignment'), *([], [], [], [], []))

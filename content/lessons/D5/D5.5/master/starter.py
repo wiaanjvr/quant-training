@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement ARIMA and SARIMA: the model card from the task brief.

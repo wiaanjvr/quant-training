@@ -1,8 +1,9 @@
 id: D9.10.implement
-title: 'Model monitoring and drift: the calculation'
+title: 'Model monitoring and drift: calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: eleanor
+independent: false
 concepts:
 - ml.data_drift
 - ml.concept_drift
@@ -11,28 +12,32 @@ revisits:
 - stat.null_alternative
 - ml.cv_uncertainty
 - qr.out_of_sample_discipline
+brief: Population shift is a feature comparison and concept drift is performance decay in the input-outcome
+  relationship. Monitoring must separate availability, PSI and delayed labels. Mira needs `monitoring_plan_score(reference,
+  current, recent_metric, reference_metric, threshold=0.1)`, using the concrete visible example `([0.5,
+  0.5], [0.7, 0.3], 0.7, 0.75, 0.1)`. Implement the calculation by hand in the smallest auditable form.
+  Return `psi, metric_decay, action, requires_labels`; reject incompatible dimensions, impossible values
+  and empty inputs. Your code must demonstrate the mechanism, not select a historical score.
+acceptance:
+- '`monitoring_plan_score` implements the stated D9.10 mechanism'
+- The visible example returns every named field with the correct units
+- Boundary cases for separate data-signal and performance-signal actions, with enough labels and an owner.
+  are rejected or handled explicitly
+- No score-card summary or hard-coded lesson output is used
+hints:
+- 'Start from the governing equation for model monitoring and drift. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `monitoring_plan_score(reference, current, recent_metric, reference_metric, threshold=0.1)`;
+  keep input validation separate from the calculation.
+- Data drift compares incoming feature populations with the development reference; concept drift is a
+  change in the relationship between features and outcome. Population stability tests can be useful without
+  labels, but only observed delayed performance answers whether the model still predicts. A monitoring
+  plan defines owner, cadence, warning and stop thresholds, investigation steps and retirement criteria.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The model monitoring and drift result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `analyze_model_monitoring_and_drift` for `Model monitoring and drift`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
-acceptance:
-- '`analyze_model_monitoring_and_drift` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_model_monitoring_and_drift`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_model_monitoring_and_drift(...):\n  \
-  \  # validate, calculate, return\n```"
-debrief: The firm now has a checked implementation for model monitoring and drift, with invalid data surfaced
-  rather than silently converted.

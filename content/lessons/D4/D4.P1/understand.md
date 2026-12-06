@@ -1,74 +1,82 @@
 # Financial anomaly detection
 
-## Why this topic exists
+## Briefing
 
-Operations and research both need the firm's anomaly detection: flag suspicious transactions, broken data and implausible reported fundamentals, ranked, explained and with an alert volume a person can actually review.
+Operations and research need one controlled system with two different populations: transaction rows and
+reported-fundamentals rows. The task is not to label fraud or broken filings. It is to rank records for
+human review, explain the fields that made them unusual, and demonstrate that the queue is more useful
+than a named rule-based baseline. A detector may be accurate on known labels and still overload Dev if it
+produces fifty opaque alerts every morning.
 
-In Unsupervised Learning, the firm treats **Financial anomaly detection** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+The project has three gates. First, lock the point-in-time evidence boundary, reviewed labels and alert
+capacity. Second, fit a robust, leakage-safe detector and retain field-level reasons. Third, compare the
+model and baseline on the untouched review period and make a deploy, monitor or reject decision. No
+component may read the final period's labels or feature statistics during fitting.
 
-## The central method
+## Scale and population
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Transactions contain amount, quantity, instrument liquidity and booking time. Fundamental statements
+contain financial ratios, growth rates and disclosure dates. A single standardisation is unsafe across
+those populations. Fit separate train-only medians and scales, retain the versioned transformation, and
+apply exactly the same transformation to validation rows. A later correction must not leak through a row
+that was unavailable at the original decision time.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+Feature values can be individually plausible while combinations are impossible. A capital-intensive
+company may have high receivables and high revenue, while an abrupt large receivables balance can stand
+out only after sector or scale has been considered. Joint detectors such as local-density models and
+autoencoder residuals are therefore compared with transparent univariate rules.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Ranking and capacity
 
-## Evaluation and failure modes
+The operational output is an ordered queue. For a labelled review set and alert capacity $k$, precision
+at $k$ is
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+$$
+\mathrm{precision}(k) = \frac{\mathrm{confirmed\ issues\ in\ the\ first}\ k}{k}.
+$$
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Recall at $k$ divides those confirmed issues by all confirmed issues in the period. The appropriate
+denominator is business dependent: an unattended false negative in a large trade can be more serious than
+many harmless low-value cases. Base rate must accompany precision because ten correct alerts among
+fifteen reviewed means something different in a period with 1% and 20% issues.
 
-## Interpreting the result
+Use stable tie-breaking and preserve the model score. Report the baseline's precision at the same
+capacity. A gain is deployment evidence only if the exact queue is reproducible, the reviewed labels are
+complete enough to support the metric and the held-out period is representative.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+## Alert explanation
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+A useful explanation identifies which standardised feature moved the score. For a local model, distance
+and neighbour density reveal the context. For a reconstruction model, per-feature residuals reveal the
+parts that the normal manifold could not reproduce. The explanation is a reason to inspect, not a
+verdict. A large amount can be an unusual but correctly documented capital call.
 
-## Practical checklist
+Dev needs the record id, score, baseline score, rank, triggering fields and review outcome. Do not return
+only an index: an operational queue without context encourages the reviewer to reproduce the whole
+pipeline by hand. Store a concise limitations string in the result.
 
-Before the first submission in this lesson:
+## Validation and decision
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Choose capacity before the final run. On the untouched set calculate model and baseline precision, queue
+size, the score lift and false-positive burden. Then state one of three actions:
 
-**Financial anomaly detection** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+1. deploy when model precision beats the baseline, the lift is material on the locked data and review
+   capacity is not exceeded;
+2. monitor when evidence is mixed and a small shadow-mode run can resolve it;
+3. reject when the model does not improve the baseline or fails lineage, timing or reviewability checks.
+
+An historical queue does not prove that future anomalies resemble the labelled sample. New products,
+custodians and crisis regimes can create legitimate outliers. The final recommendation must therefore
+include retraining triggers, review-volume limits and the statement that an anomaly score is not evidence
+of wrongdoing, suitability failure or loss.
+
+## Submission chain
+
+Part 1 must make the model and baseline use exactly the same reviewed rows and capacity. Part 2 must show
+the ranked record identifiers and the original feature behind each explanation. Part 3 must recompute
+the held-out metrics rather than copy a prior result, then bind the decision to the stated minimum lift.
+Keep score, rank, review decision and limitation together. If a record is missing from the final
+population, report that missingness as a data-quality issue instead of silently moving the next record
+into the queue. A reviewer should be able to take one returned identifier, locate its row and reproduce
+the explanation without rerunning a different model definition. This audit chain is part of the
+detector's operating control.

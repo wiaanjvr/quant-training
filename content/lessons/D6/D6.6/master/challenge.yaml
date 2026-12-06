@@ -1,7 +1,7 @@
 id: D6.6.master
 title: 'Ensemble optimisation: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -15,56 +15,56 @@ revisits:
 - calc.constrained_solvers
 - calc.convex_sets_functions
 - fin.portfolio_weights
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_ensemble_optimisation` for `Ensemble optimisation`. It receives candidate
-  and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
+brief: 'Ingrid wants models that earn maintenance cost. An ensemble with two retraining-hour models and a negligible
+  loss gain should not replace a single transparent model without a materiality rule.
+
+
+  Implement `audit_ensemble_cost(predictions, targets, fold_weights, costs, materiality)`. This stage audits a
+  practical committee and makes the named firm decision. For held-out prediction matrix $P$ and target $y$, convex
+  ensemble weight optimisation solves $$\min_w\lVert Pw-y\rVert_2^2\quad\text{s.t. }w_m\ge0,\ \mathbf1^\top w=1.$$
+  Diversity can support zero or small weights. Add a cost term $\lambda c^\top w$ only when cost and loss share
+  defensible units.
+
+
+  Use the supplied predictions on aligned rows, validate domains and non-finite values, preserve inputs and return
+  the fields exercised by the checks. Historical or simulated error is not a claim of investment profitability.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_ensemble_cost` performs the named Ensemble optimisation mechanism'
+- The worked and varied committees are correct
+- Weights, probabilities, votes or losses use their proper domains
+- Misaligned or invalid evidence raises ValueError
+- Caller-owned prediction arrays are unchanged
+- Master work reaches a concrete use, monitor or retain decision with a limitation
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_ensemble_optimisation`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_ensemble_optimisation(...):\n    #\
-  \ validate, calculate, return\n```"
+- What is the unit of each model prediction, and which models can share a row?
+- Use the named ensemble formula from the lesson.
+- Validate alignment and domains, calculate a new prediction matrix, then combine or choose.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.ensemble_weights
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Why are ensemble weights often constrained to be non-negative and sum to one?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - They form a convex forecast combination, reduce unstable extrapolation and retain interpretable probability
+    or level units.
+  - Negative weights are mathematically impossible.
+  - The constraint guarantees a better holdout score.
+  answer: 0
+  explain: They form a convex forecast combination, reduce unstable extrapolation and retain interpretable probability
+    or level units. Use a fold-local estimate, compare the convex solution with equal weight and the best single
+    model, and repeat the selection under bootstrap or fold perturbations. Report selected models, zero weights,
+    loss, complexity cost and runtime.
+- id: u2
   type: mcq
-  concept: ml.ensemble_pruning
-  prompt: Which result requires a baseline comparison?
+  concept: ml.ensemble_cost
+  prompt: Which model should be pruned first?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for ensemble optimisation now makes the evidence and the limits part of the same
-  deliverable.
+  - A repeatedly zero or redundant model whose removal does not materially increase locked-period loss and whose
+    complexity cost is visible.
+  - The model with the longest name.
+  - Every model not selected on the first optimisation attempt.
+  answer: 0
+  explain: A repeatedly zero or redundant model whose removal does not materially increase locked-period loss
+    and whose complexity cost is visible. A pruned committee is a point-in-time operational decision. Keep a rollback
+    model, monitor newly sparse regimes and do not claim the selected weights transfer across market states.
+debrief: The model card for ensemble optimisation now makes the evidence and the limits part of the same deliverable.

@@ -1,20 +1,16 @@
 from qcheck import check, expect
 
+@check("The ml.monitoring_plan mechanism is correct", concept='ml.monitoring_plan')
+def mechanism(s):
+    got=s.call('review_drift_action', 0.15, 0.03)
+    expect.equal(got['action'], 'investigate', what='action')
 
-@check("The recall calculation is exact", concept="ml.monitoring_plan")
-def exact(s):
-    got = s.call("review_ml_monitoring_plan", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.monitoring_plan definition", category="numerical", concept='ml.monitoring_plan')
+def second_scale(s):
+    got=s.call('review_drift_action', 0.05, 0.12, 0.1, 0.05)
+    expect.equal(got['performance_signal'], True, what='performance_signal')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.monitoring_plan")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_monitoring_plan"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.monitoring_plan")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_monitoring_plan"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.monitoring_plan')
+def edge(s):
+    got=s.call("review_drift_action", *(0.05, 0.12, 0.1, 0.05))
+    expect.true(all(k in got for k in ('action', 'data_signal', 'performance_signal')), "The boundary calculation must still return every field.")

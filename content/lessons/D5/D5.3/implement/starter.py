@@ -1,1 +1,1 @@
-# Implement analyze_temporal_validation here.
+# Implement Temporal validation: the calculation from the task brief.

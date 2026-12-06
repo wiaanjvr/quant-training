@@ -1,20 +1,10 @@
-import math
-
-
-def d5_p2_part1(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+import numpy as np
+def filter_regimes(likelihoods,initial,transition):
+ l=np.asarray(likelihoods,float); p=np.asarray(initial,float); t=np.asarray(transition,float)
+ if l.ndim!=2 or p.ndim!=1 or t.shape!=(len(p),len(p)) or l.shape[1]!=len(p) or (l<0).any() or (p<0).any() or (t<0).any(): raise ValueError("invalid HMM")
+ p=p/p.sum(); path=[]
+ for row in l:
+  p=(p@t)*row
+  if p.sum()<=0: raise ValueError("zero probability")
+  p=p/p.sum(); path.append(p.tolist())
+ return {"posterior":path,"final":path[-1]}

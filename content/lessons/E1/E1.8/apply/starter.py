@@ -1,1 +1,1 @@
-# Implement apply_e1_8 here.
+# Implement Fine-tuning and quantisation: the firm workflow from the task brief.

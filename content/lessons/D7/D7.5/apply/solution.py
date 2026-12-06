@@ -1,22 +1,10 @@
 import math
 
-
-def evaluate_optimisers(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def adam_step(parameter, first_moment, second_moment, gradient, step, learning_rate=0.01, beta1=0.9, beta2=0.999):
+    """Adam step with explicit validation."""
+    if step < 1 or learning_rate <= 0: raise ValueError("step must be at least one and learning rate positive")
+    g=float(gradient); b1=float(beta1); b2=float(beta2)
+    m=b1*float(first_moment)+(1-b1)*g; v=b2*float(second_moment)+(1-b2)*g*g
+    mh=m/(1-b1**step); vh=v/(1-b2**step)
+    value=float(parameter)-learning_rate*mh/(math.sqrt(vh)+1e-8)
+    return {"parameter":value,"first_moment":m,"second_moment":v,"normalised_step":(float(parameter)-value)}

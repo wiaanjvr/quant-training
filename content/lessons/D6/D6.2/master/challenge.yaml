@@ -1,7 +1,7 @@
 id: D6.2.master
 title: 'Boosting revisited: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -12,55 +12,55 @@ revisits:
 - ml.shrinkage_early_stopping
 - ml.overfitting
 - ml.class_imbalance
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_boosting_revisited` for `Boosting revisited`. It receives candidate and baseline
-  scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`,
-  `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive
-  integer. The limitations text must state that a historical score is not proof of future performance.
+brief: 'A model should not become certain that a disputed downgrade is true merely because it appears unusual.
+  A boost audit exposes which rows acquire the largest weights and whether clean-label evidence survives.
+
+
+  Implement `audit_boosting(loss_by_round, label_quality, baseline_loss)`. This stage audits a practical committee
+  and makes the named firm decision. AdaBoost selects weight $\alpha_m=\tfrac12\log((1-\epsilon_m)/\epsilon_m)$
+  for weak classifier error $\epsilon_m$. Misclassified row weights multiply by $e^{\alpha_m}$ and correct rows
+  by $e^{-\alpha_m}$, then normalise. Gradient boosting instead fits each learner to a negative-loss gradient.
+
+
+  Use the supplied predictions on aligned rows, validate domains and non-finite values, preserve inputs and return
+  the fields exercised by the checks. Historical or simulated error is not a claim of investment profitability.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_boosting` performs the named Boosting revisited mechanism'
+- The worked and varied committees are correct
+- Weights, probabilities, votes or losses use their proper domains
+- Misaligned or invalid evidence raises ValueError
+- Caller-owned prediction arrays are unchanged
+- Master work reaches a concrete use, monitor or retain decision with a limitation
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_boosting_revisited`. Decide validation for empty inputs and
-  invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_boosting_revisited(...):\n    # validate,\
-  \ calculate, return\n```"
+- What is the unit of each model prediction, and which models can share a row?
+- Use the named ensemble formula from the lesson.
+- Validate alignment and domains, calculate a new prediction matrix, then combine or choose.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.adaboost
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: What does AdaBoost do to the weight of a misclassified row after a weak learner performs better than
+    chance?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - It increases that row's relative weight for the next learner, then normalises all weights.
+  - It permanently deletes the row.
+  - It changes the true label to the model's prediction.
+  answer: 0
+  explain: It increases that row's relative weight for the next learner, then normalises all weights. Track train
+    and untouched validation loss by tree, inspect the first early-stopping point, and compare performance on
+    known clean and disputed labels. Learning rate, depth and rounds must be tuned together. A small validation
+    set can make the stopping rule itself unstable.
+- id: u2
   type: mcq
   concept: ml.boosting_bias_variance
-  prompt: Which result requires a baseline comparison?
+  prompt: How should suspected vendor-label errors affect boosting?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for boosting revisited now makes the evidence and the limits part of the same
-  deliverable.
+  - Compare learning curves and row weights with and without disputed rows and favour early stopping or corrected
+    evidence.
+  - Force more rounds until every disputed row fits.
+  - Ignore label quality because boosting is robust to it.
+  answer: 0
+  explain: Compare learning curves and row weights with and without disputed rows and favour early stopping or
+    corrected evidence. Boosting reduces bias by sequential correction, not by producing trustworthy labels. Report
+    learning rate, stopping round and sensitivity to label quality before use.
+debrief: The model card for boosting revisited now makes the evidence and the limits part of the same deliverable.

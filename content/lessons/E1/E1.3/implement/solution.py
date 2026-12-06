@@ -1,8 +1,7 @@
-import math
-def implement_e1_3(values):
-    if not isinstance(values,(list,tuple)) or not values: raise ValueError("values must be a non-empty list")
-    clean=[]
-    for v in values:
-        if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(float(v)): raise ValueError("values must be finite numbers")
-        clean.append(float(v))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean)}
+def tokenise_financial_text(text):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text must be non-empty")
+    import re
+    tokens = re.findall(r"[A-Za-z]+|[0-9]+|[^A-Za-z0-9\s]", text)
+    return {"tokens": tokens, "count": len(tokens), "estimated_input_cost_usd": len(tokens) * 0.004 / 1000,
+            "warning": "toy tokenizer; production must use the target model tokenizer"}

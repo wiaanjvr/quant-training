@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Activation and loss functions: independent assessment from the task brief.

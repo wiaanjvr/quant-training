@@ -1,7 +1,7 @@
 id: D5.1.master
 title: 'Time-series decomposition and stationarity: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -14,56 +14,66 @@ revisits:
 - stat.spurious_correlation
 - stat.null_alternative
 - stat.p_values
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_time_series_decomposition_and_stationarity` for `Time-series decomposition
-  and stationarity`. It receives candidate and baseline scores and a fixed integer seed. Return a dictionary
-  with exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline
-  must be in `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical
-  score is not proof of future performance.
+brief: 'The danger is not only an undifferenced level. A trend, release cycle or changing variance can make a
+  regression look reliable and still invalidate the forecast. Treat every decomposition as a fitted transformation,
+  preserve the data-release timestamp, and reconstruct the forecast in the original index unit after model evaluation.\n\nDesign
+  the full audit: compare candidate settings, compare the baseline, report the forecast boundary and do not infer
+  future profitability from history.\n\nImplement `audit_stationarity(values, candidate_periods)`. For an additive
+  monthly series, $$y_t=T_t+S_t+R_t.$$ A first difference is $\Delta y_t=y_t-y_{t-1}$ and a seasonal difference
+  is $\Delta_s y_t=y_t-y_{t-s}$. The residual should have no remaining trend or repeating signal before a stationary
+  model is fitted. Inputs are one-dimensional finite series unless the signature names matrices. Reject invalid
+  shape, empty history, non-finite values and invalid temporal parameters with `ValueError`. Do not mutate inputs.
+  Use stable origin order and return the public fields exercised by the checks.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_stationarity` performs the named Time-series decomposition and stationarity mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_time_series_decomposition_and_stationarity`. Decide validation
-  for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_time_series_decomposition_and_stationarity(...):\n\
-  \    # validate, calculate, return\n```"
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Time-series decomposition and stationarity formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ts.decomposition
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Which transformation is safest for a monthly seasonal index used in a live forecast?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Fit the trend, seasonal rule and any difference only on observations available before each forecast origin.
+  - Use a centred moving average that includes future months.
+  - Recompute the full seasonal profile after seeing the holdout.
+  answer: 0
+  explain: Fit the trend, seasonal rule and any difference only on observations available before each forecast
+    origin. Decomposition is a representation. A stable residual does not promise that future inflation is stationary,
+    and a visually flat graph is not a test on its own. Keep a baseline in original units and show how any transformation
+    is reversed.
+- id: u2
   type: mcq
-  concept: ts.stationarity
-  prompt: Which result requires a baseline comparison?
+  concept: ts.differencing
+  prompt: Why does first differencing an index level not automatically make the process stationary?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for time-series decomposition and stationarity now makes the evidence and the
-  limits part of the same deliverable.
+  - The mean or variance may still change after the difference, so rolling and autocorrelation diagnostics remain
+    necessary.
+  - Differencing always removes seasonality.
+  - Stationarity is proved by any negative sample mean.
+  answer: 0
+  explain: The mean or variance may still change after the difference, so rolling and autocorrelation diagnostics
+    remain necessary. Plot rolling level and variance, inspect seasonal means, compare autocorrelation before
+    and after transformation and compare a naive transformed forecast. A unit-root test is a statement about the
+    chosen sample and specification, not a universal fact about inflation or prices.
+- id: u3
+  type: mcq
+  concept: ts.decomposition
+  prompt: After forecasting a differenced inflation series, what must the report preserve?
+  options:
+  - The seasonal and difference definitions plus the inverse transformation back to the original index unit
+  - Only the residual-model score in differenced units
+  - The fitted trend with no release date attached
+  answer: 0
+  explain: A differenced or decomposed value cannot be read as the inflation-index forecast. The report
+    must retain the transform, seasonal period and inverse calculation so the result can be reconstructed
+    in the original index unit and compared with a naive baseline.
+debrief: The model card for time-series decomposition and stationarity now makes the evidence and the limits part
+  of the same deliverable.

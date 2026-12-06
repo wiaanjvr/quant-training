@@ -1,18 +1,11 @@
-import math
-
-
-def analyze_factor_discovery(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def discovery_report(p_values, alpha=0.05, trials=None):
+    """Discovery report with explicit validation."""
+    if not p_values or any(p<0 or p>1 for p in p_values): raise ValueError("p-values must be in [0, 1]")
+    if not 0 < alpha < 1: raise ValueError("alpha must be in (0, 1)")
+    m=len(p_values) if trials is None else int(trials)
+    if m < len(p_values): raise ValueError("trials cannot be smaller than tested p-values")
+    bonferroni=[p <= alpha/m for p in p_values]; ordered=sorted(enumerate(p_values),key=lambda x:x[1]); bh=[False]*len(p_values); largest=-1
+    for rank,(idx,p) in enumerate(ordered,1):
+        if p <= alpha*rank/m: largest=rank
+    for rank,(idx,p) in enumerate(ordered,1): bh[idx]=rank<=largest
+    return {"nominal":sum(p<=alpha for p in p_values),"bonferroni":sum(bonferroni),"benjamini_hochberg":sum(bh),"expected_false":m*alpha,"trials":m}

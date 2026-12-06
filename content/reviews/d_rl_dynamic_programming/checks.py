@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The rl.dynamic_programming mechanism is correct", concept='rl.dynamic_programming')
+def mechanism(s):
+    got=s.call('review_bellman', 0.2, 0.5, 0.9)
+    expect.close(got['backup'], 0.65, tol=1e-8, what='backup')
 
-@check("The recall calculation is exact", concept="rl.dynamic_programming")
-def exact(s):
-    got = s.call("review_rl_dynamic_programming", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the rl.dynamic_programming definition", category="numerical", concept='rl.dynamic_programming')
+def second_scale(s):
+    got=s.call('review_bellman', 1, 0, 1)
+    expect.close(got['immediate'], 1.0, tol=1e-8, what='immediate')
 
-
-@check("Empty input is rejected", category="edge", concept="rl.dynamic_programming")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_rl_dynamic_programming"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="rl.dynamic_programming")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_rl_dynamic_programming"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='rl.dynamic_programming')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_bellman'), *(1, 1, 2))

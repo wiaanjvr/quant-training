@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Temporal validation: the baseline comparison from the task brief.

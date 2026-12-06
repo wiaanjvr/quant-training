@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_normal_equations(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_normal_equations(x, y):
+    """Recall Least squares via the normal equations with a direct private-wealth example."""
+    import numpy as np
+    a=np.asarray(x,float); b=np.asarray(y,float)
+    if a.ndim!=1 or len(a)!=len(b) or len(a)<2 or np.ptp(a)==0: raise ValueError("regression")
+    X=np.column_stack([np.ones(len(a)),a]); c=np.linalg.lstsq(X,b,rcond=None)[0]; return list(map(float,c))

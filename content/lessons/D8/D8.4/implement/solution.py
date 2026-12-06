@@ -1,18 +1,8 @@
-import math
-
-
-def analyze_deep_q_networks(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def dqn_targets(rewards, next_q_values, dones, online_q, discount=0.99):
+    """Dqn targets with explicit validation."""
+    n=len(rewards)
+    if not n or not(len(next_q_values)==len(dones)==len(online_q)==n): raise ValueError("batch columns must be equal and non-empty")
+    targets=[]; errors=[]
+    for r,nq,d,q in zip(rewards,next_q_values,dones,online_q):
+        target=float(r) + (0.0 if d else float(discount)*max(nq)); targets.append(target); errors.append(q-target)
+    return {"targets":targets,"mean_td_error":sum(errors)/n,"mean_squared_td":sum(e*e for e in errors)/n,"terminal_targets":sum(1 for d in dones if d)}

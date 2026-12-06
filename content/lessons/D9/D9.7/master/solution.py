@@ -1,26 +1,10 @@
-import math
+import re
 
-
-def model_card_financial_sentiment_and_alternative_data(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def sentiment_alignment(texts, publication_hours, price_hours, positive, negative):
+    """Sentiment alignment with explicit validation."""
+    if not texts or len(texts)!=len(publication_hours) or len(texts)!=len(price_hours): raise ValueError("event columns must be equal and non-empty")
+    pos=set(positive); neg=set(negative); rows=[]
+    for text,pub,trade in zip(texts,publication_hours,price_hours):
+        words=re.findall(r"[a-z]+",text.lower()); hits_p=sum(w in pos for w in words); hits_n=sum(w in neg for w in words)
+        rows.append({"score":(hits_p-hits_n)/(1+len(words)),"tradable":float(pub)<=float(trade)})
+    return {"rows":rows,"mean_score":sum(r['score'] for r in rows)/len(rows),"tradable_count":sum(r['tradable'] for r in rows),"events":len(rows)}

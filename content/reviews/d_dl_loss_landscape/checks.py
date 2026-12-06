@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The dl.loss_landscape mechanism is correct", concept='dl.loss_landscape')
+def mechanism(s):
+    got=s.call('review_learning_rate_step', 1, 0.2, 0.1, 0)
+    expect.close(got['sgd'], 0.98, tol=1e-8, what='sgd')
 
-@check("The recall calculation is exact", concept="dl.loss_landscape")
-def exact(s):
-    got = s.call("review_dl_loss_landscape", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the dl.loss_landscape definition", category="numerical", concept='dl.loss_landscape')
+def second_scale(s):
+    got=s.call('review_learning_rate_step', 2, -0.5, 0.01, 0.9)
+    expect.close(got['gradient_norm'], 0.5, tol=1e-8, what='gradient_norm')
 
-
-@check("Empty input is rejected", category="edge", concept="dl.loss_landscape")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_dl_loss_landscape"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="dl.loss_landscape")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_dl_loss_landscape"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='dl.loss_landscape')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_learning_rate_step'), *(1, 1, 0))

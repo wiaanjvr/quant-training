@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="dl.tensors_autograd")
+@check("The interface returns the required initial loss evidence", concept='dl.tensors_autograd')
 def result_shape(s):
-    got = s.call("analyze_pytorch", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_pytorch(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('torch_linear_step', [[1, 2], [0, 1]], [1.5, 0.5], [0.2, -0.1], 0.05, 0.1)
+    for key in ('initial_loss', 'weights', 'bias', 'predictions'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central weights calculation is correct for case 1", category="numerical", concept='dl.tensors_autograd')
+def numerical_case_1(s):
+    got=s.call('torch_linear_step', [[1, 2], [0, 1]], [1.5, 0.5], [0.2, -0.1], 0.05, 0.1)
+    expect.equal(got['weights'], [0.3450000286102295, 0.24500000476837158], what='weights')
 
-@check("Empty observations are rejected", category="edge", concept="dl.tensors_autograd")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_pytorch",), [])
+@check("The central bias calculation is correct for case 2", category="numerical", concept='dl.tensors_autograd')
+def numerical_case_2(s):
+    got=s.call('torch_linear_step', [[0], [1]], [0, 1], [0.4], 0.0, 0.1)
+    expect.close(got['bias'], 0.06000000238418579, tol=1e-8, what='bias')
 
+@check("The diagnostic reports predictions consistently", category="quality", concept='dl.tensors_autograd')
+def diagnostic_consistency(s):
+    got=s.call('torch_linear_step', [[1, 2], [0, 1]], [1.5, 0.5], [0.2, -0.1], 0.05, 0.1)
+    expect.equal(got['predictions'], [1.0850000381469727, 0.4950000047683716], what='predictions')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="dl.tensors_autograd")
-def mixed(s):
-    got = s.call("analyze_pytorch", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.tensors_autograd')
+def documented(s):
+    expect.true(s.has_docstring('torch_linear_step'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.tensors_autograd",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_pytorch", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.tensors_autograd')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('torch_linear_step'), *([], [], [], 0))

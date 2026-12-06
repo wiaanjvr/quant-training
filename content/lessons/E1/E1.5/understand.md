@@ -1,60 +1,45 @@
 # Attention and Transformers
 
-## Why this topic exists
+## The firm problem
 
-The firm needs to show how a Transformer weights context and preserves word order.
+Two instances of 'its' in a regulatory sentence refer to different organisations. Mira wants to demonstrate how a model can use relationships inside the sequence without pretending an attention heat map is an explanation of a financial conclusion.
 
-In the firm, a model result is not a private-bank decision. It is an engineering and research artefact whose assumptions can be checked by another analyst. This lesson starts from that distinction.
+In this lesson, the attention audit is a research instrument: its purpose is to expose how a logit change redistributes weight and changes the output vector. It can transform query, key and value vectors for one small token sequence, but normalised attention weights are internal coefficients, not causal explanations or provenance. That boundary matters when an attention heat map being presented as a financial citation: the output can look orderly while the underlying claim remains unproven.
 
-## What the mechanism is
+## The mechanism
 
-**Attention and Transformers** is a set of decisions about representation, transformation, evidence and information boundaries. First name the mechanism and make the input and output explicit. Next compare a candidate with a baseline or existing process. Finally state failure modes that remain even when the calculation is correct.
+Scaled dot-product attention treats each token as a query, key and value. Query-key dot products measure compatibility, division by the square root of the key width keeps the scale manageable, softmax turns scores into positive weights summing to one, and the weights combine value vectors. A Transformer uses multi-head attention in parallel, feed-forward blocks, residual connections and layer normalisation. Positional information adds or encodes order because attention alone is permutation symmetric.
 
-A firm implementation should have a small, runnable interface rather than a hidden chain of assumptions. It validates usable inputs, computes a deterministic result and returns named fields. Another analyst can test, log and interpret it.
+The miniature should let an analyst trace query, key and value vectors for one small token sequence through the point where scaled query-key products become normalised weights that combine value vectors. This is not a claim that a toy reproduces every behaviour of a frontier model. The controlled example isolates this mechanism so the player can separate dimensionless logits, probabilities and vector coordinates from any source or policy control outside the toy.
 
 ```python
-def explain_result(observations):
-    if not observations:
-        raise ValueError("At least one observation is required")
-    return {"mean": sum(observations) / len(observations), "count": len(observations)}
+from math import exp, sqrt
+query = [1.0, 0.0]
+keys = [[1.0, 0.0], [0.0, 1.0]]
+values = [[2.0], [6.0]]
+scores = [sum(a*b for a,b in zip(query,k))/sqrt(len(k)) for k in keys]
+weights = [exp(x-max(scores))/sum(exp(y-max(scores)) for y in scores)
+           for x in scores]
+weighted_value = sum(w*v[0] for w,v in zip(weights, values))
+print(round(weighted_value, 3), [round(w,3) for w in weights])
 ```
 
-This example validates its input and names the output. The same pattern applies to the mechanisms in this lesson.
+Run the attention audit and predict what one controlled change should do. The input is query, key and value vectors for one small token sequence; the decisive intermediate state is the point where scaled query-key products become normalised weights that combine value vectors. Change one value, then connect the observed movement to how a logit change redistributes weight and changes the output vector. If attention audit cannot connect its input change to how a logit change redistributes weight and changes the output vector, it is not transparent enough to reuse.
 
-## How it works in the controlled environment
+## A firm diagnostic rather than a demo
 
-The sandbox runs ordinary Python and controlled library code deterministically. These lessons make no external model call and use no network. That restriction is useful: it forces us to test the structure of an AI system without borrowing certainty from a remote service. Token approximations, softmax calculations, cosine similarity, Pydantic validation, caching arithmetic and routing rules can all be pure functions.
+The firm case should expose an attention heat map being presented as a financial citation. Keep the raw dimensionless logits, probabilities and vector coordinates beside the transformed result so an analyst can see, for example, which input produced the unexpected outcome. For this lesson, the useful baseline is a stated uniform-weight lookup or a simple exact rule for the toy relation. Compare attention audit with a stated uniform-weight lookup or a simple exact rule for the toy relation on identical cases; a nicer display does not matter unless how a logit change redistributes weight and changes the output vector improves.
 
-Keep these questions separate:
+The edge set should include unequal dimensions, non-finite logits and all-equal keys. These are not decorative error cases. They locate where the attention audit must reject an input, keep a missing state, or hand the result to a reviewer. Add a test in which the expected record is absent rather than convenient. Add a boundary near unequal dimensions, non-finite logits and all-equal keys where a silent coercion, rounding rule or default would alter the attention audit interpretation.
 
-| Question | Meaning in the firm |
-|---|---|
-| What is the input? | Information available at the time the function runs |
-| What transformation occurs? | The representation or calculation turning input into output |
-| What evidence supports it? | A held-out test, baseline, rule check or measured example |
-| What remains uncertain? | Numbers, negation, recency, data drift or sample uncertainty |
-| What authority does it have? | It supports analysis, never advice or execution |
+## Units, evidence and operating cost
 
-## Failure modes
+Label dimensionless logits, probabilities and vector coordinates explicitly. This attention audit is local and has no provider bill, although a future integration may add the cost of processing, storage or review around dimensionless logits, probabilities and vector coordinates. Record the configuration and source version beside those quantities. Re-running the same attention audit should reproduce the deterministic calculation, while any remaining sampling or configuration variation must be reported rather than hidden in an average.
 
-Vocabulary without mechanism is the first failure. Calling an ordinary rules engine AI does not prove that it learned from data. The second is a candidate without a baseline. A score can improve on an unavailable benchmark while losing to a simple house rule. The third is a clean implementation over a contaminated workflow. A held-out result is not held out if preprocessing, feature selection or model choice saw it first. The fourth is over-confidence in a fluent number. A deterministic calculation can be repeated exactly and still answer the wrong question.
+The internal representation used by attention audit is not, by itself, investment evidence. Use attention audit to inspect how a logit change redistributes weight and changes the output vector, then separately verify the source field and firm-specific identity, date or permission needed for the task. normalised attention weights are internal coefficients, not causal explanations or provenance. No score or formatted state from attention audit can substitute for that verification of dimensionless logits, probabilities and vector coordinates.
 
-For language work, tokenisation changes the fragments received by the model. Embeddings preserve some geometric relations but can miss exact numbers, negation and recency. Attention weights describe context use inside a run, but a weight is not an investment conclusion. Sampling can turn a probable continuation into a fluent falsehood. Context windows limit what is visible. A cache can improve cost but can serve stale or sensitive results unless invalidation and scope are explicit.
+## Professional interpretation
 
-## Practical interpretation
+A pass means the declared attention audit handled the named inputs and failures for the tested population. State a stated uniform-weight lookup or a simple exact rule for the toy relation, the edge cases and what remained uncertain. When unequal dimensions, non-finite logits and all-equal keys, attention audit should reject, review or abstain rather than invent a plausible continuation. The controlled attention audit history does not establish future profitability, suitability or the authority to act on how a logit change redistributes weight and changes the output vector.
 
-Report both the quantity and the evidence for that quantity. State the unit, validation population, date, baseline and uncertainty. Do not convert a small increase in a test metric into profitability or a client recommendation. Historical performance cannot establish future performance. A system must also respect data permissions, audit trails and human authority.
-
-Useful evidence can still justify a controlled pilot. The decision is whether evidence is sufficient for the specified role, not whether the system is perfect.
-
-## Practical checklist
-
-1. Name the input, output and transformation.
-2. Keep preprocessing, feature selection and model choice inside the evidence boundary.
-3. Compare against a named baseline.
-4. Use fixed seeds or deterministic settings where reruns matter.
-5. Validate structured fields and tool arguments before use.
-6. Record cost, latency and uncertainty when they affect the decision.
-7. State that outputs support research and do not execute or advise autonomously.
-
-**Attention and Transformers** is complete only when code, evidence and limitation are visible together. Implement builds the core interface, Apply places it in a firm task and Master asks for an independent bounded result.
+Implement isolates the core transformation. Apply carries the attention audit onto named firm records and tests whether dimensionless logits, probabilities and vector coordinates remain traceable at its operating boundary. Master asks you to preserve how a logit change redistributes weight and changes the output vector while handling unequal dimensions, non-finite logits and all-equal keys and keeping the limitation visible. A reviewer of attention audit should be able to replay query, key and value vectors for one small token sequence, inspect the transformation and halt the workflow without reconstructing hidden assumptions.

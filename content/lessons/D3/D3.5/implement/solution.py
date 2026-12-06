@@ -1,18 +1,7 @@
-import math
-
-
-def analyze_gradient_boosting(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def boosted_update(current, weak_prediction, learning_rate):
+    """Apply one shrunk gradient step."""
+    import math
+    values = [float(value) for value in (current, weak_prediction, learning_rate)]
+    if not all(math.isfinite(value) for value in values) or not 0 < values[2] <= 1:
+        raise ValueError("values must be finite and learning rate in (0, 1]")
+    return values[0] + values[2] * values[1]

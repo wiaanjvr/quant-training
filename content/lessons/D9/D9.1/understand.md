@@ -1,74 +1,37 @@
 # Return prediction and its limits
 
-## Why this topic exists
+## The decision behind the method
 
-A candidate model explains half of one per cent of next month's stock returns; the data scientist is disappointed and Tobias wants to know whether that is useless or the best anyone gets.
+A candidate model explains half of one per cent of next month's stock returns; the data scientist is disappointed and Tobias wants to know whether that is useless or the best anyone gets. The firm must establish exactly how decision time, horizon, benchmark and costed implementation connect a score to an investment result; that is the test which turns return-label economics into a reproducible calculation. A missing or misscaled quantity in return-label economics can invalidate overlap, effective sample count, rank stability and net spread after turnover, changing the sign, boundary or usable meaning of the result.
 
-In ML in Investment Management, the firm treats **Low signal-to-noise: what is realistically predictable** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+A return label starts at an explicit decision time, ends at a horizon and may be defined as an excess return over a benchmark. Returns have high noise relative to any persistent signal, so rank stability and economic value net of costs matter more than a dramatic in-sample R-squared. A score becomes a portfolio only through sizing, constraints and trades.
 
-The first working version is deliberately simple. Estimate **Label design: horizons, overlap and excess returns** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+y_{i,t\rightarrow t+h}=\frac{P_{i,t+h}}{P_{i,t}}-1-r^b_{t\rightarrow t+h},\qquad P\&L_{net}=\sum_i w_ir_i-C_t
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, decision time, horizon, benchmark and costed implementation connect a score to an investment result. The first checks therefore target overlap, effective sample count, rank stability and net spread after turnover; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **From a predictive score to a portfolio, net of costs** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A cross-sectional signal with correlation 0.03 to next-month excess return can be genuine but can still lose money after a 20 basis point one-way round trip if it reverses the portfolio every month. The turnover bridge is part of the claim. A hand check gives a precise invariant: a 0.03 raw signal spread can turn negative when the strategy turns over every month at meaningful one-way cost. The expected intermediate comes from the invariant “a 0.03 raw signal spread can turn negative when the strategy turns over every month at meaningful one-way cost”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the return-label economics mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for return-label economics: decision time, horizon, benchmark and costed implementation connect a score to an investment result. Apply changes the concrete values for return-label economics; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering return-label economics and withholds a second ordinary case plus a failure such as overlap, effective sample count, rank stability and net spread after turnover.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: a 0.03 raw signal spread can turn negative when the strategy turns over every month at meaningful one-way cost. A reviewer can reconstruct the return-label economics intermediate from the case where a 0.03 raw signal spread can turn negative when the strategy turns over every month at meaningful one-way cost, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because overlap, effective sample count, rank stability and net spread after turnover must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Use point-in-time labels, purged and embargoed time splits, information coefficient uncertainty, capacity and turnover. Report long and short attribution, costs and a no-signal baseline, not only aggregate return. The decisive diagnostic is overlap, effective sample count, rank stability and net spread after turnover. For return-label economics, place overlap, effective sample count, rank stability and net spread after turnover beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A low R-squared does not automatically mean no value, and a strong historical information coefficient does not guarantee future profitability. The committee needs the horizon, effective observations, tested variants and a net-of-cost out-of-sample statement.
 
-**Return prediction and its limits** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For return-label economics, the main honest limit is this: low R-squared may carry ranking information, but a past spread is not a future payoff. For return-label economics, a correct value cannot resolve the substantive limit that low R-squared may carry ranking information, but a past spread is not a future payoff; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of overlap, effective sample count, rank stability and net spread after turnover, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which return-label economics values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing return-label economics mechanism; it is not a substitute for production or economic validation. Before accepting return-label economics, trace a normal case, the boundary implied by overlap, effective sample count, rank stability and net spread after turnover, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

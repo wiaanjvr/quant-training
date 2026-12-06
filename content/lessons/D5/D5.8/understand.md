@@ -1,74 +1,63 @@
 # Regime and change-point detection
 
-## Why this topic exists
+## The forecast question
 
-Every chart of past crises shows the regime change clearly marked; Ingrid asks how many weeks after it began the firm would actually have known.
+A regime model is causal in time only if its probabilities and alerts are filtered with information available at each date. Smoothing hindsight across the whole sample creates a clean crisis chart but cannot reproduce the meeting-time question of when the firm would actually have known.
 
-In Time-Series Machine Learning, the firm treats **Hidden Markov models for regimes** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Ingrid asks what market state could have been known this week. A filtered posterior uses current and prior evidence; a hindsight-smoothed chart does not reproduce that decision.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **Change-point detection: CUSUM and penalised methods** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Regime models represent an unobserved market state with state-dependent observations. A Hidden Markov Model filters current probabilities forward using the transition matrix and likelihoods. CUSUM accumulates evidence of a persistent mean shift; penalised change-point methods trade fit improvement against added segments.
+
+For HMM predicted state $\tilde\alpha_t=P_t^\top\alpha_{t-1}$, filtering is $$\alpha_t(j)\propto p(y_t\mid s_t=j)\tilde\alpha_t(j).$$ One-sided CUSUM is $C_t=\max(0,C_{t-1}+y_t-\mu-k)$ and an alert occurs after $C_t>h$. The reference mean and thresholds are fitted before the online run.
+
+At week t, predict the state with the transition matrix, multiply the current return likelihood and normalise. A CUSUM reference and threshold must also be fixed before week t.
+
+## Private-wealth example
+
+Ingrid wants a weekly risk regime with an honest delay. A posterior probability can reduce exposure only after the new evidence crosses policy, while a hindsight chart cannot claim that decision was available earlier.
+
+Prior 0.5/0.5 and transition [[0.9,0.1],[0.2,0.8]] predict 0.55/0.45. Likelihood 0.8/0.2 then filters to approximately 0.83/0.17.
+
+## Diagnostics
+
+Compare detection delay, false alarms and missed episodes on rolling origins. A smoothed state path uses future evidence, so it cannot be the operational detector. Report posterior uncertainty and transition persistence; a hard label at 0.51 is not certain.
+
+Report first alert delay, false alarms and missed regimes. Vary threshold and transition sensitivity on historical online origins, while keeping any final crisis period outside selection.
+
+## Python workflow
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+prior = np.array([.5, .5])
+transition = np.array([[.9, .1], [.2, .8]])
+p = (prior @ transition) * np.array([.8, .2])
+p /= p.sum()
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The resulting probabilities are conditional on the chosen emission likelihoods. They are not estimates of portfolio loss or the duration of the detected state.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Real-time detection versus hindsight labelling** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Static transition estimates fitted through a future crisis leak hindsight. A sensitive CUSUM can fire on one noisy week; a large threshold can identify only crises after the portfolio has moved. Highly imbalanced regimes make accuracy misleading.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A low CUSUM threshold can alarm on a noisy week. A high threshold can detect after the relevant move, so false-alarm count without detection delay is incomplete.
 
-## Interpreting the result
+## Baseline and interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Compare the online policy with a no-regime or always-normal rule on the same alert horizon. A full-sample Viterbi path is descriptive and cannot be that baseline.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Regime names are model abstractions. A detected change is not a forecast of duration or loss, and crisis periods can differ. Report false alarms, delay and no-alert outcomes; keep a no-regime baseline for the investment policy test.
 
-## Practical checklist
+A regime label is an approximation for model action. It does not name a unique economic cause, predict recovery timing or authorise an automatic trade.
 
-Before the first submission in this lesson:
+## Delivery checklist
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Store the transition matrix, emission model, reference, allowance, threshold, online posterior, first alert, false alarms and the date each result became available.
 
-**Regime and change-point detection** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A worked online log shows the prior, transition prediction, current likelihood, posterior and CUSUM value at each week. The first alert is compared with the event week, while a later smoothed posterior is kept in a separate diagnostic column. That sequence proves what was available at the meeting date.
+
+Lowering the CUSUM threshold by one step may move an alert from after to during a volatile week. Report the changed false-alarm count and detection delay together; neither single number defines a safe online rule.
+
+The regime handover should expose the prior, filtered posterior, CUSUM state and alert decision for the first crisis week. This allows Ingrid to distinguish model uncertainty from a threshold policy. It should also retain the same week's smoothed posterior in a clearly separate hindsight column, plus the transition and emission parameters used to create that posterior. A second benign window should carry the false-alarm tally so delay and noise are evaluated together rather than by chart colour.

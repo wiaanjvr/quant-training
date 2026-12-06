@@ -1,61 +1,64 @@
 # AI-assisted stock screening
 
-## The firm's problem
+Vale & Harrow is building **AI-assisted stock screening** because a proposed criterion names a ratio outside the field whitelist must not disappear behind fluent output. For AI-assisted stock screening, the practical question is not whether a model can describe the work. For AI-assisted stock screening, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-Tobias wants to type 'profitable mid-caps with falling debt that are cheap against their own history' and get the screen he means, with the model translating the request and the firm's tested screener doing the arithmetic. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **ai.nl_to_screen**: Natural language to validated screening criteria
-- **ai.screen_explanations**: Explaining why a company passed or failed
-- **ai.deterministic_core**: A language model at the edges, deterministic computation at the core
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+Natural language belongs at the schema boundary. Company membership belongs in deterministic code.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+OPS = {">=": lambda a, b: a >= b,
+       "<=": lambda a, b: a <= b}
+
+def apply_rule(company, criterion):
+    value = company[criterion["field"]]
+    return OPS[criterion["operator"]](value, criterion["value"])
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+The model may propose `roe >= 0.12`, but the field and operator must be on a whitelist. The company table supplies the value. The explanation prints the exact comparison, so a passed membership can be reconstructed without asking a language model to remember the universe.
 
-## From a demo to a reviewable service
+The Master screen rejects invented ratios, stale and inaccessible companies, and missing data. Inclusive and strict boundaries are tested explicitly. A passed id means “selected for analyst research”; `research_only` remains true even when the company meets every quantitative criterion.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Ai-assisted stock screening applies AI to a concrete private-wealth research artefact. For AI-assisted stock screening, the input remains tied to a company, client, source, period, unit and permission context. In AI-assisted stock screening, generated language may propose structure or prose, but deterministic values and verified records define the result. A polished AI-assisted stock screening note is never allowed to replace the data that a reviewer can inspect. The decisive rule is to translate language into a whitelisted schema and execute every criterion deterministically. For AI-assisted stock screening, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **A proposed criterion names a ratio outside the field whitelist**. The expected outcome is **Reject the criterion, not fabricate a membership**. For AI-assisted stock screening, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this AI-assisted stock screening case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact AI-assisted stock screening test value `2` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The analyst-facing evidence for AI-assisted stock screening keeps source dates and units beside material claims. It distinguishes a computed AI-assisted stock screening historical value from a scenario or an interpretation, and it records what could not be verified. For AI-assisted stock screening, client scope is a hard partition. A useful AI-assisted stock screening finding for one family must not be reused in another family's report simply because the investment topic is similar.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Implement the deterministic screen core in `assess_e6_6(screen)`. The input has `request`,
+`allowed_fields`, `companies` and `as_of`. A criterion has `field`, `operator` (`>=`, `<=`, `<`, `>` or `==`) and
+`value`. Each company has `id`, `as_of`, `permitted` and values for screened fields. Reject an unknown field or
+operator, stale company data, denied permission or a company missing a criterion field. Return `criteria`,
+`passed_ids`, `failed`, `excluded_ids`, `explanations` and `research_only`. A failed explanation identifies the field,
+company value and criterion. The language model may propose the schema, but deterministic code decides membership;
+no output may recommend a purchase.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the AI-assisted stock screening task, first validate the typed input. Then apply the AI-assisted stock screening mechanism, rather than a universal
+average or quality score. For AI-assisted stock screening, return fields that expose the result, exception, provenance and decision boundary.
+The expected AI-assisted stock screening success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for AI-assisted stock screening include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For AI-assisted stock screening, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In AI-assisted stock screening, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: llm.tool_loop, llm.json_schema, agent.tool_design, val.pe, val.multiple_pitfalls, fin.roic.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in AI-assisted stock screening is that the mechanism sees only the supplied records and policy version.
+A firm reviewing AI-assisted stock screening must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical AI-assisted stock screening pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves AI-assisted stock screening evidence that another engineer or analyst can replay.

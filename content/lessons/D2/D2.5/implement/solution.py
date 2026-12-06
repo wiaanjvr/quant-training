@@ -1,18 +1,9 @@
-import math
-
-
-def analyze_lasso_and_elastic_net(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def soft_threshold_coefficient(signal, x_square, penalty, l1_ratio=1.0):
+    """Apply one L1 coordinate update."""
+    import math
+    signal, x_square, penalty, l1_ratio = map(float, (signal, x_square, penalty, l1_ratio))
+    if not all(math.isfinite(value) for value in (signal, x_square, penalty, l1_ratio)) or x_square <= 0 or penalty < 0 or not 0 <= l1_ratio <= 1:
+        raise ValueError("soft-threshold inputs are invalid")
+    threshold = penalty * l1_ratio
+    shrunk = 0.0 if abs(signal) <= threshold else math.copysign(abs(signal) - threshold, signal)
+    return shrunk / (x_square + penalty * (1 - l1_ratio))

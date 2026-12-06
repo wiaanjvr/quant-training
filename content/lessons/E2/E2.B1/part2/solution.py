@@ -1,8 +1,7 @@
-import math
-def e2_boss_eval(predictions,references,seed):
-    if not isinstance(predictions,(list,tuple)) or not isinstance(references,(list,tuple)) or not predictions: raise ValueError("predictions and references must be non-empty lists")
-    if len(predictions)!=len(references): raise ValueError("predictions and references must have equal length")
-    if isinstance(seed,bool) or not isinstance(seed,int) or seed<=0: raise ValueError("seed must be positive")
-    accuracy=sum(p==r for p,r in zip(predictions,references))/len(predictions)
-    margin=1.96*math.sqrt(max(0.0,accuracy*(1-accuracy)/len(predictions)))
-    return {"count":len(predictions),"accuracy":accuracy,"lower":max(0.0,accuracy-margin),"upper":min(1.0,accuracy+margin),"seed":seed}
+def e2_boss_evaluate_extract(candidate, expected, input_tokens, output_tokens):
+    if not isinstance(candidate,list) or not isinstance(expected,list) or not candidate or len(candidate)!=len(expected): raise ValueError("paired lists required")
+    if any(not isinstance(value,(int,float)) or isinstance(value,bool) or value<0 for value in (input_tokens,output_tokens)): raise ValueError("token counts required")
+    matches=[a==b for a,b in zip(candidate,expected)]
+    cost=(input_tokens*2+output_tokens*6)/1_000_000
+    return {"accuracy":sum(matches)/len(matches),"failures":[i for i,value in enumerate(matches) if not value],
+            "sample_size":len(matches),"cost_usd":cost,"prompt_version":"extract-v3"}

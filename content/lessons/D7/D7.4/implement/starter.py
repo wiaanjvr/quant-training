@@ -1,1 +1,1 @@
-# Implement analyze_pytorch here.
+# Implement PyTorch: calculation from the task brief.

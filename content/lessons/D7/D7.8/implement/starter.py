@@ -1,1 +1,1 @@
-# Implement analyze_recurrent_networks_lstms_and_grus here.
+# Implement Recurrent networks, LSTMs and GRUs: calculation from the task brief.

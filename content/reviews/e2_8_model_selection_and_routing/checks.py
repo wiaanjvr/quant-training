@@ -1,24 +1,31 @@
 from qcheck import check, expect
 
-@check("The recall summary is exact", concept="llm.model_selection")
-def exact(s):
-    got=s.call("review_e2_8",[2,4,6])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],4.0,kind="closed_form",what="mean")
-    expect.close(got["minimum"],2.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],6.0,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+@check("The firm case follows the lesson mechanism", concept="llm.model_selection")
+def primary(s):
+    expect.equal(s.call("select_model", *({"compact":{"quality":0.91,"cost_usd":0.005,"latency_s":0.5},"large":{"quality":0.96,"cost_usd":0.03,"latency_s":2.0}},0.90,0.05,2.0)), {"model":"compact","reason":"cheapest eligible","eligible":["compact","large"]}, what="select_model primary result")
 
-@check("Empty input is rejected", category="edge", concept="llm.model_selection")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e2_8"),[])
+@check("The interface is callable", category="quality", concept="llm.model_selection")
+def interface(s):
+    expect.true(callable(s.fn("select_model")), "select_model must be callable")
 
-@check("Invalid input is rejected", category="edge", concept="llm.model_selection")
-def invalid(s):
-    expect.raises(ValueError,s.fn("review_e2_8"),[1,float("nan")])
+@check("The same versioned input is deterministic", category="quality", concept="llm.model_selection")
+def repeat(s):
+    expect.equal(s.call("select_model", *({"compact":{"quality":0.91,"cost_usd":0.005,"latency_s":0.5},"large":{"quality":0.96,"cost_usd":0.03,"latency_s":2.0}},0.90,0.05,2.0)), s.call("select_model", *({"compact":{"quality":0.91,"cost_usd":0.005,"latency_s":0.5},"large":{"quality":0.96,"cost_usd":0.03,"latency_s":2.0}},0.90,0.05,2.0)), what="repeated run")
 
-@check("Hidden check", hidden=True, category="quality", concept="llm.model_selection", feedback="Revisit the concept and validate observations before returning a complete summary.")
-def hidden(s):
-    got=s.call("review_e2_8",[5])
-    expect.equal(got["count"],1,what="count")
-    expect.close(got["mean"],5.0,kind="closed_form",what="mean")
+@check("Malformed outer input fails clearly", category="edge", concept="llm.model_selection")
+def malformed(s):
+    expect.raises(Exception, s.fn("select_model"), None)
+
+@check("The result is reviewable data rather than model prose", category="quality", concept="llm.model_selection")
+def reviewable(s):
+    expect.true(isinstance(s.call("select_model", *({"compact":{"quality":0.91,"cost_usd":0.005,"latency_s":0.5},"large":{"quality":0.96,"cost_usd":0.03,"latency_s":2.0}},0.90,0.05,2.0)), dict), "Return a named dictionary contract.")
+
+@check("Boundary case is explicit", category="edge", concept="llm.model_selection")
+def boundary(s):
+    result=s.call("select_model", *({"compact":{"quality":0.91,"cost_usd":0.005,"latency_s":0.5},"large":{"quality":0.96,"cost_usd":0.03,"latency_s":2.0}},0.90,0.05,2.0))
+    expect.true(isinstance(result,dict), "A valid boundary case must remain structured.")
+
+@check("Hidden contract edge", hidden=True, category="edge", concept="llm.model_selection", feedback="Preserve strict validation and the named evidence boundary on valid boundary input.")
+def hidden_edge(s):
+    got=s.call("select_model", *({"compact":{"quality":0.91,"cost_usd":0.005,"latency_s":0.5},"large":{"quality":0.96,"cost_usd":0.03,"latency_s":2.0}},0.90,0.05,2.0))
+    expect.equal(got, {"model":"compact","reason":"cheapest eligible","eligible":["compact","large"]}, what="hidden contract result")

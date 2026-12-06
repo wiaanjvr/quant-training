@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required output evidence", concept='dl.attention')
+def result_shape(s):
+    got=s.call('single_head_attention', [[1, 0], [0, 1]], [[1, 0], [0, 1]], [[2, 0], [0, 4]])
+    for key in ('output', 'weights', 'row_sums', 'width'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="dl.attention")
-def beats(s):
-    got = s.call("evaluate_attention_and_transformers", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central weights calculation is correct for case 1", category="numerical", concept='dl.attention')
+def numerical_case_1(s):
+    got=s.call('single_head_attention', [[1, 0], [0, 1]], [[1, 0], [0, 1]], [[2, 0], [0, 4]])
+    expect.equal(got['weights'], [[0.6697615493266569, 0.3302384506733431], [0.3302384506733431, 0.6697615493266569]], what='weights')
 
+@check("The central row_sums calculation is correct for case 2", category="numerical", concept='dl.attention')
+def numerical_case_2(s):
+    got=s.call('single_head_attention', [[1, 1]], [[1, 0]], [[1]])
+    expect.equal(got['row_sums'], [1.0], what='row_sums')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="dl.attention")
-def not_better(s):
-    got = s.call("evaluate_attention_and_transformers", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports width consistently", category="quality", concept='dl.attention')
+def diagnostic_consistency(s):
+    got=s.call('single_head_attention', [[1, 0], [0, 1]], [[1, 0], [0, 1]], [[2, 0], [0, 4]])
+    expect.close(got['width'], 2, tol=1e-8, what='width')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.attention')
+def documented(s):
+    expect.true(s.has_docstring('single_head_attention'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="dl.attention")
-def invalid(s):
-    fn = s.fn("evaluate_attention_and_transformers")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.attention",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_attention_and_transformers", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.attention')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('single_head_attention'), *([], [], []))

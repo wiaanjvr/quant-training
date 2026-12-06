@@ -1,74 +1,74 @@
 # The client book map
 
-## Why this topic exists
+## Eleanor's specification
 
-Eleanor wants a map of the whole client book: which portfolios genuinely follow a model, which have drifted, which are unlike anything else, and how confident anyone should be in the groupings.
+Eleanor wants to know which portfolios genuinely follow a model, which have drifted, and which do not
+resemble a dense family of client portfolios. This is a map of a point-in-time portfolio book, not a
+recommendation engine. The final deliverable must connect raw allocation and risk features, a
+dimensional reduction, a clustering result, an outlier distance and an evidence-limited decision.
 
-In Unsupervised Learning, the firm treats **The client book map** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Start with one row per client portfolio at the agreed date. Use exposure weights, duration, liquidity
+coverage, currency mix and recent volatility in comparable units. Do not include client suitability
+labels as clustering inputs if the point of the exercise is to test those labels. Missing values require
+a defined population rule rather than a convenient row drop.
 
-## The central method
+## Building the representation
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Fit preprocessing on the reference sample only. Centre and scale continuous fields, encode categorical
+mandates before PCA, and retain enough dimensions for the chosen variance target. Principal components
+are statistical coordinates, not economic names. The loadings and reference mean are part of the
+deliverable because another date can otherwise not be projected into the same map.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+Compare a representation with a small number of raw, interpretable features. If the cluster result exists
+only in the component space and disappears after changing scale or component count, its evidential claim
+is narrow. A low-rank representation also reconstructs legitimate relationships imperfectly, so the
+reconstruction residual belongs in the outlier check.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Clustering without false certainty
 
-## Evaluation and failure modes
+K-means supplies the prototype map, but it assigns every portfolio even when the nearest family is far
+away. Use several k values and starts. Report inertia, minimum cluster size and member stability across
+date subsets. A hierarchy is a second check on the relationship among centroids. GMM responsibilities
+can show portfolios near a boundary, while DBSCAN-style density can identify records outside any dense
+core.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A client map that forces all rows into one of five official model portfolios is not useful merely because
+it agrees with the mandate sheet. The interesting evidence is the distance from the assigned model,
+membership uncertainty and a change from the prior period. Report these facts to Camille as review
+questions rather than reclassification instructions.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## Drift, noise and visualisation
 
-## Interpreting the result
+For every portfolio, retain the nearest-centroid distance and the reference period's 95th-percentile
+distance. A value above that threshold is a drift or density flag under the stated map. It must not be
+called unsuitable. Check the unit, decomposition, cash movement and pending trade dates before any
+human action.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+t-SNE and UMAP may help an adviser explore the map, but their axes are not allocation or risk units.
+Use the original dimensions and centroid distances to support the finding. A beautiful isolated island
+can be a visual artefact, and equal-looking gaps cannot be interpreted as equal portfolio differences.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Decision and monitoring
 
-## Practical checklist
+The final report must reproduce the preprocessing parameters, k, seed, centroids, stable group sizes and
+the queue of unusual portfolios. It must separate:
 
-Before the first submission in this lesson:
+* **model followers:** portfolios inside a dense, stable cluster and close to their prior assignment;
+* **drift candidates:** portfolios whose nearest-centroid distance or membership changed enough to review;
+* **noise or sparse cases:** portfolios with no robust dense group or a distance above the locked threshold;
+* **uncertain boundaries:** portfolios with two plausible centroids.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Recommend a review action only when the evidence survives sensitivity. If cluster membership depends on
+one seed or a small date change, recommend monitoring rather than changing a client model label. Do not
+infer suitability, expected return, loss or behavioural intent from membership. The map is a controlled
+triage representation and becomes stale as mandates, cash flows and markets change.
 
-**The client book map** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+## Submission evidence
+
+Part 1 must show that a later portfolio is transformed with the saved reference mean and loadings. Part 2
+must expose nearest distances and empty cluster sizes so a forced assignment cannot hide a weak region.
+Part 3 must test the final distance and membership-change thresholds after the map is frozen. Keep the
+three outputs linked by portfolio identifiers and a single reference date. A reviewer should be able to
+recompute one client's distance without reopening the feature pipeline, and should see the prior label
+alongside the new label. If the pipeline cannot reproduce that chain, the visual map is not ready for the
+firm even when the plot is aesthetically compelling.

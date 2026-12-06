@@ -1,1 +1,3 @@
-# Implement review_rl_sim_to_real here.
+def review_rebalance_cost(weights, target, cost_rate):
+    """Implement the specification and raise ValueError for invalid inputs."""
+    raise NotImplementedError("Replace this placeholder")

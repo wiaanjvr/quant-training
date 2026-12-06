@@ -1,74 +1,65 @@
 # Generalised linear models
 
-## Why this topic exists
+## Start from the distribution and the mean
 
-Dev wants to forecast how many failed trade settlements to expect each week so that operations can be staffed; the counts are small, never negative and nothing like a bell curve.
+Dev wants to forecast failed trade settlements per week. Counts are non-negative integers and a normal residual distribution can predict impossible negative failures. A generalised linear model (GLM) combines a response distribution, a link function and a linear predictor. The conditional mean, rather than an unrestricted real-valued outcome, is modelled:
 
-In Regression, the firm treats **Link functions and the exponential family** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+g(\mathbb E[y\mid x])=\eta=x^\top\beta.
+$$
 
-## The central method
+For a Poisson count with exposure $e_i$,
 
-The first working version is deliberately simple. Estimate **Count models** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+$$
+\log \mu_i=\beta_0+x_i^\top\beta+\log e_i,
+\qquad
+y_i\sim\operatorname{Poisson}(\mu_i).
+$$
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+The coefficient of $\log e_i$ is fixed at one. This offset converts a count into a rate per volume, settlement messages or operating days. Omitting exposure can confuse a week with more business with a week whose failure mechanism worsened.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## A small Poisson example
 
-## Evaluation and failure modes
+A week with 5,000 trades and a rate of 0.5 failures per 1,000 has expected count $5,000\times0.0005=2.5$. The log expected count is $\log(0.0005)+\log(5,000)$. If no offset is used, the model compares 2 failures on 1,000 messages with 2 failures on 10,000 messages as the same outcome.
 
-The firm checks **Deviance and GLM diagnostics** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+The Poisson variance equals its mean. Small counts are valid, including zero. In code, the $y\log(y/\mu)$ deviance term is defined as zero whenever $y=0$:
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+$$
+D=2\sum_i
+\left[
+y_i\log\left(\frac{y_i}{\mu_i}\right)
+-(y_i-\mu_i)
+\right].
+$$
 
-## Interpreting the result
+For $y=[0,1,2]$ and fitted means $[1,1,1]$, deviance is about 2.773.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+## Deviance is not accuracy
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Residual deviance measures lack of fit relative to a saturated model for an exponential-family GLM. Compare it with a baseline and inspect residuals. A lower deviance is not a production decision on its own. Dispersion, influential weeks, time dependence and the exposure definition remain.
 
-## Practical checklist
+The Poisson equidispersion assumption can fail. A residual dispersion statistic much larger than one suggests overdispersion: there is more weekly variability than a Poisson mean-variance relation allows. Negative binomial regression or robust standard errors can be considered, but the fit still requires the original count and exposure.
 
-Before the first submission in this lesson:
+## Link and family should match the outcome
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Logistic regression is also a GLM: binomial family with logit link. Gamma or inverse-Gaussian families can model positive continuous losses, though choices must reflect the data-generating mechanism. A normal linear model with Gaussian identity link is another GLM. The framework is useful because the same linear predictor structure can connect to different response constraints.
 
-**Generalised linear models** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+The link is not arbitrary decoration. If $\mu$ must be positive, a log link guarantees positive predictions. A direct identity link to a Poisson mean could predict a negative expected count. Inverse links must also match the parameter's support and interpretable scale.
+
+## Financial failure modes
+
+Weekly failures can be clustered around a market close, settlement vendor incident or holiday. Rows are not independent simply because they contain counts. The exposure denominator can be delayed or incorrect. Repeated locations may require random effects, grouping or time-aware validation.
+
+Zero inflation is a separate hypothesis: zero-count weeks can arise from "no opportunity" and from an operating system with no failures. Before fitting a complex zero-inflated model, inspect whether the exposure and process definition distinguish those states.
+
+## Operations use
+
+The expected count helps staff a review queue; it is not a quota and does not predict a particular settlement failure with certainty. Report the exposure unit, rate, expected count and uncertainty. Compare with a last-period or pooled-rate baseline on later weeks.
+
+A high-performing count model still depends on systems and operating practices. If a new custodian changes message routing, the observed family and rate can move immediately. Monitor dispersion and invalid outcomes rather than forcing every future week back into the old GLM. The model supports operational planning while people remain accountable for exceptions and client communication.
+
+## Diagnose a count residual
+
+For each later week, compare the raw count with the fitted Poisson mean and divide the squared residual by the mean. A few Wednesdays with large positive Pearson residuals can reveal a settlement-cycle effect that a normal average hides. If the sum of these squared standardised residuals is much larger than the residual degrees of freedom, the equal-variance Poisson assumption is not holding. Check exposure and repeated vendor incidents before adopting a more flexible count model. That diagnostic changes the staffing uncertainty even when the average expected weekly count appears correct.
+
+Plot the residuals with the number of messages or trades on the same axis so a high count is not mistaken for a high rate. The exposure unit belongs in the diagnosis, not only in the model formula.

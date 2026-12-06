@@ -1,74 +1,63 @@
 # t-SNE and UMAP
 
-## Why this topic exists
+## The decision before the algorithm
 
-A consultant's slide shows the investable universe as beautifully separated islands; Eleanor asks whether the islands are real or an artefact of the picture.
+Auditing t-SNE and UMAP pictures without mistaking attractive islands for original-space evidence. For this lesson the observation is a high-dimensional neighbour graph and its low-dimensional picture; the output will be interpreted by
+Eleanor when she asks what an attractive plot really means. The picture can be used for exploration only after original-space neighbours and seeds have been audited.
 
-In Unsupervised Learning, the firm treats **t-SNE** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+t-SNE converts high-dimensional distances to conditional neighbour probabilities and optimises a low-dimensional Student-t layout to limit attractive probability mismatch. UMAP constructs a fuzzy neighbourhood graph and balances local attraction with global repulsion. Both preserve neighbourhoods, but neither preserves all distances, densities or clusters.
 
-The first working version is deliberately simple. Estimate **UMAP** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+For t-SNE, perplexity is $2^H$, where $H=-\sum_j p_{j\mid i}\log p_{j\mid i}$ is the entropy of the neighbour distribution. Trustworthiness can be written as $$T=1-\frac{2}{nk(2n-3k-1)}\sum_{i,r}(\operatorname{rank}(i,j)-k)_+,$$ where only original-space points drawn close to $i$ in the embedding are penalised.
+
+If four original rows retain their single nearest neighbour in the picture, mean neighbour overlap is 1; if two swap to a third row, overlap is 0.5.
+
+## A private-wealth working example
+
+Eleanor should see t-SNE or UMAP as an exploration screen for the investable universe, then return to original return, fundamental and liquidity features. The plot can suggest a group worth inspecting; it should not become a client segmentation, risk limit or investment thesis.
+
+An island whose embedded diameter doubles has no fixed market meaning unless the original feature neighbours, perplexity and seed are also reported.
+
+## Diagnostics
+
+Vary perplexity or n_neighbours, seed, scale and early stopping. Compare nearest-neighbour overlap or trust with the original geometry. A persuasive visual can have low continuity because points that were neighbours in high dimensions have separated in the picture.
+
+Repeat the layout with two seeds and calculate neighbour overlap at k = 2 and k = 10; one isolated island with low overlap is an illustration, not a segment.
+
+## Python pattern
+
+Compute the nearest indices from pairwise distances in each representation. The set intersection divided by k is a transparent local-neighbour agreement. Average it over rows, repeat with more than one seed where the embedding algorithm itself is stochastic, and do not infer global metric accuracy.
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+
+x = np.asarray([[0.0, 0.0], [0.0, 1.0], [10.0, 10.0]], dtype=float)
+finite = np.isfinite(x).all()
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Fill a distance diagonal with infinity before sorting neighbours, otherwise every point lists itself and the overlap statistic is inflated.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **What neighbour embeddings distort: distances, densities and seeds** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Default preprocessing and random initialisation can produce different islands. Over-interpreting blank space confuses canvas scale with density. Embeddings fitted on all rows are an unsupervised preprocessing leak when a held-out model evaluation follows.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Changing random initialisation can rotate, invert or split an island; reading the new visual gap as increased market segregation confuses display with data.
 
-## Interpreting the result
+## Interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Embedding axes have no direct economic unit. Distances, cluster diameters and density ratios are not calibrated to the input. State the seed and neighbourhood parameter, report trust or neighbour overlap, and verify the interpretation in the original feature space.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Use the plot to choose original rows for inspection. Do not quote its horizontal distance, cluster area or blank-space width as a portfolio metric.
 
-## Practical checklist
+## Quality checklist
 
-Before the first submission in this lesson:
+Record seed, perplexity or neighbour count, original-space trust and the names behind each sampled island before the graphic is circulated.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+For four rows, a nearest-neighbour audit compares sets such as [1] in the original representation and [2] in the embedding. One changed neighbour reduces overlap for that row to zero, and the four-row mean exposes the local disruption. A seed change may preserve k=1 overlap but alter the visible island gap, which is exactly why screenshot-based cluster diameters are not metrics. Increase k from 1 to 3, rerun trust and ask whether the same original groups remain. The output is useful when it surfaces rows for original-space inspection, and weak when the image's blank space becomes the conclusion.
 
-**t-SNE and UMAP** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A picture can place two securities on opposite islands while their one-nearest-neighbour relation survives in neither seed. That repeated mismatch is a direct distortion signal: keep the plot as an exploratory locator and quote the original-space neighbour evidence. Repeat with the same original neighbours and a different colour scale to prove that the apparent islands did not arise from presentation.
+
+A final probe compares the same three original neighbours across two embedding seeds and records the overlap before any island receives a business name.
+
+The final embedding note should publish neighbour overlap and seed beside the picture, not visual island diameter alone.

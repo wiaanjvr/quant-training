@@ -1,7 +1,7 @@
 id: E1.4.master
-title: 'Embeddings: the independent assessment'
-type: ml
-brief_mode: specified
+title: 'Assessment: Embeddings'
+type: architecture
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -12,38 +12,57 @@ revisits:
 - la.pca
 - la.low_rank
 - ds.numpy_vectorisation
-brief: Implement `master_e1_4` as an independent model card. Receive candidate and baseline scores and a fixed seed. Return
-  candidate, baseline, difference, beats_baseline, seed and limitations. Historical evidence must not be presented as proof
-  of future performance.
+brief: A research user supplies a query vector, documents with `id`, `embedding` and
+  `access`, a list of entitlements and positive `k`. Implement
+  `permissioned_semantic_search(query, documents, entitlements, k)` as a
+  hard-filter-then-rank search. Only allowed records enter cosine ranking; return
+  at most `k`, the visible candidate count and a limitation covering exact numbers,
+  negation and recency. Never let a high-scoring confidential vector consume a
+  permitted result slot.
 acceptance:
-- The six required fields are present
-- A tie or lower candidate does not beat the baseline
-- Scores outside [0, 1] and invalid seeds raise ValueError
-- The limitations field rules out future-profit claims
+- Confidential candidates are removed before cosine top-k
+- The result count cannot exceed the positive `k`
+- Visible count describes the eligible universe before limiting
+- The limitation names semantic risks rather than claiming factual verification
 hints:
-- State the result fields and invalid cases for Embeddings.
-- Use a deterministic calculation and preserve the information boundary.
-- Before finishing, test `master_e1_4` on a tie and on a candidate above baseline.
-debrief: The firm now has a reproducible, bounded deliverable for embeddings.
+- 'Design `permissioned_semantic_search(query, documents, entitlements, k)` directly
+  from: confidential candidates are removed before cosine top-k.'
+- 'Keep the distinction tested by this question explicit: Why must access filtering
+  happen before semantic top-k?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: Two passages have high cosine but opposite covenant statements. What
+  is the safe interpretation?'
+debrief: 'Embeddings now has a concrete, replayable master contract: confidential
+  candidates are removed before cosine top-k. The result remains research support,
+  with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ai.embeddings
-  prompt: What is the best interpretation of a working Embeddings result?
+  prompt: Why must access filtering happen before semantic top-k?
   options:
-  - It proves future investment performance
-  - It supports a specified role under stated limits
-  - It removes the need for human review
-  answer: 1
-  explain: The result can support a specified role, but it does not prove future performance or remove the need for review.
-- id: understand2
-  type: mcq
-  concept: ai.embedding_limits
-  prompt: Which field or note is essential in a firm-facing AI deliverable?
-  options:
-  - A limitation or governance statement
-  - A claim that the model is certain
-  - A guarantee of future returns
+  - A confidential high-score must not occupy a slot or appear in the permitted context
+  - Cosine already checks permissions
+  - Filtering lowers vector dimensions
+  - Top-k is an entitlement rule
   answer: 0
-  explain: A limitation or governance statement keeps the evidence connected to the authority and decisions the system may
-    support.
+  explain: 'The correct distinction is: A confidential high-score must not occupy
+    a slot or appear in the permitted context This follows from the token, embedding,
+    attention, sampling, context or adaptation mechanism tested by this interface,
+    not from generic model fluency.'
+- id: u2
+  type: mcq
+  concept: ai.embeddings
+  prompt: Two passages have high cosine but opposite covenant statements. What is
+    the safe interpretation?
+  options:
+  - Their shared topic makes both facts equivalent
+  - Semantic proximity is insufficient to resolve negation; exact text and reranking
+    are needed
+  - The longer passage is true
+  - Cosine guarantees recency
+  answer: 1
+  explain: 'The correct distinction is: Semantic proximity is insufficient to resolve
+    negation; exact text and reranking are needed This follows from the token, embedding,
+    attention, sampling, context or adaptation mechanism tested by this interface,
+    not from generic model fluency.'

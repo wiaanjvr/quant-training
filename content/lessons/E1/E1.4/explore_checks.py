@@ -1,17 +1,17 @@
 from qcheck import check, expect
 
-@check("The core mechanism is identified", id="e1", concept="ai.embeddings")
-def topic(s):
-    expect.true(s.var("topic_ready") is True, "Set topic_ready to True after naming the mechanism.")
+@check("Experiment e1 exposes the mechanism", id="e1", concept="ai.embeddings")
+def e1(s):
+    expect.true(s.var("best_name") == "A", "Revisit the experiment prompt and inspect the named value.")
 
-@check("A baseline is ready", id="e2", concept="ai.embeddings")
-def baseline(s):
-    expect.true(s.var("baseline_ready") is True, "Set baseline_ready to True for the comparison rule.")
+@check("Experiment e2 exposes the mechanism", id="e2", concept="ai.embeddings")
+def e2(s):
+    expect.true(s.var("eligible_names") == ["A"], "Revisit the experiment prompt and inspect the named value.")
 
-@check("The random process is reproducible", id="e3", concept="ai.embeddings")
-def seed(s):
-    expect.true(s.var("fixed_seed") == 2026, "Set fixed_seed to 2026 for a repeatable run.")
+@check("Experiment e3 exposes the mechanism", id="e3", concept="ai.embeddings")
+def e3(s):
+    expect.true(s.var("zero_case") is None, "Revisit the experiment prompt and inspect the named value.")
 
-@check("The result records its future limitation", id="e4", concept="ai.embeddings")
-def limitation(s):
-    expect.true(s.var("limitation_state") == "future", "Set limitation_state to future before interpreting evidence.")
+@check("The authority boundary is explicit", id="e4", concept="ai.embeddings")
+def e4(s):
+    expect.true(s.var("review_state") == "human_review", "Set review_state to human_review.")

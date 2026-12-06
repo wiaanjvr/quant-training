@@ -1,74 +1,37 @@
 # The honest network
 
-## Why this topic exists
+## The professional question
 
-Mira asks for a sequence model that forecasts next month's realised volatility for the equity sleeve, and for the comparison that matters: does it beat a ridge regression and a simple moving average out of sample, by more than the noise?
+Mira has asked for a sequence model that forecasts next month’s realised volatility for the equity sleeve. The technical deliverable is not “a neural network”. It is an evidence chain: aligned forecasts, leakage-safe sequence windows, and a decision that compares the network with ridge regression and a simple moving average. Those three parts must remain separate so a failure can be located. A good in-sample recurrent state cannot repair a target that was constructed with future information, and a low deep-model MSE cannot justify deployment if the simpler controls are within the uncertainty band.
 
-In Deep Learning, the firm treats **The honest network** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+The assessment therefore begins with a common realised-volatility outcome $y_t$ and three forecasts made from information ending before $t$: $\hat y_{t}^{DL}$, $\hat y_{t}^{ridge}$ and $\hat y_{t}^{naive}$. For a holdout of $n$ months, each model is evaluated with
 
-## The central method
+$$
+\operatorname{MSE}_m=\frac{1}{n}\sum_{t=1}^{n}(y_t-\hat y_{t,m})^2.
+$$
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The MSEs are only comparable when their dates and horizons are identical. A forecast released on 31 May cannot be scored with April volatility, and a moving average that uses June observations cannot compete with a model whose inputs ended in May. Part 1 validates that alignment and quantifies $\operatorname{MSE}_{ridge}-\operatorname{MSE}_{DL}$ rather than returning an isolated accuracy phrase.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+## Building the sequence without leaking
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+A monthly sequence window creates one supervised row from an historical feature block and one future target. If the lookback is $w$ months and the horizon is $h$, the feature end must precede the target interval. In Python terms, a window ending at index $i$ may be paired with an outcome at $i+h$, never with a return that has already entered the target path.
 
-## Evaluation and failure modes
+Overlapping windows are useful for training but not independent economic observations. A 120-month history can produce many 24-month windows while representing only one sequence of regimes. Purging removes rows whose feature or target ranges touch an excluded chronological holdout; an embargo can add extra separation when the target horizon is long. The Part 2 function preserves the rows, targets, final target index and chronological flag so an examiner can reconstruct the boundary from code.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Before optimisation, standardisation must be fitted on training windows. Recurrent and attention-based architectures should receive the same shaped windows as the chosen ridge control, except where a documented model requirement differs. The deep learner may use dropout, early stopping, a fixed seed and a logged learning rate, but no diagnostic should be based on repeated selection of the holdout. A short monthly file makes one search run through many architectures especially optimistic.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## What the three-part decision tests
 
-## Interpreting the result
+Part 1 asks whether the deep network improves forecast MSE by more than the stated uncertainty. Part 2 asks whether its input-target construction could actually have been run at each decision date. Part 3 asks whether the remaining improvement survives cost and both baselines. A useful implementation can return `credible_improvement` without confusing it with `eligible`. The former concerns forecast uncertainty; the latter also requires operational simplicity, cost and the governance fallback.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+For the final rule, define $\Delta=\operatorname{MSE}_{DL}+C-\min(\operatorname{MSE}_{ridge},\operatorname{MSE}_{naive})$. A large negative $\Delta$ is promising only when its magnitude is stable relative to uncertainty. If the margin crosses the line only for one seed or a calm subperiod, the defensible action is to retain the simpler model. A limited research pilot is not a licence to use the network in client construction. It is permission to collect more untouched evidence under close review.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics and failure states
 
-## Practical checklist
+The first diagnostic is alignment: prediction and target dates must form the same rows before any model is compared. The second is optimisation: inspect training and validation curves, gradient norms, seeds and early-stopping epoch rather than retaining the best final run. The third is architecture: compare the sequence model with a flat ridge input and a moving average on the same windows. The fourth is uncertainty by chronological block, since a dozen monthly gains can come from one market regime.
 
-Before the first submission in this lesson:
+A network can be coded correctly and still fail every useful decision criterion. Saturated inputs, missing regularisation, accidental batch normalisation across dates, or a target that is smoother than its feature process can produce a confident-looking model. A report should name the first failed gate and its response: stop for a shape or date error, simplify for unstable validation, and remain on the baseline when the costed margin is not credible.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+## Honest investment limit
 
-**The honest network** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A volatility forecast is a conditional scale estimate. It does not forecast direction, guarantee risk reduction or bound a future loss. Historical realised volatility can be more predictable than returns, yet regime changes, missing tail events and an altered client mandate can overturn the past relationship. The honest network assessment therefore ends with a monitored research decision. The committee receives the sequence boundary, held-out comparison, uncertainty, cost and retirement trigger, while client authority remains with Vale & Harrow. A fresh historical result is evidence for the stated procedure and period, never proof of future profitability.

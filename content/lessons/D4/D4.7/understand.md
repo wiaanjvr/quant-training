@@ -1,74 +1,63 @@
 # Autoencoders
 
-## Why this topic exists
+## The decision before the algorithm
 
-Simple rules miss the fundamentals that are individually plausible and jointly impossible, such as rising sales with falling receivables and inventory; Tobias wants a detector for combinations.
+Using a bottleneck to identify jointly implausible records by reconstruction error. For this lesson the observation is a standardised fundamentals row and its low-rank reconstruction; the output will be interpreted by
+Tobias when he investigates jointly implausible fundamentals. The threshold must be estimated from a normal point-in-time population, not from rows known to be defective.
 
-In Unsupervised Learning, the firm treats **Autoencoders and reconstruction-error scoring** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+An autoencoder maps an input to a lower-dimensional code and reconstructs it. With linear encoder and decoder and squared loss, the optimal bottleneck spans the principal-component subspace. Non-linear networks can model curved manifolds but require enough normal examples, regularisation and an untouched validation period.
 
-The first working version is deliberately simple. Estimate **Why a linear autoencoder is PCA** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The mean squared reconstruction loss is $$L=\frac{1}{n}\sum_i \lVert x_i-\hat x_i\rVert_2^2.$$ For linear encoder $W$ and decoder $V$, $\hat X=XWV$ is low rank. At the fixed rank, squared reconstruction is minimised by PCA. A separate normal-data threshold maps per-row loss $e_i$ into an alert.
+
+For a row [3, 5] rebuilt as [2, 5], squared reconstruction error is 1; the error is in standardised feature units, not a probability.
+
+## A private-wealth working example
+
+Tobias's rising-sales example can be caught only if the usual relationship among sales, receivables and inventory was learned from clean, point-in-time statements. The alert should identify which fields carry the residual rather than merely announcing a global error.
+
+Training rows where sales, receivables and inventory follow one plane can reconstruct [2,1,3], while [2,-1,5] carries a residual despite each field being finite.
+
+## Diagnostics
+
+Compare reconstruction error with simple robust distances and PCA. Inspect errors by feature and client segment. Choose the alert threshold on normal validation data or by review capacity, then keep one period for evaluation. Training an autoencoder on all records teaches the detector the anomalies it is meant to find.
+
+Compare rank-one reconstruction with rank two and PCA on held-out normal statements; retain the bottleneck only if its residual ranking is materially cleaner.
+
+## Python pattern
+
+Compute train mean and linear PCA loadings, project to the bottleneck, and reconstruct on training and held-out rows. The error per row is a vector norm. Threshold it using only training-normal or validation data, then report threshold, rank and unreviewed uncertainty.
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+
+x = np.asarray([[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [2.0, 1.0, 5.0]], dtype=float)
+finite = np.isfinite(x).all()
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Reconstruct from scores times loadings and calculate one row norm per observation; return a threshold separately from the residual vector.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A wide network reconstructs every observation, including errors. A tiny bottleneck reconstructs none of the legitimate variation. Scaling each test column independently changes meaning. Joint impossibilities may be legitimate business changes, so alerting requires field-level explanation.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A large decoder can memorise corrupt training rows, and a bottleneck of zero would not be a useful detector because every normal relationship is lost.
 
-## Interpreting the result
+## Interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+High reconstruction error says the row is poorly represented by the normal training manifold. It does not prove the filing is wrong, and a network can learn bias from the reference population. Keep PCA and rule-based baselines when the bottleneck adds no validated value.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+High error ranks the row against the normal manifold. The follow-up must compare reported field values and filing provenance before calling it false.
 
-## Practical checklist
+## Quality checklist
 
-Before the first submission in this lesson:
+Record normal-data threshold, rank, scaling, row reconstruction error and PCA baseline before any review decision is made.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Take a line x2=2x1 and a rank-one decoder. Rows [0,0],[1,2] and [2,4] reconstruct with zero error, but [2,1] lies off the line and acquires residual. A rank-two decoder can fit this four-row training set perfectly, illustrating why a larger network is not automatically a better anomaly detector. Evaluate error on untouched normal statements, compare the residual threshold with PCA and inspect which field drove the error. The detector's bottleneck is a hypothesis about normal joint relationships, not a certificate that an unusual legal filing is incorrect.
 
-**Autoencoders** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A statement with one bad inventory value may reconstruct accurately when its other fields dominate the bottleneck. Feature scaling and per-field residuals are required to see the defect, while a single global MSE can conceal it under larger cash-flow variance. Compare the residual to the same field's normal percentile and show the reconstructed value, or the alert cannot identify what the analyst is meant to inspect.
+
+A final probe perturbs one standardised field and watches its per-feature residual, proving that the bottleneck responds to joint structure rather than only a global mean.
+
+The final anomaly report should publish reconstructed values and the field residual that made a statement leave the normal manifold.

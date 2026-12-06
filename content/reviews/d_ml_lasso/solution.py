@@ -1,12 +1,5 @@
-import math
-
-
-def review_ml_lasso(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_lasso(signal, penalty, x_square=1.0):
+    """Recall Lasso and sparsity with a direct private-wealth example."""
+    z=float(signal); p=float(penalty); d=float(x_square)
+    if p<0 or d<=0: raise ValueError("soft threshold")
+    return 0. if abs(z)<=p else (abs(z)-p)*(1 if z>0 else -1)/d

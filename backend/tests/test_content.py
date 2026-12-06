@@ -8,6 +8,9 @@ For every authored challenge and review drill:
 
 from __future__ import annotations
 
+import re
+from collections import defaultdict
+
 import pytest
 
 from app.api.payloads import check_outline
@@ -17,6 +20,24 @@ from app.engine import assessment
 STORE = get_store()
 CHALLENGES = sorted(STORE.challenges.values(), key=lambda c: c.id)
 IDS = [c.id for c in CHALLENGES]
+RECENT_MILESTONES = {5, 6}
+RECENT_LESSONS = [
+    lesson
+    for lesson in STORE.lessons.values()
+    if STORE.modules.get(lesson.module_id)
+    and STORE.modules[lesson.module_id].milestone in RECENT_MILESTONES
+]
+RECENT_REVIEWS = [
+    review
+    for review in STORE.reviews.values()
+    if review.concepts
+    and all(
+        STORE.modules.get(STORE.concepts[concept]["module"])
+        and STORE.modules[STORE.concepts[concept]["module"]].milestone in RECENT_MILESTONES
+        for concept in review.concepts
+        if concept in STORE.concepts
+    )
+]
 
 
 def test_content_has_no_structural_problems():
@@ -136,6 +157,83 @@ def test_every_lesson_has_a_capability_and_a_drill():
             continue
         introduced = STORE.lesson_concepts(lesson.id)
         assert drilled & set(introduced), f"{lesson.id}: no review drill covers any concept it introduces"
+
+
+@pytest.mark.parametrize("lesson", RECENT_LESSONS, ids=[lesson.id for lesson in RECENT_LESSONS])
+def test_milestones_five_and_six_match_the_curriculum_depth_standard(lesson):
+    if lesson.kind == "lesson":
+        words = lesson.understand.split()
+        assert 700 <= len(words) <= 1_100, f"{lesson.id}: Understand should contain 700 to 1,100 words"
+        assert not any(
+            template in lesson.understand
+            for template in (
+                "gives the firm a named control around an important part of the workflow",
+                "This small example contains the unit of a larger machine-learning workflow",
+                "def checked_record(record):",
+            )
+        ), f"{lesson.id}: Understand repeats the old generic template"
+        assert 3 <= len(lesson.questions) <= 6
+        assert 3 <= len(lesson.explore.experiments) <= 4
+
+        module_tier = STORE.modules[lesson.module_id].tier
+        expected_modes = {
+            3: ("specified", "specified", "open"),
+            4: ("specified", "open", "open"),
+            5: ("specified", "open", "open"),
+        }
+        if module_tier in expected_modes:
+            actual_modes = tuple(lesson.challenges[stage].brief_mode for stage in ("implement", "apply", "master"))
+            assert actual_modes == expected_modes[module_tier], f"{lesson.id}: {actual_modes} does not match tier {module_tier}"
+
+    for challenge in lesson.challenges.values():
+        outline = check_outline(challenge.checks_source)
+        assert len(outline) >= 6, f"{challenge.id}: aim for 6 to 10 meaningful checks"
+        assert any(check["category"] == "edge" for check in outline), (
+            f"{challenge.id}: assessments need an explicit edge-case check"
+        )
+        if challenge.language == "python" and challenge.brief_mode in {"specified", "open", "defended"}:
+            starter_lines = [line.strip() for line in challenge.starter.splitlines() if line.strip()]
+            assert starter_lines and all(line.startswith("#") for line in starter_lines), (
+                f"{challenge.id}: later-tier starters must name the task without exposing a solution interface"
+            )
+        if challenge.stage == "master":
+            assert sum(check["hidden"] for check in outline) >= 2
+            assert len(challenge.understanding) >= 2
+
+
+@pytest.mark.parametrize("review", RECENT_REVIEWS, ids=[review.id for review in RECENT_REVIEWS])
+def test_recent_review_drills_recall_the_actual_concept(review):
+    assert len(review.hints) == 3, f"{review.id}: reviews carry exactly three hints"
+    assert "mean, minimum and maximum" not in review.brief.lower()
+    assert "`reviewed` is True" not in review.brief
+    assert len(check_outline(review.checks_source)) >= 3
+
+
+def test_recent_lessons_are_not_mass_template_rewrites():
+    sentences: dict[str, set[str]] = defaultdict(set)
+    prompts: dict[str, set[str]] = defaultdict(set)
+    for lesson in RECENT_LESSONS:
+        if lesson.kind == "lesson":
+            for sentence in re.split(r"(?<=[.!?])\s+", lesson.understand):
+                normalised = " ".join(sentence.lower().split())
+                if len(normalised) >= 80:
+                    sentences[normalised].add(lesson.id)
+        for challenge in lesson.challenges.values():
+            for question in challenge.understanding:
+                normalised = " ".join(question.prompt.lower().split())
+                if len(normalised) >= 50:
+                    prompts[normalised].add(challenge.id)
+
+    repeated_sentences = [(ids, text) for text, ids in sentences.items() if len(ids) > 2]
+    repeated_prompts = [(ids, text) for text, ids in prompts.items() if len(ids) > 2]
+    assert not repeated_sentences, (
+        "long Understand prose is repeated across too many lessons: "
+        f"{sorted(repeated_sentences, key=lambda item: len(item[0]), reverse=True)[:3]}"
+    )
+    assert not repeated_prompts, (
+        "interpretation questions are repeated across too many assessments: "
+        f"{sorted(repeated_prompts, key=lambda item: len(item[0]), reverse=True)[:3]}"
+    )
 
 
 def _numeric_with_code():

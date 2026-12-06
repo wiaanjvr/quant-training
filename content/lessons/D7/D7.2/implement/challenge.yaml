@@ -1,8 +1,9 @@
 id: D7.2.implement
-title: 'Activation and loss functions: the calculation'
+title: 'Activation and loss functions: calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: mira
+independent: false
 concepts:
 - dl.activations
 - dl.loss_functions
@@ -11,28 +12,33 @@ revisits:
 - ml.loss_metrics
 - calc.derivative
 - calc.chain_rule
+brief: Choose a loss and activation as a pair. Binary cross-entropy expects a probability target, Huber
+  limits a large residual and quantile loss changes the gradient below and above a chosen quantile. Mira
+  needs `loss_report(actual, predicted, kind='mse', delta=0.1)`, using the concrete visible example `([0.1,
+  0.2], [0.3, -0.1])`. Implement the calculation by hand in the smallest auditable form. Return `mean,
+  largest, mean_gradient, kind`; reject incompatible dimensions, impossible values and empty inputs. Your
+  code must demonstrate the mechanism, not select a historical score.
+acceptance:
+- '`loss_report` implements the stated D7.2 mechanism'
+- The visible example returns every named field with the correct units
+- Boundary cases for compare mse with huber on an outlier and inspect gradient saturation. are rejected
+  or handled explicitly
+- No score-card summary or hard-coded lesson output is used
+hints:
+- 'Start from the governing equation for activation and loss functions. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `loss_report(actual, predicted, kind="mse", delta=0.1)`; keep input validation separate
+  from the calculation.
+- 'Activations shape gradients and the functions a network can compose. Sigmoid and tanh saturate for
+  large inputs, ReLU passes a constant positive gradient but can die, and smooth parameterisations trade
+  exactly those faults for others. The loss must match the target: squared error assumes a useful mean,
+  cross-entropy scores a probability, Huber limits one observation, and quantile loss targets a specified
+  tail or percentile.'
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The activation and loss functions result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `analyze_activation_and_loss_functions` for `Activation and loss functions`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
-acceptance:
-- '`analyze_activation_and_loss_functions` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_activation_and_loss_functions`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_activation_and_loss_functions(...):\n\
-  \    # validate, calculate, return\n```"
-debrief: The firm now has a checked implementation for activation and loss functions, with invalid data
-  surfaced rather than silently converted.

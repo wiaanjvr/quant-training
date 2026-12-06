@@ -1,7 +1,7 @@
 id: D8.7.master
-title: 'Reinforcement learning for portfolio allocation: the model card'
+title: 'Reinforcement learning for portfolio allocation: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -15,56 +15,70 @@ revisits:
 - ml.baselines
 - ml.overfitting
 - stat.block_bootstrap
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_reinforcement_learning_for_portfolio_allocation` for `Reinforcement learning
-  for portfolio allocation`. It receives candidate and baseline scores and a fixed integer seed. Return
-  a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`.
-  Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The limitations text must state
-  that a historical score is not proof of future performance.
+brief: You are reviewing an unseen reinforcement learning for portfolio allocation case. Implement `portfolio_transition(weights,
+  target, asset_returns, transaction_cost=0.001)` for the contract exercised by the visible example `([0.6,
+  0.4], [0.5, 0.5], [0.1, -0.02], 0.001)`, then apply it to independently chosen boundary and alternate
+  values. The hidden assessments change the data, not the interface. Prove one rebalance, its drift and
+  round-trip cost before judging the policy return. They do not copy the visible output. Return `drifted,
+  turnover, cost, net_before_drift, trade_weights` and write code that fails loudly on bad shapes or invalid
+  parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D8.7 mechanism is correct on an unseen ordinary case
+- The contract `drifted, turnover, cost, net_before_drift, trade_weights` is correct on an unseen alternate-scale
+  case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_reinforcement_learning_for_portfolio_allocation`. Decide
-  validation for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_reinforcement_learning_for_portfolio_allocation(...):\n\
-  \    # validate, calculate, return\n```"
+- 'Start from the governing equation for reinforcement learning for portfolio allocation. Which quantity
+  is computed first and which quantities cannot be inferred? '
+- Use the interface `portfolio_transition(weights, target, asset_returns, transaction_cost=0.001)`; keep
+  input validation separate from the calculation.
+- A portfolio environment advances holdings through market returns, applies transaction costs, enforces
+  long-only and concentration constraints and only reveals state available before the rebalance. Simulation
+  should distinguish a return process, an execution model and an investment objective. Classical mean-variance
+  or threshold policies provide controls before reinforcement learning is considered.
+debrief: The reinforcement learning for portfolio allocation result is now a reproducible diagnostic rather
+  than an opaque score. The final interpretation still depends on an honest baseline, costs and future
+  conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rl.portfolio_env
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: A 60/40 portfolio drifts to 65/35 and targets 50/50. What is one-way turnover?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - '0.15'
+  - '0.30'
+  - '0.50'
+  - '0'
+  answer: 0
+  explain: Half the sum of absolute trades, (0.15 + 0.15) / 2, is 0.15. Using one-way turnover links the
+    target rebalance to the two-sided transaction-cost convention.
+- id: u2
   type: mcq
   concept: rl.sim_to_real
-  prompt: Which result requires a baseline comparison?
+  prompt: Which result would support keeping the classical rule instead?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for reinforcement learning for portfolio allocation now makes the evidence and
-  the limits part of the same deliverable.
+  - RL fails to beat the costed threshold policy across blocked unseen regimes
+  - RL has more trainable parameters
+  - RL has more episodes
+  - RL has a higher in-simulation reward
+  answer: 0
+  explain: Independent blocked evidence and simplicity decide whether extra agent risk earns its place.
+- id: u3
+  type: mcq
+  concept: rl.portfolio_env
+  prompt: Which statement keeps the conclusion about reinforcement learning for portfolio allocation inside
+    the evidence?
+  options:
+  - Millions of episodes from one calibrated generator do not make independent market histories or remove
+    model misspecification.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: Millions of episodes from one calibrated generator do not make independent market histories
+    or remove model misspecification. Skipping drift or allowing arbitrary weights makes a strategy look
+    cheaper and gives the agent an action no adviser could execute.
+datasets:
+- v1/ml/panel.csv

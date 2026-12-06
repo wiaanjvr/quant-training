@@ -1,30 +1,54 @@
 from qcheck import check, expect
 
+P={"sources":["b","a"],"claims":[{"claim":"margin fell","source_id":"f-1"}],"invalid_tools":0,
+   "latency_ms":900,"cost_usd":0.20,"status":"complete"}
+S={"sources":["a","b"],"claims":[{"claim":"margin fell","source_id":"f-1"}],"invalid_tools":0,
+   "latency_ms":700,"cost_usd":0.20,"status":"complete"}
 
-@check("The evidence card is complete", concept="agent.strands")
-def card(s):
-    got=s.call("model_card_e4_5",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("Equivalent source order is portable", concept="agent.portability")
+def portable(s):
+    got=s.call("analyze_e4_5_master",{"pydantic":P,"strands":S})
+    expect.true(got["portable"],"Adapter metadata must not change domain evidence.")
+    expect.equal(got["selected"],"strands",what="selected")
 
-
-@check("An exact tie is not success", category="edge", concept="agent.strands")
+@check("PydanticAI wins an exact tie", category="edge", concept="agent.framework_tradeoffs")
 def tie(s):
-    got=s.call("model_card_e4_5",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+    out=dict(S,latency_ms=P["latency_ms"],cost_usd=P["cost_usd"])
+    expect.equal(s.call("analyze_e4_5_master",{"pydantic":P,"strands":out})["selected"],"pydantic",what="selected")
 
+@check("Different claims block portability", category="edge", concept="agent.portability")
+def claims(s):
+    out=dict(S,claims=[{"claim":"margin rose","source_id":"f-1"}])
+    got=s.call("analyze_e4_5_master",{"pydantic":P,"strands":out})
+    expect.true(not got["portable"],"Domain output mismatch is not portability.")
+    expect.equal(got["selected"],"blocked",what="selected")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="agent.portability")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e4_5"),-0.1,0.7,seed=2026)
+@check("An invalid tool blocks either adapter", category="edge", concept="agent.framework_tradeoffs")
+def invalid_tool(s):
+    out=dict(S,invalid_tools=1)
+    expect.true(not s.call("analyze_e4_5_master",{"pydantic":P,"strands":out})["portable"],"Invalid tool trajectories fail.")
 
+@check("Incomplete adapter status blocks selection", concept="agent.strands")
+def incomplete(s):
+    expect.equal(s.call("analyze_e4_5_master",{"pydantic":P,"strands":dict(S,status="timeout")})["selected"],"blocked",what="selected")
 
-@check("Hidden check",hidden=True,category="correctness",concept="agent.strands",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e4_5",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("Cost and latency trade-offs are explicit", category="numerical", concept="agent.framework_tradeoffs")
+def tradeoff(s):
+    got=s.call("analyze_e4_5_master",{"pydantic":P,"strands":S})
+    expect.close(got["latency_tradeoff"],-200.0,kind="numerical",what="latency_tradeoff")
+
+@check("The comparison remains unchanged", category="quality", concept="agent.portability")
+def immutable(s):
+    obj={"pydantic":dict(P),"strands":dict(S)}
+    s.expect_no_mutation("analyze_e4_5_master",obj)
+
+@check("Hidden", hidden=True, category="edge", concept="agent.strands",
+       feedback="Claim tuples must carry the source id; identical words from different sources are different domain evidence.")
+def hidden_source(s):
+    out=dict(S,claims=[{"claim":"margin fell","source_id":"f-2"}])
+    expect.true(not s.call("analyze_e4_5_master",{"pydantic":P,"strands":out})["portable"],"Source identity matters.")
+
+@check("Hidden", hidden=True, category="quality", concept="agent.framework_tradeoffs",
+       feedback="Costs and latency are finite non-negative measurements, not strings or booleans.")
+def hidden_numbers(s):
+    expect.raises(ValueError,s.fn("analyze_e4_5_master"),{"pydantic":P,"strands":dict(S,cost_usd=True)})

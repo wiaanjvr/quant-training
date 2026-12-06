@@ -1,1 +1,1 @@
-# Implement d6_b1_part2 here.
+# Implement The committee of models: Implementation from the task brief.

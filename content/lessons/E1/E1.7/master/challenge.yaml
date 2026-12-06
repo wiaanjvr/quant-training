@@ -1,7 +1,7 @@
 id: E1.7.master
-title: 'Context windows: the independent assessment'
-type: ml
-brief_mode: specified
+title: 'Assessment: Context windows'
+type: architecture
+brief_mode: open
 npc: dev
 independent: true
 concepts:
@@ -12,38 +12,54 @@ revisits:
 - ai.attention
 - py.lists
 - ai.positional_information
-brief: Implement `master_e1_7` as an independent model card. Receive candidate and baseline scores and a fixed seed. Return
-  candidate, baseline, difference, beats_baseline, seed and limitations. Historical evidence must not be presented as proof
-  of future performance.
+brief: An analyst supplies chunks `{'id','tokens','relevance'}`, total `token_limit`,
+  `output_reserve` and `required_ids`. Implement `audit_context_window(chunks, token_limit,
+  output_reserve, required_ids)` as an independent context plan. Return the fit selection,
+  missing required IDs, completion state, `stateful_memory=False` and a position-effects
+  limitation. Completion requires no required gap and a positive reserve.
 acceptance:
-- The six required fields are present
-- A tie or lower candidate does not beat the baseline
-- Scores outside [0, 1] and invalid seeds raise ValueError
-- The limitations field rules out future-profit claims
+- The context plan uses an explicit input capacity after reserving output
+- Required but omitted evidence makes completion false
+- The result says that model calls do not acquire persistent memory
+- A complete fit does not claim uniform use of all positions
 hints:
-- State the result fields and invalid cases for Context windows.
-- Use a deterministic calculation and preserve the information boundary.
-- Before finishing, test `master_e1_7` on a tie and on a candidate above baseline.
-debrief: The firm now has a reproducible, bounded deliverable for context windows.
+- 'Design `audit_context_window(chunks, token_limit, output_reserve, required_ids)`
+  directly from: the context plan uses an explicit input capacity after reserving
+  output.'
+- 'Keep the distinction tested by this question explicit: Why can `complete=True`
+  still be insufficient for a long-context answer?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: What does `stateful_memory=False` mean for this interface?'
+debrief: 'Context windows now has a concrete, replayable master contract: the context
+  plan uses an explicit input capacity after reserving output. The result remains
+  research support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ai.context_window
-  prompt: What is the best interpretation of a working Context windows result?
+  prompt: Why can `complete=True` still be insufficient for a long-context answer?
   options:
-  - It proves future investment performance
-  - It supports a specified role under stated limits
-  - It removes the need for human review
-  answer: 1
-  explain: The result can support a specified role, but it does not prove future performance or remove the need for review.
-- id: understand2
-  type: mcq
-  concept: ai.stateless_inference
-  prompt: Which field or note is essential in a firm-facing AI deliverable?
-  options:
-  - A limitation or governance statement
-  - A claim that the model is certain
-  - A guarantee of future returns
+  - Fitting chunks does not guarantee the model attends to every passage equally
+  - A positive reserve proves memory
+  - Required IDs are always last
+  - Token count proves the answer's truth
   answer: 0
-  explain: A limitation or governance statement keeps the evidence connected to the authority and decisions the system may
-    support.
+  explain: 'The correct distinction is: Fitting chunks does not guarantee the model
+    attends to every passage equally This follows from the token, embedding, attention,
+    sampling, context or adaptation mechanism tested by this interface, not from generic
+    model fluency.'
+- id: u2
+  type: mcq
+  concept: ai.context_window
+  prompt: What does `stateful_memory=False` mean for this interface?
+  options:
+  - The Python process remembers yesterday
+  - Continuity must be supplied by explicit stored and retrieved state, with no implicit
+    model memory assumed
+  - The context limit disappears
+  - Every chunk is permanent
+  answer: 1
+  explain: 'The correct distinction is: Continuity must be supplied by explicit stored
+    and retrieved state, with no implicit model memory assumed This follows from the
+    token, embedding, attention, sampling, context or adaptation mechanism tested
+    by this interface, not from generic model fluency.'

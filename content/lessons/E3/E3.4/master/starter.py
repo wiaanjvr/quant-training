@@ -1,1 +1,1 @@
-# Implement model_card_e3_4 for Embedding models and similarity search.
+# Implement Assessment: Embedding models and similarity search from the task brief.

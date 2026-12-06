@@ -1,12 +1,8 @@
-import math
-
-
-def review_ml_knn(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_knn(query, train, k):
+    """Recall K-nearest neighbours with a direct private-wealth example."""
+    if not train or not isinstance(k,int) or not 0<k<=len(train): raise ValueError("k")
+    q=list(map(float,query)); near=[]
+    for x,y in train:
+        if len(x)!=len(q): raise ValueError("dimension")
+        near.append((sum((float(a)-float(b))**2 for a,b in zip(q,x)),y))
+    labels=[v for _,v in sorted(near)[:k]]; return sorted(set(labels),key=lambda x:(-labels.count(x),str(x)))[0]

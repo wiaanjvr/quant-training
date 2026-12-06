@@ -1,61 +1,66 @@
 # Research document retrieval and investment research assistants
 
-## The firm's problem
+Vale & Harrow is building **sourced research retrieval** because the most relevant passage is permitted but belongs to another client scope must not disappear behind fluent output. For sourced research retrieval, the practical question is not whether a model can describe the work. For sourced research retrieval, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-The research system answers questions well and analysts still do not use it; it does not fit how they prepare for a company meeting, and they cannot paste its answers into a note without re-checking each one. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **ai.research_assistant**: A sourced research assistant over the firm's archive
-- **ai.analyst_workflows**: Fitting an assistant to how analysts actually work
-- **ai.source_attribution**: Every claim traceable to a document and a date
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+A research assistant is an attributed view over an approved archive. Access filtering and as-of logic happen before prose assembly.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+def eligible_passages(passages, scope, as_of):
+    return [
+        passage for passage in passages
+        if passage["scope"] == scope
+        and passage["permitted"]
+        and not passage["superseded"]
+        and passage["published_on"] <= as_of
+    ]
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+The assistant can rank these sources, but relevance never promotes a document from another client or future date. Source ids and dates remain beside the selected text. If the eligible list is empty, the answer is an abstention with a reason rather than a fluent archive-like guess.
 
-## From a demo to a reviewable service
+The Master answer card sorts on relevance and id, limits source count and exposes distinct claim keys. Human review is required for both supported and abstained outputs: the analyst owns interpretation and the assistant only accelerates navigation. A citation is evidence about the stated passage, not an endorsement of the company's future.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Sourced research retrieval applies AI to a concrete private-wealth research artefact. For sourced research retrieval, the input remains tied to a company, client, source, period, unit and permission context. In sourced research retrieval, generated language may propose structure or prose, but deterministic values and verified records define the result. A polished sourced research retrieval note is never allowed to replace the data that a reviewer can inspect. The decisive rule is to filter access, scope and date before selecting archive passages. For sourced research retrieval, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **The most relevant passage is permitted but belongs to another client scope**. The expected outcome is **Exclude it even when the wording matches**. For sourced research retrieval, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this sourced research retrieval case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact sourced research retrieval test value `2` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The analyst-facing evidence for sourced research retrieval keeps source dates and units beside material claims. It distinguishes a computed sourced research retrieval historical value from a scenario or an interpretation, and it records what could not be verified. For sourced research retrieval, client scope is a hard partition. A useful sourced research retrieval finding for one family must not be reused in another family's report simply because the investment topic is similar.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Build a sourced answer card for the firm's research assistant. Implement `assess_e6_2(query)`. It has
+`question`, `as_of`, `scope`, `passages` and `max_sources`. Each passage has `id`, `scope`, `published_on`,
+`permitted`, `superseded`, `text`, `claim_keys` and `relevance`. Select only permitted, current-scope passages no
+later than `as_of` and not superseded, then sort descending relevance and id. Return `answer_ids`, `citations`,
+`claim_keys`, `abstained`, `reason`, `scope` and `human_review_required`. An answer is formed only when at least one
+selected passage exists; content remains research text and citations preserve dates. Limit sources by max_sources.
+Never allow one cited passage to represent another scope or a future date.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the sourced research retrieval task, first validate the typed input. Then apply the sourced research retrieval mechanism, rather than a universal
+average or quality score. For sourced research retrieval, return fields that expose the result, exception, provenance and decision boundary.
+The expected sourced research retrieval success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for sourced research retrieval include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For sourced research retrieval, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In sourced research retrieval, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: rag.citation_enforcement, rag.temporal_rag, rag.hybrid_fusion, rag.golden_sets, agent.advice_boundary.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in sourced research retrieval is that the mechanism sees only the supplied records and policy version.
+A firm reviewing sourced research retrieval must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical sourced research retrieval pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves sourced research retrieval evidence that another engineer or analyst can replay.

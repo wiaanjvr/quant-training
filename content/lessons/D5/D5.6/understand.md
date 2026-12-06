@@ -1,74 +1,61 @@
 # GARCH: forecasting volatility
 
-## Why this topic exists
+## The forecast question
 
-Returns themselves are close to unpredictable, but calm and turbulent periods clearly cluster; Ingrid wants next month's volatility forecast, which is the thing her limits depend on.
+A volatility model changes the scale of an error rather than guaranteeing the direction of return. GARCH recursion links today's variance to yesterday's squared shock and variance, so calibration, stationarity and tail assumptions govern the interval and the risk limit.
 
-In Time-Series Machine Learning, the firm treats **Volatility clustering and ARCH effects** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Ingrid needs next-period variance for a risk limit. The target is scale of a return residual, not the sign of the return.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **GARCH(1,1) fitted by maximum likelihood** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+GARCH models a conditional variance from lagged variance and squared residual. The mean return can be close to white noise while its squared magnitude clusters: a large shock raises next period variance, which gradually reverts to the long-run level if the persistence is below one.
+
+For zero-mean residual $r_t$, GARCH(1,1) uses $$\sigma_t^2=\omega+\alpha r_{t-1}^2+\beta\sigma_{t-1}^2.$$ Long-run variance is $\omega/(1-\alpha-\beta)$ when $\alpha+\beta<1$. A GARCH likelihood combines the variance recursion with a distribution for the standardised residual.
+
+Day t+1 variance uses the squared residual and variance available at the close of day t. The realised t+1 variance scores the forecast after the day ends.
+
+## Private-wealth example
+
+Ingrid's risk limit depends on next-period scale, not the predicted return sign. A calm market and a turbulent market with the same mean require very different position limits. The model should produce a variance and an interval with its reference distribution.
+
+With omega 0.0001, alpha 0.1, beta 0.8, prior variance 0.0004 and residual 0.02, the next variance is 0.00046 and volatility is about 2.14%. Persistence is 0.9.
+
+## Diagnostics
+
+Check ARCH effects, parameter positivity and persistence, standardised-residual ACF, variance-forecast loss and tail distribution. Compare with an expanding historical-variance or realised-volatility baseline. A tiny normal negative log-likelihood can collapse under a fat-tailed shock.
+
+Compare QLIKE on later realised variance with an expanding historical variance. Inspect standardised residual ACF, parameter bounds, persistence and tail coverage; an in-sample likelihood alone can favour an unstable fit.
+
+## Python workflow
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+omega, alpha, beta = .0001, .1, .8
+previous, residual = .0004, .02
+variance = omega + alpha * residual**2 + beta * previous
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Variance is in squared return units. Taking the square root produces a one-period volatility only after both the residual and realised proxy use the same decimal-return convention.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Evaluating volatility forecasts against realised volatility** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Using GARCH on percentage returns instead of decimals multiplies variance by ten thousand but the interpretation may be wrong. Looking ahead to realised volatility for estimation leaks the target. Maximising likelihood with no bounds can return an invalid negative variance.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+When alpha plus beta is at least one, the simple long-run variance formula is unavailable. A normal distribution can still produce poor tail intervals during jumps even when the variance recursion is valid.
 
-## Interpreting the result
+## Baseline and interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The historical or expanding variance uses no new shock-response parameters. GARCH should improve its realised-variance loss enough to pay for fitting and monitoring.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+A one-step volatility forecast is not a tail-loss forecast or an option price by itself. Fat tails, jumps and liquidity gaps can make normal coverage poor. Keep realised-volatility evaluation and a no-model baseline in the risk report.
 
-## Practical checklist
+Conditional volatility is not expected loss, return direction or a guarantee around a normal interval. Fat tails and liquidity gaps require separate risk assumptions.
 
-Before the first submission in this lesson:
+## Delivery checklist
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Record return units, mean model, omega, alpha, beta, initial variance, persistence, innovation distribution, QLIKE and realised-variance definition.
 
-**GARCH: forecasting volatility** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A worked volatility path carries the variance as 0.0004, updates to 0.00046, and scores that next variance against realised variance before fitting another origin. The recursion and the score remain in the same square-return unit; annualising one without the other would create a false scale improvement.
+
+If beta rises from 0.7 to 0.95, yesterday's variance persists longer but the infinite-horizon variance changes sharply. Report both persistence and parameter uncertainty; a better recent shock fit is not a safer risk limit.
+
+The volatility handover should carry previous variance, squared residual, next variance, standardised residual and realised variance on the same date. Ingrid can reproduce the risk input without refitting the likelihood model. The same row should state whether the innovation distribution was normal or fat tailed, and show the annualised volatility conversion used by the risk limit. The likelihood parameters and long-run variance should be retained beside the one-step path so persistence can be independently checked.

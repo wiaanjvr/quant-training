@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Hierarchical clustering: the baseline comparison from the task brief.

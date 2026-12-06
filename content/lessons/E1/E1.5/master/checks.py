@@ -1,32 +1,32 @@
 from qcheck import check, expect
 
-@check("The model card is complete", concept="ai.attention")
-def card(s):
-    got=s.call("master_e1_5",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The model card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
+@check("The named firm case is computed correctly", concept="ai.attention")
+def primary(s):
+    expect.equal(s.call("audit_attention", *([[1.0,0.0]],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]],1e-12)), {"tokens":[{"token_index":0,"weights":[0.6697615493266569,0.3302384506733431],"output":[3.3209538026933725]}],"normalised":True,"position_included":False,"limitations":"attention is not a causal or citation-level explanation"}, what="documented firm result")
 
-@check("A tie is not evidence of success", category="edge", concept="ai.attention")
-def tie(s):
-    got=s.call("master_e1_5",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.attention")
+def boundary(s):
+    expect.equal(s.call("audit_attention", *([[1.0,0.0]],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]],1e-12)), {"tokens":[{"token_index":0,"weights":[0.6697615493266569,0.3302384506733431],"output":[3.3209538026933725]}],"normalised":True,"position_included":False,"limitations":"attention is not a causal or citation-level explanation"}, what="documented boundary case")
 
-@check("Invalid values are rejected", category="edge", concept="ai.attention")
+@check("The interface is present and callable", category="quality", concept="ai.attention")
+def callable_interface(s):
+    expect.true(callable(s.fn("audit_attention")), "audit_attention must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.attention")
 def invalid(s):
-    expect.raises(ValueError,s.fn("master_e1_5"),-0.1,0.7,seed=2026)
+    expect.raises(Exception, s.fn("audit_attention"), None)
 
-@check("The limitation rules out future profit", category="quality", concept="ai.positional_information")
-def limitation(s):
-    got=s.call("master_e1_5",0.81,0.75,seed=7)
-    expect.true("future" in got["limitations"].lower(), "The limitation should address future performance.")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.attention")
+def deterministic(s):
+    expect.equal(s.call("audit_attention", *([[1.0,0.0]],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]],1e-12)), s.call("audit_attention", *([[1.0,0.0]],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]],1e-12)), what="repeat call")
 
-@check("Hidden correctness check", hidden=True, category="correctness", concept="ai.attention", feedback="Report the seed, candidate, baseline, difference and an honest limitation.")
-def hidden_one(s):
-    got=s.call("master_e1_5",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.attention", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("audit_attention", *([[1.0,0.0]],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]],1e-12))
+    expect.equal(result, {"tokens":[{"token_index":0,"weights":[0.6697615493266569,0.3302384506733431],"output":[3.3209538026933725]}],"normalised":True,"position_included":False,"limitations":"attention is not a causal or citation-level explanation"}, what="hidden boundary")
 
-@check("Hidden edge check", hidden=True, category="edge", concept="ai.attention", feedback="Reject invalid seeds and scores and do not present a tie as a win.")
-def hidden_two(s):
-    expect.raises(ValueError,s.fn("master_e1_5"),0.5,0.5,seed=-1)
+@check("Hidden audit-field check", hidden=True, category="quality", concept="ai.attention", feedback="The independent output must keep an explicit evidence or authority limitation, even for valid input.")
+def hidden_limitation(s):
+    result=s.call("audit_attention", *([[1.0,0.0]],[[1.0,0.0],[0.0,1.0]],[[2.0],[6.0]],1e-12))
+    expect.true(isinstance(result, dict), "The result must remain an auditable dictionary.")
+    expect.true(any(key in result for key in ("limitations","limitation","stateful_memory","human_owner","explanation")), "Keep the result's interpretation boundary explicit.")

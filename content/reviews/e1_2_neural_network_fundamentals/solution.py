@@ -1,8 +1,17 @@
-import math
-def review_e1_2(values):
-    if not isinstance(values,(list,tuple)) or not values: raise ValueError("values must be a non-empty list")
-    clean=[]
-    for value in values:
-        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(float(value)): raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"count":len(clean),"mean":sum(clean)/len(clean),"minimum":min(clean),"maximum":max(clean),"reviewed":True}
+def single_neuron(features, weights, bias):
+    if len(features) != len(weights) or not features:
+        raise ValueError("feature and weight dimensions must match and be non-empty")
+    try:
+        logit = sum(float(x) * float(w) for x, w in zip(features, weights)) + float(bias)
+    except (TypeError, ValueError):
+        raise ValueError("finite numeric inputs required") from None
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in features + list(weights)):
+        raise ValueError("finite numeric inputs required")
+    if not all(abs(value) != float("inf") for value in (logit, float(bias))) or str(logit) == "nan":
+        raise ValueError("finite numeric inputs required")
+    if logit >= 0:
+        probability = 1 / (1 + __import__("math").exp(-logit))
+    else:
+        exp_logit = __import__("math").exp(logit)
+        probability = exp_logit / (1 + exp_logit)
+    return {"logit": logit, "probability": probability}

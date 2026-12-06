@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Factor discovery: diagnostic from the task brief.

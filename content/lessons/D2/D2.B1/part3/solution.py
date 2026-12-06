@@ -1,20 +1,5 @@
-import math
-
-
-def d2_b1_part3(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def dividend_warning_decision(model_f1, baseline_f1, calibration_error, false_alert_capacity):
+    """Early-warning recommendation for the the dividend-cut early warning project."""
+    if min(model_f1,baseline_f1,calibration_error)<0 or max(model_f1,baseline_f1)>1 or false_alert_capacity<0: raise ValueError("evidence")
+    decision="adviser_review" if model_f1>baseline_f1+.05 and calibration_error<=.05 and false_alert_capacity>=5 else "analyst_rule"
+    return {"decision":decision,"use":"Research support for a watch list, not autonomous client advice.","limitations":"The time-ordered history is not proof of a future dividend outcome; base rates, costs and company circumstances can change."}

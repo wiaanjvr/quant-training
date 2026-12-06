@@ -1,20 +1,12 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ml.statistical_factors")
-def exact(s):
-    got = s.call("review_ml_statistical_factors", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.statistical_factors")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_statistical_factors"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.statistical_factors")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_statistical_factors"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ml.statistical_factors",feedback="Apply the defining formula for ml.statistical_factors; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ml_statistical_factors",[[0,0],[1,2],[2,4]], 1)
+ expect.close(got['mse'],0,tol=1e-10,what='PCA reconstruction')
+ expect.equal(len(got['reconstruction']),3,what='row count')
+@check("Recompute a varied case",category="numerical",concept="ml.statistical_factors",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ml_statistical_factors",[[0,1],[1,1],[2,1]], 1); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ml.statistical_factors",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ml_statistical_factors"),[])

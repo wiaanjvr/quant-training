@@ -1,1 +1,1 @@
-# Implement apply_e3_2 here.
+# Implement Document ingestion: the firm workflow from the task brief.

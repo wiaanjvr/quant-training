@@ -1,7 +1,7 @@
 id: D5.1.implement
 title: 'Time-series decomposition and stationarity: the calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: tobias
 concepts:
 - ts.decomposition
@@ -11,29 +11,27 @@ revisits:
 - ds.pandas_rolling
 - stat.spurious_correlation
 - stat.null_alternative
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `analyze_time_series_decomposition_and_stationarity` for `Time-series decomposition
-  and stationarity`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
+brief: The danger is not only an undifferenced level. A trend, release cycle or changing variance can make a regression
+  look reliable and still invalidate the forecast. Treat every decomposition as a fitted transformation, preserve
+  the data-release timestamp, and reconstruct the forecast in the original index unit after model evaluation.\n\nBuild
+  the core mechanism from the specification and validate the temporal input.\n\nImplement `decompose_series(values,
+  period)`. For an additive monthly series, $$y_t=T_t+S_t+R_t.$$ A first difference is $\Delta y_t=y_t-y_{t-1}$
+  and a seasonal difference is $\Delta_s y_t=y_t-y_{t-s}$. The residual should have no remaining trend or repeating
+  signal before a stationary model is fitted. Inputs are one-dimensional finite series unless the signature names
+  matrices. Reject invalid shape, empty history, non-finite values and invalid temporal parameters with `ValueError`.
+  Do not mutate inputs. Use stable origin order and return the public fields exercised by the checks.
 acceptance:
-- '`analyze_time_series_decomposition_and_stationarity` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
+- '`decompose_series` performs the named Time-series decomposition and stationarity mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_time_series_decomposition_and_stationarity`. Decide validation
-  for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_time_series_decomposition_and_stationarity(...):\n\
-  \    # validate, calculate, return\n```"
-debrief: The firm now has a checked implementation for time-series decomposition and stationarity, with
-  invalid data surfaced rather than silently converted.
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Time-series decomposition and stationarity formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
+- Compute the model and baseline on the same target rows and use the same loss.
+- Start from the central recurrence or temporal split in the lesson and then return only the named public result.
+debrief: The firm now has a checked implementation for time-series decomposition and stationarity, with invalid
+  data surfaced rather than silently converted.

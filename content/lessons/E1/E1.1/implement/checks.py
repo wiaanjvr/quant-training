@@ -1,18 +1,26 @@
 from qcheck import check, expect
 
-@check("The primary result is complete", concept="ai.landscape")
+@check("The named firm case is computed correctly", concept="ai.landscape")
 def primary(s):
-    got=s.call("implement_e1_1",[1.0,2.0,3.0])
-    expect.true(isinstance(got,dict), "The result should be a dictionary.")
+    expect.equal(s.call("classify_ai_mechanism", *("learned",)), {"family":"machine_learning","learns_from_examples":True,"generates_new_data":False,"authority":"research_support"}, what="documented firm result")
 
-@check("Empty input is rejected", category="edge", concept="ai.landscape")
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.landscape")
+def boundary(s):
+    expect.equal(s.call("classify_ai_mechanism", *("generative",)), {"family":"generative_model","learns_from_examples":True,"generates_new_data":True,"authority":"research_support"}, what="documented boundary case")
+
+@check("The interface is present and callable", category="quality", concept="ai.landscape")
+def callable_interface(s):
+    expect.true(callable(s.fn("classify_ai_mechanism")), "classify_ai_mechanism must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.landscape")
 def invalid(s):
-    expect.raises(ValueError,s.fn("implement_e1_1"),[])
+    expect.raises(Exception, s.fn("classify_ai_mechanism"), None)
 
-@check("The result remains auditable", category="quality", concept="ai.landscape")
-def complete(s):
-    expect.true(callable(s.fn("implement_e1_1")), "The interface must remain callable.")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.landscape")
+def deterministic(s):
+    expect.equal(s.call("classify_ai_mechanism", *("learned",)), s.call("classify_ai_mechanism", *("learned",)), what="repeat call")
 
-@check("Hidden check", hidden=True, category="quality", concept="ai.landscape", feedback="Validate lesson inputs and return the complete named result for the mechanism.")
-def hidden(s):
-    expect.true(callable(s.fn("implement_e1_1")), "The hidden check should confirm the named interface exists.")
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.landscape", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("classify_ai_mechanism", *("generative",))
+    expect.equal(result, {"family":"generative_model","learns_from_examples":True,"generates_new_data":True,"authority":"research_support"}, what="hidden boundary")

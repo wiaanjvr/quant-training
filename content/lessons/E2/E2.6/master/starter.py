@@ -1,1 +1,1 @@
-# Implement master_e2_6 here.
+# Implement Assessment: Token economics and latency from the task brief.

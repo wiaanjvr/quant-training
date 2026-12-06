@@ -1,73 +1,54 @@
 # Advanced RAG
 
-Vale & Harrow needs this capability because asked for the firm's current view on a company, the system quotes a 2017 note the analyst reversed in 2021; asked to compare two companies' margins, it retrieves only one.
+## The research-archive problem
 
-## A firm-level problem
+A current-view question retrieves a reversed 2017 note, while a two-company margin comparison retrieves only one company. Advanced RAG adds controlled query decomposition, iterative retrieval and temporal awareness without pretending those extra steps are free.
 
-The team cannot treat advanced rag as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
+This lesson builds a temporal multi-hop plan, where the model sees only the evidence the retrieval layer is willing to place behind a named source ID. The temporal multi-hop plan starts from companies, metric, period, as-of date, permissions and dated records; after one constraint-preserving subquery per company is retrieved through active and as-of filters, the system must still distinguish a supported claim from missing evidence. That separation exposes a 2017 thesis answering a current-view question or one company completing a two-company comparison and lets the firm stop at the responsible boundary instead of rewriting the answer prompt blindly.
 
-## Core ideas
+## The mechanism
 
-### Query rewriting and decomposition
+Query rewriting normalises or expands a question while preserving exact identifiers and constraints. Decomposition separates a multi-part question into independently retrievable subquestions. Multi-hop retrieval uses a supported intermediate fact to issue a later query. Temporal RAG stores effective, issued and superseded dates, and an as-of query excludes documents unavailable then or no longer valid now.
 
-Query rewriting and decomposition gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
-
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
-
-This sketch is not a complete implementation of query rewriting and decomposition, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
-
-### Multi-hop and iterative retrieval
-
-Multi-hop and iterative retrieval gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+The mechanism can be inspected with a deterministic miniature. The sandbox exercises the temporal multi-hop plan without a network, so per-entity coverage, temporal correctness, complete-comparison rate and hop failures can be inspected independently of a provider's prose.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+documents = [
+    {"id":"old", "company":"BRW", "year":2017, "status":"superseded", "view":"positive"},
+    {"id":"new", "company":"BRW", "year":2021, "status":"active", "view":"withdrawn"},
+]
+current = [row for row in documents if row["company"]=="BRW" and row["status"]=="active"]
+as_of_2018 = [row for row in documents if row["year"] <= 2018]
+print(current, [row["id"] for row in as_of_2018])
 ```
 
-This sketch is not a complete implementation of multi-hop and iterative retrieval, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Run the temporal multi-hop plan and predict the trace before reading the output. The request starts with companies, metric, period, as-of date, permissions and dated records. Follow the exact point where one constraint-preserving subquery per company is retrieved through active and as-of filters, then identify the selected IDs, scores, metrics or state that another analyst can use to diagnose the run.
 
-### Time-aware retrieval: superseded documents and as-of dates
+## Follow the evidence through the pipeline
 
-Time-aware retrieval: superseded documents and as-of dates gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+For temporal multi-hop plan, the decisive trust transition is the point where one constraint-preserving subquery per company is retrieved through active and as-of filters. Preserve the source, version and permission attributes required by the temporal multi-hop plan. A similar-looking record is not eligible for temporal multi-hop plan unless the date, access and task fields survive the operation that produces per-entity coverage, temporal correctness, complete-comparison rate and hop failures. Keep those constraints beside the trace for temporal multi-hop plan; a later prompt cannot recreate lost eligibility or source metadata.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+The useful experiment is superseded status, missing evidence for one company, an additional retrieval hop and a lost period. In particular, verify a 2017 thesis answering a current-view question or one company completing a two-company comparison. A releasable temporal multi-hop plan returns the IDs, per-entity coverage, temporal correctness, complete-comparison rate and hop failures value or abstention state needed to diagnose a 2017 thesis answering a current-view question or one company completing a two-company comparison. Rewording the answer cannot repair the specific temporal multi-hop plan failure shown by superseded status, missing evidence for one company, an additional retrieval hop and a lost period or a 2017 thesis answering a current-view question or one company completing a two-company comparison.
 
-This sketch is not a complete implementation of time-aware retrieval: superseded documents and as-of dates, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## Diagnose failures by layer
 
-## How the pieces fit
+Use the following separation for investigation:
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+- source failure: required metadata, table structure or content version was not preserved;
+- retrieval failure: an eligible relevant item was absent or a disallowed item entered the candidate universe;
+- ranking or metric failure: the expected order or per-entity coverage, temporal correctness, complete-comparison rate and hop failures disagrees with the reviewed labels;
+- use failure: an assembled passage, citation or generated claim is interpreted outside its evidence.
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+These states point to different fixes. Re-indexing is not the answer to an unsupported citation, and stronger wording is not the answer to a 2017 thesis answering a current-view question or one company completing a two-company comparison. Build a controlled case around superseded status, missing evidence for one company, an additional retrieval hop and a lost period for each layer that this lesson can affect.
 
-## Worked example
+## Evaluation, cost and governance
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
+Prepare temporal and multi-company evidence cases before changing rewriting or hop limits. For this lesson, each row should record companies, metric, period, as-of date, permissions and dated records and the expected per-entity coverage, temporal correctness, complete-comparison rate and hop failures. Report per-entity coverage, temporal correctness, complete-comparison rate and hop failures by the query or slice that exercises superseded status, missing evidence for one company, an additional retrieval hop and a lost period; a familiar company average can conceal the lesson's actual failure.
 
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
+Track subqueries, extra retrieval rounds and the added context from each supported entity. Expanding the temporal multi-hop plan may improve coverage while increasing subqueries, extra retrieval rounds and the added context from each supported entity, so the gain must be shown by the measured outcome. Any cached or indexed temporal multi-hop plan state must preserve the source, version and entitlement assumptions under which per-entity coverage, temporal correctness, complete-comparison rate and hop failures was calculated. The cheapest or fastest result is not eligible if a 2017 thesis answering a current-view question or one company completing a two-company comparison.
 
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
+## Professional interpretation
 
-## Operational caveats
+A passing result shows that the temporal multi-hop plan met the declared evidence, filter, ranking or citation rules for the sampled corpus and version. multi-hop breadth does not repair an unsupported or denied intermediate source. Even a passing temporal multi-hop plan cannot make an incorrect or superseded source true, nor can its historical per-entity coverage, temporal correctness, complete-comparison rate and hop failures guarantee future documents or client outcomes.
 
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+Implement isolates the lesson's core operation. Apply exercises temporal multi-hop plan on a firm archive, while Master defends how per-entity coverage, temporal correctness, complete-comparison rate and hop failures and the failure state follow from the supplied evidence. The temporal multi-hop plan remains replayable research support because multi-hop breadth does not repair an unsupported or denied intermediate source; it is not autonomous advice or execution authority. It must never become autonomous advice or execution authority.

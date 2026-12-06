@@ -1,7 +1,7 @@
 id: E3.3.master
-title: "Chunking: the evidence card"
+title: 'Assessment: Chunking'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,43 +13,55 @@ revisits:
 - ai.token_counting
 - ai.context_position
 - py.strings
-brief: |
-  Implement `model_card_e3_3`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: Implement `audit_chunks(chunks, required_fields, max_tokens)` for an assembled
+  index. Each chunk must contain every required field, report an integer positive
+  token count, and stay within `max_tokens`. Return the offending over-budget IDs,
+  `metadata_complete`, validity and a limitation that chunk size is chosen from retrieval
+  and generation evidence, not token count alone.
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- Every required metadata field is checked, not just chunk text
+- A chunk above the maximum appears by stable ID
+- Completeness and budget combine into the validity decision
+- The result does not imply that the largest allowed chunk is optimal
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e3_3`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- 'Design `audit_chunks(chunks, required_fields, max_tokens)` directly from: every
+  required metadata field is checked, not just chunk text.'
+- 'Keep the distinction tested by this question explicit: Why keep table headings
+  with a revenue value?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: A 120-token chunk passes the size limit. Is its boundary necessarily
+  correct?'
+debrief: 'Chunking now has a concrete, replayable master contract: every required
+  metadata field is checked, not just chunk text. The result remains research support,
+  with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rag.chunking_strategies
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: Why keep table headings with a revenue value?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - The value's period and units are defined by the columns and can otherwise be assigned
+    to the wrong year
+  - To increase cosine similarity
+  - To avoid all overlap
+  - Because every table has one row
+  answer: 0
+  explain: 'The correct distinction is: The value''s period and units are defined
+    by the columns and can otherwise be assigned to the wrong year This follows from
+    the retrieval, metric, citation, permission or temporal state tested by this interface,
+    not from a source-unaware generation.'
+- id: u2
   type: mcq
-  concept: rag.table_chunks
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: rag.chunking_strategies
+  prompt: A 120-token chunk passes the size limit. Is its boundary necessarily correct?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
-  answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  - No; retrieval precision, semantic coverage and end-to-end generation evidence
+    must determine the split
+  - Yes; size is the only RAG criterion
+  - Only if it has a citation
+  - Only when the index is vector based
+  answer: 0
+  explain: 'The correct distinction is: No; retrieval precision, semantic coverage
+    and end-to-end generation evidence must determine the split This follows from
+    the retrieval, metric, citation, permission or temporal state tested by this interface,
+    not from a source-unaware generation.'

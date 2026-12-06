@@ -1,9 +1,9 @@
 id: E1.7.apply
-title: 'Context windows: the firm request'
-type: ml
-brief_mode: scaffolded
+title: 'Context windows: the firm workflow'
+type: data
+brief_mode: specified
 npc: dev
-independent: false
+independent: true
 concepts:
 - ai.context_window
 revisits:
@@ -11,17 +11,29 @@ revisits:
 - ai.attention
 - py.lists
 - ai.positional_information
-brief: Implement `apply_e1_7` for a colleague’s request. Judge a candidate against a named baseline, validate the scores and
-  return candidate, baseline, difference and beats_baseline.
+brief: The archive supplies chunks with `id`, `tokens` and optional `relevance`. Implement
+  `select_context(chunks, token_limit, output_reserve, required_ids)`. Place required
+  chunks before optional chunks ordered by descending relevance and then ID, fit them
+  through the existing token budget function, and list any required IDs still missing.
+  Never claim that fitting a sequence proves the model used every position.
 acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- A tie or lower candidate does not beat the baseline
-- Scores outside [0, 1] raise ValueError
+- Required IDs are prioritised without losing the caller's token limit and reserve
+- Optional ties have deterministic ID order
+- A required chunk that cannot fit appears in `required_missing`
+- Included and omitted IDs partition the supplied IDs exactly once
 hints:
-- Identify the candidate and baseline for Context windows.
-- Validate both scores before calculating.
-- Calculate candidate minus baseline exactly.
-- Use a strict greater-than comparison for beats_baseline.
-- "Use a small implementation such as:\n\n```python\ndef apply_e1_7(candidate, baseline):\n    # validate and compare\n```"
-debrief: The firm now has a reproducible, bounded deliverable for context windows.
+- Write `select_context(chunks, token_limit, output_reserve, required_ids)` with the
+  concrete record fields named in the brief.
+- First test the core mechanism on one valid domain row; preserve the exact values
+  it uses for required ids are prioritised without losing the caller's token limit
+  and reserve.
+- Validate the boundary named by `Included and omitted IDs partition the supplied
+  IDs exactly once` before transforming or ranking any record.
+- 'Build the output as the named fields: Required IDs are prioritised without losing
+  the caller''s token limit and reserve; then Optional ties have deterministic ID
+  order.'
+- Keep a plain-data return and verify a required chunk that cannot fit appears in
+  `required_missing` on the second supplied edge case.
+debrief: 'Context windows now has a concrete, replayable apply contract: required
+  ids are prioritised without losing the caller''s token limit and reserve. The result
+  remains research support, with its mechanism-specific limitation visible.'

@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.prediction_to_portfolio mechanism is correct", concept='ml.prediction_to_portfolio')
+def mechanism(s):
+    got=s.call('review_net_spread', [2, 1, 0], [0.2, 0.1, -0.1], 0.001)
+    expect.close(got['gross'], 0.30000000000000004, tol=1e-8, what='gross')
 
-@check("The recall calculation is exact", concept="ml.prediction_to_portfolio")
-def exact(s):
-    got = s.call("review_ml_prediction_to_portfolio", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.prediction_to_portfolio definition", category="numerical", concept='ml.prediction_to_portfolio')
+def second_scale(s):
+    got=s.call('review_net_spread', [1, -1], [0.1, -0.1], 0)
+    expect.close(got['turnover'], 2.0, tol=1e-8, what='turnover')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.prediction_to_portfolio")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_prediction_to_portfolio"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.prediction_to_portfolio")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_prediction_to_portfolio"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.prediction_to_portfolio')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_net_spread'), *([], [], 0))

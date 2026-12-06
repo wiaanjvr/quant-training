@@ -1,3 +1,1 @@
-def assess_e6_8(scenario):
-    # Specify the ready, blocked and sign-off states.
-    raise NotImplementedError
+# Implement Master: Portfolio commentary and client reporting from the task brief.

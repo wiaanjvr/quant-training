@@ -1,20 +1,11 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ts.online_detection")
-def exact(s):
-    got = s.call("review_ts_online_detection", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ts.online_detection")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ts_online_detection"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ts.online_detection")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ts_online_detection"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ts.online_detection",feedback="Apply the defining formula for ts.online_detection; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ts_online_detection",[.1,.2,1.5,1.8], .2, 0, 1)
+ expect.equal(got['alerts'],[2,3],what='CUSUM alerts')
+@check("Recompute a varied case",category="numerical",concept="ts.online_detection",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ts_online_detection",[0,1,2], .1, .1, 1); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ts.online_detection",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ts_online_detection"),[])

@@ -1,60 +1,67 @@
 # Agent architecture: the loop
 
-Vale & Harrow needs this capability because tobias wants a system that 'researches a company by itself'; Mira asks you first to show which parts of that request are a fixed pipeline and which genuinely need a model to decide the next step.
+Vale & Harrow is building **the bounded agent loop** because a finish arrives after a four-step budget must not disappear behind fluent output. For the bounded agent loop, the practical question is not whether a model can describe the work. For the bounded agent loop, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-## A firm-level problem
+## The mechanism in executable form
 
-The team cannot treat agent architecture: the loop as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
-
-## Core ideas
-
-### The agent loop: model, tools and stop conditions
-
-The agent loop: model, tools and stop conditions gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+A usable agent loop is the bounded state transition `observe -> choose -> validate -> stop`. The model may propose an action; the runner owns execution.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+def advance(action, permitted_tools):
+    kind = action["kind"]
+    if kind not in {"retrieve", "finish", "abstain"}:
+        return "blocked"
+    if kind == "retrieve" and action["tool"] not in permitted_tools:
+        return "blocked"
+    return kind
 ```
 
-This sketch is not a complete implementation of the agent loop: model, tools and stop conditions, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Notice what the function does not do: it does not invent a query, expand permissions or let a natural-language instruction decide which action is terminal. `retrieve` produces evidence, `finish` requires citations, and `abstain` is a successful control outcome when evidence is incomplete. A fixed workflow is better when the same actions occur in every company case. A loop is justified only when the result of one retrieval genuinely determines the next step.
 
-### Workflows versus agents: use the least autonomy that works
+The Master assessment exercises the runner with a real action trace. A finish after a permitted retrieval is accepted; a finish with no citation, an unknown action or a private retrieval is blocked. A long sequence may contain a finish after the step budget, but it must stop before that action. This is the key difference between “the final answer was present somewhere” and a valid agent trajectory.
 
-Workflows versus agents: use the least autonomy that works gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+## How the firm applies this mechanism
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+The bounded agent loop treats an agent as a controlled sequence of model proposals and deterministic actions. The decision space for the bounded agent loop is intentionally smaller than ordinary conversation. A planner working on the bounded agent loop may change the wording, but it cannot create a new tool, state transition or authority boundary. In the bounded agent loop, trace every model proposal to a validated result, and trace every tool result to the next agent state. The decisive rule is to validate each proposed action and stop at finish, abstain or the step budget. For the bounded agent loop, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-This sketch is not a complete implementation of workflows versus agents: use the least autonomy that works, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## A failure to inject, not ignore
 
-## How the pieces fit
+Consider this case in a test fixture: **A finish arrives after a four-step budget**. The expected outcome is **Do not execute actions beyond the budget**. For the bounded agent loop, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this the bounded agent loop case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact the bounded agent loop test value `4` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+In the bounded agent loop, trajectory evidence preserves action order, tool permissions, stop state and any evidence that was not retrieved. For the bounded agent loop, a correct final paragraph reached through the wrong route is not a pass. In the bounded agent loop, a safe abstention can be better evidence than a polished unsupported finish because the analyst can see the missing work.
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+## The Master decision in this lesson
 
-## Worked example
+Mira is reviewing the company-research loop before it receives a live tool. Implement
+`analyze_e4_1_master(run)`.
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
+`run` contains `question`, a positive `max_steps`, and non-empty `actions`. An action is `retrieve`, `finish` or
+`abstain`. `retrieve` requires permission and a non-empty `query`. `finish` requires a non-empty `claim`, at least one
+citation and permission. Return `answer`, `stop_reason`, `executed_steps`, `queries`, `citations` and
+`review_required`. Stop at the first terminal action; a denied, unknown or malformed action returns `blocked`. If no
+terminal action occurs, return `step_budget`. Never execute actions after the stop. The output prepares research for
+an analyst and never becomes a buy, sell or client recommendation.
 
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
+In the the bounded agent loop task, first validate the typed input. Then apply the the bounded agent loop mechanism, rather than a universal
+average or quality score. For the bounded agent loop, return fields that expose the result, exception, provenance and decision boundary.
+The expected the bounded agent loop success and failure are both useful evidence for the named review.
 
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
+## Review discipline and limits
 
-## Operational caveats
+The checks for the bounded agent loop include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For the bounded agent loop, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In the bounded agent loop, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
+## The professional boundary
 
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+The most consequential limit in the bounded agent loop is that the mechanism sees only the supplied records and policy version.
+A firm reviewing the bounded agent loop must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical the bounded agent loop pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves the bounded agent loop evidence that another engineer or analyst can replay.

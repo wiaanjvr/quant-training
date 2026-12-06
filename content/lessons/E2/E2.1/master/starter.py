@@ -1,1 +1,1 @@
-# Implement master_e2_1 here.
+# Implement Assessment: Prompt engineering from the task brief.

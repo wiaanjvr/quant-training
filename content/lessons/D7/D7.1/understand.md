@@ -1,74 +1,40 @@
 # Perceptrons and neural network fundamentals
 
-## Why this topic exists
+## The decision behind the method
 
-Mira joins to lead AI research and begins by asking you to build the smallest possible network by hand, so that nothing the firm later depends on is a black box to its own staff.
+Mira joins to lead AI research and begins by asking you to build the smallest possible network by hand, so that nothing the firm later depends on is a black box to its own staff. The firm must establish exactly how weights and inputs share feature width, and bias shifts the separating hyperplane; that is the test which turns perceptron boundaries into a reproducible calculation. A missing or misscaled quantity in perceptron boundaries can invalidate mismatched feature widths and ambiguous zero-threshold handling, changing the sign, boundary or usable meaning of the result.
 
-In Deep Learning, the firm treats **The perceptron and linear separability** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+A perceptron computes a weighted sum and thresholds it. A multilayer perceptron inserts nonlinear activations between affine layers, allowing successive coordinate systems to bend the decision boundary rather than merely rotate it.
 
-The first working version is deliberately simple. Estimate **Layers, weights and the forward pass** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+z = w^T x + b, \qquad h=\phi(Wx+b), \qquad \hat y=\sigma(v^T h+c)
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, weights and inputs share feature width, and bias shifts the separating hyperplane. The first checks therefore target mismatched feature widths and ambiguous zero-threshold handling; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **What depth and width buy** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+For two standardised features and weights [0.6, -0.4], a bias of 0.1 and x = [0.8, 0.3], the pre-activation is 0.46 and a ReLU hidden unit returns 0.46. A one-layer threshold only separates a linearly separable set; adding a hidden layer can form the XOR boundary. A hand check gives a precise invariant: 0.46 becomes 0.46 under ReLU and its threshold class is one. The expected intermediate comes from the invariant “0.46 becomes 0.46 under ReLU and its threshold class is one”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the perceptron boundaries mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for perceptron boundaries: weights and inputs share feature width, and bias shifts the separating hyperplane. Apply changes the concrete values for perceptron boundaries; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering perceptron boundaries and withholds a second ordinary case plus a failure such as mismatched feature widths and ambiguous zero-threshold handling.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: 0.46 becomes 0.46 under ReLU and its threshold class is one. A reviewer can reconstruct the perceptron boundaries intermediate from the case where 0.46 becomes 0.46 under ReLU and its threshold class is one, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because mismatched feature widths and ambiguous zero-threshold handling must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Inspect shape, unit scales, output range and a hand-calculated row before training. A linear baseline is the control: a larger MLP must earn its extra parameters on a held-out period. The decisive diagnostic is mismatched feature widths and ambiguous zero-threshold handling. For perceptron boundaries, place mismatched feature widths and ambiguous zero-threshold handling beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A network may memorise a handful of regime examples while a logistic baseline generalises. Universal approximation says what is representable with enough capacity, not what finite noisy data, optimisation or a future market will allow.
 
-**Perceptrons and neural network fundamentals** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For perceptron boundaries, the main honest limit is this: universal approximation is representational, so a finite noisy firm sample may still prefer logistic regression. For perceptron boundaries, a correct value cannot resolve the substantive limit that universal approximation is representational, so a finite noisy firm sample may still prefer logistic regression; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of mismatched feature widths and ambiguous zero-threshold handling, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which perceptron boundaries values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing perceptron boundaries mechanism; it is not a substitute for production or economic validation.
+
+
+For the perceptron, also record the margin to zero: a score just above the boundary and one far above it lead to the same class, but not to the same robustness or numerical evidence.

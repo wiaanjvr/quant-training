@@ -1,7 +1,7 @@
 id: D6.4.master
 title: 'Stacking: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -14,54 +14,54 @@ revisits:
 - ml.pipelines
 - ml.ridge
 - ml.nested_cv
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_stacking` for `Stacking`. It receives candidate and baseline scores and a
-  fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
+brief: 'Tobias''s tree and linear downgrade models may specialise by company size. Stacking can learn trust in
+  that pattern, but only if the meta-learner sees predictions generated outside each row''s training membership.
+
+
+  Implement `audit_stacking(oof, targets, ridge, single_losses, blend_predictions)`. This stage audits a practical
+  committee and makes the named firm decision. For fold $f$, fit base model $m$ on the other folds and write its
+  predictions for fold $f$. The matrix $Z_{im}=\hat y_{i,m}^{OOF}$ trains the meta-learner, then all full-data
+  base models generate $Z^{test}$. A regularised meta-model can be $\min_w\lVert y-Zw\rVert^2+\lambda\lVert w\rVert^2$.
+
+
+  Use the supplied predictions on aligned rows, validate domains and non-finite values, preserve inputs and return
+  the fields exercised by the checks. Historical or simulated error is not a claim of investment profitability.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_stacking` performs the named Stacking mechanism'
+- The worked and varied committees are correct
+- Weights, probabilities, votes or losses use their proper domains
+- Misaligned or invalid evidence raises ValueError
+- Caller-owned prediction arrays are unchanged
+- Master work reaches a concrete use, monitor or retain decision with a limitation
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_stacking`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_stacking(...):\n    # validate, calculate,\
-  \ return\n```"
+- What is the unit of each model prediction, and which models can share a row?
+- Use the named ensemble formula from the lesson.
+- Validate alignment and domains, calculate a new prediction matrix, then combine or choose.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.stacking
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Why must a stacked meta-learner receive out-of-fold predictions?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - They represent base-model predictions made without the row's answer, avoiding a confidence leakage shortcut.
+  - OOF predictions are always less accurate.
+  - The meta-learner needs more rows than the base models.
+  answer: 0
+  explain: They represent base-model predictions made without the row's answer, avoiding a confidence leakage
+    shortcut. Verify that an OOF prediction cannot change when its own target changes, inspect per-model OOF calibration
+    and regularisation, and compare stacking with equal blending and the best single model. Nested time or group
+    validation is required for a model-selection claim.
+- id: u2
   type: mcq
-  concept: ml.out_of_fold
-  prompt: Which result requires a baseline comparison?
+  concept: ml.meta_learner
+  prompt: How should a time-ordered stacked model be validated?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
+  - Build each historical OOF prediction with earlier data and use a later untouched or nested period for final
+    comparison.
+  - Use shuffled OOF predictions across the target horizon.
+  - Fit all base models on the locked test period.
+  answer: 0
+  explain: Build each historical OOF prediction with earlier data and use a later untouched or nested period for
+    final comparison. Stacking spends more fitting and adds a second model-selection layer. It should replace
+    a simple blend only with reproducible held-out evidence and a manageable base model contract.
 debrief: The model card for stacking now makes the evidence and the limits part of the same deliverable.

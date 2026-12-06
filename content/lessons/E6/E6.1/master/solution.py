@@ -1,30 +1,29 @@
-import math
+from math import isfinite
 
-
-def assess_e6_1(scenario):
-    required = {"quality", "coverage", "source_verified", "human_signoff", "risk"}
-    if not isinstance(scenario, dict) or not required.issubset(scenario):
-        raise ValueError("scenario must contain all required fields")
-    for name in ("quality", "coverage"):
-        value = scenario[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(name + " must be a finite number")
-        value = float(value)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError(name + " must be between zero and one")
-    for name in ("source_verified", "human_signoff"):
-        if not isinstance(scenario[name], bool):
-            raise ValueError(name + " must be boolean")
-    if scenario["risk"] not in ("low", "medium", "high"):
-        raise ValueError("risk must be low, medium or high")
-    ready = (scenario["quality"] >= 0.8 and scenario["coverage"] >= 0.8
-             and scenario["source_verified"] and scenario["human_signoff"]
-             and scenario["risk"] == "low")
-    checks = {"quality":scenario["quality"] >= 0.8,"coverage":scenario["coverage"] >= 0.8,
-              "source_verified":scenario["source_verified"],"human_signoff":scenario["human_signoff"],
-              "low_risk":scenario["risk"] == "low"}
-    evidence = ", ".join(name+"="+("pass" if passed else "fail") for name, passed in checks.items())
-    limitations = ("The result is not evidence of future performance, investment suitability or autonomous advice. "
-                   "It is based only on the supplied scenario and requires a named human owner.")
-    return {"status":"ready" if ready else "blocked", "evidence":evidence,
-            "limitations":limitations, "human_signoff_required":not ready}
+def assess_e6_1(extraction):
+    """Validate a typed filing extraction and reconcile accounting identities."""
+    if not isinstance(extraction,dict) or not {"company_id","period","currency","unit","fields","source_pages","tolerance"} <= extraction.keys():
+        raise ValueError("extraction contract is incomplete")
+    fields={}; exceptions=[]; required={"assets","liabilities","equity","operating_profit","revenue","cash_from_operations","capex"}
+    for field in extraction["fields"]:
+        if not isinstance(field,dict) or not {"name","value","confidence","page","source_kind"} <= field.keys():
+            raise ValueError("field contract is incomplete")
+        if field["name"] in fields: raise ValueError("field names must be unique")
+        if isinstance(field["value"],bool) or not isinstance(field["value"],(int,float)) or not isfinite(float(field["value"])):
+            raise ValueError("field values must be finite numbers")
+        if not 0 <= field["confidence"] <= 1 or field["page"] not in extraction["source_pages"] or field["source_kind"] not in {"reported","derived"}:
+            exceptions.append(field["name"])
+        fields[field["name"]]=float(field["value"])
+    missing=required-set(fields)
+    if missing:
+        raise ValueError("missing required accounting fields: "+",".join(sorted(missing)))
+    residual=fields["assets"]-fields["liabilities"]-fields["equity"]
+    balanced=abs(residual) <= extraction["tolerance"]
+    if not balanced: exceptions.append("balance_residual")
+    if fields["revenue"]==0: exceptions.append("revenue")
+    margin=None if fields["revenue"]==0 else fields["operating_profit"]/fields["revenue"]
+    fcf=fields["cash_from_operations"]-fields["capex"]
+    values={name:fields[name] for name in sorted(required)}
+    return {"values":values,"balance_residual":residual,"balanced":balanced,
+            "operating_margin":margin,"free_cash_flow":fcf,
+            "exceptions":sorted(set(exceptions)),"review_required":bool(exceptions) or not balanced}

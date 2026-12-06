@@ -1,7 +1,7 @@
 id: D5.5.master
 title: 'ARIMA and SARIMA: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -15,54 +15,65 @@ revisits:
 - ts.walk_forward_cv
 - stat.residual_analysis
 - ts.ar_ma_processes
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_arima_and_sarima` for `ARIMA and SARIMA`. It receives candidate and baseline
-  scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`,
-  `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive
-  integer. The limitations text must state that a historical score is not proof of future performance.
+brief: 'ARIMA combines autoregression, moving-average errors and differencing. A SARIMA model adds seasonal copies
+  of the same operations. The order grid is secondary to residual diagnostics and honest rolling validation; a
+  small model with white residuals can be more useful than a complex candidate.\n\nDesign the full audit: compare
+  candidate settings, compare the baseline, report the forecast boundary and do not infer future profitability
+  from history.\n\nImplement `audit_arima_grid(train, holdout, orders, max_forecast)`. A non-seasonal ARMA($p,q$)
+  on a differenced series has $$y_t=c+\sum_{i=1}^p\phi_i y_{t-i}+\epsilon_t+\sum_{j=1}^q\theta_j\epsilon_{t-j}.$$
+  SARIMA adds powers of the seasonal lag operator, for example $(1-B^{12})$ for monthly seasonality after $d=0$
+  or one regular difference. Inputs are one-dimensional finite series unless the signature names matrices. Reject
+  invalid shape, empty history, non-finite values and invalid temporal parameters with `ValueError`. Do not mutate
+  inputs. Use stable origin order and return the public fields exercised by the checks.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_arima_grid` performs the named ARIMA and SARIMA mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_arima_and_sarima`. Decide validation for empty inputs and
-  invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_arima_and_sarima(...):\n    # validate,\
-  \ calculate, return\n```"
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the ARIMA and SARIMA formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ts.arima
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: How is SARIMA order selected responsibly for monthly inflation?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Use train-only ACF, PACF and a compact grid, then compare rolling-origin errors and residual diagnostics with
+    a seasonal-naive baseline.
+  - Pick the smallest holdout p-value after many orders.
+  - Choose the highest in-sample likelihood regardless of size.
+  answer: 0
+  explain: Use train-only ACF, PACF and a compact grid, then compare rolling-origin errors and residual diagnostics
+    with a seasonal-naive baseline. A plausible interval is not a guarantee. Non-Gaussian shocks and parameter
+    uncertainty widen the true forecast distribution, while structural changes can invalidate the order. Keep
+    the smoothing or seasonal-naive baseline in the report.
+- id: u2
   type: mcq
-  concept: ts.sarima
-  prompt: Which result requires a baseline comparison?
+  concept: ts.order_selection
+  prompt: When is the AR coefficient allowed to see a value of the series?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
+  - Only when its lag is published before the forecast origin used for that horizon.
+  - Whenever the final database contains it.
+  - After a centred future moving average is applied.
+  answer: 0
+  explain: Only when its lag is published before the forecast origin used for that horizon. Choose a compact order
+    grid by ACF and PACF, then use information criteria only within training. On rolling origins inspect residual
+    ACF, Ljung-Box, scale and interval coverage. A fitted MA parameter near the invertibility boundary is a warning
+    rather than a free improvement.
+- id: u3
+  type: mcq
+  concept: ts.arima
+  prompt: What does a Ljung-Box pass on ARIMA residuals not establish by itself?
+  options:
+  - That the selected order beats a naive baseline on future forecast origins
+  - That the tested residual autocorrelations are small
+  - That the model has used the stated AR and MA orders
+  answer: 0
+  explain: White or weakly dependent residuals are an adequacy diagnostic for the fitted sample,
+    not a forecast-performance result. The model still needs locked rolling-origin comparison with a
+    seasonal-naive or simpler baseline, including the chosen horizon and interval.
 debrief: The model card for arima and sarima now makes the evidence and the limits part of the same deliverable.

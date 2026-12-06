@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required psi evidence", concept='ml.data_drift')
+def result_shape(s):
+    got=s.call('monitoring_plan_score', [0.5, 0.5], [0.7, 0.3], 0.7, 0.75, 0.1)
+    for key in ('psi', 'metric_decay', 'action', 'requires_labels'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.data_drift")
-def beats(s):
-    got = s.call("evaluate_model_monitoring_and_drift", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central metric_decay calculation is correct for case 1", category="numerical", concept='ml.data_drift')
+def numerical_case_1(s):
+    got=s.call('monitoring_plan_score', [0.5, 0.5], [0.7, 0.3], 0.7, 0.75, 0.1)
+    expect.close(got['metric_decay'], 0.050000000000000044, tol=1e-8, what='metric_decay')
 
+@check("The central action calculation is correct for case 2", category="numerical", concept='ml.data_drift')
+def numerical_case_2(s):
+    got=s.call('monitoring_plan_score', [0.5, 0.5], [0.5, 0.5], 0.6, 0.8, 0.1)
+    expect.equal(got['action'], 'stop', what='action')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.data_drift")
-def not_better(s):
-    got = s.call("evaluate_model_monitoring_and_drift", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports requires labels consistently", category="quality", concept='ml.data_drift')
+def diagnostic_consistency(s):
+    got=s.call('monitoring_plan_score', [0.5, 0.5], [0.7, 0.3], 0.7, 0.75, 0.1)
+    expect.equal(got['requires_labels'], False, what='requires_labels')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.data_drift')
+def documented(s):
+    expect.true(s.has_docstring('monitoring_plan_score'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.data_drift")
-def invalid(s):
-    fn = s.fn("evaluate_model_monitoring_and_drift")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.data_drift",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_model_monitoring_and_drift", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.data_drift')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('monitoring_plan_score'), *([0.4, 0.4], [0.5, 0.5], 1, 1))

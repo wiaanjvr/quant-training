@@ -1,26 +1,7 @@
-import math
-
-
-def model_card_q_learning(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def q_update(current, reward, next_values, alpha=0.2, discount=0.95, terminal=False):
+    """Q update with explicit validation."""
+    if not next_values and not terminal: raise ValueError("next_values are required for a non-terminal transition")
+    if not 0 < alpha <= 1 or not 0 <= discount <= 1: raise ValueError("alpha and discount are invalid")
+    bootstrap=0.0 if terminal else float(discount)*max(next_values)
+    target=float(reward)+bootstrap; td=target-float(current); updated=float(current)+float(alpha)*td
+    return {"target":target,"td_error":td,"updated":updated,"bootstrap":bootstrap}

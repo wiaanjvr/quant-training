@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_ensemble_cost(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ml_ensemble_cost(losses, costs, materiality):
+ l=np.asarray(losses,float); c=np.asarray(costs,float)
+ if l.shape!=c.shape or l.ndim!=1 or materiality<0: raise ValueError("invalid cost evidence")
+ utility=l+c*materiality; chosen=int(np.argmin(utility))
+ return {"utility":utility.tolist(),"chosen":chosen}

@@ -1,12 +1,7 @@
-import math
-
-
-def review_ml_poisson_regression(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_poisson_regression(counts, means):
+    """Recall Count models with a direct private-wealth example."""
+    import math
+    if not counts or len(counts)!=len(means): raise ValueError("counts")
+    y=list(map(float,counts)); m=list(map(float,means))
+    if any(x<0 or not x.is_integer() for x in y) or any(x<=0 for x in m): raise ValueError("Poisson")
+    return 2*sum((v*math.log(v/u) if v else 0)-(v-u) for v,u in zip(y,m))

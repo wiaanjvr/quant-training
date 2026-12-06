@@ -1,17 +1,32 @@
 from qcheck import check, expect
 
-@check("The recall calculation is exact", concept="ai.research_workflow", feedback="Validate the values, calculate their arithmetic mean and return the minimum and maximum separately.")
-def exact(s):
-    got = s.call("review_e6_9_ai_research_workflow", [0.2,0.4,0.6])
-    expect.close(got["mean"],0.4,kind="closed_form",what="mean")
-    expect.close(got["minimum"],0.2,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],0.6,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+E = {"item_id":"filing-1", "supported":True, "permitted":True, "status":"ok", "age_days":4}
 
-@check("Empty input is rejected", category="edge", concept="ai.research_workflow", feedback="A recall has no mean for an empty list, so reject it rather than inventing a result.")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e6_9_ai_research_workflow"),[])
+@check("A controlled event is accepted", concept="ai.research_workflow")
+def accepted(s):
+    expect.equal(s.call("review_e6_9_ai_research_workflow", E)["decision"], "accept", what="decision")
 
-@check("Invalid input is rejected", category="edge", concept="ai.research_workflow", feedback="Reject strings and non-finite numbers before the review calculation.")
-def invalid(s):
-    expect.raises(ValueError,s.fn("review_e6_9_ai_research_workflow"),[1,float("nan")])
+@check("A timeout is not a silent success", category="edge", concept="ai.research_workflow")
+def timeout(s):
+    got=s.call("review_e6_9_ai_research_workflow", dict(E, status="timeout"))
+    expect.equal(got["decision"], "retry", what="decision")
+
+@check("A permission denial overrides supporting evidence", category="edge", concept="ai.research_workflow")
+def denied(s):
+    got=s.call("review_e6_9_ai_research_workflow", dict(E, permitted=False, supported=True))
+    expect.equal(got["decision"], "blocked", what="decision")
+    expect.true(got["requires_human"], "Denied work requires a named review decision.")
+
+@check("Stale or unsupported evidence abstains", category="edge", concept="ai.research_workflow")
+def abstains(s):
+    expect.equal(s.call("review_e6_9_ai_research_workflow", dict(E, age_days=31))["decision"], "abstain", what="decision")
+    expect.equal(s.call("review_e6_9_ai_research_workflow", dict(E, supported=False))["decision"], "abstain", what="decision")
+
+@check("Conflicting state is explicit", category="edge", concept="ai.research_workflow")
+def conflict(s):
+    expect.equal(s.call("review_e6_9_ai_research_workflow", dict(E, status="conflict"))["decision"], "conflict", what="decision")
+
+@check("Malformed state and the caller object are protected", category="quality", concept="ai.research_workflow")
+def malformed(s):
+    expect.raises(ValueError, s.fn("review_e6_9_ai_research_workflow"), dict(E, permitted=1))
+    s.expect_no_mutation("review_e6_9_ai_research_workflow", dict(E))

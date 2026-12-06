@@ -1,74 +1,63 @@
 # DBSCAN and Gaussian mixture models
 
-## Why this topic exists
+## The decision before the algorithm
 
-Some client portfolios do not belong to any type and K-means forces them into one anyway; Camille wants to know which clients are genuinely in between, and which are simply unusual.
+Allowing density holes and probabilistic soft membership where K-means cannot. For this lesson the observation is a portfolio vector that may belong to dense, sparse or overlapping regions; the output will be interpreted by
+Camille when she reviews sparse or boundary portfolios. A noise label is meaningful only under the chosen radius and scaling, and a responsibility is meaningful only under the component model.
 
-In Unsupervised Learning, the firm treats **Density-based clustering** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+DBSCAN counts neighbours within radius $\epsilon$. Core observations have at least min_samples neighbours and expand connected density regions; border points join a region without expanding it; observations reached by no core point become noise. Gaussian mixtures instead allow every point a probability under several covariance models.
 
-The first working version is deliberately simple. Estimate **Gaussian mixtures and soft assignment** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+For a mixture component $j$, density is $$f_j(x)=\mathcal N(x;\mu_j,\Sigma_j)$$ and its responsibility is $$r_{ij}=\frac{\pi_jf_j(x_i)}{\sum_k\pi_kf_k(x_i)}.$$ The covariance can describe elongated or overlapping groups. Responsibilities sum to one, while DBSCAN label $-1$ means no density-reachable core region.
+
+Two weighted likelihoods 0.6 and 0.2 at weights 0.5 become responsibilities 0.75 and 0.25 after normalisation.
+
+## A private-wealth working example
+
+Camille can use DBSCAN to isolate client portfolios that do not fit any dense model-book family, and a GMM to describe overlap between plausible types. An unusual family office mandate may be legitimate and important, so noise is routed to human judgement rather than rejected.
+
+At epsilon 0.3, points 0 and 0.2 have two neighbours each while point 5 has one, so a minimum of two creates a core pair and leaves point 5 as noise.
+
+## Diagnostics
+
+DBSCAN's k-distance plot can suggest an epsilon, but the min_samples setting and scale determine the answer. A GMM is diagnosed with log-likelihood, BIC and component stability; the best in-sample likelihood is not enough because every extra component can overfit. Soft assignments near 0.5 are more honest than hard membership.
+
+Inspect a k-distance knee beside GMM BIC; a knee at 0.3 does not rescue a covariance component with one observation.
+
+## Python pattern
+
+Compute a full distance matrix for the small worked problem, then expand core-point queue. For a GMM, work in log density space to avoid underflow, subtract the largest log weight before exponentiating, and normalise responsibilities row by row.
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+
+x = np.asarray([[0.0, 0.0], [0.2, 0.0], [5.0, 5.0]], dtype=float)
+finite = np.isfinite(x).all()
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Expand a core point only once and add newly reached core neighbours to a queue; for the mixture, normalise after multiplying likelihoods by positive weights.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Expectation-maximisation** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+DBSCAN struggles when a single epsilon must cover dense and sparse regimes. A GMM's covariance can collapse onto one point, and an unregularised covariance grows with field count. Neither method justifies calling a noise label fraud or a low responsibility an error without a separate review process.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A single epsilon may call the dense branch core and the sparse branch noise; adding GMM components can fit both while collapsing one covariance onto one row.
 
-## Interpreting the result
+## Interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Density is defined by the feature scale and observation window. Report epsilon, min_samples, covariance type, convergence and component size. An unusual portfolio is a question for an adviser, not evidence of wrongdoing, poor suitability or future loss.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Noise and 0.51 responsibility both send different questions to an adviser, but neither label is a fraud verdict or proof of mandate breach.
 
-## Practical checklist
+## Quality checklist
 
-Before the first submission in this lesson:
+Save epsilon, min_samples, scaling, covariance choice and smallest component; route every noise row and ambiguous responsibility to review.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+For epsilon 0.3 with points 0, 0.2 and 5, min_samples 2 makes the first two a density component and the third a noise point. If the only point at 5 is legitimate, expanding epsilon past 4.8 reaches it and destroys the sparse-region claim. In a GMM, equal-weight likelihoods 0.6 and 0.2 give 0.75 and 0.25 responsibilities; changing one covariance to make both likelihoods 0.1 gives 0.5 and 0.5. Neither transform should be hidden. Return the density neighbours, component mass and uncertainty so a reviewer can see why a portfolio was routed or why no hard assignment is safe.
 
-**DBSCAN and Gaussian mixture models** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+Changing epsilon from 0.29 to 0.31 can turn one edge point into a core neighbour and expand an entire cluster. A GMM responsibility near 0.5 is a different failure boundary: report both components instead of allowing a rounding rule to create certainty. Retain the affected point's actual neighbourhood count and likelihoods so the review can distinguish a distance border from posterior ambiguity.
+
+A final probe moves epsilon and the covariance regulariser one plausible step and counts changed noise or ambiguous rows before naming a model family.
+
+The final density report should pair each noise point with its neighbours and each boundary point with posterior ambiguity.

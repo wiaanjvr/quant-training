@@ -1,1 +1,3 @@
-# Implement review_ml_predict_then_optimise here.
+def review_inverse_variance_weights(variances):
+    """Implement the specification and raise ValueError for invalid inputs."""
+    raise NotImplementedError("Replace this placeholder")

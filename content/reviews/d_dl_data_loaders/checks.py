@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The dl.data_loaders mechanism is correct", concept='dl.data_loaders')
+def mechanism(s):
+    got=s.call('review_batches', 10, 3)
+    expect.equal(got['sizes'], [3, 3, 3, 1], what='sizes')
 
-@check("The recall calculation is exact", concept="dl.data_loaders")
-def exact(s):
-    got = s.call("review_dl_data_loaders", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the dl.data_loaders definition", category="numerical", concept='dl.data_loaders')
+def second_scale(s):
+    got=s.call('review_batches', 0, 2)
+    expect.close(got['last'], 0, tol=1e-8, what='last')
 
-
-@check("Empty input is rejected", category="edge", concept="dl.data_loaders")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_dl_data_loaders"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="dl.data_loaders")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_dl_data_loaders"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='dl.data_loaders')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_batches'), *(1, 0))

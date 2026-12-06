@@ -1,20 +1,14 @@
 from qcheck import check, expect
 
+@check("Concept case 1", concept='ml.xgboost')
+def case_1(s):
+    s.expect_call('review_r_d_ml_xgboost', *(2.0, 2.0, 1.0, 1.0, 0.0, 0.0), returns=0.0, tol=1e-8)
 
-@check("The recall calculation is exact", concept="ml.xgboost")
-def exact(s):
-    got = s.call("review_ml_xgboost", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.xgboost")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_xgboost"), [])
+@check("Edge case is rejected", category="edge", concept='ml.xgboost')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_r_d_ml_xgboost'), *(1.0, 0.0, 1.0, 0.0, 0.0, 0.0))
 
 
-@check("Invalid input is rejected", category="edge", concept="ml.xgboost")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_xgboost"), [1, float("nan")])
+@check("The concept calculation is repeatable", category="quality", concept='ml.xgboost')
+def repeatable(s):
+    expect.equal(s.call('review_r_d_ml_xgboost', *(2.0, 2.0, 1.0, 1.0, 0.0, 0.0)), s.call('review_r_d_ml_xgboost', *(2.0, 2.0, 1.0, 1.0, 0.0, 0.0)), what="repeat concept calculation")

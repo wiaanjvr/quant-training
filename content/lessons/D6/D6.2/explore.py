@@ -1,5 +1,11 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+weights = np.array([.25,.25,.25,.25])
+errors = np.array([0,1,0,1], dtype=bool)
+parameter = .5
+def calculate(error_rate):
+    if not 0 < error_rate < 1: raise ValueError
+    alpha=.5*np.log((1-error_rate)/error_rate); updated=weights*np.exp(alpha*np.where(errors,1,-1)); return (updated/updated.sum()).tolist()
+result = calculate(parameter)
+sensitivity = calculate(.4)
+limitation = ""

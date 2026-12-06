@@ -1,7 +1,7 @@
 id: E3.5.master
-title: "Vector databases: the evidence card"
+title: 'Assessment: Vector databases'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,43 +13,55 @@ revisits:
 - rag.metadata
 - py.context_managers
 - py.dataclasses
-brief: |
-  Implement `model_card_e3_5`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: Implement `verify_index_transition(old_records, new_records, entitlements,
+  deleted_ids, active_version)`. Audit both record sets with the same deleted IDs
+  and entitlements, count visible results, and mark the transition safe only when
+  no deleted ID remains and every new visible record has `active_version`. State that
+  raw, vector and cache copies must all obey deletion and access controls.
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- An old source version cannot be accepted merely because score is high
+- The new visible set must agree with the active index version
+- Deleted content is checked after entitlement filtering and before release
+- Safety covers derived copies, not only the primary database row
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e3_5`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- 'Design `verify_index_transition(old_records, new_records, entitlements, deleted_ids,
+  active_version)` directly from: an old source version cannot be accepted merely
+  because score is high.'
+- 'Keep the distinction tested by this question explicit: Why is filtering only after
+  global top-k unsafe?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: A source row is deleted but its response cache remains. What is the
+  transition state?'
+debrief: 'Vector databases now has a concrete, replayable master contract: an old
+  source version cannot be accepted merely because score is high. The result remains
+  research support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rag.vector_stores
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: Why is filtering only after global top-k unsafe?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - Inaccessible items can consume k slots and a permitted lower-ranked candidate
+    can be lost
+  - It improves nDCG
+  - It deletes stale rows
+  - It raises the embedding dimension
+  answer: 0
+  explain: 'The correct distinction is: Inaccessible items can consume k slots and
+    a permitted lower-ranked candidate can be lost This follows from the retrieval,
+    metric, citation, permission or temporal state tested by this interface, not from
+    a source-unaware generation.'
+- id: u2
   type: mcq
-  concept: rag.access_filtering
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: rag.vector_stores
+  prompt: A source row is deleted but its response cache remains. What is the transition
+    state?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
-  answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  - 'Incomplete: all raw, vector and cached copies must be invalidated'
+  - Safe because the source row is gone
+  - A chunking issue only
+  - Approved after index versioning
+  answer: 0
+  explain: 'The correct distinction is: Incomplete: all raw, vector and cached copies
+    must be invalidated This follows from the retrieval, metric, citation, permission
+    or temporal state tested by this interface, not from a source-unaware generation.'

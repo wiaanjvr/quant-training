@@ -1,30 +1,46 @@
+import math
 from qcheck import check, expect
 
+def nested_close(actual, expected, path="result"):
+    if isinstance(expected, dict):
+        expect.is_type(actual, dict, what=path)
+        expect.equal(set(actual), set(expected), what=f"{path} keys")
+        for key in expected:
+            nested_close(actual[key], expected[key], f"{path}.{key}")
+    elif isinstance(expected, (list, tuple)):
+        expect.true(isinstance(actual, (list, tuple)) and len(actual) == len(expected), f"{path} length does not match")
+        for index, (got, wanted) in enumerate(zip(actual, expected)):
+            nested_close(got, wanted, f"{path}[{index}]")
+    elif isinstance(expected, float):
+        expect.true(isinstance(actual, (int, float)) and math.isclose(actual, expected, rel_tol=1e-8, abs_tol=1e-8), f"{path}: {actual!r} != {expected!r}")
+    else:
+        expect.equal(actual, expected, what=path)
 
-@check("The model card contains the required evidence", concept="ml.design_matrix")
-def card_shape(s):
-    got = s.call("model_card_multiple_regression", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("Visible master case 1", category="correctness", concept='ml.design_matrix')
+def visible_1(s):
+    nested_close(s.call('sector_confounding_evaluation', *([{'split': 'train', 'debt': 1.0, 'sector': 'Industrial', 'margin': 10.0}, {'split': 'train', 'debt': 2.0, 'sector': 'Industrial', 'margin': 11.0}, {'split': 'train', 'debt': 2.0, 'sector': 'Utility', 'margin': 15.0}, {'split': 'train', 'debt': 3.0, 'sector': 'Utility', 'margin': 16.0}, {'split': 'test', 'debt': 1.5, 'sector': 'Industrial', 'margin': 10.5}, {'split': 'test', 'debt': 2.5, 'sector': 'Utility', 'margin': 15.5}], 1.0)), {'crude': {'intercept': 7.0, 'debt': 3.0}, 'adjusted': {'intercept': 9.0, 'debt': 1.0, 'utility_shift': 4.0}, 'test_rmse': {'crude': 1.0, 'adjusted': 0.0}, 'rmse_improvement': 1.0, 'support': {'train_rows': 4, 'test_rows': 2}, 'finding': 'composition_confounding'})
 
+@check("Invalid domain input is rejected", category="edge", concept='ml.design_matrix')
+def invalid_input(s):
+    expect.raises(ValueError, s.fn('sector_confounding_evaluation'), *([], 0.1))
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="ml.design_matrix")
-def tie(s):
-    got = s.call("model_card_multiple_regression", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The calculation is repeatable", category="quality", concept='ml.design_matrix')
+def repeatable(s):
+    first = s.call('sector_confounding_evaluation', *([{'split': 'train', 'debt': 1.0, 'sector': 'Industrial', 'margin': 10.0}, {'split': 'train', 'debt': 2.0, 'sector': 'Industrial', 'margin': 11.0}, {'split': 'train', 'debt': 2.0, 'sector': 'Utility', 'margin': 15.0}, {'split': 'train', 'debt': 3.0, 'sector': 'Utility', 'margin': 16.0}, {'split': 'test', 'debt': 1.5, 'sector': 'Industrial', 'margin': 10.5}, {'split': 'test', 'debt': 2.5, 'sector': 'Utility', 'margin': 15.5}], 1.0))
+    expect.equal(first, s.call('sector_confounding_evaluation', *([{'split': 'train', 'debt': 1.0, 'sector': 'Industrial', 'margin': 10.0}, {'split': 'train', 'debt': 2.0, 'sector': 'Industrial', 'margin': 11.0}, {'split': 'train', 'debt': 2.0, 'sector': 'Utility', 'margin': 15.0}, {'split': 'train', 'debt': 3.0, 'sector': 'Utility', 'margin': 16.0}, {'split': 'test', 'debt': 1.5, 'sector': 'Industrial', 'margin': 10.5}, {'split': 'test', 'debt': 2.5, 'sector': 'Utility', 'margin': 15.5}], 1.0)), what="repeat result")
 
+@check("The public function is documented", category="quality", concept='ml.design_matrix')
+def documented(s):
+    expect.true(s.has_docstring('sector_confounding_evaluation'), "Document the public task contract.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="ml.design_matrix")
-def invalid(s):
-    fn = s.fn("model_card_multiple_regression")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Caller-owned records are not mutated", category="quality", concept='ml.design_matrix')
+def unchanged(s):
+    s.expect_no_mutation('sector_confounding_evaluation', *([{'split': 'train', 'debt': 1.0, 'sector': 'Industrial', 'margin': 10.0}, {'split': 'train', 'debt': 2.0, 'sector': 'Industrial', 'margin': 11.0}, {'split': 'train', 'debt': 2.0, 'sector': 'Utility', 'margin': 15.0}, {'split': 'train', 'debt': 3.0, 'sector': 'Utility', 'margin': 16.0}, {'split': 'test', 'debt': 1.5, 'sector': 'Industrial', 'margin': 10.5}, {'split': 'test', 'debt': 2.5, 'sector': 'Utility', 'margin': 15.5}], 1.0))
 
+@check("Hidden check", hidden=True, category='edge', concept='ml.omitted_variables', feedback="A hidden case changes the domain inputs while preserving the named concept and information boundary. Apply the general calculation or decision rule rather than memorising a visible row.")
+def hidden_1(s):
+    nested_close(s.call('sector_confounding_evaluation', *([{'split': 'train', 'debt': 0.0, 'sector': 'Industrial', 'margin': 2.0}, {'split': 'train', 'debt': 1.0, 'sector': 'Industrial', 'margin': 4.0}, {'split': 'train', 'debt': 0.0, 'sector': 'Utility', 'margin': 6.0}, {'split': 'train', 'debt': 1.0, 'sector': 'Utility', 'margin': 8.0}, {'split': 'test', 'debt': 0.5, 'sector': 'Industrial', 'margin': 3.0}], 0.5)), {'crude': {'intercept': 4.0, 'debt': 2.0}, 'adjusted': {'intercept': 2.0, 'debt': 2.0, 'utility_shift': 4.0}, 'test_rmse': {'crude': 2.0, 'adjusted': 0.0}, 'rmse_improvement': 2.0, 'support': {'train_rows': 4, 'test_rows': 1}, 'finding': 'predictive_only'})
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.design_matrix",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_multiple_regression", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="numerical", concept='ml.omitted_variables', feedback="A second hidden case checks that the method is valid beyond the first example and still respects the task contract.")
+def hidden_second(s):
+    nested_close(s.call('sector_confounding_evaluation', *([{'split': 'train', 'debt': 0.0, 'sector': 'Industrial', 'margin': 2.0}, {'split': 'train', 'debt': 1.0, 'sector': 'Industrial', 'margin': 4.0}, {'split': 'train', 'debt': 0.0, 'sector': 'Utility', 'margin': 6.0}, {'split': 'train', 'debt': 1.0, 'sector': 'Utility', 'margin': 8.0}, {'split': 'test', 'debt': 0.5, 'sector': 'Industrial', 'margin': 3.0}], 0.5)), {'crude': {'intercept': 4.0, 'debt': 2.0}, 'adjusted': {'intercept': 2.0, 'debt': 2.0, 'utility_shift': 4.0}, 'test_rmse': {'crude': 2.0, 'adjusted': 0.0}, 'rmse_improvement': 2.0, 'support': {'train_rows': 4, 'test_rows': 1}, 'finding': 'predictive_only'})

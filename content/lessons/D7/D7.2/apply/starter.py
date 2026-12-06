@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Activation and loss functions: diagnostic from the task brief.

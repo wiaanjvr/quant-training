@@ -1,18 +1,15 @@
 import math
 
-
-def analyze_backpropagation_from_scratch(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def neuron_backward(inputs, target, weights, bias):
+    """Neuron backward with explicit validation."""
+    if not inputs or len(inputs) != len(weights):
+        raise ValueError("inputs and weights must be non-empty and equal length")
+    z = sum(float(x)*float(w) for x,w in zip(inputs,weights))+float(bias)
+    if z >= 0: prob=1/(1+math.exp(-z))
+    else:
+        ez=math.exp(z); prob=ez/(1+ez)
+    y=float(target)
+    if y not in (0.0,1.0): raise ValueError("target must be 0 or 1")
+    loss=-(y*math.log(max(prob,1e-15))+(1-y)*math.log(max(1-prob,1e-15)))
+    dz=prob-y
+    return {"probability":prob,"loss":loss,"grad_weights":[dz*float(x) for x in inputs],"grad_bias":dz}

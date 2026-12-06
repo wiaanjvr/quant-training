@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required rows evidence", concept='ml.text_features')
+def result_shape(s):
+    got=s.call('sentiment_alignment', ['Profit rose', 'Loss widened'], [18, 7], [9, 9], ['profit'], ['loss'])
+    for key in ('rows', 'mean_score', 'tradable_count', 'events'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.text_features")
-def beats(s):
-    got = s.call("evaluate_financial_sentiment_and_alternative_data", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central mean_score calculation is correct for case 1", category="numerical", concept='ml.text_features')
+def numerical_case_1(s):
+    got=s.call('sentiment_alignment', ['Profit rose', 'Loss widened'], [18, 7], [9, 9], ['profit'], ['loss'])
+    expect.close(got['mean_score'], 0.0, tol=1e-8, what='mean_score')
 
+@check("The central tradable_count calculation is correct for case 2", category="numerical", concept='ml.text_features')
+def numerical_case_2(s):
+    got=s.call('sentiment_alignment', ['stable outlook'], [8], [9], ['stable'], [])
+    expect.close(got['tradable_count'], 1, tol=1e-8, what='tradable_count')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.text_features")
-def not_better(s):
-    got = s.call("evaluate_financial_sentiment_and_alternative_data", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports events consistently", category="quality", concept='ml.text_features')
+def diagnostic_consistency(s):
+    got=s.call('sentiment_alignment', ['Profit rose', 'Loss widened'], [18, 7], [9, 9], ['profit'], ['loss'])
+    expect.close(got['events'], 2, tol=1e-8, what='events')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.text_features')
+def documented(s):
+    expect.true(s.has_docstring('sentiment_alignment'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.text_features")
-def invalid(s):
-    fn = s.fn("evaluate_financial_sentiment_and_alternative_data")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.text_features",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_financial_sentiment_and_alternative_data", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.text_features')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('sentiment_alignment'), *([], [], [], [], []))

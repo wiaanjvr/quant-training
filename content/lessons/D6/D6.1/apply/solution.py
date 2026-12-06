@@ -1,22 +1,7 @@
-import math
+import numpy as np
 
-
-def evaluate_bagging(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def bag_predictions(predictions):
+    p=np.asarray(predictions,float)
+    if p.ndim!=2 or not p.size or not np.isfinite(p).all(): raise ValueError("predictions must be a finite matrix")
+    average=p.mean(axis=0); disagreement=p.var(axis=0,ddof=0).mean()
+    return {"prediction":average.tolist(),"mean_model_disagreement":float(disagreement),"models":len(p)}

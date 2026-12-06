@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The rl.exploration mechanism is correct", concept='rl.exploration')
+def mechanism(s):
+    got=s.call('review_epsilon_choice', [1, 3, 2], 0.1, 0.05)
+    expect.close(got['exploit'], 1, tol=1e-8, what='exploit')
 
-@check("The recall calculation is exact", concept="rl.exploration")
-def exact(s):
-    got = s.call("review_rl_exploration", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the rl.exploration definition", category="numerical", concept='rl.exploration')
+def second_scale(s):
+    got=s.call('review_epsilon_choice', [1, 2], 0.2, 0.8)
+    expect.close(got['count'], 2, tol=1e-8, what='count')
 
-
-@check("Empty input is rejected", category="edge", concept="rl.exploration")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_rl_exploration"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="rl.exploration")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_rl_exploration"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='rl.exploration')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_epsilon_choice'), *([], 1, 0.5))

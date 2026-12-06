@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Regularisation, dropout and batch normalisation: diagnostic from the task brief.

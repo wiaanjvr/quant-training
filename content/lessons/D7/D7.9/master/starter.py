@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Attention and Transformers: independent assessment from the task brief.

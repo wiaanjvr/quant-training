@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Autocorrelation: the model card from the task brief.

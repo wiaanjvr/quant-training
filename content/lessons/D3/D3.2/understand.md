@@ -1,74 +1,57 @@
 # Naive Bayes and rare events
 
-## Why this topic exists
+## A generative calculation with a strong assumption
 
-Dev wants incoming custodian messages sorted into routine and urgent; one in two hundred is urgent, and a model that calls everything routine is 99.5 per cent accurate.
+Dev wants urgent custodian messages identified without overwhelming Operations. Naive Bayes applies Bayes' theorem to a feature vector:
 
-In Classification, the firm treats **Naive Bayes** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+P(c\mid x)\propto P(c)\prod_{j=1}^{m}P(x_j\mid c).
+$$
 
-## The central method
+The class $c$ is urgent or routine. The product assumes conditional independence of message features given the class. In real messages, "urgent", "failed" and "settlement" are correlated, so the name "naive" states the known approximation.
 
-The first working version is deliberately simple. Estimate **Generative versus discriminative models** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Computing in log space avoids products underflowing:
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+\log\frac{P(c_1\mid x)}{P(c_0\mid x)}
+=
+\log\frac{P(c_1)}{P(c_0)}
++
+\sum_j\log\frac{P(x_j\mid c_1)}{P(x_j\mid c_0)}.
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+This is a class log-odds score. A sigmoid maps it to a model probability, but the result can be badly calibrated because correlated cues were counted as if independent.
 
-## Evaluation and failure modes
+## Priors and likelihoods
 
-The firm checks **Class imbalance, thresholds and the cost of errors** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Suppose the urgent prior is 0.5 for a balanced training view and one feature is eight times as likely urgent, so likelihoods 0.8 and 0.1. The likelihood ratio is eight, the posterior odds are eight, log-odds about 2.079 and posterior probability 0.889. In an operational rare-event sample the prior may instead be 1/200, which dominates the same evidence differently.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Smoothing prevents an unseen word from receiving likelihood zero. A smoothed Bernoulli or multinomial text model adds a pseudo-count. The smoothing strength is a hyperparameter selected on appropriate validation data, not a guarantee of calibration.
 
-## Interpreting the result
+## Accuracy hides the urgent class
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+If one in 200 messages is urgent, predicting routine every time is 99.5% accurate and has urgent recall zero. The required report begins with the count of urgent messages found, false alerts, queue capacity and precision. A precision-recall curve shows these tradeoffs. ROC can look strong while precision remains inadequate in an imbalanced queue.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Threshold 0.5 is not necessarily tied to operations. A human review capacity of 20 cases a day may permit a threshold that yields at most that many alerts. A missed critical failure may justify even more review. The costs must be stated, and the threshold belongs to time-held-out selection rather than the final test.
 
-## Practical checklist
+## Generative versus discriminative
 
-Before the first submission in this lesson:
+Naive Bayes models $P(x\mid c)$ and the prior $P(c)$ to infer $P(c\mid x)$. A discriminative model such as logistic regression models the class boundary or conditional distribution directly. The generative view can be data-efficient and gives a simple interpretation, but it pays for an incorrect independence and likelihood model. A discriminative model may need more examples but can capture useful combined cues.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Comparing the two on the same folds and rare-event metric is more informative than a claim that one is intrinsically "Bayesian" or "simple." The best model should produce auditable alerts, calibrated probabilities and manageable computation.
 
-**Naive Bayes and rare events** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+## Failure modes
+
+Repeated phrases violate independence and can multiply evidence many times. A new custodian vocabulary creates unseen words and shifted likelihoods. A prior from one department may not match the deployment base rate. Missing class labels or errors in historic triage contaminate the training truth.
+
+The model should fail closed when a message format or required field is invalid. It should return a routine-like label only when the operational policy says that is the appropriate branch; silently accepting malformed evidence is not a safe default.
+
+## Operational interpretation
+
+A Naive Bayes alert is support for a reviewer. The posterior is conditional on a simple generative model, training labels and prior. It is not proof that a message is fraudulent or urgent. A human reconciles content and action, particularly in client-facing operations.
+
+Report the class prior, smoothing rule, precision, recall and calibration for a later sample. Show how a different plausible base rate changes the alert rate. This makes the rare-event problem visible and prevents a 99.5% accuracy number from disguising an unused detector.
+
+## A base-rate replay
+
+Recompute the urgent posterior with the observed one-in-two-hundred prior and with a plausible prior twice as high. Keep every likelihood fixed. The posterior can change sharply even though the message text has not changed. Operations then sees why the model's alert count and the probability calibration are inseparable from the deployment population. If correlated phrases double-count a rare cue, the posterior may still be confidently wrong. Compare the Naive Bayes result with a smoothed majority baseline and a discriminative model on the same chronologically held-out messages before promoting either probability.

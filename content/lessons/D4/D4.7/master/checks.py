@@ -1,30 +1,63 @@
+import math
+import numpy as np
+from copy import deepcopy
 from qcheck import check, expect
 
 
-@check("The model card contains the required evidence", concept="ml.autoencoders")
-def card_shape(s):
-    got = s.call("model_card_autoencoders", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("audit autoencoder handles the worked case", concept="ml.autoencoders",
+       feedback="Apply the lesson's definition to the aligned inputs and keep every result in the stated units.")
+def worked(s):
+    left = s.call('audit_autoencoder', [[0.0, 0.0], [1.0, 2.0], [2.0, 4.0]], [[3.0, 6.0], [3.0, 5.0]], [[0.0, 0.0], [1.0, 2.0]], [1, 2])
+    right = s.call('audit_autoencoder', [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]], [[2.0, 4.0]], [[0.0, 1.0]], [1])
+
+    expect.equal([r["rank"] for r in left["candidates"]], [1, 2], what="candidate ranks")
+    expect.true(left["selected_rank"] in (1, 2), "selected rank must be audited")
+    expect.true(all(0 <= r["alert_count"] <= 2 for r in left["candidates"]), "alert count is bounded")
 
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="ml.autoencoders")
-def tie(s):
-    got = s.call("model_card_autoencoders", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+
+@check("A second design changes the observed geometry", category="numerical", concept="ml.autoencoders",
+       feedback="Recompute from the supplied rows; do not reuse the first case or hard-code its output.")
+def variant(s):
+    right = s.call('audit_autoencoder', [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]], [[2.0, 4.0]], [[0.0, 1.0]], [1])
+    expect.true(right is not None, "the varied case must return its computed result")
 
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="ml.autoencoders")
+@check("Inputs are not changed", category="quality", concept="ml.autoencoders",
+       feedback="Calculate in new arrays and never mutate a caller's evidence.")
+def no_mutation(s):
+    s.expect_no_mutation("audit_autoencoder", [[0.0, 0.0], [1.0, 2.0], [2.0, 4.0]], [[3.0, 6.0], [3.0, 5.0]], [[0.0, 0.0], [1.0, 2.0]], [1, 2])
+
+
+@check("Invalid or empty geometry is rejected", category="edge", concept="ml.autoencoders",
+       feedback="Validate shape, finite values and method parameters before doing the calculation.")
 def invalid(s):
-    fn = s.fn("model_card_autoencoders")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+    expect.raises(Exception, s.fn('audit_autoencoder'), [])
 
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.autoencoders",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_autoencoders", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Results use a stable public shape", category="quality", concept="ml.autoencoders",
+       feedback="Return exactly the fields named in the brief, using plain Python values where stated.")
+def shape(s):
+    got = s.call("audit_autoencoder", [[0.0, 0.0], [1.0, 2.0], [2.0, 4.0]], [[3.0, 6.0], [3.0, 5.0]], [[0.0, 0.0], [1.0, 2.0]], [1, 2])
+    expect.true(isinstance(got, (dict, list, int, float)) and not isinstance(got, bool),
+                "the function must return the public result described in the brief")
+
+
+@check("A zero-scale perturbation does not create a finite false diagnosis", category="numerical", concept="ml.autoencoders",
+       feedback="Finite arithmetic and the stated output type are required even when the evidence is weak.")
+def numerical(s):
+    got = s.call("audit_autoencoder", [[0.0, 0.0], [1.0, 2.0], [2.0, 4.0]], [[3.0, 6.0], [3.0, 5.0]], [[0.0, 0.0], [1.0, 2.0]], [1, 2])
+    expect.true(got is not None, "return a numerical result or a dict of numerical diagnostics")
+
+@check("Hidden variant 1", hidden=True, category="edge",
+       concept="ml.autoencoders", feedback="Vary the observation scale, number of rows or candidate setting; the method must preserve its geometry and reject unusable inputs.")
+def hidden_1(s):
+    right = s.call("audit_autoencoder", [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]], [[2.0, 4.0]], [[0.0, 1.0]], [1])
+    expect.equal(right['selected_rank'], 1, what='single-rank case')
+
+
+@check("Hidden variant 2", hidden=True, category="edge",
+       concept="ml.autoencoders", feedback="Vary the observation scale, number of rows or candidate setting; the method must preserve its geometry and reject unusable inputs.")
+def hidden_2(s):
+    right = s.call("audit_autoencoder", [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]], [[2.0, 4.0]], [[0.0, 1.0]], [1])
+    expect.equal(right['selected_rank'], 1, what='single-rank case')

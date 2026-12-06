@@ -1,21 +1,26 @@
-import math
+def chunk_document(document_id, source_date, access, sections, max_tokens):
+    if not isinstance(document_id,str) or not document_id or not isinstance(source_date,str) or not isinstance(access,str):
+        raise ValueError("document metadata required")
+    if not isinstance(sections,list) or not sections or not isinstance(max_tokens,int) or isinstance(max_tokens,bool) or max_tokens<=0:
+        raise ValueError("sections and positive chunk limit required")
+    chunks=[]; active=[]; used=0
+    for section in sections:
+        if not isinstance(section,dict) or not isinstance(section.get("text"),str) or not isinstance(section.get("tokens"),int) or section["tokens"]<=0:
+            raise ValueError("sections need text and positive tokens")
+        if used+section["tokens"]>max_tokens and active:
+            chunks.append({"id":f"{document_id}:{len(chunks)+1}","header":f"{document_id}|{source_date}|{access}",
+                           "text":" ".join(active),"tokens":used})
+            active=[]; used=0
+        if section["tokens"]>max_tokens: raise ValueError("section exceeds maximum; use structural or table split")
+        active.append(section["text"]); used+=section["tokens"]
+    if active: chunks.append({"id":f"{document_id}:{len(chunks)+1}","header":f"{document_id}|{source_date}|{access}","text":" ".join(active),"tokens":used})
+    return chunks
 
-
-def apply_e3_3(records):
-    if not isinstance(records,(list,tuple)) or not records:
-        raise ValueError("records must be a non-empty list")
-    scores=[]
-    approved=[]
-    for record in records:
-        if not isinstance(record,dict):
-            raise ValueError("each record must be a dictionary")
-        name=record.get("name")
-        score=record.get("score")
-        if not isinstance(name,str) or not name.strip():
-            raise ValueError("a non-empty name is required")
-        if isinstance(score,bool) or not isinstance(score,(int,float)) or not math.isfinite(float(score)) or not 0 <= score <= 1:
-            raise ValueError("scores must be finite numbers between 0 and 1")
-        scores.append(float(score))
-        if score >= 0.70:
-            approved.append(name)
-    return {"count":len(records),"mean_score":sum(scores)/len(scores),"approved_names":approved,"reviewed":True}
+def build_table_chunks(document_id, source_date, columns, rows):
+    if not isinstance(columns,list) or not columns or not isinstance(rows,list) or not rows: raise ValueError("columns and rows required")
+    if any(not isinstance(row,list) or len(row)!=len(columns) for row in rows): raise ValueError("every row must match columns")
+    out=[]
+    for index,row in enumerate(rows,1):
+        text="; ".join(f"{column}={value}" for column,value in zip(columns,row))
+        out.append({"id":f"{document_id}:table:{index}","header":f"{document_id}|{source_date}","text":text,"tokens":len(text.split())})
+    return out

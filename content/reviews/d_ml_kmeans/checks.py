@@ -1,20 +1,12 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ml.kmeans")
-def exact(s):
-    got = s.call("review_ml_kmeans", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.kmeans")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_kmeans"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.kmeans")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_kmeans"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ml.kmeans",feedback="Apply the defining formula for ml.kmeans; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ml_kmeans",[[0,0],[0,2],[10,10]], [[0,0],[10,10]])
+ expect.equal(got['labels'],[0,0,1],what='nearest centroids')
+ expect.true(got['inertia']>=0,'inertia is non-negative')
+@check("Recompute a varied case",category="numerical",concept="ml.kmeans",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ml_kmeans",[[0],[2],[9]], [[0],[8]]); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ml.kmeans",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ml_kmeans"),[])

@@ -1,18 +1,6 @@
-import math
-
-
-def analyze_model_explainability_shap_and_feature_importance(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def permutation_importance(baseline_loss, permuted_losses):
+    """Permutation importance with explicit validation."""
+    if baseline_loss < 0 or not permuted_losses: raise ValueError("loss inputs are invalid")
+    vals=[float(v)-float(baseline_loss) for v in permuted_losses]
+    order=sorted(range(len(vals)),key=lambda i:vals[i],reverse=True)
+    return {"importance":vals,"ranking":order,"mean_importance":sum(vals)/len(vals),"largest":max(vals)}

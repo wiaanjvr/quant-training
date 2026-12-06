@@ -1,12 +1,5 @@
-import math
-
-
-def review_dl_dropout(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_inverted_dropout(values, mask, keep_probability):
+    """Concept recall: dl.dropout."""
+    if len(values)!=len(mask) or not values or not 0<keep_probability<=1: raise ValueError("dropout inputs are invalid")
+    kept=[float(v)*float(bool(m))/float(keep_probability) for v,m in zip(values,mask)]
+    return {"training":kept,"kept":sum(bool(m) for m in mask),"expected_scale":1.0/keep_probability}

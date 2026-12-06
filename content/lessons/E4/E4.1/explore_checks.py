@@ -1,22 +1,18 @@
 from qcheck import check, expect
 
+@check("e1", concept="agent.loop")
+def e1(s):
+    expect.equal(s.var("expected"), 'Do not execute actions beyond the budget', what="expected")
 
-@check("A primary setting is named", id="e1", concept="agent.loop")
-def primary(s):
-    expect.true(s.var("primary_setting") == "The agent loop: model, tools and stop conditions", "Set primary_setting to the named agent.loop concept.")
+@check("e2", concept="agent.workflow_vs_agent")
+def e2(s):
+    expect.equal(s.var("control_value"), 4, what="control_value")
 
+@check("e3", concept="agent.loop")
+def e3(s):
+    expect.equal(s.var("failure_case"), 'A finish arrives after a four-step budget', what="failure_case")
+    expect.true(isinstance(s.var("observed"), str) and len(s.var("observed").strip()) >= 4, "Record an explicit safe outcome in observed.")
 
-@check("A secondary setting is named", id="e2", concept="agent.workflow_vs_agent")
-def secondary(s):
-    expect.true(s.var("secondary_setting") == "Workflows versus agents: use the least autonomy that works", "Set secondary_setting to the named agent.workflow_vs_agent concept.")
-
-
-@check("A metric is measured", id="e3", concept="agent.workflow_vs_agent")
-def metric(s):
-    got=s.var("metric_value")
-    expect.true(isinstance(got,(int,float)) and abs(got-0.75)<1e-9, "Set metric_value to 0.75.")
-
-
-@check("The experiment is reproducible", id="e4", concept="agent.loop")
-def seed(s):
-    expect.true(s.var("seed") == 2026, "Set seed to 2026.")
+@check("e4", concept="agent.workflow_vs_agent")
+def e4(s):
+    expect.equal(s.var("authority"), "research_support", what="authority")

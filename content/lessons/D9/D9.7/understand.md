@@ -1,74 +1,37 @@
 # Financial sentiment and alternative data
 
-## Why this topic exists
+## The decision behind the method
 
-A vendor offers satellite car-park counts and news sentiment for a six-figure annual fee and a glossy backtest; Eleanor wants an independent evaluation before the firm pays for either.
+A vendor offers satellite car-park counts and news sentiment for a six-figure annual fee and a glossy backtest; Eleanor wants an independent evaluation before the firm pays for either. The firm must establish exactly how token sentiment is computed separately from the publication and processing timestamp that makes an event tradable; that is the test which turns text and event availability into a reproducible calculation. A missing or misscaled quantity in text and event availability can invalidate negation, vendor backfills, coverage drift and whether a timestamp crosses the trade boundary, changing the sign, boundary or usable meaning of the result.
 
-In ML in Investment Management, the firm treats **Bag-of-words and dictionary sentiment for financial text** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+Financial text can be represented with token counts, domain dictionaries or supervised embeddings. Alternative-data evaluation asks whether the series has lawful provenance, stable coverage, enough history and an available-at timestamp. News must be aligned to a tradable price only after publication and any processing delay, not merely by calendar day.
 
-The first working version is deliberately simple. Estimate **Evaluating an alternative dataset: coverage, history, bias and legality** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+score(d)=\frac{N_{positive}(d)-N_{negative}(d)}{1+N_{tokens}(d)},\qquad\text{tradable when }t_{publication}\le t_{trade}
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, token sentiment is computed separately from the publication and processing timestamp that makes an event tradable. The first checks therefore target negation, vendor backfills, coverage drift and whether a timestamp crosses the trade boundary; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **Aligning news timestamps to tradable prices** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+An earnings story time-stamped at 17:40 after the close cannot justify a 15:30 price decision. It can enter the next tradeable bar after the release and the firm’s data-available delay. A hand check gives a precise invariant: a positive token and two tokens produce score one third, but publication after 15:30 makes that row unusable for the earlier price. The expected intermediate comes from the invariant “a positive token and two tokens produce score one third, but publication after 15:30 makes that row unusable for the earlier price”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the text and event availability mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for text and event availability: token sentiment is computed separately from the publication and processing timestamp that makes an event tradable. Apply changes the concrete values for text and event availability; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering text and event availability and withholds a second ordinary case plus a failure such as negation, vendor backfills, coverage drift and whether a timestamp crosses the trade boundary.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: a positive token and two tokens produce score one third, but publication after 15:30 makes that row unusable for the earlier price. A reviewer can reconstruct the text and event availability intermediate from the case where a positive token and two tokens produce score one third, but publication after 15:30 makes that row unusable for the earlier price, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because negation, vendor backfills, coverage drift and whether a timestamp crosses the trade boundary must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Audit vendor restatements, coverage drift, duplication, language, jurisdictions and sample expansion. Use timestamp perturbation tests and compare sentiment to a zero-signal or price-only baseline. The decisive diagnostic is negation, vendor backfills, coverage drift and whether a timestamp crosses the trade boundary. For text and event availability, place negation, vendor backfills, coverage drift and whether a timestamp crosses the trade boundary beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A polished backtest can be created from current coverage projected backwards. Text features also inherit publication bias and dictionaries can invert negation; neither a correlation nor a fluent explanation establishes incrementality.
 
-**Financial sentiment and alternative data** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For text and event availability, the main honest limit is this: a valid sentiment score can still contain no tradable incremental information. For text and event availability, a correct value cannot resolve the substantive limit that a valid sentiment score can still contain no tradable incremental information; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of negation, vendor backfills, coverage drift and whether a timestamp crosses the trade boundary, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which text and event availability values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing text and event availability mechanism; it is not a substitute for production or economic validation. Before accepting text and event availability, trace a normal case, the boundary implied by negation, vendor backfills, coverage drift and whether a timestamp crosses the trade boundary, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

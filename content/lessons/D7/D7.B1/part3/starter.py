@@ -1,1 +1,1 @@
-# Implement d7_b1_part3 here.
+# Implement The honest network: Decision and limitations from the task brief.

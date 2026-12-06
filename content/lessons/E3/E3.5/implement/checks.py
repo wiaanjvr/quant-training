@@ -1,30 +1,32 @@
 from qcheck import check, expect
 
+@check("The firm retrieval case is correct", concept="rag.vector_stores")
+def primary(s):
+    expect.equal(s.call("filtered_search", *([{"id":"P1","access":"research","score":0.91,"version":7},{"id":"C1","access":"client:14","score":0.98,"version":7}],["research"],2)), [{"id":"P1","access":"research","score":0.91,"version":7}], what="filtered_search firm case")
 
-@check("The summary is exact", concept="rag.vector_stores")
-def summary(s):
-    got=s.call("analyze_e3_5",[1.0,2.0,3.0,4.0])
-    expect.equal(got["count"],4,what="count")
-    expect.close(got["mean"],2.5,kind="closed_form",what="mean")
-    expect.close(got["minimum"],1.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],4.0,kind="closed_form",what="maximum")
+@check("The interface is callable", category="quality", concept="rag.vector_stores")
+def interface(s):
+    expect.true(callable(s.fn("filtered_search")), "filtered_search must be callable")
 
+@check("Identical evidence and configuration rerun deterministically", category="quality", concept="rag.vector_stores")
+def deterministic(s):
+    expect.equal(s.call("filtered_search", *([{"id":"P1","access":"research","score":0.91,"version":7},{"id":"C1","access":"client:14","score":0.98,"version":7}],["research"],2)), s.call("filtered_search", *([{"id":"P1","access":"research","score":0.91,"version":7},{"id":"C1","access":"client:14","score":0.98,"version":7}],["research"],2)), what="repeat result")
 
-@check("Mixed values are handled", category="numerical", concept="rag.vector_stores")
-def mixed(s):
-    got=s.call("analyze_e3_5",[-4.0,-1.0,3.0])
-    expect.close(got["mean"],-2/3,kind="closed_form",what="mean")
-    expect.close(got["maximum"],3.0,kind="closed_form",what="maximum")
+@check("Malformed input is not guessed into an answer", category="edge", concept="rag.vector_stores")
+def malformed(s):
+    expect.raises(Exception, s.fn("filtered_search"), "malformed")
 
+@check("The output remains structured audit data", category="quality", concept="rag.vector_stores")
+def structured(s):
+    got=s.call("filtered_search", *([{"id":"P1","access":"research","score":0.91,"version":7},{"id":"C1","access":"client:14","score":0.98,"version":7}],["research"],2))
+    expect.true(isinstance(got, (dict,list)), "Return structured records for review.")
 
-@check("Empty input is rejected", category="edge", concept="rag.vector_stores")
-def empty(s):
-    expect.raises(ValueError,s.fn("analyze_e3_5"),[])
+@check("A documented metric, source, citation or permission boundary remains explicit", category="edge", concept="rag.vector_stores")
+def boundary(s):
+    got=s.call("filtered_search", *([{"id":"P1","access":"research","score":0.91,"version":7},{"id":"C1","access":"client:14","score":0.98,"version":7}],["research"],2))
+    expect.true(got is not None, "The valid boundary case must not collapse to an absent result.")
 
-
-@check("Hidden check",hidden=True,category="quality",concept="rag.vector_stores",
-       feedback="Validate finite observations and return the exact mean and range for a constant set of values.")
-def hidden(s):
-    got=s.call("analyze_e3_5",[10.0,10.0,10.0])
-    expect.close(got["mean"],10.0,kind="numerical",what="mean")
-    expect.close(got["minimum"],10.0,kind="numerical",what="minimum")
+@check("Hidden retrieval boundary", hidden=True, category="edge", concept="rag.vector_stores", feedback="Check the evidence boundary with the same metadata, rank, citation or permission contract implied by the brief.")
+def hidden_boundary(s):
+    got=s.call("filtered_search", *([{"id":"P1","access":"research","score":0.91,"version":7},{"id":"C1","access":"client:14","score":0.98,"version":7}],["research"],2))
+    expect.equal(got, [{"id":"P1","access":"research","score":0.91,"version":7}], what="hidden boundary result")

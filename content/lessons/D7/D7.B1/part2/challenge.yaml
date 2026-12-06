@@ -15,33 +15,61 @@ revisits:
 - dl.weight_decay_early_stopping
 - dl.small_data
 - dl.lstm_gru
-datasets:
-- v1/ml/panel.csv
-brief: Implement `d7_b1_part2`. Build the reproducible model workflow. It accepts a non-empty list of
-  finite scores, validates the values and returns a dictionary with `count`, `mean`, `minimum`, `maximum`,
-  `baseline_gap` and `limitations`. `baseline_gap` is the mean minus the 0.70 naive baseline. The limitations
-  string must explicitly say that historical performance is not proof of future results.
+brief: Construct leakage-safe sequences. Use values and a fixed lookback and horizon to build complete
+  feature-target pairs. Implement `volatility_sequence_windows(values, window, horizon=1)` as the integrated
+  part’s concrete calculation. Every target must end after its matching feature window; overlapping end
+  dates are purged or embargoed. The resulting rows feed the comparison function, but row count is not
+  an independent regime count. A small noisy monthly history can support a clean pipeline and still be
+  too short for a production claim. Use the result from this part as evidence for the next part; do not
+  collapse the sequence into a generic score summary.
 acceptance:
-- The six keys are present
-- Count, mean and range are exact
-- '`baseline_gap` is mean minus 0.70'
-- Empty or invalid input raises ValueError
-- The limitations field rules out future-profit claims
+- The required technical calculation is correct on ordinary and boundary evidence
+- The function returns all named fields
+- Invalid inputs raise `ValueError`
+- The decision is conditional on baseline, uncertainty and costs
+- The limitation excludes claims that historical performance proves future results
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `d7_b1_part2`. Decide validation for empty inputs and invalid numbers
-  before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with count, mean, minimum, maximum, baseline_gap and limitations` only after the inputs
-  pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef d7_b1_part2(...):\n    # validate, calculate,\
-  \ return\n```"
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: 'Implementation is complete: the evidence is reproducible and the interpretation has a firm information
-  boundary.'
+- Identify the evidence consumed by part 2 and the evidence produced for the next part.
+- Use the function interface shown in the brief and keep validation separate from the calculation.
+- The governing output fields are features, targets, rows, last_target_index, chronological; calculate
+  each directly, then apply the decision rule.
+debrief: Construct leakage-safe sequences is complete, and its named evidence can be traced into the next
+  committee decision without a score-card shortcut.
+understanding:
+- id: u1
+  type: mcq
+  concept: dl.loss_functions
+  prompt: Which feature-target pair is valid for a next-month volatility forecast?
+  options:
+  - A lookback ending before the target month starts
+  - A window that includes realised volatility from the target month
+  - A centred window borrowing following months
+  - Any row ending inside the target month
+  answer: 0
+  explain: Every feature date must precede the prediction horizon, including fields derived across the
+    window.
+- id: u2
+  type: mcq
+  concept: dl.loss_functions
+  prompt: What must the Part 2 output preserve for committee review?
+  options:
+  - Rows, targets, the last target index and the fact that the construction is chronological
+  - Only the row count
+  - The forecast with the highest training fit
+  - A shuffled sequence order
+  answer: 0
+  explain: The implementation stage passes the supervised chronology onward so the comparison can be audited
+    rather than reconstructed from model output.
+- id: u3
+  type: mcq
+  concept: dl.loss_functions
+  prompt: Why does purging matter for monthly sequence windows?
+  options:
+  - Overlapping feature or target ranges can otherwise place the same future horizon on both sides of
+    a split
+  - Monthly rows are always independent
+  - Purging changes the optimiser
+  - A recurrent model cannot use fixed windows
+  answer: 0
+  explain: The supervised observation is the full window-target pair, not an individual month inside overlapping
+    observations.

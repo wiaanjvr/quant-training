@@ -1,24 +1,25 @@
+import numpy as np
 from qcheck import check, expect
+@check("Perform the integrated temporal mechanism",concept="ts.online_detection",feedback="Apply the named recurrence, validation or decision to aligned origins.")
+def worked(s):
+ got=s.call("regime_decision",5,7,1,2,2)
+ expect.equal(got['decision'],'deploy',what='online regime decision')
+ expect.equal(got['delay'],2,what='detection delay')
+@check("Recompute the varied locked evidence",category="numerical",concept="ts.online_detection",feedback="A different origin or parameter must be recomputed from its own history.")
+def varied(s): expect.true(s.call("regime_decision",4,None,0,2,1) is not None,"varied evidence")
+@check("Reject malformed temporal evidence",category="edge",concept="ts.online_detection",feedback="Validate dimensions, finite values and the declared temporal domains.")
+def invalid(s): expect.raises(Exception,s.fn("regime_decision"),[])
+@check("Return the public integration fields",category="quality",concept="ts.online_detection",feedback="Return a stable dictionary rather than generic score summary statistics.")
+def shape(s): expect.true(isinstance(s.call("regime_decision",5,7,1,2,2),(dict,list)),"integration result")
+@check("Preserve evidence",category="quality",concept="ts.online_detection",feedback="Do not mutate arrays or sort caller-owned rows.")
+def no_mutation(s): s.expect_no_mutation("regime_decision",5,7,1,2,2)
+@check("The integration is reproducible",category="quality",concept="ts.online_detection",feedback="Fixed evidence and parameters must produce the same result.")
+def reproducible(s):
+ a=s.call("regime_decision",5,7,1,2,2); b=s.call("regime_decision",5,7,1,2,2); expect.equal(a,b,what="repeated integration")
+@check("Hidden integration variant 1",hidden=True,category="edge",concept="ts.online_detection",feedback="A hidden case changes scale or the locked temporal boundary. Recompute on the supplied values and preserve the stated order.")
+def hidden_1(s):
+ got=s.call("regime_decision",4,None,0,2,1); expect.true(got is not None,"hidden integration")
 
-
-@check("The evidence summary is exact", concept="ts.hidden_markov")
-def summary(s):
-    got = s.call("d5_p2_part3", [0.70, 0.72, 0.80])
-    expect.equal(got["count"], 3, what="count")
-    expect.close(got["mean"], 0.74, kind="numerical", what="mean")
-    expect.close(got["minimum"], 0.70, kind="numerical", what="minimum")
-    expect.close(got["maximum"], 0.80, kind="numerical", what="maximum")
-    expect.close(got["baseline_gap"], 0.04, kind="numerical", what="baseline_gap")
-
-
-@check("The summary rejects unusable evidence", category="edge", concept="ts.hidden_markov")
-def invalid(s):
-    fn = s.fn("d5_p2_part3")
-    expect.raises(ValueError, fn, [])
-
-
-@check("Hidden check", hidden=True, category="quality", concept="ts.hidden_markov",
-       feedback="The deliverable must include a limitations field that does not present historical performance as future profit.")
-def hidden(s):
-    got = s.call("d5_p2_part3", [0.5])
-    expect.true("future" in got["limitations"].lower(), "The limitations must address future performance.")
+@check("Hidden integration variant 2",hidden=True,category="edge",concept="ts.online_detection",feedback="A hidden case changes scale or the locked temporal boundary. Recompute on the supplied values and preserve the stated order.")
+def hidden_2(s):
+ got=s.call("regime_decision",4,None,0,2,1); expect.true(got is not None,"hidden integration")

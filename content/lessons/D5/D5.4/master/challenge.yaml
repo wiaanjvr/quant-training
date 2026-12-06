@@ -1,7 +1,7 @@
 id: D5.4.master
 title: 'Exponential smoothing: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,56 +13,64 @@ revisits:
 - ts.walk_forward_cv
 - ds.pandas_rolling
 - stat.confidence_intervals
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_exponential_smoothing` for `Exponential smoothing`. It receives candidate
-  and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`,
-  `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed
-  must be a positive integer. The limitations text must state that a historical score is not proof of
-  future performance.
+brief: 'Smoothing states are updated one observation at a time. That makes the method understandable and responsive,
+  but initial levels, damping, seasonal period and interval calibration are model choices. Select them by the
+  horizon the firm uses rather than by in-sample fit alone.\n\nDesign the full audit: compare candidate settings,
+  compare the baseline, report the forecast boundary and do not infer future profitability from history.\n\nImplement
+  `audit_smoothing(values, holdout, alphas)`. Simple smoothing uses $$\ell_t=\alpha y_t+(1-\alpha)\ell_{t-1},\qquad
+  \hat y_{t+h|t}=\ell_t.$$ Holt adds $b_t=\beta(\ell_t-\ell_{t-1})+(1-\beta)b_{t-1}$ and forecast $\ell_t+hb_t$.
+  A Holt-Winters seasonal term repeats over the known period. Inputs are one-dimensional finite series unless
+  the signature names matrices. Reject invalid shape, empty history, non-finite values and invalid temporal parameters
+  with `ValueError`. Do not mutate inputs. Use stable origin order and return the public fields exercised by the
+  checks.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_smoothing` performs the named Exponential smoothing mechanism'
+- Worked and varied temporal cases are numerically correct
+- A second candidate or baseline is recomputed rather than hard-coded
+- Empty, misaligned, non-finite and invalid-horizon inputs fail visibly
+- The code preserves inputs and returns stable Python values
+- The interpretation states that historical forecast skill is not future performance
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_exponential_smoothing`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_exponential_smoothing(...):\n    #\
-  \ validate, calculate, return\n```"
+- What observation is available at the forecast origin, and what observation is only available later?
+- Use the Exponential smoothing formula or state update from the lesson, not a generic mean.
+- Separate input validation, origin/state updates and final diagnostics; align every series before broadcasting.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ts.exponential_smoothing
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Which forecast is appropriate for cash withdrawals with known annual seasonality?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Compare Holt-Winters on rolling origins with a seasonal-naive baseline and use a horizon-specific interval.
+  - Use the last month for every future month.
+  - Fit the season on the final holdout.
+  answer: 0
+  explain: Compare Holt-Winters on rolling origins with a seasonal-naive baseline and use a horizon-specific interval.
+    Smoothing is responsive rather than causal. It cannot anticipate a new client mandate or an exceptional capital
+    call that has never entered the history. The liquidity buffer should remain policy-driven.
+- id: u2
   type: mcq
   concept: ts.forecast_intervals
-  prompt: Which result requires a baseline comparison?
+  prompt: What does an exponential smoothing alpha near one do?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for exponential smoothing now makes the evidence and the limits part of the same
-  deliverable.
+  - It places most weight on the latest observation, increasing responsiveness and sensitivity to noise.
+  - It makes the series deterministic.
+  - It guarantees the interval covers 95% of future values.
+  answer: 0
+  explain: It places most weight on the latest observation, increasing responsiveness and sensitivity to noise.
+    Use rolling-origin error, compare with naive and seasonal-naive baselines, and inspect residual seasonality.
+    Prediction intervals widen over the horizon and use residual scale or a simulation that retains the state
+    uncertainty; a narrow band is not evidence of accuracy.
+- id: u3
+  type: mcq
+  concept: ts.exponential_smoothing
+  prompt: What does alpha 0.8 mean in a simple exponential smoothing forecast of withdrawals?
+  options:
+  - The new level gives 80% weight to the latest withdrawal and 20% to the previous level
+  - The next withdrawal will be 80% higher
+  - The 80% prediction interval is guaranteed to contain the next withdrawal
+  answer: 0
+  explain: >-
+    Alpha controls state responsiveness. At 0.8 the latest withdrawal dominates the level update.
+    It is neither a return forecast nor an interval-coverage guarantee, so an exceptional cash request
+    can move the model rapidly and still produce an inadequate liquidity range.
+debrief: The model card for exponential smoothing now makes the evidence and the limits part of the same deliverable.

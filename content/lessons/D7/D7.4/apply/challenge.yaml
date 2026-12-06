@@ -1,8 +1,9 @@
 id: D7.4.apply
-title: 'PyTorch: the baseline comparison'
+title: 'PyTorch: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
+independent: false
 concepts:
 - dl.tensors_autograd
 - dl.nn_module
@@ -13,32 +14,31 @@ revisits:
 - ds.numpy_broadcasting
 - ml.train_test_split
 - se.reproducibility
+brief: D7.4 is now a research diagnostic. A model evaluated in training mode, an omitted `zero_grad`,
+  a wrong dtype or preprocessing fitted over the full panel all make a correct-looking loop unusable.
+  Build `torch_linear_step(inputs, targets, weights, bias, learning_rate=0.1)` so it accepts a changed
+  batch of the same concrete data structure as `([[1, 2], [0, 1]], [1.5, 0.5], [0.2, -0.1], 0.05, 0.1)`,
+  but do not encode those values. Compare one hand update with autograd and rerun a short seeded training
+  loop. The deliverable must remain valid for a second input scale and a failure path.
+acceptance:
+- The D7.4 mechanism is preserved when the concrete input shape changes
+- '`initial_loss, weights, bias, predictions` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for pytorch. Which quantity is computed first and which quantities
+  cannot be inferred? '
+- Use the interface `torch_linear_step(inputs, targets, weights, bias, learning_rate=0.1)`; keep input
+  validation separate from the calculation.
+- PyTorch represents parameters as tensors whose operations are recorded for automatic differentiation.
+  An nn.Module owns its parameters, a Dataset exposes one point-in-time observation, and a DataLoader
+  groups observations without deciding the target timestamp. The training loop moves batches through forward,
+  zero_grad, backward and step, while evaluation disables gradient tracking and training-only behaviour.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The pytorch result is now a reproducible diagnostic rather than an opaque score. The final interpretation
+  still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_pytorch` for `PyTorch`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_pytorch`. Decide validation for empty inputs and invalid numbers
-  before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_pytorch(...):\n    # validate, calculate,\
-  \ return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for pytorch now separates a score from evidence of improvement.

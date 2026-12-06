@@ -1,1 +1,1 @@
-# Implement d3_p1_part1 here.
+# Implement Stock classification models: Quarterly feature contract from the task brief.

@@ -1,26 +1,33 @@
-import math
+import numpy as np
 
 
-def model_card_autoencoders(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def _matrix(values, minimum_rows=1):
+    rows = np.asarray(values, dtype=float)
+    if rows.ndim != 2 or rows.shape[0] < minimum_rows or rows.shape[1] < 1:
+        raise ValueError("expected a non-empty two-dimensional matrix")
+    if not np.isfinite(rows).all():
+        raise ValueError("all observations must be finite")
+    return rows
+
+def audit_autoencoder(normal_train, validation, normal_validation, ranks):
+    train = _matrix(normal_train, minimum_rows=2)
+    valid = _matrix(validation)
+    normal = _matrix(normal_validation)
+    if train.shape[1] != valid.shape[1] or train.shape[1] != normal.shape[1] or not ranks:
+        raise ValueError("matrix widths must align and ranks cannot be empty")
+    mean = train.mean(axis=0)
+    _, _, vt = np.linalg.svd(train - mean, full_matrices=False)
+    candidates = []
+    for rank in ranks:
+        if not isinstance(rank, int) or not 1 <= rank <= min(train.shape):
+            raise ValueError("rank is invalid")
+        loadings = vt[:rank]
+        normal_rebuilt = ((normal - mean) @ loadings.T) @ loadings + mean
+        threshold = float(np.quantile(np.linalg.norm(normal - normal_rebuilt, axis=1), 0.95))
+        errors = np.linalg.norm(valid - ((valid - mean) @ loadings.T @ loadings + mean), axis=1)
+        candidates.append({"rank": rank, "threshold": threshold,
+                           "validation_errors": errors.tolist(),
+                           "alert_count": int((errors > threshold).sum())})
+    selected = min(candidates, key=lambda row: (row["alert_count"], row["rank"]))
+    return {"candidates": candidates, "selected_rank": selected["rank"],
+            "limitations": "The threshold represents the fitted normal population and does not estimate filing-fault probability or justify an automatic rejection."}

@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_generative_discriminative(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_generative_discriminative(prior, likelihood_one, likelihood_zero):
+    """Recall Generative versus discriminative models with a direct private-wealth example."""
+    import math
+    p=float(prior); a=list(map(float,likelihood_one)); b=list(map(float,likelihood_zero))
+    if not 0<p<1 or len(a)!=len(b) or any(not 0<v<=1 for v in a+b): raise ValueError("probability")
+    z=math.log(p/(1-p))+sum(math.log(x/y) for x,y in zip(a,b)); return z

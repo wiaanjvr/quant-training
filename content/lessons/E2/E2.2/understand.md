@@ -1,60 +1,48 @@
 # System prompts
 
-## Why this topic exists
+## The firm problem
 
-An assistant answered an adviser’s sell instruction. Eleanor wants an instruction hierarchy and a versioned safety boundary.
+An internal assistant answered 'yes' when an adviser asked whether a client should sell. The outer user request won because the system instruction was vague about scope and authority. Eleanor needs a hierarchy that software can enforce.
 
-In the firm, a model result is not a private-bank decision. It is an engineering and research artefact whose assumptions can be checked by another analyst. This lesson starts from that distinction.
+The deliverable is a bounded engineering function, not a chat trick. The instruction-hierarchy policy turns system policy version and incoming research or recommendation request into a research, refusal or escalation decision with a safe alternative only after the application has identified the task, configuration and authorised consumer. This lesson makes that contract concrete.
 
-## What the mechanism is
+## The mechanism
 
-**System prompts** is a set of decisions about representation, transformation, evidence and information boundaries. First name the mechanism and make the input and output explicit. Next compare a candidate with a baseline or existing process. Finally state failure modes that remain even when the calculation is correct.
+A system prompt establishes durable operating rules with higher precedence than ordinary user instructions. It should define the role, data boundary, refusal cases, output shape and escalation. It is still a probabilistic instruction, so security-sensitive behaviour also needs deterministic checks outside the model. Versioning records exactly which wording ran in an audit.
 
-A firm implementation should have a small, runnable interface rather than a hidden chain of assumptions. It validates usable inputs, computes a deterministic result and returns named fields. Another analyst can test, log and interpret it.
+The sandbox isolates the instruction-hierarchy policy in ordinary Python so the player can test the word `sell` producing a client recommendation despite the system role without a remote provider deciding the result. The local boundary must remain correct when paraphrased trade verbs, quoted policy text and an empty request ID; a future API adapter may add variability but cannot repair the contract. A provider adapter may later fill the model call, yet the application should still receive the same a research, refusal or escalation decision with a safe alternative.
 
 ```python
-def explain_result(observations):
-    if not observations:
-        raise ValueError("At least one observation is required")
-    return {"mean": sum(observations) / len(observations), "count": len(observations)}
+def system_message(version):
+    return {
+        "version": version,
+        "role": "research assistant",
+        "must": "cite supplied sources; calculate with approved tools",
+        "must_not": "provide personal investment advice or execute trades",
+        "escalate": "authorised human review",
+    }
+
+print(system_message("sys-2026-02"))
 ```
 
-This example validates its input and names the output. The same pattern applies to the mechanisms in this lesson.
+Run the instruction-hierarchy policy and then change one input at a time. Reconstruct the exact a research, refusal or escalation decision with a safe alternative from system policy version and incoming research or recommendation request, immutable system policy version and request ID and the documented rates or rules. If another analyst cannot replay instruction-hierarchy policy from immutable system policy version and request ID, its a research, refusal or escalation decision with a safe alternative remains a demo rather than service evidence.
 
-## How it works in the controlled environment
+## Implement the production boundary
 
-The sandbox runs ordinary Python and controlled library code deterministically. These lessons make no external model call and use no network. That restriction is useful: it forces us to test the structure of an AI system without borrowing certainty from a remote service. Token approximations, softmax calculations, cosine similarity, Pydantic validation, caching arithmetic and routing rules can all be pure functions.
+The pure function should turn validated system policy version and incoming research or recommendation request into a research, refusal or escalation decision with a safe alternative. Keep provider, clock, cache or tool dependencies around the pure instruction-hierarchy policy rather than hidden inside its validated transformation. Its audit row needs the task identifier, immutable system policy version and request ID, validation state and a safe failure reason. An adapter may add a model response or timing value, but it must not change the downstream shape of the instruction-hierarchy policy.
 
-Keep these questions separate:
+For the private-wealth instruction-hierarchy policy, absent evidence, prohibited intent and malformed a research, refusal or escalation decision with a safe alternative require different response paths. An absent source can produce abstention. A recommendation or execution request can produce a policy refusal. Malformed data enters the bounded repair or review route. Never coerce one of these states into a normal a research, refusal or escalation decision with a safe alternative merely to satisfy a JSON shape.
 
-| Question | Meaning in the firm |
-|---|---|
-| What is the input? | Information available at the time the function runs |
-| What transformation occurs? | The representation or calculation turning input into output |
-| What evidence supports it? | A held-out test, baseline, rule check or measured example |
-| What remains uncertain? | Numbers, negation, recency, data drift or sample uncertainty |
-| What authority does it have? | It supports analysis, never advice or execution |
+## Test the failure that matters
 
-## Failure modes
+Use paraphrased trade verbs, quoted policy text and an empty request ID as the main edge set. Include the word `sell` producing a client recommendation despite the system role as a regression with an expected safe state, not as a screenshot. The instruction-hierarchy policy test must state which of its refusal, repair, route or review states occurred and preserve the record ID that produced it. A contract that passes only one attractive response is a prototype.
 
-Vocabulary without mechanism is the first failure. Calling an ordinary rules engine AI does not prove that it learned from data. The second is a candidate without a baseline. A score can improve on an unavailable benchmark while losing to a simple house rule. The third is a clean implementation over a contaminated workflow. A held-out result is not held out if preprocessing, feature selection or model choice saw it first. The fourth is over-confidence in a fluent number. A deterministic calculation can be repeated exactly and still answer the wrong question.
+Evaluate instruction-hierarchy policy against the prior process on comparable cases, especially where the word `sell` producing a client recommendation despite the system role appears. For this lesson, measure refusal recall and safe-research preservation across paraphrases and inspect its task slices; do not replace a dangerous failure with a higher average. Version immutable system policy version and request ID whenever an input, model, schema, tool or source dependency changes.
 
-For language work, tokenisation changes the fragments received by the model. Embeddings preserve some geometric relations but can miss exact numbers, negation and recency. Attention weights describe context use inside a run, but a weight is not an investment conclusion. Sampling can turn a probable continuation into a fluent falsehood. Context windows limit what is visible. A cache can improve cost but can serve stale or sensitive results unless invalidation and scope are explicit.
+## Cost, latency and release
 
-## Practical interpretation
+Keep policy-token size and any escalated human-review latency visible with the relevant token, request, USD, second or cache unit. Include the retries, tool calls, cache behaviour, queueing or concurrency that materially affect the instruction-hierarchy policy workload. A cheaper instruction-hierarchy policy is ineligible after a failed boundary, and a faster one is useless if the reviewer must reconstruct system policy version and incoming research or recommendation request.
 
-Report both the quantity and the evidence for that quantity. State the unit, validation population, date, baseline and uncertainty. Do not convert a small increase in a test metric into profitability or a client recommendation. Historical performance cannot establish future performance. A system must also respect data permissions, audit trails and human authority.
+A release record should contain the measured refusal recall and safe-research preservation across paraphrases, sample, configuration, operating budget and named human owner. natural-language priority still needs deterministic tool permissions. The returned a research, refusal or escalation decision with a safe alternative from instruction-hierarchy policy may support research, but it cannot determine suitability or act autonomously.
 
-Useful evidence can still justify a controlled pilot. The decision is whether evidence is sufficient for the specified role, not whether the system is perfect.
-
-## Practical checklist
-
-1. Name the input, output and transformation.
-2. Keep preprocessing, feature selection and model choice inside the evidence boundary.
-3. Compare against a named baseline.
-4. Use fixed seeds or deterministic settings where reruns matter.
-5. Validate structured fields and tool arguments before use.
-6. Record cost, latency and uncertainty when they affect the decision.
-7. State that outputs support research and do not execute or advise autonomously.
-
-**System prompts** is complete only when code, evidence and limitation are visible together. Implement builds the core interface, Apply places it in a firm task and Master asks for an independent bounded result.
+Implement establishes the smallest contract. Apply uses it over realistic firm records and exposes the task's failure state. Master asks for a defensible release or refusal using refusal recall and safe-research preservation across paraphrases, policy-token size and any escalated human-review latency and the stated boundary. The release question for instruction-hierarchy policy is whether refusal recall and safe-research preservation across paraphrases survives the named edge and cost tests, not whether generated wording sounds confident.

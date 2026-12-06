@@ -1,1 +1,1 @@
-# Implement review_ts_stationarity here.
+# Implement review_d_ts_stationarity(values, lag).

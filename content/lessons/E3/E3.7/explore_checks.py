@@ -1,22 +1,17 @@
 from qcheck import check, expect
 
+@check("Experiment e1 exposes the retrieval control", id="e1", concept="rag.retrieval_metrics")
+def e1(s):
+    expect.true(abs(float(s.var("recall_1")) - 0.5) < 1e-12, "Complete the named experiment and inspect the resulting evidence state.")
 
-@check("A primary setting is named", id="e1", concept="rag.retrieval_metrics")
-def primary(s):
-    expect.true(s.var("primary_setting") == "Recall at k, MRR and nDCG", "Set primary_setting to the named rag.retrieval_metrics concept.")
+@check("Experiment e2 exposes the retrieval control", id="e2", concept="rag.retrieval_metrics")
+def e2(s):
+    expect.true(float(s.var("mrr")) == 1.0, "Complete the named experiment and inspect the resulting evidence state.")
 
+@check("Experiment e3 exposes the retrieval control", id="e3", concept="rag.retrieval_metrics")
+def e3(s):
+    expect.true({"question", "relevant_ids", "expected_facts", "slice"} <= set(s.var("golden_fields")), "Complete the named experiment and inspect the resulting evidence state.")
 
-@check("A secondary setting is named", id="e2", concept="rag.golden_sets")
-def secondary(s):
-    expect.true(s.var("secondary_setting") == "Building a golden question set", "Set secondary_setting to the named rag.golden_sets concept.")
-
-
-@check("A metric is measured", id="e3", concept="rag.end_to_end_eval")
-def metric(s):
-    got=s.var("metric_value")
-    expect.true(isinstance(got,(int,float)) and abs(got-0.75)<1e-9, "Set metric_value to 0.75.")
-
-
-@check("The experiment is reproducible", id="e4", concept="rag.retrieval_metrics")
-def seed(s):
-    expect.true(s.var("seed") == 2026, "Set seed to 2026.")
+@check("The retrieval audit is replayable", id="e4", concept="rag.retrieval_metrics")
+def e4(s):
+    expect.true(set(s.var("audit_fields")) == {"source_id", "version", "entitlement", "as_of"}, "Set audit_fields to the four required request and source dimensions.")

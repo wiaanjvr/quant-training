@@ -5,80 +5,92 @@ location: quant_lab
 estimated_minutes: 75
 ticket:
   subject: Stacking
-  summary: The tree model is better on large companies and the linear model on small ones; Tobias wants
-    a combination that learns when to trust which, without learning it from the answers.
+  summary: The tree model is better on large companies and the linear model on small ones; Tobias wants a combination
+    that learns when to trust which, without learning it from the answers.
   dialog:
   - who: tobias
-    text: The tree model is better on large companies and the linear model on small ones; Tobias wants
-      a combination that learns when to trust which, without learning it from the answers.
+    text: The tree model is better on large companies and the linear model on small ones; Tobias wants a combination
+      that learns when to trust which, without learning it from the answers.
   - who: player
     text: I will treat stacking as a testable model-design decision, not a library demo.
   - who: tobias
-    text: Define the information boundary, the baseline and the held-out comparison before touching the
-      result.
+    text: Define the information boundary, the baseline and the held-out comparison before touching the result.
   - who: ingrid
     text: Keep the limitations visible. A score is not a licence to trade or advise.
 questions:
 - id: q1
   type: mcq
   concept: ml.stacking
-  prompt: Which statement describes the principal role of Stacking in the firm's ML workflow?
+  prompt: Why must a stacked meta-learner receive out-of-fold predictions?
   options:
-  - It makes every model more profitable by adding complexity
-  - It creates an auditable step whose assumptions, evidence and limitations can be checked
-  - It removes the need for a baseline or validation period
-  answer: 1
-  explain: Stacking is used as an auditable part of the model workflow. Complexity, data and a historical
-    score do not establish that the model generalises or that it can earn an implementable return.
+  - They represent base-model predictions made without the row's answer, avoiding a confidence leakage shortcut.
+  - OOF predictions are always less accurate.
+  - The meta-learner needs more rows than the base models.
+  answer: 0
+  explain: They represent base-model predictions made without the row's answer, avoiding a confidence leakage
+    shortcut. Verify that an OOF prediction cannot change when its own target changes, inspect per-model OOF calibration
+    and regularisation, and compare stacking with equal blending and the best single model. Nested time or group
+    validation is required for a model-selection claim.
 - id: q2
   type: numeric
   concept: ml.out_of_fold
-  prompt: A validation score is 0.74 and a naive baseline is 0.70. What is the unannualised score difference?
-  answer: 0.04
-  tolerance: 1.0e-06
-  explain: 'The arithmetic improvement is 0.74 minus 0.70, or 0.04. The improvement is not automatically
-    economic: the result still needs uncertainty, costs and an independent period.'
+  prompt: A two-model equal average gives weights 0.5 and 0.5. What is the first weight?
+  answer: 0.5
+  tolerance: 1.0e-09
+  explain: Equal combination divides one unit of weight by the two models. Error correlation still determines
+    whether the average reduces variance.
 - id: q3
-  type: predict
+  type: mcq
   concept: ml.meta_learner
-  prompt: What does this small validation print?
-  code: 'candidate = 0.74
+  prompt: How should a time-ordered stacked model be validated?
+  options:
+  - Build each historical OOF prediction with earlier data and use a later untouched or nested period for final
+    comparison.
+  - Use shuffled OOF predictions across the target horizon.
+  - Fit all base models on the locked test period.
+  answer: 0
+  explain: Build each historical OOF prediction with earlier data and use a later untouched or nested period for
+    final comparison. Stacking spends more fitting and adds a second model-selection layer. It should replace
+    a simple blend only with reproducible held-out evidence and a manageable base model contract.
+- id: q4
+  type: predict
+  concept: ml.stacking
+  prompt: What does this equal-weight committee print?
+  code: 'import numpy as np
 
-    baseline = 0.70
+    p = np.array([0.2, 0.4])
 
-    print(f"{candidate - baseline:.2f}")
+    print(f''{p.mean():.2f}'')
 
     '
-  answer: '0.04'
-  explain: The print expression rounds the difference to two decimal places. This calculation is simple;
-    it is the interpretation of whether 0.04 is likely to remain, not just the calculation itself.
-- id: q4
+  answer: '0.30'
+  explain: The array mean is (0.2 + 0.4) / 2. Calibration and error correlation determine what the mean means.
+- id: q5
   type: mcq
-  concept: ml.out_of_fold
-  prompt: Which validation choice most clearly avoids using the future to choose the model?
+  concept: ml.stacking
+  prompt: What claim is not justified by a held-out ensemble loss win?
   options:
-  - Shuffling company-quarters across training and test rows
-  - Using the last period once after features, parameters and model choice are fixed
-  - Fitting preprocessing on all available rows before the split
+  - That the same committee may merit monitoring
+  - That future profit is guaranteed
+  - That error correlation should be reported
   answer: 1
-  explain: A genuinely held-out period is untouched until the model and rule are fixed. Shuffling or preprocessing
-    the full history can carry information from the future or from the held-out period into the fit.
+  explain: A predictive metric is not net profitability or a promise. Costs, regimes and implementation remain
+    separate evidence.
 explore:
-  intro: '**Test the workflow before fitting a model.** This playground for Stacking detects four decisions:
-    a candidate score, a naive baseline, a later test split and a fixed seed.'
+  intro: Exercise Stacking directly, vary the combination and state the evidence limit.
   experiments:
   - id: e1
-    prompt: Create `candidate_score` with a value above 0.70.
-    insight: The candidate is only a candidate until it passes a baseline comparison.
+    prompt: Set `parameter` to 0.25 and rerun the calculation.
+    insight: The ensemble parameter controls the committee mechanism.
   - id: e2
-    prompt: Create `baseline_score` with the naive baseline 0.70 and `beats_baseline` as a boolean.
-    insight: A baseline prevents complexity from being mistaken for skill.
+    prompt: Recompute `result` for the named method.
+    insight: The output has to change from the prediction inputs, not a generic score.
   - id: e3
-    prompt: Create `test_start_year` as 2026, after a training period ending in 2025.
-    insight: The test period must follow the training period for financial time series.
+    prompt: Set `sensitivity` using a second valid parameter.
+    insight: One selected committee is not evidence of stability.
   - id: e4
-    prompt: Create `seed` as 2026 and explain that random work should use it.
-    insight: A fixed seed makes a comparison reproducible without changing the underlying uncertainty.
+    prompt: Write at least five words in `limitation`.
+    insight: The combined score remains a conditional research result.
 capability:
   id: d6_4_stacking
   name: Stacking
@@ -88,8 +100,7 @@ debrief:
 - who: tobias
   text: The result is now attached to a validation period, a baseline and an information boundary.
 - who: ingrid
-  text: Keep the score and the limitations in the same report. The latter governs whether the former is
-    usable.
+  text: Keep the score and the limitations in the same report. The latter governs whether the former is usable.
 - who: eleanor
-  text: A useful model has a job, an evidence boundary and a reason to stop. Do not give it more authority
-    than that.
+  text: A useful model has a job, an evidence boundary and a reason to stop. Do not give it more authority than
+    that.

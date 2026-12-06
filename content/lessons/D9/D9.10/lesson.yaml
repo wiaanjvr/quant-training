@@ -4,7 +4,8 @@ npc: eleanor
 location: research
 estimated_minutes: 75
 ticket:
-  subject: Model monitoring and drift
+  subject: The dividend-cut model has been running for eighteen months and nobody has checked whether
+    it still works
   summary: The dividend-cut model has been running for eighteen months and nobody has checked whether
     it still works; Ingrid wants to know how the firm would find out before a client does.
   dialog:
@@ -12,86 +13,112 @@ ticket:
     text: The dividend-cut model has been running for eighteen months and nobody has checked whether it
       still works; Ingrid wants to know how the firm would find out before a client does.
   - who: player
-    text: I will treat model monitoring and drift as a testable model-design decision, not a library demo.
+    text: I will implement the central model monitoring and drift calculation, test its boundaries and
+      compare it with a simpler method.
   - who: tobias
-    text: Define the information boundary, the baseline and the held-out comparison before touching the
-      result.
-  - who: ingrid
-    text: Keep the limitations visible. A score is not a licence to trade or advise.
+    text: Define the information boundary and keep the result on a held-out period. A winning calculation
+      is not yet a winning investment process.
+  - who: eleanor
+    text: Show the mechanism, the diagnostic and the condition under which we stop using it.
 questions:
 - id: q1
   type: mcq
   concept: ml.data_drift
-  prompt: Which statement describes the principal role of Model monitoring and drift in the firm's ML
-    workflow?
+  prompt: Which observation distinguishes concept drift from data drift?
   options:
-  - It makes every model more profitable by adding complexity
-  - It creates an auditable step whose assumptions, evidence and limitations can be checked
-  - It removes the need for a baseline or validation period
-  answer: 1
-  explain: Model monitoring and drift is used as an auditable part of the model workflow. Complexity,
-    data and a historical score do not establish that the model generalises or that it can earn an implementable
-    return.
+  - Recent labelled performance decays although input availability is stable
+  - A new feature bin appears
+  - A vendor changes missing-value encoding
+  - A population share moves
+  answer: 0
+  explain: Population shift is a feature comparison and concept drift is performance decay in the input-outcome
+    relationship. Monitoring must separate availability, PSI and delayed labels. A vendor data shift can
+    trigger PSI with unchanged performance, while an unchanged feature distribution can hide a changed
+    target process.
 - id: q2
   type: numeric
-  concept: ml.concept_drift
-  prompt: A validation score is 0.74 and a naive baseline is 0.70. What is the unannualised score difference?
-  answer: 0.04
-  tolerance: 1.0e-06
-  explain: 'The arithmetic improvement is 0.74 minus 0.70, or 0.04. The improvement is not automatically
-    economic: the result still needs uncertainty, costs and an independent period.'
+  concept: ml.data_drift
+  prompt: Call `monitoring_plan_score` with `([0.5, 0.5], [0.7, 0.3], 0.7, 0.75, 0.1)` as positional arguments.
+    What is the returned `psi` value? Round to six decimal places where needed.
+  answer: 0.16946
+  tolerance: 1.0e-05
+  explain: The value of `psi` is calculated directly by the lesson mechanism. Keeping the field separate
+    from the rest of the result exposes units, direction and edge behaviour.
 - id: q3
-  type: predict
-  concept: ml.monitoring_plan
-  prompt: What does this small validation print?
-  code: 'candidate = 0.74
-
-    baseline = 0.70
-
-    print(f"{candidate - baseline:.2f}")
-
-    '
-  answer: '0.04'
-  explain: The print expression rounds the difference to two decimal places. This calculation is simple;
-    it is the interpretation of whether 0.04 is likely to remain, not just the calculation itself.
+  type: mcq
+  concept: ml.concept_drift
+  prompt: Which diagnostic directly tests model monitoring and drift, rather than merely recomputing a
+    headline score?
+  options:
+  - Separate data-signal and performance-signal actions, with enough labels and an owner.
+  - Use a later tuned validation score as the only report
+  - Add parameters until training error reaches zero
+  - Replace the target with a convenient proxy
+  answer: 0
+  explain: Separate data-signal and performance-signal actions, with enough labels and an owner. A vendor
+    data shift can trigger PSI with unchanged performance, while an unchanged feature distribution can
+    hide a changed target process.
 - id: q4
   type: mcq
   concept: ml.concept_drift
-  prompt: Which validation choice most clearly avoids using the future to choose the model?
+  prompt: Which model monitoring and drift interpretation would you defend to the investment committee?
   options:
-  - Shuffling company-quarters across training and test rows
-  - Using the last period once after features, parameters and model choice are fixed
-  - Fitting preprocessing on all available rows before the split
-  answer: 1
-  explain: A genuinely held-out period is untouched until the model and rule are fixed. Shuffling or preprocessing
-    the full history can carry information from the future or from the held-out period into the fit.
-explore:
-  intro: '**Test the workflow before fitting a model.** This playground for Model monitoring and drift
-    detects four decisions: a candidate score, a naive baseline, a later test split and a fixed seed.'
-  experiments:
-  - id: e1
-    prompt: Create `candidate_score` with a value above 0.70.
-    insight: The candidate is only a candidate until it passes a baseline comparison.
-  - id: e2
-    prompt: Create `baseline_score` with the naive baseline 0.70 and `beats_baseline` as a boolean.
-    insight: A baseline prevents complexity from being mistaken for skill.
-  - id: e3
-    prompt: Create `test_start_year` as 2026, after a training period ending in 2025.
-    insight: The test period must follow the training period for financial time series.
-  - id: e4
-    prompt: Create `seed` as 2026 and explain that random work should use it.
-    insight: A fixed seed makes a comparison reproducible without changing the underlying uncertainty.
+  - Retraining is not always the right action; controlled review, fallback and retirement need explicit
+    triggers.
+  - The historical result establishes the next period
+  - The largest model receives client authority
+  - A plausible mechanism removes the need for cost and validation evidence
+  answer: 0
+  explain: Retraining is not always the right action; controlled review, fallback and retirement need
+    explicit triggers. A vendor data shift can trigger PSI with unchanged performance, while an unchanged
+    feature distribution can hide a changed target process.
+- id: q5
+  type: mcq
+  concept: ml.data_drift
+  prompt: What action follows high PSI with unchanged labelled performance?
+  options:
+  - Investigate the input change before assuming automatic degradation
+  - Immediately declare the model profitable
+  - Retrain on unlabelled rows without review
+  - Ignore future labels
+  answer: 0
+  explain: A vendor data shift can trigger PSI with unchanged performance, while an unchanged feature
+    distribution can hide a changed target process. The answer is conditional on preserving the data and
+    target boundary.
 capability:
   id: d9_10_model_monitoring_and_drift
   name: Model monitoring and drift
   description: The firm can implement and explain model monitoring and drift, using leakage-safe validation
     and a baseline-aware interpretation.
 debrief:
-- who: tobias
-  text: The result is now attached to a validation period, a baseline and an information boundary.
-- who: ingrid
-  text: Keep the score and the limitations in the same report. The latter governs whether the former is
-    usable.
 - who: eleanor
-  text: A useful model has a job, an evidence boundary and a reason to stop. Do not give it more authority
-    than that.
+  text: The model monitoring and drift calculation is visible from input to output, with a boundary test
+    and a baseline interpretation.
+- who: eleanor
+  text: Keep the evidence and its limitations in the same report. Research support is not autonomous advice
+    or a promise of return.
+explore:
+  intro: '**Model monitoring and drift: inspect the mechanism, do not just accept a score.** The starter
+    contains `([0.5, 0.5], [0.7, 0.3], 0.7, 0.75, 0.1)`. Each experiment changes or audits a distinctive
+    part of model monitoring and drift.'
+  experiments:
+  - id: e1
+    prompt: Compute PSI from reference and current probabilities. Use `monitoring_plan_score(*example_args)`
+      to create `observed_psi` from the returned `psi` field.
+    insight: Separate data-signal and performance-signal actions, with enough labels and an owner. The
+      observed `psi` is the checkable consequence of that change.
+  - id: e2
+    prompt: Separate feature drift from a performance-decay trigger. Use `monitoring_plan_score(*example_args)`
+      to create `observed_metric_decay` from the returned `metric_decay` field.
+    insight: Separate data-signal and performance-signal actions, with enough labels and an owner. The
+      observed `metric_decay` is the checkable consequence of that change.
+  - id: e3
+    prompt: Change decay threshold and observe the governed action. Use `monitoring_plan_score(*example_args)`
+      to create `observed_action` from the returned `action` field.
+    insight: Separate data-signal and performance-signal actions, with enough labels and an owner. The
+      observed `action` is the checkable consequence of that change.
+  - id: e4
+    prompt: Use distributions that do not sum to one. Use `monitoring_plan_score(*example_args)` to create
+      `observed_requires_labels` from the returned `requires_labels` field.
+    insight: Separate data-signal and performance-signal actions, with enough labels and an owner. The
+      observed `requires_labels` is the checkable consequence of that change.

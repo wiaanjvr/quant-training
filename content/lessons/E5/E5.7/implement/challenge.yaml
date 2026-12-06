@@ -1,7 +1,7 @@
 id: E5.7.implement
 title: 'Implement: Data privacy and guardrails'
 type: production
-brief_mode: guided
+brief_mode: specified
 npc: eleanor
 concepts:
 - prod.pii_handling
@@ -10,34 +10,40 @@ revisits:
 - prod.trace_privacy
 - agent.advice_boundary
 - agent.approval_gates
-brief: 'A eleanor colleague needs a deterministic implementation of Data privacy and
-  guardrails. Implement `implement_e5_7(items, threshold=0.8)`.
+brief: 'Mira needs a deterministic control for data privacy and policy guardrails. Implement `implement_e5_7(event,
+  threshold=0.8, max_age_days=30, max_cost_usd=1.0, max_latency_ms=5000)`.
 
 
-  The function accepts a non-empty list of finite numbers. It returns exactly `score`,
-  `passed`, `count` and `review_required`. Score is the arithmetic mean, passed is
-  true only at or above the threshold, count is the item count and review_required
-  is true when passed is false or count is fewer than three. Reject empty input, non-number
-  values, non-finite values and thresholds outside 0 to 1 inclusive.
+  The event contract contains `item_id`, `score`, `source_id`, `age_days`, `permitted`, `status`, `cost_usd`,
+  `latency_ms` and `idempotency_key`. Score is a finite number from 0 to 1; age is a non-negative integer;
+  identifiers are non-empty strings; permitted is a real boolean; and status is `ok`, `timeout`, `conflict`
+  or `denied`.
 
 
-  The result is a control demonstration for personal data detection, redaction and
-  minimisation, not a claim that a model or investment outcome will perform in the
-  future.'
+  Return exactly `item_id`, `decision`, `reason`, `source_id` and `requires_human`. Classify conflicts
+  and timeouts before quality. A denied permission or exceeded operating budget blocks. Stale or low-quality
+  evidence abstains. Only fresh, permitted, in-budget evidence with an `ok` status and score at or above
+  the threshold is accepted. Do not mutate the event. This decision is research support, not advice or
+  execution authority.
+
+
+  **Lesson-specific application.** Treat item_id as a privacy decision, permitted as access and residency
+  approval, source_id as the minimised record and score as policy-compliance evidence. The result must
+  contain no raw personal content.'
 acceptance:
-- The score is the arithmetic mean
-- The pass state follows the threshold
-- Review is required for failure or small samples
-- Empty and invalid inputs raise ValueError
+- The full typed contract is validated without coercion
+- Status, permission, timeout, stale evidence, cost and latency controls are applied in the stated order
+- Exact replay is idempotent and changed payloads are conflicts
+- The result exposes evidence and a human-review decision
+- No supplied dictionary or list is mutated
+- Limitations preserve the research-support boundary
 hints:
-- Name the input contract before doing the calculation.
-- The mean is `sum(values) / len(values)` after finite-number validation.
-- Return exactly score, passed, count and review_required.
-- Derive pass and review states from the validated values.
-- "```python\ndef implement_e5_7(items, threshold=0.8):\n    if not items:\n     \
-  \   raise ValueError(\"items must be non-empty\")\n    # validate and calculate\n\
-  \    return {\"score\": mean, \"passed\": mean >= threshold,\n            \"count\"\
-  : len(items), \"review_required\": ...}\n```"
-debrief: The implementation separates evidence, pass status and the need for human
-  review.
+- Map the exact input fields and output fields before implementing the policy.
+- Classify status, permission and freshness before score or budget so a strong number cannot override
+  a hard control.
+- A timeout is an idempotent reconciliation state; a changed payload under an existing key is a conflict.
+- Use one validation helper and do not mutate any supplied dictionary or list.
+- Return visible provenance and reason fields, then state the research-support limitation.
+debrief: The data privacy and policy guardrails deliverable now exposes evidence, failure state and the
+  decision boundary rather than hiding them in model confidence.
 xp: 30

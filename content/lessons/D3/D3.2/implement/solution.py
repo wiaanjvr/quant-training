@@ -1,18 +1,15 @@
-import math
-
-
-def analyze_naive_bayes_and_rare_events(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def naive_bayes_log_odds(prior_one, likelihood_one, likelihood_zero):
+    """Combine prior and feature likelihoods."""
+    import math
+    prior = float(prior_one)
+    one = [float(value) for value in likelihood_one]
+    zero = [float(value) for value in likelihood_zero]
+    if not 0 < prior < 1 or len(one) != len(zero) or not one or any(not 0 < value <= 1 for value in one + zero):
+        raise ValueError("prior and likelihoods must be valid probabilities")
+    log_odds = math.log(prior / (1 - prior)) + sum(math.log(left / right) for left, right in zip(one, zero))
+    if log_odds >= 0:
+        probability = 1.0 / (1.0 + math.exp(-log_odds))
+    else:
+        exp_value = math.exp(log_odds)
+        probability = exp_value / (1.0 + exp_value)
+    return {"log_odds": log_odds, "probability": probability}

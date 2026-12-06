@@ -1,20 +1,3 @@
-import math
-
-
-def d5_b1_part1(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def forecast_origins(n,train,test,purge):
+ if not all(isinstance(v,int) for v in (n,train,test,purge)) or train<2 or test<1 or purge<0 or train+test+purge>n: raise ValueError("invalid origins")
+ return [{"train":[0,start+train],"test":[start+train+purge,start+train+purge+test]} for start in range(0,n-train-test-purge+1,test)]

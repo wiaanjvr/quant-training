@@ -1,12 +1,5 @@
-import math
-
-
-def review_ml_return_prediction_limits(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_net_spread(signals, returns, transaction_cost):
+    """Concept recall: ml.return_prediction_limits."""
+    if not signals or len(signals)!=len(returns) or transaction_cost<0: raise ValueError("signal inputs are invalid")
+    ranks=sorted(range(len(signals)),key=lambda i:signals[i]); h=max(1,len(ranks)//2); gross=sum(returns[i] for i in ranks[-h:])/h-sum(returns[i] for i in ranks[:h])/h
+    return {"gross":gross,"net":gross-2*float(transaction_cost)*len(signals),"turnover":float(len(signals))}

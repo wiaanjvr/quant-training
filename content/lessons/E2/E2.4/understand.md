@@ -1,60 +1,47 @@
 # Function calling and tool calling
 
-## Why this topic exists
+## The firm problem
 
-The model should call the firm’s tested return-on-equity function rather than guess, with read-only tools and validated arguments.
+The model guesses a return on equity although a tested calculator already exists. Mira wants the model to request a narrow, typed tool call and the runtime, not the model, to decide whether that request is safe.
 
-In the firm, a model result is not a private-bank decision. It is an engineering and research artefact whose assumptions can be checked by another analyst. This lesson starts from that distinction.
+The deliverable is a bounded engineering function, not a chat trick. The tool-dispatch loop turns a model-proposed tool name, argument object and trusted allow-list into a structured OK, denied or invalid-arguments observation only after the application has identified the task, configuration and authorised consumer. This lesson makes that contract concrete.
 
-## What the mechanism is
+## The mechanism
 
-**Function calling and tool calling** is a set of decisions about representation, transformation, evidence and information boundaries. First name the mechanism and make the input and output explicit. Next compare a candidate with a baseline or existing process. Finally state failure modes that remain even when the calculation is correct.
+A tool definition advertises a name, purpose and JSON argument schema to the model. The model emits a tool request; application code validates it, enforces permissions, executes the function and returns a structured observation. The loop may repeat before a final answer. Tool use is therefore a protocol between an untrusted proposal and a trusted implementation.
 
-A firm implementation should have a small, runnable interface rather than a hidden chain of assumptions. It validates usable inputs, computes a deterministic result and returns named fields. Another analyst can test, log and interpret it.
+The sandbox isolates the tool-dispatch loop in ordinary Python so the player can test a seemingly well-formed `delete_file` request reaching a state-changing handler without a remote provider deciding the result. The local boundary must remain correct when equity of zero, extra arguments, a missing tool name and a call-loop overflow; a future API adapter may add variability but cannot repair the contract. A provider adapter may later fill the model call, yet the application should still receive the same a structured OK, denied or invalid-arguments observation.
 
 ```python
-def explain_result(observations):
-    if not observations:
-        raise ValueError("At least one observation is required")
-    return {"mean": sum(observations) / len(observations), "count": len(observations)}
+def roe(net_income, equity):
+    if equity <= 0:
+        raise ValueError("equity must be positive")
+    return net_income / equity
+
+proposal = {"name": "roe", "arguments": {"net_income": 12, "equity": 80}}
+tool = {"roe": roe}
+result = tool[proposal["name"]](**proposal["arguments"])
+print(round(result, 3))
 ```
 
-This example validates its input and names the output. The same pattern applies to the mechanisms in this lesson.
+Run the tool-dispatch loop and then change one input at a time. Reconstruct the exact a structured OK, denied or invalid-arguments observation from a model-proposed tool name, argument object and trusted allow-list, tool name, schema version and application implementation and the documented rates or rules. If another analyst cannot replay tool-dispatch loop from tool name, schema version and application implementation, its a structured OK, denied or invalid-arguments observation remains a demo rather than service evidence.
 
-## How it works in the controlled environment
+## Implement the production boundary
 
-The sandbox runs ordinary Python and controlled library code deterministically. These lessons make no external model call and use no network. That restriction is useful: it forces us to test the structure of an AI system without borrowing certainty from a remote service. Token approximations, softmax calculations, cosine similarity, Pydantic validation, caching arithmetic and routing rules can all be pure functions.
+The pure function should turn validated a model-proposed tool name, argument object and trusted allow-list into a structured OK, denied or invalid-arguments observation. Keep provider, clock, cache or tool dependencies around the pure tool-dispatch loop rather than hidden inside its validated transformation. Its audit row needs the task identifier, tool name, schema version and application implementation, validation state and a safe failure reason. An adapter may add a model response or timing value, but it must not change the downstream shape of the tool-dispatch loop.
 
-Keep these questions separate:
+For the private-wealth tool-dispatch loop, absent evidence, prohibited intent and malformed a structured OK, denied or invalid-arguments observation require different response paths. An absent source can produce abstention. A recommendation or execution request can produce a policy refusal. Malformed data enters the bounded repair or review route. Never coerce one of these states into a normal a structured OK, denied or invalid-arguments observation merely to satisfy a JSON shape.
 
-| Question | Meaning in the firm |
-|---|---|
-| What is the input? | Information available at the time the function runs |
-| What transformation occurs? | The representation or calculation turning input into output |
-| What evidence supports it? | A held-out test, baseline, rule check or measured example |
-| What remains uncertain? | Numbers, negation, recency, data drift or sample uncertainty |
-| What authority does it have? | It supports analysis, never advice or execution |
+## Test the failure that matters
 
-## Failure modes
+Use equity of zero, extra arguments, a missing tool name and a call-loop overflow as the main edge set. Include a seemingly well-formed `delete_file` request reaching a state-changing handler as a regression with an expected safe state, not as a screenshot. The tool-dispatch loop test must state which of its refusal, repair, route or review states occurred and preserve the record ID that produced it. A contract that passes only one attractive response is a prototype.
 
-Vocabulary without mechanism is the first failure. Calling an ordinary rules engine AI does not prove that it learned from data. The second is a candidate without a baseline. A score can improve on an unavailable benchmark while losing to a simple house rule. The third is a clean implementation over a contaminated workflow. A held-out result is not held out if preprocessing, feature selection or model choice saw it first. The fourth is over-confidence in a fluent number. A deterministic calculation can be repeated exactly and still answer the wrong question.
+Evaluate tool-dispatch loop against the prior process on comparable cases, especially where a seemingly well-formed `delete_file` request reaching a state-changing handler appears. For this lesson, measure correct dispatch, denial rate for forbidden actions and argument validity and inspect its task slices; do not replace a dangerous failure with a higher average. Version tool name, schema version and application implementation whenever an input, model, schema, tool or source dependency changes.
 
-For language work, tokenisation changes the fragments received by the model. Embeddings preserve some geometric relations but can miss exact numbers, negation and recency. Attention weights describe context use inside a run, but a weight is not an investment conclusion. Sampling can turn a probable continuation into a fluent falsehood. Context windows limit what is visible. A cache can improve cost but can serve stale or sensitive results unless invalidation and scope are explicit.
+## Cost, latency and release
 
-## Practical interpretation
+Keep tool calls, observations, retries and downstream latency visible with the relevant token, request, USD, second or cache unit. Include the retries, tool calls, cache behaviour, queueing or concurrency that materially affect the tool-dispatch loop workload. A cheaper tool-dispatch loop is ineligible after a failed boundary, and a faster one is useless if the reviewer must reconstruct a model-proposed tool name, argument object and trusted allow-list.
 
-Report both the quantity and the evidence for that quantity. State the unit, validation population, date, baseline and uncertainty. Do not convert a small increase in a test metric into profitability or a client recommendation. Historical performance cannot establish future performance. A system must also respect data permissions, audit trails and human authority.
+A release record should contain the measured correct dispatch, denial rate for forbidden actions and argument validity, sample, configuration, operating budget and named human owner. successful ratio arithmetic does not authenticate the net-income and equity inputs. The returned a structured OK, denied or invalid-arguments observation from tool-dispatch loop may support research, but it cannot determine suitability or act autonomously.
 
-Useful evidence can still justify a controlled pilot. The decision is whether evidence is sufficient for the specified role, not whether the system is perfect.
-
-## Practical checklist
-
-1. Name the input, output and transformation.
-2. Keep preprocessing, feature selection and model choice inside the evidence boundary.
-3. Compare against a named baseline.
-4. Use fixed seeds or deterministic settings where reruns matter.
-5. Validate structured fields and tool arguments before use.
-6. Record cost, latency and uncertainty when they affect the decision.
-7. State that outputs support research and do not execute or advise autonomously.
-
-**Function calling and tool calling** is complete only when code, evidence and limitation are visible together. Implement builds the core interface, Apply places it in a firm task and Master asks for an independent bounded result.
+Implement establishes the smallest contract. Apply uses it over realistic firm records and exposes the task's failure state. Master asks for a defensible release or refusal using correct dispatch, denial rate for forbidden actions and argument validity, tool calls, observations, retries and downstream latency and the stated boundary. The release question for tool-dispatch loop is whether correct dispatch, denial rate for forbidden actions and argument validity survives the named edge and cost tests, not whether generated wording sounds confident.

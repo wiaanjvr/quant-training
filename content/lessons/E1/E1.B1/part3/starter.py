@@ -1,1 +1,1 @@
-# Implement e1_boss_brief here.
+# Implement The Vale policy briefing from the task brief.

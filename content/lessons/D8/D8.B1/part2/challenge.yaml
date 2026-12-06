@@ -15,33 +15,59 @@ revisits:
 - rl.instability
 - rl.actor_critic
 - rl.portfolio_env
-datasets:
-- v1/ml/panel.csv
-brief: Implement `d8_b1_part2`. Build the reproducible model workflow. It accepts a non-empty list of
-  finite scores, validates the values and returns a dictionary with `count`, `mean`, `minimum`, `maximum`,
-  `baseline_gap` and `limitations`. `baseline_gap` is the mean minus the 0.70 naive baseline. The limitations
-  string must explicitly say that historical performance is not proof of future results.
+brief: Compare discounted policy evidence by blocks. Consume aligned baseline and agent reward paths plus
+  the number of held-out regime blocks. Implement `rebalancing_policy_value(baseline_rewards, agent_rewards,
+  block_count, discount=0.99)` as the integrated part’s concrete calculation. Discount each path with
+  the same factor, then retain the block support rather than treating millions of simulator episodes as
+  independent markets. Pass only the bounded net advantage and block evidence to the deployment decision.
+  A long in-simulator path does not bridge a single-history or misspecified-transition gap. Use the result
+  from this part as evidence for the next part; do not collapse the sequence into a generic score summary.
 acceptance:
-- The six keys are present
-- Count, mean and range are exact
-- '`baseline_gap` is mean minus 0.70'
-- Empty or invalid input raises ValueError
-- The limitations field rules out future-profit claims
+- The required technical calculation is correct on ordinary and boundary evidence
+- The function returns all named fields
+- Invalid inputs raise `ValueError`
+- The decision is conditional on baseline, uncertainty and costs
+- The limitation excludes claims that historical performance proves future results
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `d8_b1_part2`. Decide validation for empty inputs and invalid numbers
-  before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with count, mean, minimum, maximum, baseline_gap and limitations` only after the inputs
-  pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef d8_b1_part2(...):\n    # validate, calculate,\
-  \ return\n```"
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: 'Implementation is complete: the evidence is reproducible and the interpretation has a firm information
-  boundary.'
+- Identify the evidence consumed by part 2 and the evidence produced for the next part.
+- Use the function interface shown in the brief and keep validation separate from the calculation.
+- The governing output fields are agent_return, baseline_return, difference, effective_blocks, agent_wins;
+  calculate each directly, then apply the decision rule.
+debrief: Compare discounted policy evidence by blocks is complete, and its named evidence can be traced
+  into the next committee decision without a score-card shortcut.
+understanding:
+- id: u1
+  type: mcq
+  concept: rl.mdp
+  prompt: How should the agent and threshold-rule returns be compared?
+  options:
+  - Discount aligned reward paths by the same factor and retain the number of independent held-out blocks
+  - Compare the total number of simulator episodes
+  - Use the agent’s best trajectory only
+  - Ignore block boundaries after averaging
+  answer: 0
+  explain: Discounting aligns economic time while block support shows how few independent market segments
+    support the result.
+- id: u2
+  type: mcq
+  concept: rl.mdp
+  prompt: Which Part 2 result constrains the deployment stage?
+  options:
+  - The net discounted difference, block support and share of blocks won by the agent
+  - Only the terminal simulator score
+  - A count of training steps
+  - The number of replay buffers
+  answer: 0
+  explain: Part 3 needs evidence of stability across regimes, not a polished single-path return.
+- id: u3
+  type: mcq
+  concept: rl.mdp
+  prompt: Why is a million-episode gain not automatically a million observations?
+  options:
+  - Episodes can replay the same misspecified generator and the same limited market history
+  - The discount removes independence
+  - Policies cannot use repeated states
+  - All episodes receive a new economy
+  answer: 0
+  explain: Episode count controls Monte Carlo error for the simulator, not sampling uncertainty about
+    the real market process.

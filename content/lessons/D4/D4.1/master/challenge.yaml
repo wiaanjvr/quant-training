@@ -1,7 +1,7 @@
 id: D4.1.master
 title: 'K-means: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,54 +13,67 @@ revisits:
 - la.vectors
 - ds.numpy_broadcasting
 - se.reproducibility
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_k_means` for `K-means`. It receives candidate and baseline scores and a fixed
-  integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
+brief: Partitioning portfolio vectors with K-means and showing whether the selected k is stable.\n\nDesign the
+  complete method and evidence boundary. Choose the internal design, exercise at least two candidate settings
+  and return a concise limitation with the numerical results.\n\nImplement `audit_kmeans(points, starts_by_k)`.
+  If $z_i$ is the cluster for portfolio $i$ and $\mu_j$ is centroid $j$, Lloyd's updates minimise $$J=\sum_i \lVert
+  x_i-\mu_{z_i}\rVert_2^2.$$ The assignment step chooses $z_i=\arg\min_j\lVert x_i-\mu_j\rVert^2$; the centroid
+  step sets $\mu_j$ to the arithmetic mean of rows assigned to $j$. Inertia alone must fall as k increases, so
+  choose k by the elbow only when the marginal fall is visibly useful and stable across seeds and subsamples.
+  The silhouette compares a point's average within-cluster distance with its nearest other-cluster distance. Positive
+  adjusted Rand agreement across resamples is evidence of repeatable membership, not proof that the clusters are
+  economically meaningful. Input arrays are plain nested lists or tuples. Do not mutate them. Reject empty, non-finite,
+  incompatible or out-of-domain inputs with `ValueError`. The output is a dictionary (or list only where the public
+  name explicitly says so) containing the fields exercised by the visible checks. Historical structure is not
+  evidence of future profitability.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_kmeans` performs the named K-means mechanism rather than a generic score summary'
+- The visible numerical case and an independently varied case are correct
+- Invalid shape, non-finite values and method parameters fail visibly
+- The caller's inputs are not mutated and results use stable Python values
+- Master work states a method-specific limitation; in-sample structure is not investment advice
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_k_means`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_k_means(...):\n    # validate, calculate,\
-  \ return\n```"
+- What quantity is assigned, averaged, reconstructed or forecast at the method's first step?
+- 'Use the named technique from the lesson: Re-read the definition of K-means assigns each row to the nearest
+  centroid, recomputes each centroid as its members'' mean, and repeats until assignments stop changing.'
+- Apply the formula with aligned arrays, update a copy and only then normalise or select a result.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.kmeans
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: What should be done before sending a K-means client map to Camille?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Compare several k values and seeds on standardised features, then describe instability and small clusters.
+  - Select whichever seed has the smallest cluster count.
+  - Use the largest fields without scaling because they dominate the client experience.
+  answer: 0
+  explain: Compare several k values and seeds on standardised features, then describe instability and small clusters.
+    A good silhouette says the rows are separated in the chosen feature geometry. It does not say the groups persist,
+    represent coherent businesses, or identify a better investment. Report k sensitivity, seed sensitivity and
+    unassigned or small clusters alongside any client-facing description.
+- id: u2
   type: mcq
-  concept: ml.choosing_k
-  prompt: Which result requires a baseline comparison?
+  concept: ml.cluster_validation
+  prompt: What property makes a silhouette score useful for K-means?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
+  - It compares separation from the nearest alternative cluster with cohesion inside the assigned cluster.
+  - It grows whenever k grows.
+  - It proves that a cluster is an investable factor.
+  answer: 0
+  explain: It compares separation from the nearest alternative cluster with cohesion inside the assigned cluster.
+    Inertia alone must fall as k increases, so choose k by the elbow only when the marginal fall is visibly useful
+    and stable across seeds and subsamples. The silhouette compares a point's average within-cluster distance
+    with its nearest other-cluster distance. Positive adjusted Rand agreement across resamples is evidence of
+    repeatable membership, not proof that the clusters are economically meaningful.
+- id: u3
+  type: mcq
+  concept: ml.kmeans
+  prompt: How should the firm describe a K-means result from a single historical sample?
+  options:
+  - As a conditional diagnostic that needs sensitivity and an information boundary
+  - As proof that a client or asset will behave the same way
+  - As evidence of expected profit without costs
+  answer: 0
+  explain: A single historical geometry is descriptive. Reuse, costs, regime change and human review must be tested
+    separately.
 debrief: The model card for k-means now makes the evidence and the limits part of the same deliverable.

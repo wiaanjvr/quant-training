@@ -1,8 +1,9 @@
 id: D7.6.apply
-title: 'Regularisation, dropout and batch normalisation: the baseline comparison'
+title: 'Regularisation, dropout and batch normalisation: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
+independent: false
 concepts:
 - dl.weight_decay_early_stopping
 - dl.dropout
@@ -13,34 +14,33 @@ revisits:
 - ml.bias_variance
 - ml.nested_cv
 - ml.preprocessing_leakage
+brief: D7.6 is now a research diagnostic. Batch-dependent normalisation and a tiny validation set can
+  leak across dates or make one company-quarter window determine the model. Build `regularisation_report(train_losses,
+  validation_losses, weights, keep_probability=0.8)` so it accepts a changed batch of the same concrete
+  data structure as `([0.8, 0.5, 0.2, 0.1], [0.9, 0.55, 0.5, 0.7], [0.2, -0.3, 0.1], 0.8)`, but do not
+  encode those values. Track training and validation divergence and compare `train()` with `eval()`. The
+  deliverable must remain valid for a second input scale and a failure path.
+acceptance:
+- The D7.6 mechanism is preserved when the concrete input shape changes
+- '`best_epoch, best_validation, weight_norm, retained_fraction, train_validation_gap` remain named and
+  internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for regularisation, dropout and batch normalisation. Which quantity
+  is computed first and which quantities cannot be inferred? '
+- Use the interface `regularisation_report(train_losses, validation_losses, weights, keep_probability=0.8)`;
+  keep input validation separate from the calculation.
+- Regularisation constrains the functions supported by limited data. Weight decay adds a parameter norm,
+  early stopping stops at the best validation checkpoint, dropout masks units during training, and normalisation
+  changes feature statistics. Batch normalisation estimates moments across the current batch; layer normalisation
+  estimates them within each row and is safer for small, uneven batches.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The regularisation, dropout and batch normalisation result is now a reproducible diagnostic rather
+  than an opaque score. The final interpretation still depends on an honest baseline, costs and future
+  conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_regularisation_dropout_and_batch_normalisation` for `Regularisation, dropout
-  and batch normalisation`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_regularisation_dropout_and_batch_normalisation`. Decide validation
-  for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_regularisation_dropout_and_batch_normalisation(...):\n\
-  \    # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for regularisation, dropout and batch normalisation now separates a score
-  from evidence of improvement.

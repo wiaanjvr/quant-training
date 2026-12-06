@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required long return evidence", concept='ml.return_prediction_limits')
+def result_shape(s):
+    got=s.call('signal_economics', [0.9, 0.1, 0.5, -0.2], [0.03, -0.02, 0.01, -0.01], 0.0005)
+    for key in ('long_return', 'short_return', 'gross_spread', 'net_spread', 'effective_observations'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.return_prediction_limits")
-def beats(s):
-    got = s.call("evaluate_return_prediction_and_its_limits", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central short_return calculation is correct for case 1", category="numerical", concept='ml.return_prediction_limits')
+def numerical_case_1(s):
+    got=s.call('signal_economics', [0.9, 0.1, 0.5, -0.2], [0.03, -0.02, 0.01, -0.01], 0.0005)
+    expect.close(got['short_return'], -0.015, tol=1e-8, what='short_return')
 
+@check("The central gross_spread calculation is correct for case 2", category="numerical", concept='ml.return_prediction_limits')
+def numerical_case_2(s):
+    got=s.call('signal_economics', [1, 2, 3], [0.0, 0.1, 0.2], 0.01)
+    expect.close(got['gross_spread'], 0.2, tol=1e-8, what='gross_spread')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.return_prediction_limits")
-def not_better(s):
-    got = s.call("evaluate_return_prediction_and_its_limits", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports effective observations consistently", category="quality", concept='ml.return_prediction_limits')
+def diagnostic_consistency(s):
+    got=s.call('signal_economics', [0.9, 0.1, 0.5, -0.2], [0.03, -0.02, 0.01, -0.01], 0.0005)
+    expect.close(got['effective_observations'], 4, tol=1e-8, what='effective_observations')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.return_prediction_limits')
+def documented(s):
+    expect.true(s.has_docstring('signal_economics'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.return_prediction_limits")
-def invalid(s):
-    fn = s.fn("evaluate_return_prediction_and_its_limits")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.return_prediction_limits",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_return_prediction_and_its_limits", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.return_prediction_limits')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('signal_economics'), *([], []))

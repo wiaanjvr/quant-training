@@ -1,7 +1,7 @@
 id: E2.8.master
-title: 'Model selection and routing: the independent assessment'
-type: production
-brief_mode: specified
+title: 'Assessment: Model selection and routing'
+type: architecture
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -16,38 +16,52 @@ revisits:
 - stat.economic_significance
 - ai.fine_tuning
 - ai.quantisation
-brief: Implement `master_e2_8` as an independent model card. Receive candidate and baseline scores and a fixed seed. Return
-  candidate, baseline, difference, beats_baseline, seed and limitations. Historical evidence must not be presented as proof
-  of future performance.
+brief: Mira supplies a task, measured model map, router confidence in `[0,1]` and
+  schema-valid state. Implement `route_with_fallback(task, models, confidence, required_schema_valid)`.
+  Select the cheapest eligible task route, but if confidence `< 0.7` or schema is
+  invalid, name the highest-quality model as fallback with cost then name as tie-breakers.
+  Return a limitation that routing among measured candidates does not create investment
+  authority.
 acceptance:
-- The six required fields are present
-- A tie or lower candidate does not beat the baseline
-- Scores outside [0, 1] and invalid seeds raise ValueError
-- The limitations field rules out future-profit claims
+- Fallback triggers use confidence or validation failure, not provider preference
+- The ordinary cheapest-eligible decision stays separate from fallback selection
+- A valid schema and 0.8 confidence do not force escalation
+- No route result grants advice or execution authority
 hints:
-- State the result fields and invalid cases for Model selection and routing.
-- Use a deterministic calculation and preserve the information boundary.
-- Before finishing, test `master_e2_8` on a tie and on a candidate above baseline.
-debrief: The firm now has a reproducible, bounded deliverable for model selection and routing.
+- 'Design `route_with_fallback(task, models, confidence, required_schema_valid)` directly
+  from: fallback triggers use confidence or validation failure, not provider preference.'
+- 'Keep the distinction tested by this question explicit: A compact model passes quality,
+  cost and latency. When should it be replaced?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: What is `fallback` in this contract?'
+debrief: 'Model selection and routing now has a concrete, replayable master contract:
+  fallback triggers use confidence or validation failure, not provider preference.
+  The result remains research support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: llm.model_selection
-  prompt: What is the best interpretation of a working Model selection and routing result?
+  prompt: A compact model passes quality, cost and latency. When should it be replaced?
   options:
-  - It proves future investment performance
-  - It supports a specified role under stated limits
-  - It removes the need for human review
-  answer: 1
-  explain: The result can support a specified role, but it does not prove future performance or remove the need for review.
-- id: understand2
-  type: mcq
-  concept: llm.fallbacks
-  prompt: Which field or note is essential in a firm-facing AI deliverable?
-  options:
-  - A limitation or governance statement
-  - A claim that the model is certain
-  - A guarantee of future returns
+  - When routing confidence is below 0.7 or structured output validation fails
+  - Whenever a larger model exists
+  - Only when token cost rises
+  - After every cache hit
   answer: 0
-  explain: A limitation or governance statement keeps the evidence connected to the authority and decisions the system may
-    support.
+  explain: 'The correct distinction is: When routing confidence is below 0.7 or structured
+    output validation fails This follows from the prompt, schema, tool, evaluation,
+    cost, cache or route state tested by this interface, not from fluent output alone.'
+- id: u2
+  type: mcq
+  concept: llm.model_selection
+  prompt: What is `fallback` in this contract?
+  options:
+  - The highest-quality measured candidate used after an explicit uncertainty trigger
+  - The cheapest candidate in every case
+  - A generated investment recommendation
+  - A substitute for schema validation
+  answer: 0
+  explain: 'The correct distinction is: The highest-quality measured candidate used
+    after an explicit uncertainty trigger This follows from the prompt, schema, tool,
+    evaluation, cost, cache or route state tested by this interface, not from fluent
+    output alone.'

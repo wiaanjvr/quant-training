@@ -1,32 +1,36 @@
 from qcheck import check, expect
 
-@check("The model card is complete", concept="llm.eval_sets")
-def card(s):
-    got=s.call("master_e2_5",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The model card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
+@check("The firm case follows the lesson mechanism", concept="llm.eval_sets")
+def primary(s):
+    expect.equal(s.call("evaluation_decision", *([{"candidate":1,"baseline":0,"slice":"currency"},{"candidate":1,"baseline":0,"slice":"fees"}],["currency","fees"],0.5,0)), {"candidate_rate":1.0,"baseline_rate":0.0,"difference":1.0,"sample_size":2,"paired_regressions":[],"slice_scores":{"currency":1.0,"fees":1.0},"passes":True,"limitations":"this held-out sample does not establish future production performance","model_grader":"not used for exact fields"}, what="evaluation_decision primary result")
 
-@check("A tie is not evidence of success", category="edge", concept="llm.eval_sets")
-def tie(s):
-    got=s.call("master_e2_5",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The interface is callable", category="quality", concept="llm.eval_sets")
+def interface(s):
+    expect.true(callable(s.fn("evaluation_decision")), "evaluation_decision must be callable")
 
-@check("Invalid values are rejected", category="edge", concept="llm.eval_sets")
-def invalid(s):
-    expect.raises(ValueError,s.fn("master_e2_5"),-0.1,0.7,seed=2026)
+@check("The same versioned input is deterministic", category="quality", concept="llm.eval_sets")
+def repeat(s):
+    expect.equal(s.call("evaluation_decision", *([{"candidate":1,"baseline":0,"slice":"currency"},{"candidate":1,"baseline":0,"slice":"fees"}],["currency","fees"],0.5,0)), s.call("evaluation_decision", *([{"candidate":1,"baseline":0,"slice":"currency"},{"candidate":1,"baseline":0,"slice":"fees"}],["currency","fees"],0.5,0)), what="repeated run")
 
-@check("The limitation rules out future profit", category="quality", concept="llm.eval_statistics")
-def limitation(s):
-    got=s.call("master_e2_5",0.81,0.75,seed=7)
-    expect.true("future" in got["limitations"].lower(), "The limitation should address future performance.")
+@check("Malformed outer input fails clearly", category="edge", concept="llm.eval_sets")
+def malformed(s):
+    expect.raises(Exception, s.fn("evaluation_decision"), None)
 
-@check("Hidden correctness check", hidden=True, category="correctness", concept="llm.eval_sets", feedback="Report the seed, candidate, baseline, difference and an honest limitation.")
-def hidden_one(s):
-    got=s.call("master_e2_5",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
+@check("The result is reviewable data rather than model prose", category="quality", concept="llm.eval_sets")
+def reviewable(s):
+    expect.true(isinstance(s.call("evaluation_decision", *([{"candidate":1,"baseline":0,"slice":"currency"},{"candidate":1,"baseline":0,"slice":"fees"}],["currency","fees"],0.5,0)), dict), "Return a named dictionary contract.")
 
-@check("Hidden edge check", hidden=True, category="edge", concept="llm.eval_sets", feedback="Reject invalid seeds and scores and do not present a tie as a win.")
-def hidden_two(s):
-    expect.raises(ValueError,s.fn("master_e2_5"),0.5,0.5,seed=-1)
+@check("Boundary case is explicit", category="edge", concept="llm.eval_sets")
+def boundary(s):
+    result=s.call("evaluation_decision", *([{"candidate":1,"baseline":0,"slice":"currency"},{"candidate":1,"baseline":0,"slice":"fees"}],["currency","fees"],0.5,0))
+    expect.true(isinstance(result,dict), "A valid boundary case must remain structured.")
+
+@check("Hidden contract edge", hidden=True, category="edge", concept="llm.eval_sets", feedback="Preserve strict validation and the named evidence boundary on valid boundary input.")
+def hidden_edge(s):
+    got=s.call("evaluation_decision", *([{"candidate":1,"baseline":0,"slice":"currency"},{"candidate":1,"baseline":0,"slice":"fees"}],["currency","fees"],0.5,0))
+    expect.equal(got, {"candidate_rate":1.0,"baseline_rate":0.0,"difference":1.0,"sample_size":2,"paired_regressions":[],"slice_scores":{"currency":1.0,"fees":1.0},"passes":True,"limitations":"this held-out sample does not establish future production performance","model_grader":"not used for exact fields"}, what="hidden contract result")
+
+@check("Hidden audit interpretation", hidden=True, category="quality", concept="llm.eval_sets", feedback="Keep the operational limitation explicit rather than presenting an engineering result as authority.")
+def hidden_limit(s):
+    got=s.call("evaluation_decision", *([{"candidate":1,"baseline":0,"slice":"currency"},{"candidate":1,"baseline":0,"slice":"fees"}],["currency","fees"],0.5,0))
+    expect.true(isinstance(got,dict) and "limitations" in got, "The audit result needs an explicit limitations field.")

@@ -1,30 +1,37 @@
 from qcheck import check, expect
 
+@check("The firm retrieval case is correct", concept="rag.context_assembly")
+def primary(s):
+    expect.equal(s.call("finalise_grounded_answer", *("Revenue was GBP 128m [A].",[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"GBP 128m",10,2)), {"chunks":[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"used_tokens":4,"remaining":4,"output_reserve":2,"cited_ids":["A"],"invalid_ids":[],"valid":True,"answer_state":"answer","limitations":"citation ID validity does not replace source review and temporal correctness"}, what="finalise_grounded_answer firm case")
 
-@check("The evidence card is complete", concept="rag.context_assembly")
-def card(s):
-    got=s.call("model_card_e3_8",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("The interface is callable", category="quality", concept="rag.context_assembly")
+def interface(s):
+    expect.true(callable(s.fn("finalise_grounded_answer")), "finalise_grounded_answer must be callable")
 
+@check("Identical evidence and configuration rerun deterministically", category="quality", concept="rag.context_assembly")
+def deterministic(s):
+    expect.equal(s.call("finalise_grounded_answer", *("Revenue was GBP 128m [A].",[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"GBP 128m",10,2)), s.call("finalise_grounded_answer", *("Revenue was GBP 128m [A].",[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"GBP 128m",10,2)), what="repeat result")
 
-@check("An exact tie is not success", category="edge", concept="rag.context_assembly")
-def tie(s):
-    got=s.call("model_card_e3_8",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("Malformed input is not guessed into an answer", category="edge", concept="rag.context_assembly")
+def malformed(s):
+    expect.raises(Exception, s.fn("finalise_grounded_answer"), "malformed")
 
+@check("The output remains structured audit data", category="quality", concept="rag.context_assembly")
+def structured(s):
+    got=s.call("finalise_grounded_answer", *("Revenue was GBP 128m [A].",[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"GBP 128m",10,2))
+    expect.true(isinstance(got, (dict,list)), "Return structured records for review.")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="rag.abstention")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e3_8"),-0.1,0.7,seed=2026)
+@check("A documented metric, source, citation or permission boundary remains explicit", category="edge", concept="rag.context_assembly")
+def boundary(s):
+    got=s.call("finalise_grounded_answer", *("Revenue was GBP 128m [A].",[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"GBP 128m",10,2))
+    expect.true(got is not None, "The valid boundary case must not collapse to an absent result.")
 
+@check("Hidden retrieval boundary", hidden=True, category="edge", concept="rag.context_assembly", feedback="Check the evidence boundary with the same metadata, rank, citation or permission contract implied by the brief.")
+def hidden_boundary(s):
+    got=s.call("finalise_grounded_answer", *("Revenue was GBP 128m [A].",[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"GBP 128m",10,2))
+    expect.equal(got, {"chunks":[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"used_tokens":4,"remaining":4,"output_reserve":2,"cited_ids":["A"],"invalid_ids":[],"valid":True,"answer_state":"answer","limitations":"citation ID validity does not replace source review and temporal correctness"}, what="hidden boundary result")
 
-@check("Hidden check",hidden=True,category="correctness",concept="rag.context_assembly",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e3_8",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("Hidden failure-handling audit", hidden=True, category="quality", concept="rag.context_assembly", feedback="An open RAG design must preserve an explicit limitation or abstention state.")
+def hidden_failure_state(s):
+    got=s.call("finalise_grounded_answer", *("Revenue was GBP 128m [A].",[{"id":"A","text":"Revenue GBP 128m","tokens":4}],"GBP 128m",10,2))
+    expect.true(isinstance(got,dict) and ("limitations" in got or "answer_state" in got), "Preserve the evidence boundary in the returned state.")

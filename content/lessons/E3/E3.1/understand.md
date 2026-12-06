@@ -1,73 +1,55 @@
 # RAG architecture: why retrieve at all
 
-Vale & Harrow needs this capability because tobias asks an assistant what the firm concluded about a company in 2019 and receives a plausible answer that is not in any of the firm's notes; the model needs to read the archive, not imagine it.
+## The research-archive problem
 
-## A firm-level problem
+Tobias asks what the firm concluded in 2019 and receives a fluent answer found in no note. A model trained on general text cannot infer a private archive. Retrieval-augmented generation supplies attributable candidates before generation.
 
-The team cannot treat rag architecture: why retrieve at all as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
+This lesson builds a retrieve-then-generate trace, where the model sees only the evidence the retrieval layer is willing to place behind a named source ID. The retrieve-then-generate trace starts from question, archive rows, as-of year and trusted entitlements; after permitted passages are lexical-scored before any answer state is assigned, the system must still distinguish a supported claim from missing evidence. That separation exposes a general-model sentence labelled grounded although no archive ID was retrieved and lets the firm stop at the responsible boundary instead of rewriting the answer prompt blindly.
 
-## Core ideas
+## The mechanism
 
-### The retrieve-then-generate pipeline
+A RAG request first normalises a question, retrieves passages from an external corpus and builds a context under a token budget. The model then answers from that bounded evidence, ideally with passage IDs and dates. The generated answer is not the retrieval result: search can miss, reranking can mis-order, context can crowd out evidence and generation can misstate a correctly retrieved passage.
 
-The retrieve-then-generate pipeline gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
-
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
-
-This sketch is not a complete implementation of the retrieve-then-generate pipeline, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
-
-### Grounding and citations
-
-Grounding and citations gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+The mechanism can be inspected with a deterministic miniature. The sandbox exercises the retrieve-then-generate trace without a network, so abstention count, grounded trace coverage and retrieval misses by query class can be inspected independently of a provider's prose.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+documents = {
+    "N-2019-04": "Thesis: BRW margin pressure is cyclical.",
+    "N-2021-11": "Thesis withdrawn after sustained share loss.",
+}
+query_terms = {"BRW", "margin"}
+ranked = sorted(documents, key=lambda key:
+                -sum(term.lower() in documents[key].lower() for term in query_terms))
+print(ranked)
 ```
 
-This sketch is not a complete implementation of grounding and citations, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Run the retrieve-then-generate trace and predict the trace before reading the output. The request starts with question, archive rows, as-of year and trusted entitlements. Follow the exact point where permitted passages are lexical-scored before any answer state is assigned, then identify the selected IDs, scores, metrics or state that another analyst can use to diagnose the run.
 
-### Where retrieval-augmented systems fail: retrieval misses versus generation errors
+## Follow the evidence through the pipeline
 
-Where retrieval-augmented systems fail: retrieval misses versus generation errors gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+For retrieve-then-generate trace, the decisive trust transition is the point where permitted passages are lexical-scored before any answer state is assigned. Preserve the source, version and permission attributes required by the retrieve-then-generate trace. A similar-looking record is not eligible for retrieve-then-generate trace unless the date, access and task fields survive the operation that produces abstention count, grounded trace coverage and retrieval misses by query class. Keep those constraints beside the trace for retrieve-then-generate trace; a later prompt cannot recreate lost eligibility or source metadata.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+The useful experiment is a query with no eligible match, an old passage and a high-score confidential note. In particular, verify a general-model sentence labelled grounded although no archive ID was retrieved. A releasable retrieve-then-generate trace returns the IDs, abstention count, grounded trace coverage and retrieval misses by query class value or abstention state needed to diagnose a general-model sentence labelled grounded although no archive ID was retrieved. Rewording the answer cannot repair the specific retrieve-then-generate trace failure shown by a query with no eligible match, an old passage and a high-score confidential note or a general-model sentence labelled grounded although no archive ID was retrieved.
 
-This sketch is not a complete implementation of where retrieval-augmented systems fail: retrieval misses versus generation errors, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## Diagnose failures by layer
 
-## How the pieces fit
+Use the following separation for investigation:
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+- source failure: required metadata, table structure or content version was not preserved;
+- retrieval failure: an eligible relevant item was absent or a disallowed item entered the candidate universe;
+- ranking or metric failure: the expected order or abstention count, grounded trace coverage and retrieval misses by query class disagrees with the reviewed labels;
+- use failure: an assembled passage, citation or generated claim is interpreted outside its evidence.
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+These states point to different fixes. Re-indexing is not the answer to an unsupported citation, and stronger wording is not the answer to a general-model sentence labelled grounded although no archive ID was retrieved. Build a controlled case around a query with no eligible match, an old passage and a high-score confidential note for each layer that this lesson can affect.
 
-## Worked example
+## Evaluation, cost and governance
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
+Build the RAG trace evaluation set before changing retrieval thresholds or answer instructions. For this lesson, each row should record question, archive rows, as-of year and trusted entitlements and the expected abstention count, grounded trace coverage and retrieval misses by query class. Report abstention count, grounded trace coverage and retrieval misses by query class by the query or slice that exercises a query with no eligible match, an old passage and a high-score confidential note; a familiar company average can conceal the lesson's actual failure.
 
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
+Track candidate retrieval and the bounded amount of evidence placed in context. Expanding the retrieve-then-generate trace may improve coverage while increasing candidate retrieval and the bounded amount of evidence placed in context, so the gain must be shown by the measured outcome. Any cached or indexed retrieve-then-generate trace state must preserve the source, version and entitlement assumptions under which abstention count, grounded trace coverage and retrieval misses by query class was calculated. The cheapest or fastest result is not eligible if a general-model sentence labelled grounded although no archive ID was retrieved.
 
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
+## Professional interpretation
 
-## Operational caveats
+A passing result shows that the retrieve-then-generate trace met the declared evidence, filter, ranking or citation rules for the sampled corpus and version. a grounding trace supports research, not an oracle claim about the archive. Even a passing retrieve-then-generate trace cannot make an incorrect or superseded source true, nor can its historical abstention count, grounded trace coverage and retrieval misses by query class guarantee future documents or client outcomes.
 
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+Implement isolates the lesson's core operation. Apply exercises retrieve-then-generate trace on a firm archive, while Master defends how abstention count, grounded trace coverage and retrieval misses by query class and the failure state follow from the supplied evidence. The retrieve-then-generate trace remains replayable research support because a grounding trace supports research, not an oracle claim about the archive; it is not autonomous advice or execution authority. It must never become autonomous advice or execution authority.

@@ -1,24 +1,26 @@
 from qcheck import check, expect
 
-@check("The recall summary is exact", concept="ai.embeddings")
-def exact(s):
-    got=s.call("review_e1_4",[2,4,6])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],4.0,kind="closed_form",what="mean")
-    expect.close(got["minimum"],2.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],6.0,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+@check("The named firm case is computed correctly", concept="ai.embeddings")
+def primary(s):
+    expect.equal(s.call("cosine", *([1.0,0.0],[3.0,4.0])), 0.6, what="documented firm result")
 
-@check("Empty input is rejected", category="edge", concept="ai.embeddings")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e1_4"),[])
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.embeddings")
+def boundary(s):
+    expect.equal(s.call("cosine", *([1.0,1.0],[1.0,1.0])), 1.0, what="documented boundary case")
 
-@check("Invalid input is rejected", category="edge", concept="ai.embeddings")
+@check("The interface is present and callable", category="quality", concept="ai.embeddings")
+def callable_interface(s):
+    expect.true(callable(s.fn("cosine")), "cosine must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.embeddings")
 def invalid(s):
-    expect.raises(ValueError,s.fn("review_e1_4"),[1,float("nan")])
+    expect.raises(Exception, s.fn("cosine"), None)
 
-@check("Hidden check", hidden=True, category="quality", concept="ai.embeddings", feedback="Revisit the concept and validate observations before returning a complete summary.")
-def hidden(s):
-    got=s.call("review_e1_4",[5])
-    expect.equal(got["count"],1,what="count")
-    expect.close(got["mean"],5.0,kind="closed_form",what="mean")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.embeddings")
+def deterministic(s):
+    expect.equal(s.call("cosine", *([1.0,0.0],[3.0,4.0])), s.call("cosine", *([1.0,0.0],[3.0,4.0])), what="repeat call")
+
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.embeddings", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("cosine", *([1.0,1.0],[1.0,1.0]))
+    expect.equal(result, 1.0, what="hidden boundary")

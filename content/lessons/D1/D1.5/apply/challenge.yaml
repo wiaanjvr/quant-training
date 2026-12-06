@@ -1,44 +1,32 @@
 id: D1.5.apply
-title: 'Cross-validation: the baseline comparison'
+title: 'D1.5: Keep company groups on one side of each fold'
 type: ml
-brief_mode: scaffolded
+brief_mode: specified
 npc: tobias
+independent: false
 concepts:
 - ml.kfold
 - ml.grouped_time_cv
-- ml.cv_uncertainty
+brief: Implement `group_company_quarters(rows, initial_dates, dates_per_fold)`. Rows have `date` and `company`.
+  Split into expanding validation windows by unique ordered dates. `initial_dates` is the number of training
+  dates. In each fold, the next `dates_per_fold` dates are validation, and no training company is allowed to
+  occur in later validation records if that company would violate the caller's `hold_out_companies` claim.
+  Return `train_dates`, `validation_dates` and `train_companies`, `validation_companies`, plus `group_overlap`.
+acceptance:
+- Training dates precede the validation block
+- Company identities present on both sides are reported explicitly
+- The function uses all rows on the selected dates
+hints:
+- Write down what must be fitted only on training data or one training fold.
+- Separate model evidence, validation evidence and the permitted business decision.
+- Implement the contract in small pieces and preserve caller data.
+- 'Fenced pseudocode: validate records -> compute fold-local quantities -> aggregate -> decide.'
+- Return every diagnostic named in the brief, including the failure or baseline fields.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
 revisits:
 - ml.pipelines
 - ml.temporal_leakage
 - stat.bootstrap
 - stat.block_bootstrap
 - stat.confidence_intervals
-datasets:
-- v1/ml/panel.csv
-brief: 'Implement `evaluate_cross_validation` for `Cross-validation`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_cross_validation`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_cross_validation(...):\n    # validate,\
-  \ calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for cross-validation now separates a score from evidence of improvement.

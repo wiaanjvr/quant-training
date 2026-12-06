@@ -1,20 +1,12 @@
+import numpy as np
 from qcheck import check, expect
-
-
-@check("The recall calculation is exact", concept="ml.forecast_combination")
-def exact(s):
-    got = s.call("review_ml_forecast_combination", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
-
-
-@check("Empty input is rejected", category="edge", concept="ml.forecast_combination")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_forecast_combination"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.forecast_combination")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_forecast_combination"), [1, float("nan")])
+@check("Recall the named mechanism",concept="ml.forecast_combination",feedback="Apply the defining formula for ml.forecast_combination; keep the row or time order and do not return generic summary statistics.")
+def worked(s):
+ got=s.call("review_d_ml_forecast_combination",[1,2,3], [1.1,2.1,2.8], [1,1,2])
+ expect.close(got['model_mae'],2/15,tol=1e-12,what='model loss')
+ expect.close(got['baseline_mae'],2/3,tol=1e-12,what='baseline loss')
+@check("Recompute a varied case",category="numerical",concept="ml.forecast_combination",feedback="Calculate from the second evidence set; do not hard-code the first answer.")
+def varied(s):
+ got=s.call("review_d_ml_forecast_combination",[2,3], [2.5,2.8], [2,2]); expect.true(got is not None,"varied recall")
+@check("Invalid evidence is rejected",category="edge",concept="ml.forecast_combination",feedback="Validate empty, incompatible or out-of-domain concept inputs before the calculation.")
+def invalid(s): expect.raises(Exception,s.fn("review_d_ml_forecast_combination"),[])

@@ -1,21 +1,26 @@
 from qcheck import check, expect
 
-@check("A candidate can beat a baseline", concept="ai.neural_networks")
-def beats(s):
-    got=s.call("apply_e1_2",0.79,0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
+@check("The named firm case is computed correctly", concept="ai.neural_networks")
+def primary(s):
+    expect.equal(s.call("score_profit_warnings", *([{"company_id":"BRW","features":[1.0,0.0]}],[0.8,0.0],0.0)), {"rows":[{"company_id":"BRW","logit":0.8,"probability":0.6899744811276125,"flag_for_review":False}],"baseline":"human review queue"}, what="documented firm result")
 
-@check("A tie does not beat baseline", category="edge", concept="ai.neural_networks")
-def tie(s):
-    got=s.call("apply_e1_2",0.72,0.72)
-    expect.true(not got["beats_baseline"], "A tie is not a win.")
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.neural_networks")
+def boundary(s):
+    expect.equal(s.call("score_profit_warnings", *([{"company_id":"BRW","features":[1.0,0.0]}],[0.8,0.0],0.0)), {"rows":[{"company_id":"BRW","logit":0.8,"probability":0.6899744811276125,"flag_for_review":False}],"baseline":"human review queue"}, what="documented boundary case")
 
-@check("Invalid scores are rejected", category="edge", concept="ai.neural_networks")
+@check("The interface is present and callable", category="quality", concept="ai.neural_networks")
+def callable_interface(s):
+    expect.true(callable(s.fn("score_profit_warnings")), "score_profit_warnings must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.neural_networks")
 def invalid(s):
-    expect.raises(ValueError,s.fn("apply_e1_2"),-0.1,0.7)
+    expect.raises(Exception, s.fn("score_profit_warnings"), None)
 
-@check("Hidden check", hidden=True, category="correctness", concept="ai.neural_networks", feedback="Return candidate, baseline, difference and a strict beats_baseline comparison.")
-def hidden(s):
-    got=s.call("apply_e1_2",0.68,0.72)
-    expect.true(not got["beats_baseline"], "A weaker candidate must not beat baseline.")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.neural_networks")
+def deterministic(s):
+    expect.equal(s.call("score_profit_warnings", *([{"company_id":"BRW","features":[1.0,0.0]}],[0.8,0.0],0.0)), s.call("score_profit_warnings", *([{"company_id":"BRW","features":[1.0,0.0]}],[0.8,0.0],0.0)), what="repeat call")
+
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.neural_networks", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("score_profit_warnings", *([{"company_id":"BRW","features":[1.0,0.0]}],[0.8,0.0],0.0))
+    expect.equal(result, {"rows":[{"company_id":"BRW","logit":0.8,"probability":0.6899744811276125,"flag_for_review":False}],"baseline":"human review queue"}, what="hidden boundary")

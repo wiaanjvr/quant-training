@@ -4,7 +4,8 @@ npc: eleanor
 location: research
 estimated_minutes: 75
 ticket:
-  subject: Credit risk
+  subject: The bond sleeve relies on agency ratings that moved only after two issuers were already in
+    trouble
   summary: The bond sleeve relies on agency ratings that moved only after two issuers were already in
     trouble; Ingrid wants an internal early-warning score and to know what a missed default costs against
     a false alarm.
@@ -14,84 +15,110 @@ ticket:
       Ingrid wants an internal early-warning score and to know what a missed default costs against a false
       alarm.
   - who: player
-    text: I will treat credit risk as a testable model-design decision, not a library demo.
+    text: I will implement the central credit risk calculation, test its boundaries and compare it with
+      a simpler method.
   - who: tobias
-    text: Define the information boundary, the baseline and the held-out comparison before touching the
-      result.
-  - who: ingrid
-    text: Keep the limitations visible. A score is not a licence to trade or advise.
+    text: Define the information boundary and keep the result on a held-out period. A winning calculation
+      is not yet a winning investment process.
+  - who: eleanor
+    text: Show the mechanism, the diagnostic and the condition under which we stop using it.
 questions:
 - id: q1
   type: mcq
   concept: ml.default_models
-  prompt: Which statement describes the principal role of Credit risk in the firm's ML workflow?
+  prompt: Which question does calibration answer that AUC does not?
   options:
-  - It makes every model more profitable by adding complexity
-  - It creates an auditable step whose assumptions, evidence and limitations can be checked
-  - It removes the need for a baseline or validation period
-  answer: 1
-  explain: Credit risk is used as an auditable part of the model workflow. Complexity, data and a historical
-    score do not establish that the model generalises or that it can earn an implementable return.
+  - Whether predicted probabilities match observed default rates
+  - Whether any pair is ordered correctly
+  - Which score has the highest rank correlation
+  - Whether the company exists in the universe
+  answer: 0
+  explain: Probability of default needs both discrimination and calibration. A cost-sensitive threshold
+    combines the cost of missed defaults and false alarms. A high AUC can coexist with systematically
+    high probabilities, and rare-event validation can still choose a threshold on too few defaults.
 - id: q2
   type: numeric
-  concept: ml.scorecard_metrics
-  prompt: A validation score is 0.74 and a naive baseline is 0.70. What is the unannualised score difference?
-  answer: 0.04
-  tolerance: 1.0e-06
-  explain: 'The arithmetic improvement is 0.74 minus 0.70, or 0.04. The improvement is not automatically
-    economic: the result still needs uncertainty, costs and an independent period.'
+  concept: ml.default_models
+  prompt: Call `credit_threshold` with `([0.1, 0.4, 0.7, 0.9], [0, 0, 1, 1], 2, 10, 0.5)` as positional
+    arguments. What is the returned `true_positive` value? Round to six decimal places where needed.
+  answer: 2.0
+  tolerance: 1.0e-05
+  explain: The value of `true_positive` is calculated directly by the lesson mechanism. Keeping the field
+    separate from the rest of the result exposes units, direction and edge behaviour.
 - id: q3
-  type: predict
-  concept: ml.cost_sensitive
-  prompt: What does this small validation print?
-  code: 'candidate = 0.74
-
-    baseline = 0.70
-
-    print(f"{candidate - baseline:.2f}")
-
-    '
-  answer: '0.04'
-  explain: The print expression rounds the difference to two decimal places. This calculation is simple;
-    it is the interpretation of whether 0.04 is likely to remain, not just the calculation itself.
+  type: mcq
+  concept: ml.scorecard_metrics
+  prompt: Which diagnostic directly tests credit risk, rather than merely recomputing a headline score?
+  options:
+  - Report class counts, calibration and expected action cost at a stated threshold.
+  - Use a later tuned validation score as the only report
+  - Add parameters until training error reaches zero
+  - Replace the target with a convenient proxy
+  answer: 0
+  explain: Report class counts, calibration and expected action cost at a stated threshold. A high AUC
+    can coexist with systematically high probabilities, and rare-event validation can still choose a threshold
+    on too few defaults.
 - id: q4
   type: mcq
   concept: ml.scorecard_metrics
-  prompt: Which validation choice most clearly avoids using the future to choose the model?
+  prompt: Which credit risk interpretation would you defend to the investment committee?
   options:
-  - Shuffling company-quarters across training and test rows
-  - Using the last period once after features, parameters and model choice are fixed
-  - Fitting preprocessing on all available rows before the split
-  answer: 1
-  explain: A genuinely held-out period is untouched until the model and rule are fixed. Shuffling or preprocessing
-    the full history can carry information from the future or from the held-out period into the fit.
-explore:
-  intro: '**Test the workflow before fitting a model.** This playground for Credit risk detects four decisions:
-    a candidate score, a naive baseline, a later test split and a fixed seed.'
-  experiments:
-  - id: e1
-    prompt: Create `candidate_score` with a value above 0.70.
-    insight: The candidate is only a candidate until it passes a baseline comparison.
-  - id: e2
-    prompt: Create `baseline_score` with the naive baseline 0.70 and `beats_baseline` as a boolean.
-    insight: A baseline prevents complexity from being mistaken for skill.
-  - id: e3
-    prompt: Create `test_start_year` as 2026, after a training period ending in 2025.
-    insight: The test period must follow the training period for financial time series.
-  - id: e4
-    prompt: Create `seed` as 2026 and explain that random work should use it.
-    insight: A fixed seed makes a comparison reproducible without changing the underlying uncertainty.
+  - A score supports review, not automatic rejection; delayed labels, regime shifts and agency actions
+    change the loss matrix.
+  - The historical result establishes the next period
+  - The largest model receives client authority
+  - A plausible mechanism removes the need for cost and validation evidence
+  answer: 0
+  explain: A score supports review, not automatic rejection; delayed labels, regime shifts and agency
+    actions change the loss matrix. A high AUC can coexist with systematically high probabilities, and
+    rare-event validation can still choose a threshold on too few defaults.
+- id: q5
+  type: mcq
+  concept: ml.default_models
+  prompt: Which additional field is needed for a useful credit threshold decision?
+  options:
+  - Costs of missed defaults and false alarms
+  - Only AUC
+  - Only the number of predictions
+  - The colour of a rating badge
+  answer: 0
+  explain: A high AUC can coexist with systematically high probabilities, and rare-event validation can
+    still choose a threshold on too few defaults. The answer is conditional on preserving the data and
+    target boundary.
 capability:
   id: d9_5_credit_risk
   name: Credit risk
   description: The firm can implement and explain credit risk, using leakage-safe validation and a baseline-aware
     interpretation.
 debrief:
-- who: tobias
-  text: The result is now attached to a validation period, a baseline and an information boundary.
-- who: ingrid
-  text: Keep the score and the limitations in the same report. The latter governs whether the former is
-    usable.
 - who: eleanor
-  text: A useful model has a job, an evidence boundary and a reason to stop. Do not give it more authority
-    than that.
+  text: The credit risk calculation is visible from input to output, with a boundary test and a baseline
+    interpretation.
+- who: eleanor
+  text: Keep the evidence and its limitations in the same report. Research support is not autonomous advice
+    or a promise of return.
+explore:
+  intro: '**Credit risk: inspect the mechanism, do not just accept a score.** The starter contains `([0.1,
+    0.4, 0.7, 0.9], [0, 0, 1, 1], 2, 10, 0.5)`. Each experiment changes or audits a distinctive part of
+    credit risk.'
+  experiments:
+  - id: e1
+    prompt: Classify one probability vector at a concrete threshold. Use `credit_threshold(*example_args)`
+      to create `observed_true_positive` from the returned `true_positive` field.
+    insight: Report class counts, calibration and expected action cost at a stated threshold. The observed
+      `true_positive` is the checkable consequence of that change.
+  - id: e2
+    prompt: Separate missed-default cost from false-alarm count. Use `credit_threshold(*example_args)`
+      to create `observed_false_positive` from the returned `false_positive` field.
+    insight: Report class counts, calibration and expected action cost at a stated threshold. The observed
+      `false_positive` is the checkable consequence of that change.
+  - id: e3
+    prompt: Move the threshold across a score near the boundary. Use `credit_threshold(*example_args)`
+      to create `observed_false_negative` from the returned `false_negative` field.
+    insight: Report class counts, calibration and expected action cost at a stated threshold. The observed
+      `false_negative` is the checkable consequence of that change.
+  - id: e4
+    prompt: Supply an invalid probability above one. Use `credit_threshold(*example_args)` to create `observed_true_negative`
+      from the returned `true_negative` field.
+    insight: Report class counts, calibration and expected action cost at a stated threshold. The observed
+      `true_negative` is the checkable consequence of that change.

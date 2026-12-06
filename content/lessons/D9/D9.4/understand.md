@@ -1,74 +1,37 @@
 # Volatility forecasting and regime detection
 
-## Why this topic exists
+## The decision behind the method
 
-Volatility is the one quantity the firm can forecast with real skill; Ingrid wants the best achievable forecast and a clear statement of how it behaves when the regime turns.
+Volatility is the one quantity the firm can forecast with real skill; Ingrid wants the best achievable forecast and a clear statement of how it behaves when the regime turns. The firm must establish exactly how component forecasts are evaluated against realised scale, and blend weights are estimated only from past errors; that is the test which turns volatility forecast blending into a reproducible calculation. A missing or misscaled quantity in volatility forecast blending can invalidate bias in stressed regimes, overlapping horizons and hindsight in regime labels, changing the sign, boundary or usable meaning of the result.
 
-In ML in Investment Management, the firm treats **Combining GARCH, realised and ML volatility forecasts** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+Volatility models use scale persistence that is often more predictable than returns. A GARCH model uses recent shocks, realised volatility aggregates intraday squares and a supervised model can add exogenous features. A blend should be fitted from forecasts and real outcomes in the training past, ideally with weights constrained to remain interpretable.
 
-The first working version is deliberately simple. Estimate **Regime-aware modelling and its hindsight trap** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+\hat\sigma_t=\sum_m w_m\hat\sigma_{t,m},\qquad w_m\ge0,\quad\sum_mw_m=1
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, component forecasts are evaluated against realised scale, and blend weights are estimated only from past errors. The first checks therefore target bias in stressed regimes, overlapping horizons and hindsight in regime labels; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+If rolling validation RMSEs are 0.020 and 0.010, inverse-error weights roughly favour the second forecast eight? For inverse squared error they are 0.2 and 0.8, so the code should not silently weight by raw accuracy. A hand check gives a precise invariant: inverse squared errors of 0.20 and 0.10 imply weights of about 0.33 and 0.67, before constraints. The expected intermediate comes from the invariant “inverse squared errors of 0.20 and 0.10 imply weights of about 0.33 and 0.67, before constraints”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the volatility forecast blending mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for volatility forecast blending: component forecasts are evaluated against realised scale, and blend weights are estimated only from past errors. Apply changes the concrete values for volatility forecast blending; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering volatility forecast blending and withholds a second ordinary case plus a failure such as bias in stressed regimes, overlapping horizons and hindsight in regime labels.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: inverse squared errors of 0.20 and 0.10 imply weights of about 0.33 and 0.67, before constraints. A reviewer can reconstruct the volatility forecast blending intermediate from the case where inverse squared errors of 0.20 and 0.10 imply weights of about 0.33 and 0.67, before constraints, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because bias in stressed regimes, overlapping horizons and hindsight in regime labels must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Use QLIKE or a robust scale error, avoid overlapping evaluation windows, check forecast bias and evaluate separately in calm and stressed periods. Detect regimes only when online state can be identified without future labels. The decisive diagnostic is bias in stressed regimes, overlapping horizons and hindsight in regime labels. For volatility forecast blending, place bias in stressed regimes, overlapping horizons and hindsight in regime labels beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A regime label fitted through the entire sample creates a hindsight trap. Volatility forecasts also describe a scale conditional on a model, not maximum future loss; tail shocks and liquidity crises remain possible.
 
-**Volatility forecasting and regime detection** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For volatility forecast blending, the main honest limit is this: a volatility forecast describes modelled scale and cannot set a bound on a future loss. For volatility forecast blending, a correct value cannot resolve the substantive limit that a volatility forecast describes modelled scale and cannot set a bound on a future loss; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of bias in stressed regimes, overlapping horizons and hindsight in regime labels, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which volatility forecast blending values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing volatility forecast blending mechanism; it is not a substitute for production or economic validation. Before accepting volatility forecast blending, trace a normal case, the boundary implied by bias in stressed regimes, overlapping horizons and hindsight in regime labels, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

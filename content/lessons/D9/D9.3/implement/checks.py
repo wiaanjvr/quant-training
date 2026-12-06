@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="ml.factor_discovery")
+@check("The interface returns the required nominal evidence", concept='ml.factor_discovery')
 def result_shape(s):
-    got = s.call("analyze_factor_discovery", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_factor_discovery(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    for key in ('nominal', 'bonferroni', 'benjamini_hochberg', 'expected_false', 'trials'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central bonferroni calculation is correct for case 1", category="numerical", concept='ml.factor_discovery')
+def numerical_case_1(s):
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    expect.close(got['bonferroni'], 0, tol=1e-8, what='bonferroni')
 
-@check("Empty observations are rejected", category="edge", concept="ml.factor_discovery")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_factor_discovery",), [])
+@check("The central benjamini_hochberg calculation is correct for case 2", category="numerical", concept='ml.factor_discovery')
+def numerical_case_2(s):
+    got=s.call('discovery_report', [0.001, 0.002, 0.1], 0.05, 10)
+    expect.close(got['benjamini_hochberg'], 2, tol=1e-8, what='benjamini_hochberg')
 
+@check("The diagnostic reports trials consistently", category="quality", concept='ml.factor_discovery')
+def diagnostic_consistency(s):
+    got=s.call('discovery_report', [0.01, 0.04, 0.2, 0.8], 0.05, 100)
+    expect.close(got['trials'], 100, tol=1e-8, what='trials')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="ml.factor_discovery")
-def mixed(s):
-    got = s.call("analyze_factor_discovery", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.factor_discovery')
+def documented(s):
+    expect.true(s.has_docstring('discovery_report'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.factor_discovery",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_factor_discovery", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.factor_discovery')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('discovery_report'), *([],))

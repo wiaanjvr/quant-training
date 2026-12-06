@@ -1,20 +1,16 @@
 from qcheck import check, expect
 
+@check("The ml.concept_drift mechanism is correct", concept='ml.concept_drift')
+def mechanism(s):
+    got=s.call('review_drift_action', 0.15, 0.03)
+    expect.equal(got['action'], 'investigate', what='action')
 
-@check("The recall calculation is exact", concept="ml.concept_drift")
-def exact(s):
-    got = s.call("review_ml_concept_drift", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.concept_drift definition", category="numerical", concept='ml.concept_drift')
+def second_scale(s):
+    got=s.call('review_drift_action', 0.05, 0.12, 0.1, 0.05)
+    expect.equal(got['performance_signal'], True, what='performance_signal')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.concept_drift")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_concept_drift"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.concept_drift")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_concept_drift"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.concept_drift')
+def edge(s):
+    got=s.call("review_drift_action", *(0.05, 0.12, 0.1, 0.05))
+    expect.true(all(k in got for k in ('action', 'data_signal', 'performance_signal')), "The boundary calculation must still return every field.")

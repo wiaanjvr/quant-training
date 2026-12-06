@@ -1,7 +1,7 @@
 id: E3.4.master
-title: "Embedding models and similarity search: the evidence card"
+title: 'Assessment: Embedding models and similarity search'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -14,43 +14,52 @@ revisits:
 - la.vectors
 - ds.numpy_vectorisation
 - py.complexity
-brief: |
-  Implement `model_card_e3_4`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: Mira supplies a query, vector map, ANN IDs, `k` and `min_recall`. Implement
+  `approve_vector_index(query, vectors, ann_ids, k, min_recall)` to compare exact
+  and ANN retrieval and approve only when Recall@k meets the target. Return exact
+  results, ANN candidates, recall, k and threshold. State that ANN recall is specific
+  to corpus, query and parameters, while similarity does not verify financial truth.
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- The release decision uses the measured exact/ANN recall at the same k
+- A fast ANN list below the target is not approved
+- A recall pass is not relabelled as factual accuracy
+- Query/vector errors cannot become a zero-recall silent pass
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e3_4`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- 'Design `approve_vector_index(query, vectors, ann_ids, k, min_recall)` directly
+  from: the release decision uses the measured exact/ann recall at the same k.'
+- 'Keep the distinction tested by this question explicit: ANN recall is 0.5 at k=2.
+  What does that mean?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: Why retest ANN after changing the embedding model?'
+debrief: 'Embedding models and similarity search now has a concrete, replayable master
+  contract: the release decision uses the measured exact/ann recall at the same k.
+  The result remains research support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rag.embedding_models
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: ANN recall is 0.5 at k=2. What does that mean?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - One of the two exact neighbours was present in the ANN candidate set
+  - Half of every answer is true
+  - The embedding model has 50% factual accuracy
+  - Exact search is unavailable
+  answer: 0
+  explain: 'The correct distinction is: One of the two exact neighbours was present
+    in the ANN candidate set This follows from the retrieval, metric, citation, permission
+    or temporal state tested by this interface, not from a source-unaware generation.'
+- id: u2
   type: mcq
-  concept: rag.ann_search
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: rag.embedding_models
+  prompt: Why retest ANN after changing the embedding model?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
-  answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  - ANN neighbours and its vector space changed, so prior recall and latency evidence
+    no longer apply
+  - ANN indexes ignore embeddings
+  - Cosine is provider independent
+  - k becomes a token count
+  answer: 0
+  explain: 'The correct distinction is: ANN neighbours and its vector space changed,
+    so prior recall and latency evidence no longer apply This follows from the retrieval,
+    metric, citation, permission or temporal state tested by this interface, not from
+    a source-unaware generation.'

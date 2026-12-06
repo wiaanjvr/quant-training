@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required importance evidence", concept='ml.shap')
+def result_shape(s):
+    got=s.call('permutation_importance', 0.2, [0.25, 0.4, 0.18])
+    for key in ('importance', 'ranking', 'mean_importance', 'largest'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="ml.shap")
-def beats(s):
-    got = s.call("evaluate_model_explainability_shap_and_feature_importance", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central ranking calculation is correct for case 1", category="numerical", concept='ml.shap')
+def numerical_case_1(s):
+    got=s.call('permutation_importance', 0.2, [0.25, 0.4, 0.18])
+    expect.equal(got['ranking'], [1, 0, 2], what='ranking')
 
+@check("The central mean_importance calculation is correct for case 2", category="numerical", concept='ml.shap')
+def numerical_case_2(s):
+    got=s.call('permutation_importance', 0.1, [0.11, 0.12])
+    expect.close(got['mean_importance'], 0.014999999999999993, tol=1e-8, what='mean_importance')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.shap")
-def not_better(s):
-    got = s.call("evaluate_model_explainability_shap_and_feature_importance", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports largest consistently", category="quality", concept='ml.shap')
+def diagnostic_consistency(s):
+    got=s.call('permutation_importance', 0.2, [0.25, 0.4, 0.18])
+    expect.close(got['largest'], 0.2, tol=1e-8, what='largest')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.shap')
+def documented(s):
+    expect.true(s.has_docstring('permutation_importance'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="ml.shap")
-def invalid(s):
-    fn = s.fn("evaluate_model_explainability_shap_and_feature_importance")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.shap",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_model_explainability_shap_and_feature_importance", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.shap')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('permutation_importance'), *(-0.1, [0.2]))

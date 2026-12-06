@@ -1,12 +1,4 @@
-import math
-
-
-def review_ml_concept_drift(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_drift_action(psi, metric_decay, psi_limit=.1, decay_limit=.05):
+    """Concept recall: ml.concept_drift."""
+    action="stop" if metric_decay>=2*decay_limit else ("investigate" if psi>=psi_limit or metric_decay>=decay_limit else "continue")
+    return {"action":action,"data_signal":psi>=psi_limit,"performance_signal":metric_decay>=decay_limit}

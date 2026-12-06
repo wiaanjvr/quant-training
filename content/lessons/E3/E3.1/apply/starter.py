@@ -1,1 +1,1 @@
-# Implement apply_e3_1 here.
+# Implement RAG architecture: why retrieve at all: the firm workflow from the task brief.

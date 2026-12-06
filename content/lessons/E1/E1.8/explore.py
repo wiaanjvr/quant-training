@@ -1,4 +1,5 @@
-topic_ready = False
-baseline_ready = False
-fixed_seed = 0
-limitation_state = ""
+parameters = 10_000_000
+bytes_32 = parameters * 32 / 8
+bytes_4 = parameters * 4 / 8
+compression = bytes_32 / bytes_4
+print(bytes_32, bytes_4, compression)

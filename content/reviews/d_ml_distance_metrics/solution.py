@@ -1,12 +1,5 @@
-import math
-
-
-def review_ml_distance_metrics(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_distance_metrics(left, right, gamma):
+    """Recall Distance metrics and the effect of scale with a direct private-wealth example."""
+    import math
+    if not left or len(left)!=len(right) or gamma<=0: raise ValueError("kernel")
+    return math.exp(-float(gamma)*sum((float(a)-float(b))**2 for a,b in zip(left,right)))

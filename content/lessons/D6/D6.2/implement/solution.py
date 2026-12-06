@@ -1,18 +1,9 @@
-import math
+import numpy as np
 
-
-def analyze_boosting_revisited(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def adaboost_update(weights, errors):
+    w=np.asarray(weights,float); wrong=np.asarray(errors,bool)
+    if w.ndim!=1 or wrong.shape!=w.shape or not len(w) or (w<0).any() or w.sum()<=0 or not np.isfinite(w).all(): raise ValueError("weights and errors are invalid")
+    w=w/w.sum(); error=float(np.dot(w,wrong))
+    if not 0<error<1: raise ValueError("a weak learner must beat chance but not be perfect")
+    alpha=.5*np.log((1-error)/error); updated=w*np.exp(alpha*np.where(wrong,1,-1)); updated/=updated.sum()
+    return {"alpha":float(alpha),"updated":updated.tolist(),"weighted_error":error}

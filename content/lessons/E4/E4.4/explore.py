@@ -1,4 +1,7 @@
-primary_setting = None
-secondary_setting = None
-metric_value = 0.0
-seed = 0
+case = "checkpointed memory and state"
+expected = ""
+control_value = None
+failure_case = ""
+observed = ""
+authority = ""
+print(case)

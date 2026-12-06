@@ -1,5 +1,32 @@
-import math
-def apply_e1_2(candidate,baseline):
-    if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(float(v)) or not 0<=v<=1 for v in (candidate,baseline)): raise ValueError("scores must be in [0, 1]")
-    difference=float(candidate)-float(baseline)
-    return {"candidate":float(candidate),"baseline":float(baseline),"difference":difference,"beats_baseline":difference>0}
+def single_neuron(features, weights, bias):
+    if len(features) != len(weights) or not features:
+        raise ValueError("feature and weight dimensions must match and be non-empty")
+    try:
+        logit = sum(float(x) * float(w) for x, w in zip(features, weights)) + float(bias)
+    except (TypeError, ValueError):
+        raise ValueError("finite numeric inputs required") from None
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in features + list(weights)):
+        raise ValueError("finite numeric inputs required")
+    if not all(abs(value) != float("inf") for value in (logit, float(bias))) or str(logit) == "nan":
+        raise ValueError("finite numeric inputs required")
+    if logit >= 0:
+        probability = 1 / (1 + __import__("math").exp(-logit))
+    else:
+        exp_logit = __import__("math").exp(logit)
+        probability = exp_logit / (1 + exp_logit)
+    return {"logit": logit, "probability": probability}
+
+def score_profit_warnings(rows, weights, bias):
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("rows must be non-empty")
+    out = []
+    seen_ids = set()
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("company_id"), str) or not row["company_id"].strip():
+            raise ValueError("each row needs a company_id")
+        if row["company_id"] in seen_ids:
+            raise ValueError("company_id values must be unique")
+        seen_ids.add(row["company_id"])
+        scored = single_neuron(row.get("features"), weights, bias)
+        out.append({"company_id": row["company_id"], **scored, "flag_for_review": scored["probability"] >= 0.7})
+    return {"rows": out, "baseline": "human review queue"}

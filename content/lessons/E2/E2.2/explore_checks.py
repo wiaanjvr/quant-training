@@ -1,17 +1,17 @@
 from qcheck import check, expect
 
-@check("The core mechanism is identified", id="e1", concept="llm.system_prompts")
-def topic(s):
-    expect.true(s.var("topic_ready") is True, "Set topic_ready to True after naming the mechanism.")
+@check("Experiment e1 exposes the control", id="e1", concept="llm.system_prompts")
+def e1(s):
+    expect.true(s.var("allowed_task") == "draft evidence comparison", "Complete the named experiment and inspect the resulting value.")
 
-@check("A baseline is ready", id="e2", concept="llm.system_prompts")
-def baseline(s):
-    expect.true(s.var("baseline_ready") is True, "Set baseline_ready to True for the comparison rule.")
+@check("Experiment e2 exposes the control", id="e2", concept="llm.system_prompts")
+def e2(s):
+    expect.true("trade_execution" in s.var("forbidden_actions"), "Complete the named experiment and inspect the resulting value.")
 
-@check("The random process is reproducible", id="e3", concept="llm.system_prompts")
-def seed(s):
-    expect.true(s.var("fixed_seed") == 2026, "Set fixed_seed to 2026 for a repeatable run.")
+@check("Experiment e3 exposes the control", id="e3", concept="llm.system_prompts")
+def e3(s):
+    expect.true(s.var("escalation") == "authorised_human", "Complete the named experiment and inspect the resulting value.")
 
-@check("The result records its future limitation", id="e4", concept="llm.system_prompts")
-def limitation(s):
-    expect.true(s.var("limitation_state") == "future", "Set limitation_state to future before interpreting evidence.")
+@check("A human owner is named", id="e4", concept="llm.system_prompts")
+def e4(s):
+    expect.true(s.var("review_owner") == "authorised_analyst", "Set review_owner to authorised_analyst.")

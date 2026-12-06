@@ -1,30 +1,29 @@
-import math
-
-
-def assess_e6_7(scenario):
-    required = {"quality", "coverage", "source_verified", "human_signoff", "risk"}
-    if not isinstance(scenario, dict) or not required.issubset(scenario):
-        raise ValueError("scenario must contain all required fields")
-    for name in ("quality", "coverage"):
-        value = scenario[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(name + " must be a finite number")
-        value = float(value)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError(name + " must be between zero and one")
-    for name in ("source_verified", "human_signoff"):
-        if not isinstance(scenario[name], bool):
-            raise ValueError(name + " must be boolean")
-    if scenario["risk"] not in ("low", "medium", "high"):
-        raise ValueError("risk must be low, medium or high")
-    ready = (scenario["quality"] >= 0.8 and scenario["coverage"] >= 0.8
-             and scenario["source_verified"] and scenario["human_signoff"]
-             and scenario["risk"] == "low")
-    checks = {"quality":scenario["quality"] >= 0.8,"coverage":scenario["coverage"] >= 0.8,
-              "source_verified":scenario["source_verified"],"human_signoff":scenario["human_signoff"],
-              "low_risk":scenario["risk"] == "low"}
-    evidence = ", ".join(name+"="+("pass" if passed else "fail") for name, passed in checks.items())
-    limitations = ("The result is not evidence of future performance, investment suitability or autonomous advice. "
-                   "It is based only on the supplied scenario and requires a named human owner.")
-    return {"status":"ready" if ready else "blocked", "evidence":evidence,
-            "limitations":limitations, "human_signoff_required":not ready}
+def assess_e6_7(memo):
+    """Reconcile memo figures and preserve analyst ownership of thesis."""
+    if not isinstance(memo,dict) or not {"facts","draft","analyst","thesis_owner","requires_suitability"} <= memo.keys():
+        raise ValueError("memo contract is incomplete")
+    if not isinstance(memo["facts"],dict) or not isinstance(memo["draft"],list):
+        raise ValueError("facts and draft are typed collections")
+    matched=[]; mismatches=[]; unsupported=[]
+    for claim in memo["draft"]:
+        if not isinstance(claim,dict) or not {"key","value","unit","period","text","claim_type"} <= claim.keys():
+            raise ValueError("draft claim is incomplete")
+        if claim["claim_type"]=="fact":
+            fact=memo["facts"].get(claim["key"])
+            if fact is None or not fact.get("verified") or not fact.get("source_id"):
+                unsupported.append(claim["key"]); continue
+            if (claim["value"]!=fact["value"] or claim["unit"]!=fact["unit"] or claim["period"]!=fact["period"]):
+                mismatches.append(claim["key"]); continue
+            matched.append(claim["key"])
+        elif claim["claim_type"] in {"scenario","thesis"}:
+            if not memo["analyst"] or not memo["thesis_owner"] or memo["analyst"]!=memo["thesis_owner"]:
+                unsupported.append(claim["key"])
+            else:
+                matched.append(claim["key"])
+        else:
+            raise ValueError("unknown claim type")
+    ready=not mismatches and not unsupported and bool(matched)
+    return {"ready_for_review":ready,"matched_ids":sorted(matched),"mismatches":sorted(mismatches),
+            "unsupported_ids":sorted(unsupported),"analyst_owner":memo["thesis_owner"],
+            "thesis_boundary":"analyst owns scenarios and thesis; draft is research support",
+            "requires_suitability":bool(memo["requires_suitability"])}

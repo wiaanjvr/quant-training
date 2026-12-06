@@ -1,1 +1,1 @@
-# Implement analyze_e4_4 here.
+# Implement Memory and state management: the calculation from the task brief.

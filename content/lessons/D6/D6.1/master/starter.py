@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Bagging: the model card from the task brief.

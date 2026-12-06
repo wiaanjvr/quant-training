@@ -1,1 +1,1 @@
-# Implement analyze_e3_2 here.
+# Implement E3.2 implement: the reviewable retrieval mechanism from the task brief.

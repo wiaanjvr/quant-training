@@ -1,1 +1,3 @@
-# Implement review_e1_4 here.
+def cosine(left, right):
+    """Recall the lesson mechanism in a bounded firm exercise."""
+    raise NotImplementedError("Rebuild the mechanism, then validate the boundary.")

@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Stock classification: diagnostic from the task brief.

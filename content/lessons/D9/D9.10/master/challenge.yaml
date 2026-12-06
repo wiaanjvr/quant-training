@@ -1,7 +1,7 @@
 id: D9.10.master
-title: 'Model monitoring and drift: the model card'
+title: 'Model monitoring and drift: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: eleanor
 independent: true
 concepts:
@@ -16,56 +16,66 @@ revisits:
 - qr.out_of_sample_discipline
 - se.assertions
 - ml.default_models
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_model_monitoring_and_drift` for `Model monitoring and drift`. It receives
-  candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly `candidate`,
-  `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline must be in
-  `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical score is
-  not proof of future performance.
+brief: You are reviewing an unseen model monitoring and drift case. Implement `monitoring_plan_score(reference,
+  current, recent_metric, reference_metric, threshold=0.1)` for the contract exercised by the visible
+  example `([0.5, 0.5], [0.7, 0.3], 0.7, 0.75, 0.1)`, then apply it to independently chosen boundary and
+  alternate values. The hidden assessments change the data, not the interface. Separate data-signal and
+  performance-signal actions, with enough labels and an owner. They do not copy the visible output. Return
+  `psi, metric_decay, action, requires_labels` and write code that fails loudly on bad shapes or invalid
+  parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D9.10 mechanism is correct on an unseen ordinary case
+- The contract `psi, metric_decay, action, requires_labels` is correct on an unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_model_monitoring_and_drift`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_model_monitoring_and_drift(...):\n\
-  \    # validate, calculate, return\n```"
+- 'Start from the governing equation for model monitoring and drift. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `monitoring_plan_score(reference, current, recent_metric, reference_metric, threshold=0.1)`;
+  keep input validation separate from the calculation.
+- Data drift compares incoming feature populations with the development reference; concept drift is a
+  change in the relationship between features and outcome. Population stability tests can be useful without
+  labels, but only observed delayed performance answers whether the model still predicts. A monitoring
+  plan defines owner, cadence, warning and stop thresholds, investigation steps and retirement criteria.
+debrief: The model monitoring and drift result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.data_drift
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: PSI crosses its input-drift threshold while delayed recall is unchanged. Which action fits?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - Investigate the population and vendor change; do not yet declare performance drift
+  - Retire immediately
+  - Retrain without labels
+  - Claim concept drift is proved
+  answer: 0
+  explain: Input movement and target performance are distinct monitoring signals.
+- id: u2
   type: mcq
   concept: ml.concept_drift
-  prompt: Which result requires a baseline comparison?
+  prompt: What is required before a retraining trigger can be governed?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for model monitoring and drift now makes the evidence and the limits part of the
-  same deliverable.
+  - An owner, label delay, threshold, fallback and independent review of the decision
+  - Only a graph
+  - A lower PSI number alone
+  - The latest market return
+  answer: 0
+  explain: 'A monitoring plan is operational: signals need actions, accountability and retirement criteria.'
+- id: u3
+  type: mcq
+  concept: ml.data_drift
+  prompt: Which statement keeps the conclusion about model monitoring and drift inside the evidence?
+  options:
+  - Retraining is not always the right action; controlled review, fallback and retirement need explicit
+    triggers.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: Retraining is not always the right action; controlled review, fallback and retirement need
+    explicit triggers. A vendor data shift can trigger PSI with unchanged performance, while an unchanged
+    feature distribution can hide a changed target process.
+datasets:
+- v1/ml/panel.csv

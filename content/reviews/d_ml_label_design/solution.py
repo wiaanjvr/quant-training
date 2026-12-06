@@ -1,12 +1,4 @@
-import math
-
-
-def review_ml_label_design(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_panel_boundary(dates, train_end):
+    """Concept recall: ml.label_design."""
+    if not dates: raise ValueError("dates are required")
+    train=sum(d<=train_end for d in dates); return {"train":train,"test":len(dates)-train,"leakage":any(d<=train_end and i>len(dates)//2 for i,d in enumerate(dates))}

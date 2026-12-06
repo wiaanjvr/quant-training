@@ -1,22 +1,7 @@
-import math
-
-
-def evaluate_stock_classification(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def panel_rank_split(dates, actual, minimum_train_dates=2):
+    """Panel rank split with explicit validation."""
+    if not dates or len(dates)!=len(actual): raise ValueError("dates and actual must be non-empty and equal")
+    order=sorted(set(dates)); cut=max(1,min(int(minimum_train_dates),len(order)-1))
+    train_dates=set(order[:cut]); train=[float(v) for d,v in zip(dates,actual) if d in train_dates]; test=[float(v) for d,v in zip(dates,actual) if d not in train_dates]
+    if not test: raise ValueError("test period is empty")
+    return {"train_dates":order[:cut],"test_dates":order[cut:],"train_rows":len(train),"test_rows":len(test),"train_mean":sum(train)/len(train),"leakage":any(d in train_dates for d in order[cut:])}

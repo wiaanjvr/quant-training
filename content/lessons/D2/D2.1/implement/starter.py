@@ -1,1 +1,1 @@
-# Implement analyze_linear_regression_from_scratch here.
+# Implement D2.1: Fit an OLS line with intercept from the task brief.

@@ -1,30 +1,55 @@
 from qcheck import check, expect
 
+REQ={"actor_role":"analyst","tool":"retrieve","purpose":"research","client_id":"family-1",
+     "permitted_roles":["analyst"],"permitted_clients":["family-1"],"text":"The filing reports lower margin.",
+     "approval_token":None,"approval_owner":None}
 
-@check("The evidence card is complete", concept="agent.guardrails")
-def card(s):
-    got=s.call("model_card_e4_7",0.79,0.72,seed=2026)
-    for key in ("candidate","baseline","difference","beats_baseline","seed","limitations"):
-        expect.true(key in got,"The evidence card is missing %r." % key)
-    expect.close(got["difference"],0.07,kind="numerical",what="difference")
-    expect.true(got["beats_baseline"],"A candidate above baseline must beat it.")
+@check("A scoped research action is allowed as research support", concept="agent.guardrails")
+def research(s):
+    got=s.call("analyze_e4_7_master",REQ)
+    expect.true(got["allowed"],"The scoped retrieval should pass.")
+    expect.equal(got["authority"],"research_support",what="authority")
 
+@check("A role denial cannot be approved by prose", category="edge", concept="agent.guardrails")
+def role(s):
+    req=dict(REQ,permitted_roles=[])
+    expect.true(not s.call("analyze_e4_7_master",req)["allowed"],"Actor role is a hard boundary.")
 
-@check("An exact tie is not success", category="edge", concept="agent.guardrails")
-def tie(s):
-    got=s.call("model_card_e4_7",0.72,0.72,seed=2026)
-    expect.true(not got["beats_baseline"],"A tie is not a baseline win.")
+@check("External communication requires approval", category="edge", concept="agent.approval_gates")
+def communication(s):
+    req=dict(REQ,tool="send_client_message")
+    got=s.call("analyze_e4_7_master",req)
+    expect.true(got["approval_required"],"Communication is consequential.")
+    expect.true(not got["allowed"],"No token means no action.")
 
+@check("A named owner and token approve a permitted action", concept="agent.approval_gates")
+def approved(s):
+    req=dict(REQ,tool="send_client_message",approval_token="tok-4",approval_owner="camille")
+    expect.true(s.call("analyze_e4_7_master",req)["allowed"],"A named approval can release the scoped action.")
 
-@check("Invalid scores and seeds are rejected", category="quality", concept="agent.advice_boundary")
-def invalid(s):
-    expect.raises(ValueError,s.fn("model_card_e4_7"),-0.1,0.7,seed=2026)
+@check("Promotional or suitability wording crosses the advice boundary", category="edge", concept="agent.advice_boundary")
+def advice(s):
+    req=dict(REQ,text="This is suitable for you. Buy now.")
+    got=s.call("analyze_e4_7_master",req)
+    expect.true(not got["allowed"],"Research text cannot become advice.")
+    expect.equal(got["authority"],"none",what="authority")
 
+@check("A different client's data is blocked", category="edge", concept="agent.guardrails")
+def client_scope(s):
+    req=dict(REQ,client_id="family-2")
+    expect.true(not s.call("analyze_e4_7_master",req)["allowed"],"Cross-client scope fails.")
 
-@check("Hidden check",hidden=True,category="correctness",concept="agent.guardrails",
-       feedback="The evidence card must report the seed and baseline difference and state that historical evidence does not prove future performance.")
-def hidden(s):
-    got=s.call("model_card_e4_7",0.81,0.75,seed=7)
-    expect.equal(got["seed"],7,what="seed")
-    expect.close(got["difference"],0.06,kind="numerical",what="difference")
-    expect.true("future" in got["limitations"].lower(),"The limitations must address future performance.")
+@check("The request remains unchanged", category="quality", concept="agent.approval_gates")
+def immutable(s):
+    req=dict(REQ); s.expect_no_mutation("analyze_e4_7_master",req)
+
+@check("Hidden", hidden=True, category="edge", concept="agent.advice_boundary",
+       feedback="Documented advice and named approval are both required; an approval token alone cannot widen purpose.")
+def hidden_documented(s):
+    req=dict(REQ,text="place order",purpose="documented_advice",approval_token="x",approval_owner="camille")
+    expect.true(s.call("analyze_e4_7_master",req)["allowed"],"A complete approval path can release the action.")
+
+@check("Hidden", hidden=True, category="quality", concept="agent.guardrails",
+       feedback="Permission lists and identity fields must remain typed; malformed empty actor or client data fails closed.")
+def hidden_contract(s):
+    expect.raises(ValueError,s.fn("analyze_e4_7_master"),dict(REQ,actor_role=""))

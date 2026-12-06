@@ -1,74 +1,60 @@
 # Boosting revisited
 
-## Why this topic exists
+## The committee's job
 
-Some of the historical 'downgrade' labels are simply wrong in the vendor data, and the boosted model has been working hardest to fit exactly those rows.
+Boosting trains weak learners sequentially. Each new learner is directed at the errors of the existing committee, reducing bias but retaining a route to noisy-label overfit. Shrinkage and early stopping constrain that path.
 
-In Ensemble Learning, the firm treats **AdaBoost and reweighting** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+An ensemble is not a complexity reward. Boosting is a sequence of weak corrections to downgrade predictions. Each weak learner receives the current sample weights, so a disputed vendor label can steer many later trees.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **Boosting as bias reduction and its failure on noisy labels** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+AdaBoost selects weight $\alpha_m=\tfrac12\log((1-\epsilon_m)/\epsilon_m)$ for weak classifier error $\epsilon_m$. Misclassified row weights multiply by $e^{\alpha_m}$ and correct rows by $e^{-\alpha_m}$, then normalise. Gradient boosting instead fits each learner to a negative-loss gradient.
+
+At round m, the learner sees training rows only. Its weighted error produces alpha, then training weights update for round m+1. The validation loss curve chooses stopping without reading test labels.
+
+## Private-wealth use
+
+A model should not become certain that a disputed downgrade is true merely because it appears unusual. A boost audit exposes which rows acquire the largest weights and whether clean-label evidence survives.
+
+A downgrade warning or analyst recommendation is a research aid. It does not execute a trade. With four equal weights and two wrong rows, weak error is 0.5 and alpha is zero. At error 0.25, alpha is half the log of 3 and the wrong rows become twice as likely as a group before re-normalisation.
+
+## Diagnostics
+
+Track train and untouched validation loss by tree, inspect the first early-stopping point, and compare performance on known clean and disputed labels. Learning rate, depth and rounds must be tuned together. A small validation set can make the stopping rule itself unstable.
+
+Plot train and validation loss by round, inspect largest sample weights, and repeat with disputed labels removed. Early stopping is a stopping point, not proof that the clean-label graph is stable.
+
+## Implementation pattern
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+weights = np.array([.25,.25,.25,.25])
+wrong = np.array([0,1,0,1], dtype=bool)
+error = weights @ wrong
+alpha = .5*np.log((1-error)/error)
+updated = weights*np.exp(alpha*np.where(wrong,1,-1))
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The update requires non-trivial weak error between zero and one. It must be normalised after exponentiation so the next round still interprets the values as sample probabilities.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Boosting can dedicate many learners to label noise or rare conflicts. Large weights on uncertain vendor labels increase sensitivity. A late stopping point often leaves a low training loss and a deteriorating holdout loss.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A boosted model can spend rounds on label conflicts, outliers and a small disagreement between vendor feeds. More depth and smaller shrinkage can delay the visible overfit without removing the evidence problem.
 
-## Interpreting the result
+## Decision and limit
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Boosting reduces bias by sequential correction, not by producing trustworthy labels. Report learning rate, stopping round and sensitivity to label quality before use.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Retain an early-stopped ensemble only when the validation curve improves the simple baseline and the selected round remains sensible after disputed rows are removed. A clean model is not created by fitting noise harder.
 
-## Practical checklist
+## Audit checklist
 
-Before the first submission in this lesson:
+Record learner error, alpha, row weights, learning rate, depth, stop round, disputed-label sensitivity and held-out loss. Check the hardest rows before approving a vendor-dependent model.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A worked weak learner with error 0.25 receives alpha about 0.549 and increases the relative weight of each wrong row. The next tree is trained on those new weights, while the accumulated validation loss determines where the sequence stops. The final vote is the signed sum of per-round alpha and weak prediction.
 
-**Boosting revisited** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+If disputed labels become the highest-weight rows for every later round, stopping at the smallest validation loss can still memorialise vendor error. Refit after correcting or excluding a documented sample and report the changed weights before interpreting the downgrade probability.
+
+The handover should show the weak learner, its weighted error, the new alpha and the top changed row at stopping. That sequence makes boosting bias reduction visible and prevents the final probability from becoming detached from its noisy-label sensitivity. A later review can reproduce the chosen round and its row-level evidence, including the disputed label status. Compare the same stopping round on a clean-label subset and keep any changed probability visible in the model card, with the affected company identifier, reporting quarter and selected boosting round, shrinkage value and seed attached.

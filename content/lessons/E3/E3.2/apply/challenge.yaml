@@ -1,8 +1,9 @@
 id: E3.2.apply
-title: "Document ingestion: the firm workflow"
+title: 'Document ingestion: the firm workflow'
 type: production
-brief_mode: scaffolded
+brief_mode: open
 npc: tobias
+independent: true
 concepts:
 - rag.parsing
 - rag.metadata
@@ -12,19 +13,27 @@ revisits:
 - py.lazy_pipelines
 - py.pydantic_models
 - ds.data_cleaning
-brief: |
-  Implement `apply_e3_2`. It receives a non-empty list of record dictionaries. Each record has a non-empty string `name` and finite numeric `score` in `[0,1]`. Return exactly `count`, `mean_score`, `approved_names` and `reviewed`. Approved names have scores at least 0.70, in input order. Reject malformed input with `ValueError`.
+brief: Implement `idempotent_ingest(records)` for source rows with `source_id`, `content`,
+  `source_date`, `access` and `parser_version`. Create content-hash-backed records,
+  keep the first occurrence of each source/hash/parser version, and report the number
+  of duplicates removed. A rerun of the same bytes and parser version must produce
+  exactly the same ready records, while changed bytes form a new source version.
 acceptance:
-- "Approved names and mean score are exact"
-- "Malformed records raise ValueError"
-- "Names preserve input order"
-- "The `reviewed` field is True"
+- The same content hash is stable across reruns
+- Deduplication key includes source ID, hash and parser version
+- Duplicate count is actual removed rows
+- Malformed dates, missing metadata or empty content are not indexed
 hints:
-- "Start by naming the inputs and exact result shape for `apply_e3_2`."
-- "Validate empty, non-numeric and non-finite values before calculation."
-- "Use the lesson concept as an explicit rule, not a decorative label."
-- "Build the plain Python dictionary only after the inputs pass validation."
-- "\"Use a small implementation such:\\n\\n```python\\ndef apply_e3_2(...):\\n    #\
-  \ validate, calculate, return\\n```\""
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+- Write `idempotent_ingest(records)` with the concrete record fields named in the
+  brief.
+- First test the core mechanism on one valid domain row; preserve the exact values
+  it uses for the same content hash is stable across reruns.
+- Validate the boundary named by `Malformed dates, missing metadata or empty content
+  are not indexed` before transforming or ranking any record.
+- 'Build the output as the named fields: The same content hash is stable across reruns;
+  then Deduplication key includes source ID, hash and parser version.'
+- Keep a plain-data return and verify duplicate count is actual removed rows on the
+  second supplied edge case.
+debrief: 'Document ingestion now has a concrete, replayable apply contract: the same
+  content hash is stable across reruns. The result remains research support, with
+  its mechanism-specific limitation visible.'

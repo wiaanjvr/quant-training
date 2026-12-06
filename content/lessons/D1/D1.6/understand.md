@@ -1,74 +1,56 @@
 # Feature engineering
 
-## Why this topic exists
+## Preserve economics across scale
 
-Raw revenue in dollars tells the model that large companies are large; Tobias's analysts know which ratios matter and those need turning into features without peeking at the future.
+Raw revenue tells a model that one issuer is larger than another. That may be relevant, but a private-wealth analyst usually asks how efficiently the company converts that scale into cash, margin and financing capacity. Feature engineering translates an accounting question into a point-in-time numerical representation. The representation must mean the same thing through the period and must not embed information published later.
 
-In ML Fundamentals, the firm treats **Scaling and encoding** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Scaling and construction answer different questions. Standardisation subtracts a train-fitted mean and divides by a train-fitted standard deviation:
 
-## The central method
+$$
+z_i=\frac{x_i-\mu_{\text{train}}}{s_{\text{train}}}.
+$$
 
-The first working version is deliberately simple. Estimate **Constructing features from domain knowledge** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+It changes units for an algorithm without changing rank. A ratio such as debt-to-equity or sales-to-market-capitalisation changes the economic object by removing part of the raw scale:
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+D/E=\frac{\text{net debt}}{\text{book equity}},
+\qquad
+S/M=\frac{\text{sales}}{\text{market capitalisation}}.
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The ratio can be more comparable across companies, but it can become undefined or unstable when the denominator approaches zero.
 
-## Evaluation and failure modes
+## Choose training statistics once
 
-The firm checks **Features that mean the same thing through time: ratios and ranks** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Fit scaling statistics on the training fold. Applying full-sample statistics leaks the validation distribution even though no target is present. In a panel with annual market regimes, a training-only mean can also reveal how difficult deployment is: if the later distribution shifts, the transformed values become more extreme.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Categorical values need the same care. A one-hot encoder must use a known vocabulary and define how an unseen sector is handled. A target encoder must be fit inside the fold because its category mean is target leakage when fit on all labels. High-cardinality company identifiers should not become ordinary categories unless the task is explicitly about transfer among company observations; an identifier can let the model memorise a repeating issuer.
 
-## Interpreting the result
+## Work one balance sheet
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Suppose a company has GBP 8 billion sales, GBP 3 billion debt, GBP 2 billion equity and GBP 4 billion market capitalisation. Construct:
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+- debt/equity: $3/2=1.5$;
+- sales/market capitalisation: $8/4=2.0$.
 
-## Practical checklist
+The first represents capital structure and the second a size- and price-sensitive sales multiple. Neither ratio is universally "better" or stable. Negative equity can invert the meaning. Tiny market capitalisation can dominate. A distressed-company flag may be a more honest feature than a ratio forced through an unhelpful denominator.
 
-Before the first submission in this lesson:
+For missing inputs, define a rule with domain meaning. Do not replace a missing debt number with zero, because zero can state a real all-equity balance sheet. Use a fold-fitted imputer plus a missingness indicator if absence is economically informative, and record the accounting rules.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+## Cross-sectional ranks
 
-**Feature engineering** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A rank expresses a company relative to peers on one date. It is useful when raw levels drift with inflation or market regimes. Rank 0.95 in profitability means the fifth percentile from the top among the stated universe. It only remains point-in-time if the universe and metric were known then. Adding companies that listed later changes historical ranks retroactively and can leak membership information.
+
+Windows for rolling growth, volatility or margin should end at or before the decision date. Use a published filing date, not the statement period-end, when building the timestamp. A filing ending 30 June may have been unavailable on 1 July.
+
+## Stability matters more than cleverness
+
+A feature set should be monitored for unit, missing rate, range and correlation. If a currency field switches between USD and EUR without conversion, a fitted model will learn a meaningless discontinuity. If an accounting restatement systematically alters five years of ratios, historical validation must use the correct point-in-time values.
+
+Interaction terms and logs can add value, but only where they answer an economic question. $\log(1+x)$ can tame a positive skewed ratio; taking a log of a negative cash-flow value is undefined. Do not let the transformation hide the range in which the model is trained. Analysts need a reverse mapping back to understandable magnitudes.
+
+## A feature is a research decision
+
+The strong feature engineering workflow is: define the economic quantity, locate its first available timestamp, choose a stable denominator or scaling, fit all learned pieces on training data, and test the output on later folds. Then compare the model with the same target using the raw or simpler feature baseline.
+
+These steps do not prove that the ratio causes performance. A low debt-to-equity firm can outperform because it is also in a particular sector, has low rates or owns unmeasured intangible assets. The features improve or constrain a prediction. Analysts still decide what the relationship means, and any client-facing inference must respect uncertainty and suitability.

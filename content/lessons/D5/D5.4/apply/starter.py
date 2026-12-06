@@ -1,1 +1,1 @@
-# Implement the baseline comparison here.
+# Implement Exponential smoothing: the baseline comparison from the task brief.

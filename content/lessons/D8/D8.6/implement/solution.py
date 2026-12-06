@@ -1,18 +1,11 @@
-import math
-
-
-def analyze_actor_critic_methods(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def actor_critic_advantage(rewards, current_values, next_values, policy_log_prob, discount=0.99, terminal=None):
+    """Actor critic advantage with explicit validation."""
+    n=len(rewards)
+    if not n or not(len(current_values)==len(next_values)==len(policy_log_prob)==n): raise ValueError("trajectory columns are incompatible")
+    terminal=terminal or [False]*n
+    if len(terminal)!=n: raise ValueError("terminal mask is incompatible")
+    advantages=[]
+    for r,v,nv,d,lp in zip(rewards,current_values,next_values,terminal,policy_log_prob):
+        a=float(r)+(0 if d else float(discount)*float(nv))-float(v); advantages.append(a)
+    actor=sum(a*float(lp) for a,lp in zip(advantages,policy_log_prob))/n
+    return {"advantages":advantages,"actor_signal":actor,"critic_mse":sum(a*a for a in advantages)/n,"mean_advantage":sum(advantages)/n}

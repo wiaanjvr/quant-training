@@ -1,7 +1,7 @@
 id: D7.8.master
-title: 'Recurrent networks, LSTMs and GRUs: the model card'
+title: 'Recurrent networks, LSTMs and GRUs: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -15,56 +15,65 @@ revisits:
 - ml.grouped_time_cv
 - ml.baselines
 - dl.dropout
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_recurrent_networks_lstms_and_grus` for `Recurrent networks, LSTMs and GRUs`.
-  It receives candidate and baseline scores and a fixed integer seed. Return a dictionary with exactly
-  `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. Candidate/baseline
-  must be in `[0, 1]`; seed must be a positive integer. The limitations text must state that a historical
-  score is not proof of future performance.
+brief: You are reviewing an unseen recurrent networks, lstms and grus case. Implement `rnn_sequence(values,
+  recurrent_weight, input_weight, bias)` for the contract exercised by the visible example `([0.1, -0.2,
+  0.3], 0.8, 1, 0.0)`, then apply it to independently chosen boundary and alternate values. The hidden
+  assessments change the data, not the interface. Unroll a short sequence by hand and compare overlapping
+  date windows. They do not copy the visible output. Return `states, final, maximum, steps` and write
+  code that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D7.8 mechanism is correct on an unseen ordinary case
+- The contract `states, final, maximum, steps` is correct on an unseen alternate-scale case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_recurrent_networks_lstms_and_grus`. Decide validation for
-  empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_recurrent_networks_lstms_and_grus(...):\n\
-  \    # validate, calculate, return\n```"
+- 'Start from the governing equation for recurrent networks, lstms and grus. Which quantity is computed
+  first and which quantities cannot be inferred? '
+- Use the interface `rnn_sequence(values, recurrent_weight, input_weight, bias)`; keep input validation
+  separate from the calculation.
+- A recurrent network carries a hidden state across sequence positions. Backpropagation through time unrolls
+  those steps and repeatedly multiplies state Jacobians, which causes gradients to vanish or explode over
+  long histories. LSTMs and GRUs use gates so relevant information and a route for gradients can persist,
+  at the cost of more parameters and still no guarantee of long economic memory.
+debrief: The recurrent networks, lstms and grus result is now a reproducible diagnostic rather than an
+  opaque score. The final interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: dl.rnn
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: A hidden sequence ends before its target window. What is the right split unit?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - The complete input-target pair, with purging for overlap
+  - Each input day independently
+  - The last hidden state only
+  - Rows shuffled after standardising
+  answer: 0
+  explain: The whole supervised sequence is the observation boundary. Splitting its overlapping days between
+    train and test would expose the target horizon through the feature side.
+- id: u2
   type: mcq
   concept: dl.lstm_gru
-  prompt: Which result requires a baseline comparison?
+  prompt: What does a long recurrent state not guarantee?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for recurrent networks, lstms and grus now makes the evidence and the limits part
-  of the same deliverable.
+  - Independent economic history or stationarity across regimes
+  - Correct parameter names
+  - A finite hidden-state vector
+  - A trainable gradient
+  answer: 0
+  explain: A recurrent architecture consumes one path; it does not create more market samples.
+- id: u3
+  type: mcq
+  concept: dl.rnn
+  prompt: Which statement keeps the conclusion about recurrent networks, lstms and grus inside the evidence?
+  options:
+  - Memory can represent long dependence but a single regime path remains only one economic history.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: Memory can represent long dependence but a single regime path remains only one economic history.
+    Randomly splitting overlapping windows or fitting scaling across them leaks the target horizon and
+    gives one market path more independent observations than it has.
+datasets:
+- v1/ml/panel.csv

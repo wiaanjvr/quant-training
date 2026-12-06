@@ -1,1 +1,1 @@
-# Implement apply_e2_6 here.
+# Implement Token economics and latency: the firm workflow from the task brief.

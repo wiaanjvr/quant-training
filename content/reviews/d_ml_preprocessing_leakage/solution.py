@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_preprocessing_leakage(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_preprocessing_leakage(fields, decision_date):
+    """Recall Train-test contamination through preprocessing with a direct private-wealth example."""
+    if not isinstance(fields,list): raise ValueError("fields")
+    for f in fields:
+        if "name" not in f or "available_on" not in f: raise ValueError("audit fields")
+    return [f["name"] for f in fields if str(f["available_on"])>str(decision_date)]

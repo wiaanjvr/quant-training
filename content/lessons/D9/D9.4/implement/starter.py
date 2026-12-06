@@ -1,1 +1,1 @@
-# Implement analyze_volatility_forecasting_and_regime_detection here.
+# Implement Volatility forecasting and regime detection: calculation from the task brief.

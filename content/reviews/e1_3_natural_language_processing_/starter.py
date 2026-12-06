@@ -1,1 +1,3 @@
-# Implement review_e1_3 here.
+def tokenise_financial_text(text):
+    """Recall the lesson mechanism in a bounded firm exercise."""
+    raise NotImplementedError("Rebuild the mechanism, then validate the boundary.")

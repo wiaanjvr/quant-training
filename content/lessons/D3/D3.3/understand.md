@@ -1,74 +1,69 @@
 # Decision trees
 
-## Why this topic exists
+## Impurity defines a local question
 
-The analysts' quality checklist is a sequence of yes-or-no questions; Eleanor asks whether the data would have chosen the same questions in the same order.
+The analysts' quality checklist is a sequence of yes-or-no questions. A decision tree can derive such questions from observations, but it chooses greedily and is sensitive to small data changes. In a binary classification node, Gini impurity is
 
-In Classification, the firm treats **Impurity, information gain and recursive splitting** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+G=1-\sum_{c}p_c^2.
+$$
 
-## The central method
+A pure node has impurity zero. A node split equally between two classes has $G=0.5$. The gain from a proposed left/right split weights the child impurities by their sample sizes:
 
-The first working version is deliberately simple. Estimate **Depth, pruning and the instability of single trees** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+$$
+\Delta G=
+G_{\text{parent}}
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+-\frac{n_L}{n}G_L
+-\frac{n_R}{n}G_R.
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The tree chooses the candidate with the largest immediate gain. It does not prove that the sequence is globally optimal.
 
-## Evaluation and failure modes
+## Calculate a visible split
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Left labels are $[0,0,1]$ and right labels are $[1,1]$. The parent has three zeroes and two ones, so
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+$$
+G_{\text{parent}}=1-\left[(3/5)^2+(2/5)^2\right]=0.48.
+$$
 
-## Interpreting the result
+The left impurity is $1-[(2/3)^2+(1/3)^2]=4/9$. The right impurity is zero. Weighted child impurity is $(3/5)(4/9)=0.2667$, leaving gain about 0.2133. The split separates all right-node positives but leaves one positive on the left.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Entropy is another impurity:
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+$$
+H=-\sum_c p_c\log_2p_c.
+$$
 
-## Practical checklist
+Both measures rank many splits similarly, but the Gini and entropy values are not interchangeable. The test must specify which criterion the model uses.
 
-Before the first submission in this lesson:
+## Pruning controls instability
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+An unpruned tree can continue until leaves are pure, building branches for individual companies or regimes. Pruning removes branches whose validation improvement is too small. Common controls are maximum depth, minimum leaf size, minimum impurity decrease and cost-complexity pruning.
 
-**Decision trees** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+These controls trade bias against variance. A shallow stump is stable but may miss interactions. A deep tree can fit them and a large amount of noise. Select the control through time-aware validation, with the same rare-event or regression metric used in deployment.
+
+## Thresholds and high-cardinality features
+
+A numerical threshold is a model decision at one value, such as interest cover below 2.0. Continuous or high-cardinality fields provide many candidate cut points. A tree can select an isolated company identifier-like code and appear to explain much. Impurity importance therefore favours fields with more split opportunities and should not be treated as a causal ranking.
+
+Categorical one-hot values, missingness and sector identifiers need defined encodings. An unseen sector must take the appropriate branch policy; silently treating it as the reference can be unsafe.
+
+## A tree is readable, not stable
+
+Removing ten companies may change the root split and every branch. The readability of one rule can give false confidence. Compare trees from fold or bootstrap samples, and report how often each feature and threshold appears. A forest or boosted ensemble may improve generalisation at the cost of a single local explanation.
+
+The threshold must also be checked against domain knowledge and measurement support. A one-decimal cut around 1.9999 can be numerically precise but meaningless when the input ratio is rounded or restated. Use a tolerance or avoid a fragile operational boundary.
+
+## A responsible checklist
+
+The model can translate a quality checklist into testable splits, expose surprising interactions and identify segments for analyst inspection. It should not be read as a list of economic causes. The split is chosen to separate the observed target under the validation procedure.
+
+Report tree depth, minimum leaf count, fold scores, class balance and pruned structure. For a watch list, show the leaf base rate and the number of companies in each leaf so a rare event does not receive false certainty. A prediction remains supporting research, not autonomous downgrade advice.
+
+## Challenge the threshold with a few rows removed
+
+Take the first fitted split, remove a fixed number of companies one at a time, and refit the stump. Record the new feature and threshold. If a payout-cover cut at 1.98 becomes a debt cut at 2.1 under ordinary resamples, the readable rule is sample sensitive. A pruned tree can still be useful, but its leaf should be described as a historical grouping rather than an immutable policy. Inspect leaf sample sizes and class rates as well as the root question; a pure leaf containing two companies cannot support an investment-wide statement.
+
+The candidate split should also be tested with a one-observation threshold perturbation: move the boundary to the nearest rounded input and show whether the child labels change. Fragile precision at an accounting-data boundary belongs in the pruning decision and analyst note.

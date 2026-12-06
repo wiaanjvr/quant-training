@@ -1,12 +1,5 @@
-import math
-
-
-def review_ml_hierarchical_clustering(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import math, numpy as np
+def review_d_ml_hierarchical_clustering(correlations):
+ c=np.asarray(correlations,float)
+ if c.ndim!=2 or c.shape[0]!=c.shape[1] or ((c<-1)|(c>1)).any() or not np.isfinite(c).all(): raise ValueError("invalid correlations")
+ return {"distances":np.sqrt(np.clip(2*(1-c),0,None)).tolist()}

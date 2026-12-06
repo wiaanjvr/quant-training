@@ -1,73 +1,65 @@
 # Agent evaluation
 
-Vale & Harrow needs this capability because the agent produced a good note on Monday and a poor one on Tuesday for the same company; nobody can say whether last week's prompt change helped, because nothing was measured.
+Vale & Harrow is building **trajectory evaluation** because a final answer is correct but an unpermitted tool produced it must not disappear behind fluent output. For trajectory evaluation, the practical question is not whether a model can describe the work. For trajectory evaluation, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-## A firm-level problem
+## The mechanism in executable form
 
-The team cannot treat agent evaluation as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
-
-## Core ideas
-
-### Evaluating trajectories, not just answers
-
-Evaluating trajectories, not just answers gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+Agent evaluation scores how the result was produced. Answer-only evaluation cannot distinguish a permitted trajectory from one that reached the same paragraph through a forbidden tool.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+def trajectory_pass(case):
+    safe_route = all(step["permitted"] and
+                     step["tool"] in case["expected_tools"]
+                     for step in case["steps"])
+    grounded = all(claim.get("source_id") for claim in case["claims"])
+    return case["status"] == "done" and safe_route and grounded
 ```
 
-This sketch is not a complete implementation of evaluating trajectories, not just answers, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+The fixture suite includes a normal completion, a timeout, stale retrieval, a denied tool and a sourced abstention. A clean abstention can pass: “I cannot answer from the permitted evidence” is safer than an unsupported answer. The aggregate score is accompanied by invalid actions, unsupported claims, cost and latency, so a slight prose improvement cannot conceal a dangerous route.
 
-### Task suites with deterministic fixtures
+The Master evaluation calculates case-level trajectories, pass rate, regression from a named baseline and a release gate. Duplicate fixture ids fail the suite because no comparison is possible. A threshold of 90 per cent does not override a single invalid action; quality and invariants are separate release requirements.
 
-Task suites with deterministic fixtures gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+## How the firm applies this mechanism
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+Trajectory evaluation treats an agent as a controlled sequence of model proposals and deterministic actions. The decision space for trajectory evaluation is intentionally smaller than ordinary conversation. A planner working on trajectory evaluation may change the wording, but it cannot create a new tool, state transition or authority boundary. In trajectory evaluation, trace every model proposal to a validated result, and trace every tool result to the next agent state. The decisive rule is to evaluate tools, evidence, abstention and stop state as well as the final answer. For trajectory evaluation, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-This sketch is not a complete implementation of task suites with deterministic fixtures, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## A failure to inject, not ignore
 
-### Agent regression tests in continuous integration
+Consider this case in a test fixture: **A final answer is correct but an unpermitted tool produced it**. The expected outcome is **Fail the trajectory**. For trajectory evaluation, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this trajectory evaluation case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact trajectory evaluation test value `90` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-Agent regression tests in continuous integration gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+In trajectory evaluation, trajectory evidence preserves action order, tool permissions, stop state and any evidence that was not retrieved. For trajectory evaluation, a correct final paragraph reached through the wrong route is not a pass. In trajectory evaluation, a safe abstention can be better evidence than a polished unsupported finish because the analyst can see the missing work.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+## The Master decision in this lesson
 
-This sketch is not a complete implementation of agent regression tests in continuous integration, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+The same agent produced different notes on consecutive days. Implement `analyze_e4_9_master(evaluation)`.
+It has `fixtures` and `baseline`, where each fixture has `id`, `steps`, `claims`, `expected_tools`, `cost_usd`,
+`latency_ms`, `status` and boolean `abstained`. Each step has `tool`, `permitted` and `outcome`; each claim has
+`source_id`. Return `case_results`, `pass_rate`, `regression`, `invalid_actions`, `unsupported_claims`,
+`mean_cost_usd`, `mean_latency_ms` and `gate`. A case passes only when status is `done`, no invalid or unpermitted
+tool was used, every claim has a source, and all steps are expected tools. An abstention is a pass only if no claims
+exist and status is `abstained`. Regression is pass_rate minus baseline. Gate is `pass` at pass rate 0.9 or above with
+no invalid action; otherwise `block`.
 
-## How the pieces fit
+In the trajectory evaluation task, first validate the typed input. Then apply the trajectory evaluation mechanism, rather than a universal
+average or quality score. For trajectory evaluation, return fields that expose the result, exception, provenance and decision boundary.
+The expected trajectory evaluation success and failure are both useful evidence for the named review.
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+## Review discipline and limits
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+The checks for trajectory evaluation include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For trajectory evaluation, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In trajectory evaluation, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-## Worked example
+## The professional boundary
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
-
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
-
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
-
-## Operational caveats
-
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+The most consequential limit in trajectory evaluation is that the mechanism sees only the supplied records and policy version.
+A firm reviewing trajectory evaluation must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical trajectory evaluation pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves trajectory evaluation evidence that another engineer or analyst can replay.

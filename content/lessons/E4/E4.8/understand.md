@@ -1,73 +1,65 @@
 # Multi-agent systems and orchestration
 
-Vale & Harrow needs this capability because one agent asked to read filings, compute ratios, check news and write the note does all four badly; Mira wants to test whether a small team of specialists does better, or just costs four times as much.
+Vale & Harrow is building **multi-agent orchestration** because two workers return different claims for the same task id must not disappear behind fluent output. For multi-agent orchestration, the practical question is not whether a model can describe the work. For multi-agent orchestration, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-## A firm-level problem
+## The mechanism in executable form
 
-The team cannot treat multi-agent systems and orchestration as a one-off demonstration. It is part of an evidence chain that must preserve inputs, reveal failures, limit access and leave consequential decisions with a named person. Start with the business question, define the permitted evidence and output, then test the system before relying on it.
-
-## Core ideas
-
-### Orchestrator-worker and handoff patterns
-
-Orchestrator-worker and handoff patterns gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+A multi-agent system needs a join contract, not a group chat. Workers can work in parallel, but they do not own the shared conclusion.
 
 ```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
+def join_message(seen, task_id, fingerprint):
+    if task_id in seen and seen[task_id] != fingerprint:
+        return "conflict"
+    if task_id in seen:
+        return "duplicate"
+    seen[task_id] = fingerprint
+    return "accepted"
 ```
 
-This sketch is not a complete implementation of orchestrator-worker and handoff patterns, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+Each message names the task, company, claim, source, cost and latency. Exact repeats are deduplicated. The same task with a different source or claim is a conflict. The orchestrator waits for filing, calculation and review roles, and requires a single company id. A reviewer is a role with a sceptical task, not another writer.
 
-### Typed message contracts between agents
+The Master join reports summed model and tool cost but uses the critical-path latency, not the sum of parallel worker times. A missing or extra task, two reviewers, an issuer mismatch or either budget breach blocks. The comparison with a single workflow matters: parallel specialists are justified only if the accepted evidence improves enough to cover that communication overhead.
 
-Typed message contracts between agents gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+## How the firm applies this mechanism
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+Multi-agent orchestration treats an agent as a controlled sequence of model proposals and deterministic actions. The decision space for multi-agent orchestration is intentionally smaller than ordinary conversation. A planner working on multi-agent orchestration may change the wording, but it cannot create a new tool, state transition or authority boundary. In multi-agent orchestration, trace every model proposal to a validated result, and trace every tool result to the next agent state. The decisive rule is to join only compatible typed worker messages and account for coordination cost. For multi-agent orchestration, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-This sketch is not a complete implementation of typed message contracts between agents, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+## A failure to inject, not ignore
 
-### When multiple agents make things worse
+Consider this case in a test fixture: **Two workers return different claims for the same task id**. The expected outcome is **Raise a message conflict before joining**. For multi-agent orchestration, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this multi-agent orchestration case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact multi-agent orchestration test value `3` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-When multiple agents make things worse gives the firm a named control around an important part of the workflow. The implementation must state what enters, what leaves and what remains uncertain. In a small test, that can be a validated Python value. In the real system, the same rule can cover a retrieval filter, a tool, a state transition or an approval gate.
+In multi-agent orchestration, trajectory evidence preserves action order, tool permissions, stop state and any evidence that was not retrieved. For multi-agent orchestration, a correct final paragraph reached through the wrong route is not a pass. In multi-agent orchestration, a safe abstention can be better evidence than a polished unsupported finish because the analyst can see the missing work.
 
-```python
-def checked_record(record):
-    if not isinstance(record, dict):
-        raise ValueError("a record is required")
-    return {"record": record, "checked": True}
-```
+## The Master decision in this lesson
 
-This sketch is not a complete implementation of when multiple agents make things worse, but it makes the rule inspectable. The firm can test the boundary, attach an audit trail and decide whether an edge case is an abstention, an error or a retry.
+The filing, ratio, news and sceptical-review workers return separate messages. Implement
+`analyze_e4_8_master(workflow)`. It contains `expected_tasks`, `max_cost_usd`, `max_latency_ms` and a `messages`
+list. A message has `task`, `role`, `company_id`, `claim`, `source_id`, `cost_usd` and `latency_ms`. A task may be
+sent more than once only if all fields match; conflicting duplicate task ids are errors. Return `accepted`,
+`missing_tasks`, `conflicts`, `duplicates`, `cost_usd`, `latency_ms`, `over_budget` and `ready`. Ready requires
+every expected task, exactly one message for the `review` role, one company, no conflicts, no invalid tools, and
+budgets respected. This join reports evidence; it never combines different issuers.
 
-## How the pieces fit
+In the multi-agent orchestration task, first validate the typed input. Then apply the multi-agent orchestration mechanism, rather than a universal
+average or quality score. For multi-agent orchestration, return fields that expose the result, exception, provenance and decision boundary.
+The expected multi-agent orchestration success and failure are both useful evidence for the named review.
 
-This concept belongs to a chain. Earlier lessons provide the model behaviour or data contract; later lessons add scale, cost and operational controls. Keep one metric tied to one test and one system boundary. A pass on the main example is not evidence that the whole task works.
+## Review discipline and limits
 
-A professional workflow is to state the input, create a deterministic baseline, run positive and negative cases, compare the candidate on the same data and record where the evidence stops. That record should let another analyst rerun the check and understand why a failure is retrieval, generation, planning or a product decision.
+The checks for multi-agent orchestration include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For multi-agent orchestration, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In multi-agent orchestration, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-## Worked example
+## The professional boundary
 
-Suppose four passages are candidate evidence, three are retrieved and two of the retrieved passages are relevant. Relevant retrieved passages divided by relevant candidate passages is a recall-style calculation:
-
-```python
-retrieved_relevant = 2
-candidate_relevant = 3
-recall = retrieved_relevant / candidate_relevant
-print(f"{recall:.2f}")
-```
-
-The output 0.67 is useful only for the chosen question set. It does not show whether the generated answer is faithful, whether the citation supports the statement or whether the next question will retrieve the same evidence.
-
-## Operational caveats
-
-Missing evidence should lead to an abstention or escalation, not a confident guess. Stale evidence needs a date. Restricted evidence needs a test against the asker's permissions. The final answer should show which passage or record supported the result and what operation was not performed.
-
-Historical scores and successful demonstrations are evidence about a tested system. They are not evidence of future profitability or client suitability. Every investment-facing output remains research support for a named person to review.
+The most consequential limit in multi-agent orchestration is that the mechanism sees only the supplied records and policy version.
+A firm reviewing multi-agent orchestration must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical multi-agent orchestration pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves multi-agent orchestration evidence that another engineer or analyst can replay.

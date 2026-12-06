@@ -1,74 +1,37 @@
 # Policies and value functions
 
-## Why this topic exists
+## The decision behind the method
 
-For a toy market with three regimes whose probabilities are known, the best rebalancing rule can be computed exactly; Mira wants that exact answer as the yardstick for everything learned later.
+For a toy market with three regimes whose probabilities are known, the best rebalancing rule can be computed exactly; Mira wants that exact answer as the yardstick for everything learned later. The firm must establish exactly how probability-weighted immediate reward and discounted continuation determine each action value; that is the test which turns Bellman backups into a reproducible calculation. A missing or misscaled quantity in Bellman backups can invalidate transition mass, terminal zero continuation and residuals between Bellman iterations, changing the sign, boundary or usable meaning of the result.
 
-In Reinforcement Learning, the firm treats **Deterministic and stochastic policies** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+A policy maps states to actions or action probabilities. A value function is the expected discounted return from a state under a policy, and an action value includes the next action. Bellman equations turn a one-step transition plus a continuation value into a recursion. With a known finite MDP, dynamic programming repeatedly improves or evaluates a policy.
 
-The first working version is deliberately simple. Estimate **State and action value functions** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The governing relationship can be written as
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+V^*(s)=\max_a\sum_{s^\prime,r}p(s^\prime,r\mid s,a)[r+\gamma V^*(s^\prime)]
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+In the worked interface, probability-weighted immediate reward and discounted continuation determine each action value. The first checks therefore target transition mass, terminal zero continuation and residuals between Bellman iterations; failure is reported before a later average, optimiser step or allocation can disguise it.
 
-## Evaluation and failure modes
+## A small worked case
 
-The firm checks **The Bellman equations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+If rebalance gains 0.04 with certainty and holding gives 0.01 now plus a next-state value 0.06 at gamma 0.9, the holding action value is 0.064, so it wins despite the smaller immediate reward. A hand check gives a precise invariant: hold gains 0.01 now plus a 0.06 continuation at discount 0.9, so it is worth 0.064. The expected intermediate comes from the invariant “hold gains 0.01 now plus a 0.06 continuation at discount 0.9, so it is worth 0.064”. Preserve its sign, shape and scale so a refactor cannot disguise a change in the Bellman backups mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## From mechanism to a firm workflow
 
-## Interpreting the result
+In Implement, you expose the smallest calculation for Bellman backups: probability-weighted immediate reward and discounted continuation determine each action value. Apply changes the concrete values for Bellman backups; the learner must recompute each returned field from the governing quantities, rather than retrieve the worked numbers by position. Master changes the data entering Bellman backups and withholds a second ordinary case plus a failure such as transition mass, terminal zero continuation and residuals between Bellman iterations.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The private-wealth handoff uses the same concrete invariant: hold gains 0.01 now plus a 0.06 continuation at discount 0.9, so it is worth 0.064. A reviewer can reconstruct the Bellman backups intermediate from the case where hold gains 0.01 now plus a 0.06 continuation at discount 0.9, so it is worth 0.064, then ask which control isolates the mechanism from its input scale. The function returns named fields rather than a flourish, because transition mass, terminal zero continuation and residuals between Bellman iterations must remain visible when the case changes.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Diagnostics
 
-## Practical checklist
+Check Bellman residuals, policy changes and convergence tolerances. Compare the learned policy with exhaustive policy evaluation on a toy regime matrix before moving to a sampled history. The decisive diagnostic is transition mass, terminal zero continuation and residuals between Bellman iterations. For Bellman backups, place transition mass, terminal zero continuation and residuals between Bellman iterations beside the worked intermediate; that pairing reveals whether the defect is in the data, the local mechanism or the comparison boundary.
 
-Before the first submission in this lesson:
+## Failure modes and honest limits
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Dynamic programming assumes a known and stationary transition model. The resulting exact answer is exact for that MDP, not for the market.
 
-**Policies and value functions** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+For Bellman backups, the main honest limit is this: exact dynamic programming is exact for the supplied finite market model, not for an unseen market. For Bellman backups, a correct value cannot resolve the substantive limit that exact dynamic programming is exact for the supplied finite market model, not for an unseen market; it can only narrow the next calculation or research decision. The relevant stop condition is a failure of transition mass, terminal zero continuation and residuals between Bellman iterations, or a future procedure that no longer matches the information boundary taught here. If that diagnostic fails, record which Bellman backups values were affected, then stop, simplify or retire the procedure instead of averaging the failure away. The small implementation remains useful because every named field traces the governing Bellman backups mechanism; it is not a substitute for production or economic validation. Before accepting Bellman backups, trace a normal case, the boundary implied by transition mass, terminal zero continuation and residuals between Bellman iterations, and one invalid input through the local calculation; a final portfolio statistic would miss those defects.

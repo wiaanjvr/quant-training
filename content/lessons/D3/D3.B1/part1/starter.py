@@ -1,1 +1,1 @@
-# Implement d3_b1_part1 here.
+# Implement The classifier bake-off: Rare-event metric from the task brief.

@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+importance = None  # Subtract baseline loss from permuted loss.
+permuted_mean = None  # Average the repeated permutation losses.
+causal_claim = None  # A permutation effect is not causal.

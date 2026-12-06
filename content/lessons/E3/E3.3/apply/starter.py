@@ -1,1 +1,1 @@
-# Implement apply_e3_3 here.
+# Implement Chunking: the firm workflow from the task brief.

@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.panel_validation mechanism is correct", concept='ml.panel_validation')
+def mechanism(s):
+    got=s.call('review_panel_boundary', [1, 1, 2, 3], 2)
+    expect.close(got['train'], 3, tol=1e-8, what='train')
 
-@check("The recall calculation is exact", concept="ml.panel_validation")
-def exact(s):
-    got = s.call("review_ml_panel_validation", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.panel_validation definition", category="numerical", concept='ml.panel_validation')
+def second_scale(s):
+    got=s.call('review_panel_boundary', [1, 2, 3], 1)
+    expect.equal(got['leakage'], False, what='leakage')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.panel_validation")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_panel_validation"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.panel_validation")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_panel_validation"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.panel_validation')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_panel_boundary'), *([], 1))

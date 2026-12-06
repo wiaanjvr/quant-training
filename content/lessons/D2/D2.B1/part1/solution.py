@@ -1,20 +1,6 @@
-import math
-
-
-def d2_b1_part1(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def dividend_design_row(payout_cover, debt_equity, cash_conversion, sector, reference_sector):
+    """Point-in-time design row for the the dividend-cut early warning project."""
+    import math
+    nums=list(map(float,(payout_cover,debt_equity,cash_conversion)))
+    if not all(math.isfinite(x) for x in nums) or not sector or not reference_sector or sector==reference_sector: raise ValueError("feature row")
+    return {"features":[1.]+nums+[1.],"sector":sector,"reference_sector":reference_sector}

@@ -1,24 +1,26 @@
 from qcheck import check, expect
 
-@check("The recall summary is exact", concept="ai.tokenisation")
-def exact(s):
-    got=s.call("review_e1_3",[2,4,6])
-    expect.equal(got["count"],3,what="count")
-    expect.close(got["mean"],4.0,kind="closed_form",what="mean")
-    expect.close(got["minimum"],2.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],6.0,kind="closed_form",what="maximum")
-    expect.true(got["reviewed"] is True,"A completed review must set reviewed to True.")
+@check("The named firm case is computed correctly", concept="ai.nlp_tasks")
+def primary(s):
+    expect.equal(s.call("tokenise_financial_text", *("GBP 1,204.50",)), {"tokens":["GBP","1",",","204",".","50"],"count":6,"estimated_input_cost_usd":0.000024,"warning":"toy tokenizer; production must use the target model tokenizer"}, what="documented firm result")
 
-@check("Empty input is rejected", category="edge", concept="ai.tokenisation")
-def empty(s):
-    expect.raises(ValueError,s.fn("review_e1_3"),[])
+@check("A second boundary case preserves the mechanism", category="edge", concept="ai.nlp_tasks")
+def boundary(s):
+    expect.equal(s.call("tokenise_financial_text", *("ROE-17.4%",)), {"tokens":["ROE","-","17",".","4","%"],"count":6,"estimated_input_cost_usd":0.000024,"warning":"toy tokenizer; production must use the target model tokenizer"}, what="documented boundary case")
 
-@check("Invalid input is rejected", category="edge", concept="ai.tokenisation")
+@check("The interface is present and callable", category="quality", concept="ai.nlp_tasks")
+def callable_interface(s):
+    expect.true(callable(s.fn("tokenise_financial_text")), "tokenise_financial_text must be a callable interface.")
+
+@check("Malformed input is rejected rather than guessed", category="edge", concept="ai.nlp_tasks")
 def invalid(s):
-    expect.raises(ValueError,s.fn("review_e1_3"),[1,float("nan")])
+    expect.raises(Exception, s.fn("tokenise_financial_text"), None)
 
-@check("Hidden check", hidden=True, category="quality", concept="ai.tokenisation", feedback="Revisit the concept and validate observations before returning a complete summary.")
-def hidden(s):
-    got=s.call("review_e1_3",[5])
-    expect.equal(got["count"],1,what="count")
-    expect.close(got["mean"],5.0,kind="closed_form",what="mean")
+@check("Reruns of the same input are deterministic", category="quality", concept="ai.nlp_tasks")
+def deterministic(s):
+    expect.equal(s.call("tokenise_financial_text", *("GBP 1,204.50",)), s.call("tokenise_financial_text", *("GBP 1,204.50",)), what="repeat call")
+
+@check("Hidden boundary audit", hidden=True, category="edge", concept="ai.nlp_tasks", feedback="Check the interface at a valid boundary while preserving units, authority and the named failure rule.")
+def hidden_boundary(s):
+    result=s.call("tokenise_financial_text", *("ROE-17.4%",))
+    expect.equal(result, {"tokens":["ROE","-","17",".","4","%"],"count":6,"estimated_input_cost_usd":0.000024,"warning":"toy tokenizer; production must use the target model tokenizer"}, what="hidden boundary")

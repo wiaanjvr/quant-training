@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Boosting revisited: the model card from the task brief.

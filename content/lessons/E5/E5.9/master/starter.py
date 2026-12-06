@@ -1,3 +1,1 @@
-def assess_e5_9(scenario):
-    # Specify the ready, blocked and sign-off states.
-    raise NotImplementedError
+# Implement Master: Reliability, deployment and monitoring from the task brief.

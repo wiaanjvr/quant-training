@@ -1,29 +1,9 @@
-import math
-
-
-def e3_b1_part2(records):
-    if not isinstance(records,(list,tuple)) or not records:
-        raise ValueError("records must be a non-empty list")
-    scores=[]
-    names=[]
-    for record in records:
-        if not isinstance(record,dict):
-            raise ValueError("each record must be a dictionary")
-        name=record.get("name")
-        score=record.get("score")
-        if not isinstance(name,str) or not name.strip():
-            raise ValueError("a non-empty name is required")
-        if isinstance(score,bool) or not isinstance(score,(int,float)) or not math.isfinite(float(score)) or not 0 <= score <= 1:
-            raise ValueError("scores must be finite numbers between 0 and 1")
-        scores.append(float(score))
-        if score >= 0.70:
-            names.append(name)
-    mean_score = sum(scores) / len(scores)
-    return {
-        "count": len(records),
-        "mean_score": mean_score,
-        "ordered_names": names,
-        "reviewed": True,
-        "baseline_gap": mean_score - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs, implementation and changing conditions remain uncertain.",
-    }
+def e3_boss_secure_hybrid(query, chunks, entitlements, as_of):
+    if not isinstance(query,str) or not query or not isinstance(chunks,list) or not isinstance(entitlements,list): raise ValueError("search contract")
+    allowed=set(entitlements); terms=set(query.lower().split()); rows=[]
+    for row in chunks:
+        if row.get("access") in allowed and int(row.get("date","0")[:4])<=as_of:
+            score=sum(term in row.get("text","").lower() for term in terms)
+            if score: rows.append({**row,"score":score})
+    rows.sort(key=lambda row:(-row["score"],row["id"]))
+    return {"results":rows[:10],"abstain":not rows,"filter":{"access":sorted(allowed),"as_of":as_of}}

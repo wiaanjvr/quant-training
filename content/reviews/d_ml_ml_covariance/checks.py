@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.ml_covariance mechanism is correct", concept='ml.ml_covariance')
+def mechanism(s):
+    got=s.call('review_inverse_variance_weights', [0.1, 0.2])
+    expect.equal(got['weights'], [0.6666666666666666, 0.3333333333333333], what='weights')
 
-@check("The recall calculation is exact", concept="ml.ml_covariance")
-def exact(s):
-    got = s.call("review_ml_ml_covariance", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.ml_covariance definition", category="numerical", concept='ml.ml_covariance')
+def second_scale(s):
+    got=s.call('review_inverse_variance_weights', [1, 1])
+    expect.close(got['concentration'], 0.5, tol=1e-8, what='concentration')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.ml_covariance")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_ml_covariance"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.ml_covariance")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_ml_covariance"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.ml_covariance')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_inverse_variance_weights'), *([0, 1],))

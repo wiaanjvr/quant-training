@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Stacking: the model card from the task brief.

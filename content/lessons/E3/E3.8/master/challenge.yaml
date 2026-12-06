@@ -1,7 +1,7 @@
 id: E3.8.master
-title: "Context construction: the evidence card"
+title: 'Assessment: Context construction'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -14,43 +14,54 @@ revisits:
 - llm.structured_outputs
 - llm.validation_retry
 - llm.token_costs
-brief: |
-  Implement `model_card_e3_8`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: Implement `finalise_grounded_answer(answer, candidates, required_fact, budget,
+  reserve)` by deduplicating exact text under a token budget, validating bracket citation
+  IDs and checking the required fact appears in selected evidence. Return `answer`
+  only when citation IDs are valid and support is present; otherwise `abstain`. State
+  that citation-ID validity does not replace passage review or temporal correctness.
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- Deduplication frees budget without changing source IDs needed by citations
+- An answer with a known citation but absent required fact abstains
+- An invented citation abstains even when an ordinary fact appears
+- Reserve is held back for output before deciding the evidence state
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e3_8`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- 'Design `finalise_grounded_answer(answer, candidates, required_fact, budget, reserve)`
+  directly from: deduplication frees budget without changing source ids needed by
+  citations.'
+- 'Keep the distinction tested by this question explicit: The answer cites `[A]`,
+  and A is assembled, but A does not contain the material claim. What is correct?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: Why deduplicate exact text before context assembly?'
+debrief: 'Context construction now has a concrete, replayable master contract: deduplication
+  frees budget without changing source ids needed by citations. The result remains
+  research support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rag.context_assembly
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: The answer cites `[A]`, and A is assembled, but A does not contain the material
+    claim. What is correct?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - Abstain or repair; citation-ID existence does not establish semantic support
+  - Accept because the ID exists
+  - Use B without citation
+  - Raise Recall@k
+  answer: 0
+  explain: 'The correct distinction is: Abstain or repair; citation-ID existence does
+    not establish semantic support This follows from the retrieval, metric, citation,
+    permission or temporal state tested by this interface, not from a source-unaware
+    generation.'
+- id: u2
   type: mcq
-  concept: rag.abstention
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: rag.context_assembly
+  prompt: Why deduplicate exact text before context assembly?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
-  answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  - Repeated passages consume token slots without adding evidence or coverage
+  - Duplicate citations prove accuracy
+  - It changes source dates
+  - It guarantees a valid answer
+  answer: 0
+  explain: 'The correct distinction is: Repeated passages consume token slots without
+    adding evidence or coverage This follows from the retrieval, metric, citation,
+    permission or temporal state tested by this interface, not from a source-unaware
+    generation.'

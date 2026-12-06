@@ -1,8 +1,9 @@
 id: D9.5.apply
-title: 'Credit risk: the baseline comparison'
+title: 'Credit risk: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: eleanor
+independent: false
 concepts:
 - ml.default_models
 - ml.scorecard_metrics
@@ -13,32 +14,32 @@ revisits:
 - ml.calibration
 - ml.xgboost
 - fin.credit_ratings
+brief: D9.5 is now a research diagnostic. A high AUC can coexist with systematically high probabilities,
+  and rare-event validation can still choose a threshold on too few defaults. Build `credit_threshold(probabilities,
+  defaults, false_alarm_cost=1.0, missed_cost=10.0, threshold=0.5)` so it accepts a changed batch of the
+  same concrete data structure as `([0.1, 0.4, 0.7, 0.9], [0, 0, 1, 1], 2, 10, 0.5)`, but do not encode
+  those values. Report class counts, calibration and expected action cost at a stated threshold. The deliverable
+  must remain valid for a second input scale and a failure path.
+acceptance:
+- The D9.5 mechanism is preserved when the concrete input shape changes
+- '`true_positive, false_positive, false_negative, true_negative, cost, precision` remain named and internally
+  consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for credit risk. Which quantity is computed first and which quantities
+  cannot be inferred? '
+- Use the interface `credit_threshold(probabilities, defaults, false_alarm_cost=1.0, missed_cost=10.0,
+  threshold=0.5)`; keep input validation separate from the calculation.
+- Credit default models estimate a probability of a rare event. Discrimination asks whether eventual defaulters
+  receive higher scores; calibration asks whether a stated 5 per cent means about 5 in 100. AUC and KS
+  can look strong even when probabilities are systematically wrong, so Brier score and reliability plots
+  complete the view.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The credit risk result is now a reproducible diagnostic rather than an opaque score. The final
+  interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_credit_risk` for `Credit risk`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_credit_risk`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_credit_risk(...):\n    # validate, calculate,\
-  \ return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for credit risk now separates a score from evidence of improvement.

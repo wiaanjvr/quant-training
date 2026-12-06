@@ -1,12 +1,5 @@
-import math
-
-
-def review_dl_mlp(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_affine_neuron(inputs, weights, bias):
+    """Concept recall: dl.mlp."""
+    if not inputs or len(inputs)!=len(weights): raise ValueError("vectors must be non-empty and equal")
+    z=sum(float(x)*float(w) for x,w in zip(inputs,weights))+float(bias)
+    return {"logit":z,"active":max(0.0,z),"prediction":int(z>=0)}

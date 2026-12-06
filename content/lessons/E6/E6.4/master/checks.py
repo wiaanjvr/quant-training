@@ -1,37 +1,55 @@
 from qcheck import check, expect
 
-@check("A fully controlled scenario is ready", concept="ai.transcript_analysis", feedback="Ready requires quality and coverage of at least 0.8, verified source evidence, human sign-off and low risk.")
-def ready(s):
-    got = s.call("assess_e6_4", {"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "ready", "The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False, "A ready scenario does not require another sign-off gate.")
+T={"company_id":"NB","sensitivity":"public","as_of":20261205,"turns":[
+ {"speaker":"CFO","timestamp_s":10,"kind":"reported","text":"Revenue was 80m","value":80.0,"unit":"GBP_m","source_start_s":0,"source_end_s":20},
+ {"speaker":"CEO","timestamp_s":30,"kind":"tone","text":"We are confident","value":None,"unit":None,"source_start_s":25,"source_end_s":35},
+ {"speaker":"Chair","timestamp_s":50,"kind":"action","text":"Check capex note","value":None,"unit":None,"source_start_s":45,"source_end_s":55,"owner":"tobias","due_day":"2026-12-08"}]}
 
-@check("A missing or failed control blocks use", concept="ai.tone_vs_substance", feedback="Source verification or sign-off failures must change status to blocked and retain an explicit sign-off requirement.")
-def blocked(s):
-    got = s.call("assess_e6_4", {"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "blocked", "Unverified source evidence must block readiness.")
-    expect.true(got["human_signoff_required"] is True, "A blocked result requires human review.")
+@check("Reported value and tone are separated", concept="ai.tone_vs_substance")
+def separate(s):
+    got=s.call("assess_e6_4",T)
+    expect.close(got["reported"][0]["value"],80.0,kind="numerical",what="value")
+    expect.equal(got["tone"][0]["speaker"],"CEO",what="speaker")
 
-@check("Evidence names each check", category="quality", concept="ai.meeting_minutes", feedback="Evidence should identify individual control outcomes, not replace them with a single confident sentence.")
-def evidence(s):
-    got = s.call("assess_e6_4", {"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"})
-    expect.true("quality=fail" in got["evidence"] and "source_verified=pass" in got["evidence"], "Evidence must show both pass and fail states.")
+@check("A meeting action needs an owner and due date", category="edge", concept="ai.meeting_minutes")
+def action(s):
+    turns=[dict(T["turns"][2],owner=None)]
+    got=s.call("assess_e6_4",dict(T,turns=turns))
+    expect.equal(got["actions"],[],what="actions")
+    expect.equal(got["unsupported"],[50],what="unsupported")
 
-@check("Limitations reject unsupported authority", category="quality", concept="ai.transcript_analysis", feedback="Limitations must state that future performance and autonomous advice are not established and that a human owner remains necessary.")
-def limitations(s):
-    got = s.call("assess_e6_4", {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    text = got["limitations"].lower()
-    expect.true("future performance" in text and "autonomous advice" in text and len(got["limitations"].split()) >= 20, "Limitations must cover the evidence boundary.")
+@check("A numeric statement without a unit is unsupported", category="edge", concept="ai.transcript_analysis")
+def unit(s):
+    got=s.call("assess_e6_4",dict(T,turns=[dict(T["turns"][0],unit=None)]))
+    expect.equal(got["reported"],[],what="reported")
 
-@check("Missing fields are rejected", category="edge", concept="ai.tone_vs_substance", feedback="A complete five-field scenario is required; missing state must raise rather than default to approval.")
-def missing(s):
-    expect.raises(ValueError, s.fn("assess_e6_4"), {"quality":0.9,"coverage":0.9})
+@check("The source timestamp must contain the spoken turn", category="edge", concept="ai.transcript_analysis")
+def source(s):
+    got=s.call("assess_e6_4",dict(T,turns=[dict(T["turns"][0],source_end_s=5)]))
+    expect.equal(got["unsupported"],[10],what="unsupported")
 
-@check("Hidden check: non-finite quality and invalid risk", hidden=True, category="edge", concept="ai.tone_vs_substance", feedback="Hidden scenarios use non-finite or out-of-range values and unknown risk labels. Validate every field before readiness.")
-def hidden_invalid(s):
-    expect.raises(ValueError, s.fn("assess_e6_4"), {"quality":float("inf"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError, s.fn("assess_e6_4"), {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
+@check("Guidance remains distinct from reported facts", concept="ai.tone_vs_substance")
+def guidance(s):
+    turn=dict(T["turns"][0],kind="guidance",text="Guidance is 85m",value=85.0,timestamp_s=20)
+    got=s.call("assess_e6_4",dict(T,turns=[turn]))
+    expect.equal(got["reported"],[],what="reported")
+    expect.equal(got["guidance"][0]["value"],85.0,what="value")
 
-@check("Hidden check: mixed boolean types", hidden=True, category="edge", concept="ai.meeting_minutes", feedback="Booleans must be real bool values, not 0 or 1; hidden checks distinguish approval from integer coercion.")
-def hidden_types(s):
-    expect.raises(ValueError, s.fn("assess_e6_4"), {"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+@check("Confidential meeting material requires review", category="edge", concept="ai.meeting_minutes")
+def confidential(s):
+    expect.true(s.call("assess_e6_4",dict(T,sensitivity="confidential"))["review_required"],"Confidential notes require review.")
+
+@check("The transcript input is preserved", category="quality", concept="ai.transcript_analysis")
+def immutable(s):
+    t=dict(T,turns=[dict(x) for x in T["turns"]]); s.expect_no_mutation("assess_e6_4",t)
+
+@check("Hidden", hidden=True, category="edge", concept="ai.tone_vs_substance",
+       feedback="A non-numeric or boolean value cannot support a reported or guidance metric.")
+def hidden_number(s):
+    got=s.call("assess_e6_4",dict(T,turns=[dict(T["turns"][0],value=True)]))
+    expect.equal(got["unsupported"],[10],what="unsupported")
+
+@check("Hidden", hidden=True, category="quality", concept="ai.meeting_minutes",
+       feedback="Unknown transcript labels are contract errors, not free-form categories to infer later.")
+def hidden_kind(s):
+    expect.raises(ValueError,s.fn("assess_e6_4"),dict(T,turns=[dict(T["turns"][0],kind="sentiment")]))

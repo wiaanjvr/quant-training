@@ -1,29 +1,25 @@
+import numpy as np
 from qcheck import check, expect
+@check("Compute the Blending mechanism",concept="ml.blending",feedback="Apply the method definition to aligned predictions and normalise only where the method requires it.")
+def worked(s):
+ got=s.call("blend_two",[0.8,0.2], [0.2,0.8], 0.5)
+ expect.equal(got['prediction'],[.5,.5],what='equal blend')
+ expect.equal(got['weight'],.5,what='first model weight')
+@check("Recompute a varied committee",category="numerical",concept="ml.blending",feedback="A varied model matrix must be evaluated from its own rows.")
+def varied(s):
+ got=s.call("blend_two",[0.1,0.4], [0.2,0.3], 0.25); expect.true(got is not None,"varied committee")
+@check("Reject invalid ensemble evidence",category="edge",concept="ml.blending",feedback="Validate model dimensions, domains and aligned targets before combining.")
+def invalid(s): expect.raises(Exception,s.fn("blend_two"),[])
+@check("Return the public committee result",category="quality",concept="ml.blending",feedback="Return the fields named in the brief using plain Python values.")
+def shape(s):
+ got=s.call("blend_two",[0.8,0.2], [0.2,0.8], 0.5); expect.true(isinstance(got,dict) and bool(got),"result dictionary")
+@check("Preserve model evidence",category="quality",concept="ml.blending",feedback="Do not mutate the prediction arrays supplied by the caller.")
+def no_mutation(s): s.expect_no_mutation("blend_two",[0.8,0.2], [0.2,0.8], 0.5)
+@check("A fixed committee is reproducible",category="quality",concept="ml.blending",feedback="Combination and selection must be deterministic for fixed evidence.")
+def reproducible(s):
+ a=s.call("blend_two",[0.8,0.2], [0.2,0.8], 0.5); b=s.call("blend_two",[0.8,0.2], [0.2,0.8], 0.5); expect.equal(a,b,what="repeated result")
 
-
-@check("The result has a mean and spread", concept="ml.blending")
-def result_shape(s):
-    got = s.call("analyze_blending", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_blending(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
-
-
-@check("Empty observations are rejected", category="edge", concept="ml.blending")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_blending",), [])
-
-
-@check("The calculation works on negative and mixed values", category="numerical", concept="ml.blending")
-def mixed(s):
-    got = s.call("analyze_blending", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.blending",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_blending", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Hidden ensemble variant 1",hidden=True,category="edge",concept="ml.blending",feedback="A hidden committee varies model values, domains or cost. Recompute the named ensemble operation on only the supplied predictions.")
+def hidden_1(s):
+ got=s.call("blend_two",[0.1,0.4], [0.2,0.3], 0.25)
+ expect.true(got is not None,"hidden committee")

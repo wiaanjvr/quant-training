@@ -1,1 +1,1 @@
-# Implement model_card_e4_8 for Multi-agent systems and orchestration.
+# Implement Multi-agent systems and orchestration: the evidence card from the task brief.

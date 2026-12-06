@@ -1,20 +1,13 @@
 from qcheck import check, expect
 
+@check("Concept case 1", concept='ml.normal_equations')
+def case_1(s):
+    s.expect_call('review_r_d_ml_normal_equations', *([1.0, 2.0, 3.0], [3.0, 5.0, 7.0]), returns=[1.0, 2.0], tol=1e-8)
 
-@check("The recall calculation is exact", concept="ml.normal_equations")
-def exact(s):
-    got = s.call("review_ml_normal_equations", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("Concept case 2", concept='ml.normal_equations')
+def case_2(s):
+    s.expect_call('review_r_d_ml_normal_equations', *([0.0, 1.0], [4.0, 4.0]), returns=[4.0, 0.0], tol=1e-8)
 
-
-@check("Empty input is rejected", category="edge", concept="ml.normal_equations")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_normal_equations"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.normal_equations")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_normal_equations"), [1, float("nan")])
+@check("Edge case is rejected", category="edge", concept='ml.normal_equations')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_r_d_ml_normal_equations'), *([1.0, 1.0], [2.0, 3.0]))

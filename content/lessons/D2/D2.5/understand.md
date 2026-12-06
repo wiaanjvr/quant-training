@@ -1,74 +1,58 @@
 # Lasso and Elastic Net
 
-## Why this topic exists
+## Penalties that create different shapes
 
-Analysts want to know which five of the forty fundamentals the model actually relies on, and whether it would pick the same five next year.
+Analysts want to know which of forty fundamentals the model actually uses, but a sparse coefficient vector can be unstable when inputs overlap. Lasso uses an L1 penalty and can set coefficients exactly to zero. Elastic Net mixes L1 and L2 penalties. For standardised predictors, a useful objective is
 
-In Regression, the firm treats **Lasso and sparsity** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+J(\beta)=
+\frac{1}{2n}\lVert y-X\beta\rVert_2^2
++
+\lambda\left[
+\rho\lVert\beta\rVert_1
++
+\frac{1-\rho}{2}\lVert\beta\rVert_2^2
+\right].
+$$
 
-## The central method
+$\rho=1$ is lasso and $\rho=0$ is ridge. Intermediate values retain L1 sparsity with some ridge-like stability. A coordinate-descent update uses the soft-threshold operator
 
-The first working version is deliberately simple. Estimate **Elastic Net** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+$$
+S(z,\lambda)=\operatorname{sign}(z)(|z|-\lambda)_+.
+$$
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+For a unit-scaled one-feature model, correlation $z=2.0$ and lasso threshold 0.5 give coefficient 1.5. Correlation 0.2 is moved to exactly zero.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Sparsity is attractive, but not neutral
 
-## Evaluation and failure modes
+Two correlated quality ratios may contain nearly the same information. Pure lasso can choose one, then the other under a nearby resample. The selected coefficient is not a stable statement that the discarded variable is irrelevant. Elastic Net is more likely to keep or exclude correlated variables together, though it does not remove the need to check folds.
 
-The firm checks **Stability of selected features** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+The analyst's request for "the five factors the model relies on" should be translated into a predictive and operational goal. An exact five-variable set can be selected on each fold, but a field that appears in only two sets should not be presented as established. Selection frequency, coefficient signs and model scores should be read together.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## Feature selection and inference
 
-## Interpreting the result
+A lasso zero is not a p-value. Refit ordinary least squares on only the variables selected by lasso and then quoting ordinary coefficient standard errors ignores the selection event. Post-selection inference requires special methods and assumptions; it is not provided by the second OLS fit.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+For prediction, select $\lambda$ and $\rho$ by cross-validation inside a separate outer boundary. If the desired model is sparse, compare with a stable fixed analyst shortlist and with ridge. A non-sparse model can still be better for a watch list if it is calibrated and maintainable.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Stability across time
 
-## Practical checklist
+Suppose return on equity is selected in six of six expanding folds, debt in five and cash conversion in two. The first two have stronger selection evidence. Cash conversion may still be economically important, but the current model's statement about it is unstable. Check missingness, sector mix and changing accounting classifications before deleting it on purely numerical grounds.
 
-Before the first submission in this lesson:
+Bootstraps can show variable selection frequency, but company-quarter dependence means a simple row bootstrap can overstate precision. Group resampling and fixed time folds give a different, often broader, view.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+## Elastic Net path
 
-**Lasso and Elastic Net** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A path in $\lambda$ starts with many coefficients near an unpenalised fit and progressively shrinks. Elastic Net's $\rho$ controls the blend. Scale predictors, preserve a reference coding and keep the intercept outside the penalty. Do not compare raw coefficient magnitudes from differently scaled versions.
+
+A validation curve may identify one region where a mean score improves while the selected set remains similar. That region is more operationally attractive than a narrow exact optimum with changing features. A one-standard-error rule can implement the preference for less selection sensitivity.
+
+## How Vale & Harrow can use it
+
+The model can produce a concise shortlist for analysts, provided that the shortlist includes the selection frequency and the unreviewed alternatives. The lasso's zeros should be described as "not selected by this fitted procedure," not "economically irrelevant." The Elastic Net's grouped retention should be described as shrinkage and stability, not proof of a joint causal factor.
+
+Hold out later periods, compare with ridge and the baseline, and calibrate classification probabilities separately if needed. The task is to build a sparse predictive model whose selection does not change at random. It is not to turn variable selection into an investment thesis without further evidence.
+
+## A selection grid to replay
+
+For the same standardised data, draw lasso paths at $\rho=1$ and Elastic Net paths at $\rho=0.5$. Count non-zero fields at each penalty and retain the selected names for each expanding time fold. A smooth path where correlated fundamentals enter together is more useful than a single optimum in which one ratio appears by chance. The final shortlist should include the penalty, l1 ratio, fold frequency and the baseline loss. Removing a selected name during review must be a stated economic decision followed by new validation, not an edit hidden after the score was calculated.

@@ -1,74 +1,31 @@
 # Stock classification models
 
-## Why this topic exists
+## The quarterly research filter
 
-Research wants every company in the universe classified into quality tiers each quarter as a first-pass filter for the analysts, with reasons, and with a track record of how the classifications held up.
+Research wants every company in the universe placed into a provisional quality tier each quarter. Analysts will use the tier to prioritise files, not to execute a portfolio change. The project therefore needs a point-in-time feature contract, a time-grouped evaluation, calibrated probabilities and a monitored handoff. A simple model card without these operating parts is not a complete project.
 
-In Classification, the firm treats **Stock classification models** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Part 1 creates a quality feature record from debt/equity, return on equity and payout cover. Every source has an `available_on` date. A record published after the decision date is rejected, and zero denominators remain visible as data-quality failures. Train-only scaling belongs in the pipeline rather than being computed over the final quarter.
 
-## The central method
+## Targets and class imbalance
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Quality tiers are ordered research labels, not objective market outcomes. Define the rule that produced each historic tier, the analyst population and the period. A forest or boosting model can estimate these labels, but a later analyst's changed rubric creates target drift. Keep the class prior and count for each tier in every fold.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+Part 2 evaluates accuracy, Brier score and rare-class recall. Accuracy can be strong while the least common tier is never predicted. The probability associated with a tier must also be calibrated for a later quarter. If A is the rare high-quality tier, zero recall is a direct reason to qualify the output even when average accuracy improves.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Honest validation and reasons
 
-## Evaluation and failure modes
+Hold each later quarter and company group out according to the stated generalisation claim. Fit scaling, imputation, selection and tuning in the fold's training side. Compare the candidate with a naive prior-tier rule or analyst screening rule. Report paired differences and dispersion; a small mean lift with wide period variation does not justify a platform change.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Use permutation importance on the held-out period, not training impurity, to check the reasons. A forest's gain-based importance may favour a high-cardinality field, while a boosted model can overfit a residual pattern. Keep the top reasons, their source dates and analyst plausibility in the handoff. PDP or an SVM distance is a model description and cannot be presented as a causal quality mechanism.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## Decision and monitoring
 
-## Interpreting the result
+Part 3 chooses `pilot_review_filter` only if accuracy improves materially, calibration stays inside the specified limit and no named group falls below rare-class recall. Otherwise it returns `research_only`. A later low-recall sector remains a blocker; hiding it inside aggregate accuracy violates the project use.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The production-facing handoff stores the model version, feature definitions, filing cut-off, class counts, score thresholds, subgroup metrics and analyst override count. Reproduce one historic quarter before release. A late filing should be versioned or rejected, not silently pulled into the old quarter.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## What the analyst may do
 
-## Practical checklist
+A returned tier can reorder a reading queue and explain which measurable ratios drove the model. It cannot state that a class-A company is suitable, will outperform or has no fundamental risk. Analysts can override the filter, and the project should monitor why they do.
 
-Before the first submission in this lesson:
-
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
-
-**Stock classification models** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+The deliverable is a research process with an evidence boundary and a maintenance contract. It is successful when a future quarter can be replayed, a bad subgroup is visible and the firm can return to the baseline. It is not successful merely because the last historic score is high.

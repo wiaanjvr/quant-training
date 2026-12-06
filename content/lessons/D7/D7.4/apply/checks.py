@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required initial loss evidence", concept='dl.tensors_autograd')
+def result_shape(s):
+    got=s.call('torch_linear_step', [[1, 2], [0, 1]], [1.5, 0.5], [0.2, -0.1], 0.05, 0.1)
+    for key in ('initial_loss', 'weights', 'bias', 'predictions'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="dl.tensors_autograd")
-def beats(s):
-    got = s.call("evaluate_pytorch", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central weights calculation is correct for case 1", category="numerical", concept='dl.tensors_autograd')
+def numerical_case_1(s):
+    got=s.call('torch_linear_step', [[1, 2], [0, 1]], [1.5, 0.5], [0.2, -0.1], 0.05, 0.1)
+    expect.equal(got['weights'], [0.3450000286102295, 0.24500000476837158], what='weights')
 
+@check("The central bias calculation is correct for case 2", category="numerical", concept='dl.tensors_autograd')
+def numerical_case_2(s):
+    got=s.call('torch_linear_step', [[0], [1]], [0, 1], [0.4], 0.0, 0.1)
+    expect.close(got['bias'], 0.06000000238418579, tol=1e-8, what='bias')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="dl.tensors_autograd")
-def not_better(s):
-    got = s.call("evaluate_pytorch", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports predictions consistently", category="quality", concept='dl.tensors_autograd')
+def diagnostic_consistency(s):
+    got=s.call('torch_linear_step', [[1, 2], [0, 1]], [1.5, 0.5], [0.2, -0.1], 0.05, 0.1)
+    expect.equal(got['predictions'], [1.0850000381469727, 0.4950000047683716], what='predictions')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.tensors_autograd')
+def documented(s):
+    expect.true(s.has_docstring('torch_linear_step'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="dl.tensors_autograd")
-def invalid(s):
-    fn = s.fn("evaluate_pytorch")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.tensors_autograd",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_pytorch", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.tensors_autograd')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('torch_linear_step'), *([], [], [], 0))

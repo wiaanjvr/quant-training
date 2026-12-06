@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+unregularised_gain = None  # Compute the sample regularised split gain without penalty.
+fold_difference = None  # Record the observed library difference.
+same_validation_design = None  # Keep folds, target and tuning budget identical.

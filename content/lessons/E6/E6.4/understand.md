@@ -1,61 +1,67 @@
 # Earnings call and meeting transcript analysis
 
-## The firm's problem
+Vale & Harrow is building **transcript and meeting analysis** because an earnings call speaker says the team is confident must not disappear behind fluent output. For transcript and meeting analysis, the practical question is not whether a model can describe the work. For transcript and meeting analysis, the firm must repeat
+the tested decision, expose missing evidence and name the human owner of any consequential next step.
 
-Twenty holdings report in the same week; Tobias wants each call reduced to what changed in guidance and which questions management avoided, and Camille wants client meeting notes that never leave the firm. This lesson turns that request into an auditable engineering decision rather than a tool demonstration. Vale & Harrow needs a result that a colleague can reproduce, a control that someone can challenge, and a person who remains accountable for any investment decision. The model may prepare evidence, but it may not present historical performance as a guarantee of future results or acquire authority over client assets.
+## The mechanism in executable form
 
-## What this concept means here
-
-In production, a feature is not complete when a demonstration succeeds once. It is complete when inputs, dependencies, failure behaviour, cost, privacy boundaries and quality evidence are explicit. The engineering work in this lesson uses these concepts:
-
-- **ai.transcript_analysis**: Structuring transcripts: speakers, topics and guidance
-- **ai.tone_vs_substance**: Separating management tone from reported numbers
-- **ai.meeting_minutes**: Client and committee meeting notes with action items and privacy
-
-The basic implementation is to name the business state, define a typed interface, make a deterministic decision for a known fixture, and record evidence that lets a reviewer understand the result. A financial application also needs source dates and units. Currencies, instrument identifiers and client permissions must remain explicit. A percentage is not safe unless code and report agree whether it is a decimal or a basis-point measure.
-
-## A worked production pattern
-
-Start with a complete input object rather than a collection of loosely related arguments. Check types and required fields before calling a model or external service. Keep model output separate from the source facts used to calculate or retrieve it. Verify the result against a deterministic rule, a source record or an evaluation set. This is the smallest pattern that exposes silent failure.
+Transcript analysis distinguishes recorded substance, forward guidance, management tone and an agreed action.
 
 ```python
-def prepare_case(record):
-    required = {"quality", "coverage", "risk"}
-    if not isinstance(record, dict) or not required.issubset(record):
-        raise ValueError("a complete record is required")
-    if not 0.0 <= record["quality"] <= 1.0:
-        raise ValueError("quality must be between zero and one")
-    if not 0.0 <= record["coverage"] <= 1.0:
-        raise ValueError("coverage must be between zero and one")
-    return record["quality"] >= 0.8 and record["coverage"] >= 0.8 and record["risk"] == "low"
+def structure_turn(turn):
+    base = {"speaker": turn["speaker"],
+            "timestamp_s": turn["timestamp_s"],
+            "text": turn["text"]}
+    if turn["kind"] == "tone":
+        return {"tone": base}
+    if turn["kind"] == "reported":
+        return {"reported": {**base, "value": turn["value"],
+                             "unit": turn["unit"]}}
 ```
 
-The example validates preconditions before deciding. It does not treat model prose or free-text output as evidence. It also shows the boundary: this lesson is about a controlled system behaviour, not a claim that every unseen case will behave in the same way.
+Tone such as “we are confident” is not an audited margin. A guidance value is a forward-looking statement and remains distinct from a reported period. Every item points to a source time range. Meeting actions need an owner and due day; confidentiality selects a stricter review queue.
 
-## From a demo to a reviewable service
+The Master task preserves reported, guidance, tone and action lists separately, marks missing units and source ranges unsupported, and keeps speaker and timestamp on every accepted item. This yields usable minutes without turning a confident quote into evidence of a future company outcome.
 
-A useful architecture separates orchestration from retrieval, calculation and verification. This permits deterministic tests with injected dependencies. It also prevents a failed external call from being interpreted as a successful answer with missing evidence. Production traces should connect the request, prompt or query, retrieved records, tool calls, model result and verification. Sensitive fields must be minimised and access-controlled before they reach logs.
+## How the firm applies this mechanism
 
-For a synchronous user request, keep the latency budget visible and return a bounded result. For batch work, use the same core code but expose progress, idempotency and resumability. An interactive assistant that waits four seconds may be acceptable; an overnight workflow may take longer but needs a complete restart and reconciliation record.
+Transcript and meeting analysis applies AI to a concrete private-wealth research artefact. For transcript and meeting analysis, the input remains tied to a company, client, source, period, unit and permission context. In transcript and meeting analysis, generated language may propose structure or prose, but deterministic values and verified records define the result. A polished transcript and meeting analysis note is never allowed to replace the data that a reviewer can inspect. The decisive rule is to separate reported facts, guidance, tone and owned actions with timestamps. For transcript and meeting analysis, that sentence is deliberately operational: it names the state or value
+that must be checked before the output can advance.
 
-Quality must be measured against a held-out fixture or named evaluation set. A score from the team that wrote the system is weak evidence. Use exact checks for deterministic facts, rubric checks for judgement and independent review where the consequence is meaningful. Report uncertainty rather than converting a sampled estimate into false certainty.
+## A failure to inject, not ignore
 
-## Operating constraints
+Consider this case in a test fixture: **An earnings call speaker says the team is confident**. The expected outcome is **Label tone rather than a reported financial result**. For transcript and meeting analysis, the fixture should fail if an implementation returns a default success, hides the exception, or carries on
+with an unrelated record. For this transcript and meeting analysis case, capture the minimum metadata needed to reproduce it, but not the private payload.
+The exact transcript and meeting analysis test value `3` belongs in the
+fixture or policy configuration, so a changed threshold is reviewed instead of being rediscovered in prose.
 
-The firm should keep a cost budget, latency budget and data-handling budget beside the functional requirement. If a provider cannot meet the service-level objective, the system needs a fallback or clearly limited degraded mode. Quotas and permissions prevent a useful service becoming an uncontrolled process. Trace data should help operations diagnose a failure without copying personal information into an unrestricted log.
+The analyst-facing evidence for transcript and meeting analysis keeps source dates and units beside material claims. It distinguishes a computed transcript and meeting analysis historical value from a scenario or an interpretation, and it records what could not be verified. For transcript and meeting analysis, client scope is a hard partition. A useful transcript and meeting analysis finding for one family must not be reused in another family's report simply because the investment topic is similar.
 
-A release should be a sequence, not a promise. Run a shadow or canary release, compare it with the previous behaviour and keep the previous path available until evidence is adequate. Feedback should create a named test case, not disappear into a general store of opinions. An incident report must identify what was wrong, what was affected, which guardrails failed and what will change.
+## The Master decision in this lesson
 
-## The investment boundary
+Build the evidence structure for an earnings call and committee meeting in `assess_e6_4(transcript)`.
+It has `company_id`, `turns`, `as_of` and `sensitivity` (`public` or `confidential`). Each turn has `speaker`,
+`timestamp_s`, `kind` (`reported`, `guidance`, `tone`, `action`), `text`, `value`, `unit`, `source_start_s` and
+`source_end_s`. Reported turns and guidance retain numeric value and unit separately from tone. Action turns require
+`owner` and `due_day`. Return `reported`, `guidance`, `tone`, `actions`, `unsupported`, `privacy_label` and
+`review_required`. A missing owner, due date, source range or numeric unit is unsupported. Keep timestamps and
+speakers for every accepted item; never treat confidence language as a reported result.
 
-Every output remains research support or operational support unless a named human has separate, documented authority. The system must not invent holdings, performance, client suitability or an investment recommendation. Where a number is derived, recompute it from source data rather than trust model text. Where evidence is missing, abstention is a successful result.
+In the transcript and meeting analysis task, first validate the typed input. Then apply the transcript and meeting analysis mechanism, rather than a universal
+average or quality score. For transcript and meeting analysis, return fields that expose the result, exception, provenance and decision boundary.
+The expected transcript and meeting analysis success and failure are both useful evidence for the named review.
 
-In the private-wealth context, a system may prepare a note for Camille, a fact-sheet field for an analyst or a triage result for Tobias. It may not assure a client that an outcome will occur. A report should distinguish historical facts, derived calculations, model-generated narrative and unresolved questions.
+## Review discipline and limits
 
-## Revisit list
+The checks for transcript and meeting analysis include a normal route, an exact boundary, a denied or conflicting route, a malformed type and
+input preservation. For transcript and meeting analysis, this combination prevents the central example from concealing caller mutation,
+boolean coercion or an altered identifier. In transcript and meeting analysis, deterministic ordering lets another engineer compare the
+trace or rerun the fixture.
 
-This lesson deliberately builds on: rag.chunking_strategies, llm.few_shot, llm.eval_sets, fin.one_offs, fin.red_flags, agent.approval_gates.
+## The professional boundary
 
-## Professional close
-
-Ask three questions before accepting an implementation. Did the code enforce the same boundary a human reviewer would enforce? Can a colleague rerun the result with the same inputs and see where evidence came from? If the service is wrong or degraded, does it fail in a way that is visible, contained and attributable? The answer should be implemented, tested and documented.
+The most consequential limit in transcript and meeting analysis is that the mechanism sees only the supplied records and policy version.
+A firm reviewing transcript and meeting analysis must sample real outcomes, review exceptions and convert significant failures into regression
+fixtures. A historical transcript and meeting analysis pass or successful fixture is research and operating evidence for this workflow, not a forecast,
+suitability determination, client recommendation or execution instruction. The correct standard is a service that
+exposes uncertainty, limits harm, fails safely and leaves transcript and meeting analysis evidence that another engineer or analyst can replay.

@@ -1,7 +1,7 @@
 id: D6.1.master
 title: 'Bagging: the model card'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,54 +13,53 @@ revisits:
 - ml.bias_variance
 - stat.bootstrap
 - prob.sum_variance
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_bagging` for `Bagging`. It receives candidate and baseline scores and a fixed
-  integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
+brief: 'Tobias''s downgrade list should not change a fifth merely because one sample was drawn. Bagged vote shares
+  expose instability, while the final allocation decision still requires calibrated, untouched-period evidence.
+
+
+  Implement `audit_bagging(predictions, labels, baseline, costs)`. This stage audits a practical committee and
+  makes the named firm decision. For $B$ models with prediction $\hat f_b(x)$, a regression bag is $$\hat f_{\rm
+  bag}(x)=\frac1B\sum_{b=1}^B\hat f_b(x).$$ If a single model has variance $\sigma^2$ and pairwise prediction
+  correlation $\rho$, the average variance is $$\sigma^2\left[\rho+\frac{1-\rho}{B}\right].$$
+
+
+  Use the supplied predictions on aligned rows, validate domains and non-finite values, preserve inputs and return
+  the fields exercised by the checks. Historical or simulated error is not a claim of investment profitability.'
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- '`audit_bagging` performs the named Bagging mechanism'
+- The worked and varied committees are correct
+- Weights, probabilities, votes or losses use their proper domains
+- Misaligned or invalid evidence raises ValueError
+- Caller-owned prediction arrays are unchanged
+- Master work reaches a concrete use, monitor or retain decision with a limitation
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_bagging`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_bagging(...):\n    # validate, calculate,\
-  \ return\n```"
+- What is the unit of each model prediction, and which models can share a row?
+- Use the named ensemble formula from the lesson.
+- Validate alignment and domains, calculate a new prediction matrix, then combine or choose.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.bagging
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: What condition makes a bagged average offer little variance reduction?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - The base models have nearly identical errors, so pairwise prediction correlation is close to one.
+  - The base models are trained with replacement.
+  - Every bag contains repeated rows.
+  answer: 0
+  explain: The base models have nearly identical errors, so pairwise prediction correlation is close to one. Compare
+    held-out loss with the mean loss of the individual base learners and with a non-ensemble baseline. Inspect
+    out-of-bag predictions, variation across seeds and the fraction of unique rows in each bootstrap. A large
+    reduction in sample variance does not prove reduced future error.
+- id: u2
   type: mcq
   concept: ml.ensemble_diversity
-  prompt: Which result requires a baseline comparison?
+  prompt: How should a bootstrap be handled for a dated downgrade panel?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
+  - Respect company groups and forecast origins when sampling and use an untouched period for the final comparison.
+  - Bootstrap the future rows into training.
+  - Use only training accuracy as the evidence.
+  answer: 0
+  explain: Respect company groups and forecast origins when sampling and use an untouched period for the final
+    comparison. Bagging can lower variance, not systematic bias or bad labels. Report the base learner, number
+    of bags, seed, OOB construction and held-out loss before recommending a committee.
 debrief: The model card for bagging now makes the evidence and the limits part of the same deliverable.

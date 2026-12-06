@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="ml.shap")
+@check("The interface returns the required importance evidence", concept='ml.shap')
 def result_shape(s):
-    got = s.call("analyze_model_explainability_shap_and_feature_importance", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_model_explainability_shap_and_feature_importance(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('permutation_importance', 0.2, [0.25, 0.4, 0.18])
+    for key in ('importance', 'ranking', 'mean_importance', 'largest'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central ranking calculation is correct for case 1", category="numerical", concept='ml.shap')
+def numerical_case_1(s):
+    got=s.call('permutation_importance', 0.2, [0.25, 0.4, 0.18])
+    expect.equal(got['ranking'], [1, 0, 2], what='ranking')
 
-@check("Empty observations are rejected", category="edge", concept="ml.shap")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_model_explainability_shap_and_feature_importance",), [])
+@check("The central mean_importance calculation is correct for case 2", category="numerical", concept='ml.shap')
+def numerical_case_2(s):
+    got=s.call('permutation_importance', 0.1, [0.11, 0.12])
+    expect.close(got['mean_importance'], 0.014999999999999993, tol=1e-8, what='mean_importance')
 
+@check("The diagnostic reports largest consistently", category="quality", concept='ml.shap')
+def diagnostic_consistency(s):
+    got=s.call('permutation_importance', 0.2, [0.25, 0.4, 0.18])
+    expect.close(got['largest'], 0.2, tol=1e-8, what='largest')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="ml.shap")
-def mixed(s):
-    got = s.call("analyze_model_explainability_shap_and_feature_importance", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='ml.shap')
+def documented(s):
+    expect.true(s.has_docstring('permutation_importance'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="ml.shap",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_model_explainability_shap_and_feature_importance", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='ml.shap')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('permutation_importance'), *(-0.1, [0.2]))

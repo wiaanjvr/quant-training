@@ -1,74 +1,31 @@
 # The classifier bake-off
 
-## Why this topic exists
+## Compare procedures, not vendors
 
-Tobias will adopt one model for the downgrade watch list and wants the choice made on evidence: compare the candidates under identical time-aware validation, state which differences are real, and name the model you would refuse to deploy and why.
+Tobias wants one downgrade-classification procedure for the research watch list. The candidates are KNN, Naive Bayes, a pruned tree, random forest, gradient boosting and SVM. Each has a plausible strength, but a fair choice requires one target, one point-in-time feature pipeline and one sequence of time-aware folds. Different random holdouts or unequal tuning budgets are different experiments, not competing scores.
 
-In Classification, the firm treats **The classifier bake-off** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Part 1 calculates an imbalance-aware F2 score from true positives, false positives and false negatives. Accuracy is retained only as a diagnostic because a majority downgrade label can overwhelm the rare positive class. F2 places more weight on recall when missing a genuine downgrade costs more than an extra analyst review. That weighting is a stated business choice, not a property of any library.
 
-## The central method
+## Make the folds comparable
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Part 2 receives the candidate fold scores and one baseline fold vector. Pair the candidate and baseline at each calendar period. Report the mean paired gap and its standard error, then inspect the worst fold. A candidate with one lucky quarter and several losses should not be preferred because its average rounds upward.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+The model families also need comparable complexity. KNN requires a controlled K and scaling path; Naive Bayes needs smoothing and the class prior; trees need pruning; the forest and boosting models need round and feature-subset settings; SVM needs C and gamma. Use the same number of inner trials for each procedure or explicitly model the unequal budget. The final outer fold estimates the complete tuned procedure.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Refusal tests
 
-## Evaluation and failure modes
+Part 3 can refuse a model for reasons that a score cannot repair. KNN can be rejected when neighbour rows cross the decision date. Naive Bayes can be rejected when the fitted rare-event prior gives unusable false alerts. A tree or forest can have unstable impurity reasons. A boosting library can be uncalibrated or categorically unsafe, and a flexible SVM can rely on most of the tiny training sample as support vectors.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Interpretability must be more than a feature ranking. Check permutation importance on the later fold, PDP support and, for KNN, the actual analogue companies. Where explanations disagree sharply by period, report the instability instead of choosing a convenient diagram.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## The model-choice rule
 
-## Interpreting the result
+Eligible candidates satisfy the minimum paired gain over the baseline, remain within the fold-noise and calibration limits, and have clear enough reasons for review. Select the best eligible procedure under the stated operating complexity rule. If none passes, the baseline is a valid output.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The returned `refusal` field names why a candidate was excluded. A small library runtime or a slightly higher mean is not enough if its categorical preprocessing or trial budget is unfair. The code therefore keeps both the selected model and the evidence for the next-best refusal.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Investment limit
 
-## Practical checklist
+The winner becomes a downgrade watch-list research model. It does not prove that a company will be downgraded or that a holding should be sold. The model outputs can prioritise analyst files; the analyst remains responsible for fundamental and client-specific judgement.
 
-Before the first submission in this lesson:
-
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
-
-**The classifier bake-off** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+Write the bake-off conclusion with the metric, baseline, fold uncertainty, tuning budget, threshold, calibration result and the model you would refuse. The historical small-company panel can support a local operational decision. It cannot establish a universal ranking of classifiers or future classification quality.

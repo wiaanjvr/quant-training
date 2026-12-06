@@ -1,22 +1,15 @@
-import math
+import numpy as np
 
-
-def evaluate_arima_and_sarima(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def seasonal_arima_features(values, seasonal_period, p):
+    y=np.asarray(values,float)
+    if y.ndim!=1 or len(y)<=seasonal_period+p or not np.isfinite(y).all() or seasonal_period<2 or p<1:
+        raise ValueError("invalid seasonal ARIMA input")
+    transformed=y[seasonal_period:]-y[:-seasonal_period]
+    rows=[]; targets=[]
+    for t in range(p,len(transformed)):
+        rows.append(list(transformed[t-p:t][::-1])+[y[t+seasonal_period-seasonal_period]])
+        targets.append(transformed[t])
+    a=np.asarray(rows); beta=np.linalg.lstsq(a,np.asarray(targets),rcond=None)[0]
+    fitted=a@beta
+    return {"transformed":transformed.tolist(),"coefficients":beta.tolist(),
+            "residuals":(np.asarray(targets)-fitted).tolist()}

@@ -1,1 +1,1 @@
-# Implement d3_b1_part3 here.
+# Implement The classifier bake-off: Model choice from the task brief.

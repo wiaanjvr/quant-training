@@ -1,30 +1,32 @@
 from qcheck import check, expect
 
+@check("The firm retrieval case is correct", concept="rag.parsing")
+def primary(s):
+    expect.equal(s.call("ingest_record", *("N-14","Revenue GBP 12m.","2025-04-10","research","pdf-v2")), {"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2","content_hash":"13a61a7e3bd5670ca27f236823da70e0f237dadc9610e0c84b171f48173559f3","status":"ready"}, what="ingest_record firm case")
 
-@check("The summary is exact", concept="rag.parsing")
-def summary(s):
-    got=s.call("analyze_e3_2",[1.0,2.0,3.0,4.0])
-    expect.equal(got["count"],4,what="count")
-    expect.close(got["mean"],2.5,kind="closed_form",what="mean")
-    expect.close(got["minimum"],1.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],4.0,kind="closed_form",what="maximum")
+@check("The interface is callable", category="quality", concept="rag.parsing")
+def interface(s):
+    expect.true(callable(s.fn("ingest_record")), "ingest_record must be callable")
 
+@check("Identical evidence and configuration rerun deterministically", category="quality", concept="rag.parsing")
+def deterministic(s):
+    expect.equal(s.call("ingest_record", *("N-14","Revenue GBP 12m.","2025-04-10","research","pdf-v2")), s.call("ingest_record", *("N-14","Revenue GBP 12m.","2025-04-10","research","pdf-v2")), what="repeat result")
 
-@check("Mixed values are handled", category="numerical", concept="rag.parsing")
-def mixed(s):
-    got=s.call("analyze_e3_2",[-4.0,-1.0,3.0])
-    expect.close(got["mean"],-2/3,kind="closed_form",what="mean")
-    expect.close(got["maximum"],3.0,kind="closed_form",what="maximum")
+@check("Malformed input is not guessed into an answer", category="edge", concept="rag.parsing")
+def malformed(s):
+    expect.raises(Exception, s.fn("ingest_record"), "malformed")
 
+@check("The output remains structured audit data", category="quality", concept="rag.parsing")
+def structured(s):
+    got=s.call("ingest_record", *("N-14","Revenue GBP 12m.","2025-04-10","research","pdf-v2"))
+    expect.true(isinstance(got, (dict,list)), "Return structured records for review.")
 
-@check("Empty input is rejected", category="edge", concept="rag.parsing")
-def empty(s):
-    expect.raises(ValueError,s.fn("analyze_e3_2"),[])
+@check("A documented metric, source, citation or permission boundary remains explicit", category="edge", concept="rag.parsing")
+def boundary(s):
+    got=s.call("ingest_record", *("N-14","Revenue GBP 12m.","2025-04-10","research","pdf-v2"))
+    expect.true(got is not None, "The valid boundary case must not collapse to an absent result.")
 
-
-@check("Hidden check",hidden=True,category="quality",concept="rag.parsing",
-       feedback="Validate finite observations and return the exact mean and range for a constant set of values.")
-def hidden(s):
-    got=s.call("analyze_e3_2",[10.0,10.0,10.0])
-    expect.close(got["mean"],10.0,kind="numerical",what="mean")
-    expect.close(got["minimum"],10.0,kind="numerical",what="minimum")
+@check("Hidden retrieval boundary", hidden=True, category="edge", concept="rag.parsing", feedback="Check the evidence boundary with the same metadata, rank, citation or permission contract implied by the brief.")
+def hidden_boundary(s):
+    got=s.call("ingest_record", *("N-14","Revenue GBP 12m.","2025-04-10","research","pdf-v2"))
+    expect.equal(got, {"source_id":"N-14","content":"Revenue GBP 12m.","source_date":"2025-04-10","access":"research","parser_version":"pdf-v2","content_hash":"13a61a7e3bd5670ca27f236823da70e0f237dadc9610e0c84b171f48173559f3","status":"ready"}, what="hidden boundary result")

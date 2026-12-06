@@ -1,5 +1,10 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+import numpy as np
+
+blend_period=np.array([[.8,.2],[.2,.8]])
+parameter=0.0
+def calculate(weight):
+ if not 0<=weight<=1: raise ValueError
+ return (blend_period[:,0]*weight+blend_period[:,1]*(1-weight)).tolist()
+result=calculate(parameter)
+sensitivity=calculate(1.0)
+limitation=''

@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required mean evidence", concept='dl.activations')
+def result_shape(s):
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    for key in ('mean', 'largest', 'mean_gradient', 'kind'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="dl.activations")
-def beats(s):
-    got = s.call("evaluate_activation_and_loss_functions", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central largest calculation is correct for case 1", category="numerical", concept='dl.activations')
+def numerical_case_1(s):
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    expect.close(got['largest'], 0.09000000000000002, tol=1e-8, what='largest')
 
+@check("The central mean_gradient calculation is correct for case 2", category="numerical", concept='dl.activations')
+def numerical_case_2(s):
+    got=s.call('loss_report', [0, 0], [0.3, -0.3], 'huber', 0.1)
+    expect.close(got['mean_gradient'], 0.0, tol=1e-8, what='mean_gradient')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="dl.activations")
-def not_better(s):
-    got = s.call("evaluate_activation_and_loss_functions", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports kind consistently", category="quality", concept='dl.activations')
+def diagnostic_consistency(s):
+    got=s.call('loss_report', [0.1, 0.2], [0.3, -0.1])
+    expect.equal(got['kind'], 'mse', what='kind')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.activations')
+def documented(s):
+    expect.true(s.has_docstring('loss_report'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="dl.activations")
-def invalid(s):
-    fn = s.fn("evaluate_activation_and_loss_functions")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.activations",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_activation_and_loss_functions", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.activations')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('loss_report'), *([], []))

@@ -1,1 +1,1 @@
-# Implement d6_b1_part1 here.
+# Implement The committee of models: Evidence and validation from the task brief.

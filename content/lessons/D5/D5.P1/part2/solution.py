@@ -1,20 +1,7 @@
-import math
-
-
-def d5_p1_part2(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+import numpy as np
+def volatility_loss(realised,garch_forecast,baseline):
+ r=np.asarray(realised,float); f=np.asarray(garch_forecast,float); b=np.asarray(baseline,float)
+ if r.shape!=f.shape or f.shape!=b.shape or r.ndim!=1 or not len(r) or not np.isfinite(r).all() or not np.isfinite(f).all() or not np.isfinite(b).all() or (f<=0).any() or (b<=0).any(): raise ValueError("invalid variance evidence")
+ q=lambda v: float(np.mean(r/v+np.log(v)))
+ gm=q(f); bm=q(b)
+ return {"garch_qlike":gm,"baseline_qlike":bm,"improvement":bm-gm,"beats_baseline":gm<bm}

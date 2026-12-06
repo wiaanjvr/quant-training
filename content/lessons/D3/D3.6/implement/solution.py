@@ -1,18 +1,7 @@
-import math
-
-
-def analyze_xgboost_lightgbm_and_catboost(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def regularised_tree_gain(g_left, h_left, g_right, h_right, l2=0.0, gamma=0.0):
+    """Calculate a second-order boosted-tree split gain."""
+    import math
+    gl, hl, gr, hr, penalty, minimum = map(float, (g_left, h_left, g_right, h_right, l2, gamma))
+    if not all(math.isfinite(value) for value in (gl, hl, gr, hr, penalty, minimum)) or min(hl, hr, penalty, minimum) < 0 or hl + hr + penalty <= 0:
+        raise ValueError("gradients, Hessians and penalties are invalid")
+    return .5 * (gl * gl / (hl + penalty) + gr * gr / (hr + penalty) - (gl + gr) ** 2 / (hl + hr + penalty)) - minimum

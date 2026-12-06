@@ -1,30 +1,38 @@
 from qcheck import check, expect
 
+@check("The interface returns the required targets evidence", concept='rl.dqn')
+def result_shape(s):
+    got=s.call('dqn_targets', [0.1, -0.2], [[1, 2], [3, 1]], [False, True], [1.5, 0.2], 0.99)
+    for key in ('targets', 'mean_td_error', 'mean_squared_td', 'terminal_targets'): expect.true(key in got, f"Missing required result {key}")
 
-@check("The model card contains the required evidence", concept="rl.dqn")
-def card_shape(s):
-    got = s.call("model_card_deep_q_networks", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("The central mean_td_error calculation is correct for case 1", category="numerical", concept='rl.dqn')
+def numerical_case_1(s):
+    got=s.call('dqn_targets', [0.1, -0.2], [[1, 2], [3, 1]], [False, True], [1.5, 0.2], 0.99)
+    expect.close(got['mean_td_error'], -0.09000000000000002, tol=1e-8, what='mean_td_error')
 
+@check("The central mean_squared_td calculation is correct for case 2", category="numerical", concept='rl.dqn')
+def numerical_case_2(s):
+    got=s.call('dqn_targets', [1], [[0, 0]], [True], [0.8])
+    expect.close(got['mean_squared_td'], 0.03999999999999998, tol=1e-8, what='mean_squared_td')
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="rl.dqn")
-def tie(s):
-    got = s.call("model_card_deep_q_networks", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The diagnostic reports terminal targets consistently", category="quality", concept='rl.dqn')
+def diagnostic_consistency(s):
+    got=s.call('dqn_targets', [0.1, -0.2], [[1, 2], [3, 1]], [False, True], [1.5, 0.2], 0.99)
+    expect.close(got['terminal_targets'], 1, tol=1e-8, what='terminal_targets')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='rl.dqn')
+def documented(s):
+    expect.true(s.has_docstring('dqn_targets'), "The public calculation needs a concise docstring.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="rl.dqn")
-def invalid(s):
-    fn = s.fn("model_card_deep_q_networks")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Invalid boundary inputs fail loudly", category="edge", concept='rl.dqn')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('dqn_targets'), *([], [], [], []))
 
+@check("Hidden check", hidden=True, category="numerical", concept='rl.dqn', feedback="Re-evaluate the central mechanism on an independent boundary-scale case; validate units and dimensions before returning it.")
+def hidden_alternate(s):
+    got=s.call('dqn_targets', [0.2], [[0.5, 0.8]], [False], [0.4], 0.95)
+    expect.equal(got['targets'], [0.96], what='targets')
 
-@check("Hidden check", hidden=True, category="correctness", concept="rl.dqn",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_deep_q_networks", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="edge", concept='rl.dqn', feedback="Reject incompatible dimensions, impossible parameters or unusable observations rather than allowing a downstream calculation to hide the fault.")
+def hidden_invalid(s):
+    expect.raises(ValueError, s.fn('dqn_targets'), *([1], [[2]], [False], []))

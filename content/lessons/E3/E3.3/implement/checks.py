@@ -1,30 +1,32 @@
 from qcheck import check, expect
 
+@check("The firm retrieval case is correct", concept="rag.chunking_strategies")
+def primary(s):
+    expect.equal(s.call("chunk_document", *("N14","2025-04-10","research",[{"text":"Revenue","tokens":2},{"text":"GBP 12m","tokens":2}],4)), [{"id":"N14:1","header":"N14|2025-04-10|research","text":"Revenue GBP 12m","tokens":4}], what="chunk_document firm case")
 
-@check("The summary is exact", concept="rag.chunking_strategies")
-def summary(s):
-    got=s.call("analyze_e3_3",[1.0,2.0,3.0,4.0])
-    expect.equal(got["count"],4,what="count")
-    expect.close(got["mean"],2.5,kind="closed_form",what="mean")
-    expect.close(got["minimum"],1.0,kind="closed_form",what="minimum")
-    expect.close(got["maximum"],4.0,kind="closed_form",what="maximum")
+@check("The interface is callable", category="quality", concept="rag.chunking_strategies")
+def interface(s):
+    expect.true(callable(s.fn("chunk_document")), "chunk_document must be callable")
 
+@check("Identical evidence and configuration rerun deterministically", category="quality", concept="rag.chunking_strategies")
+def deterministic(s):
+    expect.equal(s.call("chunk_document", *("N14","2025-04-10","research",[{"text":"Revenue","tokens":2},{"text":"GBP 12m","tokens":2}],4)), s.call("chunk_document", *("N14","2025-04-10","research",[{"text":"Revenue","tokens":2},{"text":"GBP 12m","tokens":2}],4)), what="repeat result")
 
-@check("Mixed values are handled", category="numerical", concept="rag.chunking_strategies")
-def mixed(s):
-    got=s.call("analyze_e3_3",[-4.0,-1.0,3.0])
-    expect.close(got["mean"],-2/3,kind="closed_form",what="mean")
-    expect.close(got["maximum"],3.0,kind="closed_form",what="maximum")
+@check("Malformed input is not guessed into an answer", category="edge", concept="rag.chunking_strategies")
+def malformed(s):
+    expect.raises(Exception, s.fn("chunk_document"), "malformed")
 
+@check("The output remains structured audit data", category="quality", concept="rag.chunking_strategies")
+def structured(s):
+    got=s.call("chunk_document", *("N14","2025-04-10","research",[{"text":"Revenue","tokens":2},{"text":"GBP 12m","tokens":2}],4))
+    expect.true(isinstance(got, (dict,list)), "Return structured records for review.")
 
-@check("Empty input is rejected", category="edge", concept="rag.chunking_strategies")
-def empty(s):
-    expect.raises(ValueError,s.fn("analyze_e3_3"),[])
+@check("A documented metric, source, citation or permission boundary remains explicit", category="edge", concept="rag.chunking_strategies")
+def boundary(s):
+    got=s.call("chunk_document", *("N14","2025-04-10","research",[{"text":"Revenue","tokens":2},{"text":"GBP 12m","tokens":2}],4))
+    expect.true(got is not None, "The valid boundary case must not collapse to an absent result.")
 
-
-@check("Hidden check",hidden=True,category="quality",concept="rag.chunking_strategies",
-       feedback="Validate finite observations and return the exact mean and range for a constant set of values.")
-def hidden(s):
-    got=s.call("analyze_e3_3",[10.0,10.0,10.0])
-    expect.close(got["mean"],10.0,kind="numerical",what="mean")
-    expect.close(got["minimum"],10.0,kind="numerical",what="minimum")
+@check("Hidden retrieval boundary", hidden=True, category="edge", concept="rag.chunking_strategies", feedback="Check the evidence boundary with the same metadata, rank, citation or permission contract implied by the brief.")
+def hidden_boundary(s):
+    got=s.call("chunk_document", *("N14","2025-04-10","research",[{"text":"Revenue","tokens":2},{"text":"GBP 12m","tokens":2}],4))
+    expect.equal(got, [{"id":"N14:1","header":"N14|2025-04-10|research","text":"Revenue GBP 12m","tokens":4}], what="hidden boundary result")

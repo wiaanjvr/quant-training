@@ -1,21 +1,19 @@
-import math
+def bm25_lite(query, documents, k):
+    if not isinstance(query,str) or not query.strip() or not isinstance(documents,dict) or not documents or not isinstance(k,int) or isinstance(k,bool) or k<=0:
+        raise ValueError("query, documents and positive k required")
+    terms=set(query.lower().split()); rows=[]
+    for item_id,text in documents.items():
+        if not isinstance(text,str): raise ValueError("document text required")
+        words=text.lower().split()
+        score=sum(words.count(term) for term in terms)/max(1,len(words))
+        rows.append({"id":item_id,"score":score})
+    rows.sort(key=lambda row:(-row["score"],row["id"]))
+    return rows[:k]
 
-
-def apply_e3_6(records):
-    if not isinstance(records,(list,tuple)) or not records:
-        raise ValueError("records must be a non-empty list")
-    scores=[]
-    approved=[]
-    for record in records:
-        if not isinstance(record,dict):
-            raise ValueError("each record must be a dictionary")
-        name=record.get("name")
-        score=record.get("score")
-        if not isinstance(name,str) or not name.strip():
-            raise ValueError("a non-empty name is required")
-        if isinstance(score,bool) or not isinstance(score,(int,float)) or not math.isfinite(float(score)) or not 0 <= score <= 1:
-            raise ValueError("scores must be finite numbers between 0 and 1")
-        scores.append(float(score))
-        if score >= 0.70:
-            approved.append(name)
-    return {"count":len(records),"mean_score":sum(scores)/len(scores),"approved_names":approved,"reviewed":True}
+def hybrid_fuse(lexical_ids, dense_ids, constant):
+    if not isinstance(lexical_ids,list) or not isinstance(dense_ids,list) or not all(isinstance(x,str) for x in lexical_ids+dense_ids) or not isinstance(constant,(int,float)) or isinstance(constant,bool) or constant<0:
+        raise ValueError("rank lists and non-negative constant required")
+    ids=set(lexical_ids)|set(dense_ids); scores={}
+    for item_id in ids:
+        scores[item_id]=sum(1/(constant+ranking.index(item_id)+1) for ranking in (lexical_ids,dense_ids) if item_id in ranking)
+    return [{"id":item_id,"score":scores[item_id]} for item_id in sorted(ids,key=lambda x:(-scores[x],x))]

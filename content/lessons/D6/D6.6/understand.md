@@ -1,74 +1,59 @@
 # Ensemble optimisation
 
-## Why this topic exists
+## The committee's job
 
-The ensemble has grown to eleven models that take two hours to retrain and nobody fully understands; Ingrid asks which of them are actually earning their place.
+Ensemble optimisation estimates non-negative model weights under a sum-to-one constraint. Pruning removes models that do not improve held-out loss enough to justify compute, latency and governance cost.
 
-In Ensemble Learning, the firm treats **Optimising ensemble weights under constraints** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+An ensemble is not a complexity reward. The eleven-model committee has a maintenance budget. Ensemble optimisation asks which non-negative weights and which removals materially change locked prediction error after visible cost.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **Ensemble selection and pruning** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+For held-out prediction matrix $P$ and target $y$, convex ensemble weight optimisation solves $$\min_w\lVert Pw-y\rVert_2^2\quad\text{s.t. }w_m\ge0,\ \mathbf1^\top w=1.$$ Diversity can support zero or small weights. Add a cost term $\lambda c^\top w$ only when cost and loss share defensible units.
+
+Weights are estimated on designated selection folds; the final period receives only the locked result. No test target is allowed to re-optimise the materiality or cost scale.
+
+## Private-wealth use
+
+Ingrid wants models that earn maintenance cost. An ensemble with two retraining-hour models and a negligible loss gain should not replace a single transparent model without a materiality rule.
+
+A downgrade warning or analyst recommendation is a research aid. It does not execute a trade. Prediction columns may achieve a one-unit weight on model A and zero on B with zero loss. A 0.01 cost on A can still be acceptable if equal weighting loses 0.05, but immaterial pruning should not remove a stable alternative.
+
+## Diagnostics
+
+Use a fold-local estimate, compare the convex solution with equal weight and the best single model, and repeat the selection under bootstrap or fold perturbations. Report selected models, zero weights, loss, complexity cost and runtime.
+
+Repeat the simplex fit across folds, inspect active weights and compare the pruned committee with equal weight and the best single model. Report latency, retraining time and dependency count beside loss.
+
+## Implementation pattern
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+p=np.array([[.8,.2],[.2,.8]]); y=np.array([.8,.2])
+weights=np.array([1.,0.])
+loss=np.mean((p@weights-y)**2)
+
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The weights define a convex forecast and sum to one. They are a point-in-time optimisation result, so their zeros do not prove that another fold or regime cannot use those models.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Complexity, latency and maintenance cost of ensembles** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Optimising eleven weights on a tiny holdout produces a fit rather than stable selection. A model with zero weight can still be needed in a future regime, so pruning is conditional. Treating training seconds and predictive loss as directly interchangeable requires an explicit utility scale.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+Small holdout periods can fit extreme weights to accidents. Treating compute minutes and predictive loss as if they share a unit also manufactures a costed optimum without an agreed materiality scale.
 
-## Interpreting the result
+## Decision and limit
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+A pruned committee is a point-in-time operational decision. Keep a rollback model, monitor newly sparse regimes and do not claim the selected weights transfer across market states.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Prune a model only when the locked loss remains within the materiality rule, the weight is consistently negligible and the cost saving is operationally real. Retain rollback coverage for sparse regimes.
 
-## Practical checklist
+## Audit checklist
 
-Before the first submission in this lesson:
+Persist model versions, fold weights, active set, equal and best-single losses, materiality, latency, dependency cost, rollback model and the evidence that would reopen pruning.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A worked optimisation compares the pairwise convex weights, records the minimum-loss simplex point and adds a materiality-scaled cost. Removing a zero-weight model is tested by recomputing locked loss rather than assuming that the optimiser's zero is operationally harmless.
 
-**Ensemble optimisation** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+A model with a positive weight only in the selected fold may be compensating for one regime event. Recompute neighbouring fold weights and test a held-out adjacent period; retain rollback when the active set changes more than the business decision allows.
+
+The optimisation report should state active weights, removed model, predictive gain, added or saved retraining cost and the retained rollback. Those fields turn pruning from a numerical zero into an operational decision. A future regime review can then reopen the same materiality rule rather than rebuild the committee from memory, preserving the original utility units and active-set threshold, and matching the cost to one common reporting period. The locked period should be rerun without the removed model to prove the loss remains inside the accepted margin, with the neighbouring active set shown beside it. Show the cost contribution of every active weight so a zero-loss prune is not confused with a cost-free system. The removed model's vendor and monitoring dependencies should remain in the audit.

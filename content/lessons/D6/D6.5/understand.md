@@ -1,74 +1,59 @@
 # Blending
 
-## Why this topic exists
+## The committee's job
 
-Out-of-fold stacking is not possible when the folds must respect time and the history is short; a simpler combination is needed that still never sees the future.
+Blending reserves a clean chronological hold-out period for fitting a simple combiner. It spends less data and is easier to audit than full stacking when time ordering and a short panel prevent many cross-validation folds.
 
-In Ensemble Learning, the firm treats **Blending on a hold-out set** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+An ensemble is not a complexity reward. Blending uses an earlier clean hold-out period to estimate a small combiner before the final locked test. It is the practical alternative when the temporal history cannot support many stacking folds.
 
-## The central method
+## Mechanism
 
-The first working version is deliberately simple. Estimate **Blending with time-ordered data** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+A blend on a clean hold-out period finds a weight $w$ for $p_w=wp_1+(1-w)p_2$. With several models, convex blending constrains $w_m\geq0$ and $\sum_mw_m=1$. Time order means the combiner period follows all base-model training and precedes the final test.
+
+Base models finish training before the blend period. Their blend predictions determine weights, then those weights remain fixed when the model processes the later test period.
+
+## Private-wealth use
+
+Short histories may not support cross-validation stacking; a blend can use the latest clean period and then lock weights for the next report. The blend must never see the performance period it claims to evaluate.
+
+A downgrade warning or analyst recommendation is a research aid. It does not execute a trade. If the first model predicts [0.9,0.2] and the second [0.1,0.7], the convex weight for target [0.8,0.1] lies toward the first model. The weight is clipped between zero and one rather than allowed to extrapolate.
+
+## Diagnostics
+
+Report how many blend observations estimate the weights, the chosen weights, their sensitivity and the untouched final loss. Compare with equal weights and the best single base model. A selected weight of zero can be a useful pruning signal.
+
+Report blend-window size, fitted weight, adjacent-window sensitivity, equal-weight loss and best-single loss. A weight estimated from two rows cannot be treated like one estimated from two hundred.
+
+## Implementation pattern
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+a=np.array([.9,.2]); b=np.array([.1,.7]); y=np.array([.8,.1])
+d=a-b
+w=np.dot(y-b,d)/np.dot(d,d)
+w=min(1.,max(0.,w))
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The constrained scalar projects the least-squares two-model combination onto the unit interval. The resulting w belongs to the first model and 1-w to the second.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+A random blend split breaks calendar order. Tuning weights on the final test makes the apparent blend a form of selection. Free signed weights can offset extrapolation badly in a new regime.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A random split crosses time, while fitting w on the final test makes the locked result another training result. Signed weights can extrapolate sharply in a new market regime.
 
-## Interpreting the result
+## Decision and limit
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Blending is simple and auditable, but a short weight-estimation window creates unstable estimates. A materially tied result should retain equal weight or the best single model rather than a fragile precision.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Use a non-equal blend only if its later locked loss beats equal weight and the best single by a material amount. Otherwise the operational simplicity of equal weight is the decision.
 
-## Practical checklist
+## Audit checklist
 
-Before the first submission in this lesson:
+Record the base-training end, blend dates, locked test dates, scalar or vector weights, constraints, neighbouring-window stability and comparison losses.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+A worked blend fits w on the earlier validation period, clips it to the unit interval, and applies the same value to the locked month. Its result table retains blend loss, test loss, equal-weight loss and the best single prediction so the operational gain is visible.
 
-**Blending** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+If one blend observation moves w from zero to one, the weight is not stable enough to automate. Retain equal weight, report the single-row leverage and wait for another clean period rather than choosing the endpoint because it fits the newest signal.
+
+The handover must distinguish the weight-estimation period from the locked test with dates. It then reports w, equal-weight loss and the chosen baseline for both periods, showing that the combiner was learned once and not retuned after its result became visible. A one-row blend leverage check belongs beside the locked weight, including the candidate weight and loss when that observation is removed. A neighbouring blend period should give a second weight so the narrow-window uncertainty cannot disappear. Retain the probability or forecast unit through both periods, because changing scale would invalidate the convex interpretation of the combined prediction and weight. The blend's fitted and locked targets must also carry matching horizons and the same target definition for valid comparative loss.

@@ -1,29 +1,29 @@
 from qcheck import check, expect
 
-
-@check("The result has a mean and spread", concept="dl.attention")
+@check("The interface returns the required output evidence", concept='dl.attention')
 def result_shape(s):
-    got = s.call("analyze_attention_and_transformers", [1.0, 2.0, 3.0, 4.0])
-    expect.is_type(got, dict, what="analyze_attention_and_transformers(...)")
-    expect.close(got["mean"], 2.5, kind="closed_form", what="mean")
-    expect.close(got["spread"], 3.0, kind="closed_form", what="spread")
+    got=s.call('single_head_attention', [[1, 0], [0, 1]], [[1, 0], [0, 1]], [[2, 0], [0, 4]])
+    for key in ('output', 'weights', 'row_sums', 'width'): expect.true(key in got, f"Missing required result {key}")
 
+@check("The central weights calculation is correct for case 1", category="numerical", concept='dl.attention')
+def numerical_case_1(s):
+    got=s.call('single_head_attention', [[1, 0], [0, 1]], [[1, 0], [0, 1]], [[2, 0], [0, 4]])
+    expect.equal(got['weights'], [[0.6697615493266569, 0.3302384506733431], [0.3302384506733431, 0.6697615493266569]], what='weights')
 
-@check("Empty observations are rejected", category="edge", concept="dl.attention")
-def empty(s):
-    expect.raises(ValueError, s.fn("analyze_attention_and_transformers",), [])
+@check("The central row_sums calculation is correct for case 2", category="numerical", concept='dl.attention')
+def numerical_case_2(s):
+    got=s.call('single_head_attention', [[1, 1]], [[1, 0]], [[1]])
+    expect.equal(got['row_sums'], [1.0], what='row_sums')
 
+@check("The diagnostic reports width consistently", category="quality", concept='dl.attention')
+def diagnostic_consistency(s):
+    got=s.call('single_head_attention', [[1, 0], [0, 1]], [[1, 0], [0, 1]], [[2, 0], [0, 4]])
+    expect.close(got['width'], 2, tol=1e-8, what='width')
 
-@check("The calculation works on negative and mixed values", category="numerical", concept="dl.attention")
-def mixed(s):
-    got = s.call("analyze_attention_and_transformers", [-4.0, -1.0, 3.0])
-    expect.close(got["mean"], -2 / 3, kind="closed_form", what="mean")
-    expect.close(got["spread"], 7.0, kind="closed_form", what="spread")
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.attention')
+def documented(s):
+    expect.true(s.has_docstring('single_head_attention'), "The public calculation needs a concise docstring.")
 
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.attention",
-       feedback="Validate the list, calculate the arithmetic mean and report the maximum minus the minimum.")
-def hidden_case(s):
-    got = s.call("analyze_attention_and_transformers", [10.0, 10.0, 10.0])
-    expect.close(got["mean"], 10.0, kind="closed_form", what="mean")
-    expect.close(got["spread"], 0.0, kind="closed_form", what="spread")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.attention')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('single_head_attention'), *([], [], []))

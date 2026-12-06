@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement GARCH: forecasting volatility: the model card from the task brief.

@@ -1,74 +1,59 @@
 # K-nearest neighbours
 
-## Why this topic exists
+## Neighbours are defined by the feature space
 
-When Tobias assesses a company he asks which past companies it most resembles and what happened to them; he wants that instinct made systematic.
+Tobias often asks which past companies a new one resembles. K-nearest neighbours (KNN) implements that limited analogy: choose a distance, find the $K$ closest training observations and predict from their outcomes. For classification, use a vote:
 
-In Classification, the firm treats **K-nearest neighbours** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+$$
+\hat y=\operatorname{mode}\{y_i:i\in\mathcal N_K(x)\}.
+$$
 
-## The central method
+For regression, use a mean or another weighted response. A weighted vote can let closer neighbours count more, but the weight rule and $K$ still require validation.
 
-The first working version is deliberately simple. Estimate **Distance metrics and the effect of scale** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+The most common distance is Euclidean:
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+d_2(x,z)=\sqrt{\sum_j(x_j-z_j)^2}.
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+It compares raw numeric units. Revenue in millions dominates a one-unit debt ratio unless the predictors are standardised. Scaling defines what "similar" means; the correct fit uses training-fold means and standard deviations, then transforms later queries.
 
-## Evaluation and failure modes
+## A visible company analogy
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Consider query $[1,0]$ with training features:
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+- `[0, 0]`, quality;
+- `[1, 1]`, quality;
+- `[9, 9]`, weak.
 
-## Interpreting the result
+With $K=3$, all three rows vote two quality to one weak. With $K=1$ the first row is nearest. Ties should have an explicit rule, such as choosing the more distant or class-order rule only after domain review. For a two-class vote, an odd $K$ avoids a simple equal-vote tie, but it is not a substitute for probability and cost calibration.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Distance metrics are modelling choices. Manhattan distance counts absolute coordinate changes. Minkowski interpolates; a weighted metric can represent analyst priorities. A poor choice can call two companies close because both are large while ignoring their cash conversion.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Scaling and missing values
 
-## Practical checklist
+Fit the scaler, imputer and any domain transformations only on the training side. Query rows must pass through exactly those objects. KNN cannot automatically handle missing features unless an imputation and metric are defined. A missingness indicator may be informative, but a raw imputed value and indicator together need consistent scale.
 
-Before the first submission in this lesson:
+Categorical sectors require a meaningful encoding. One-hot indicators can make the sector difference one or two units, while continuous standardised ratios vary widely. Mixed-type distances or Gower distance can be preferable, but those options must be taught and tested before production use.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+## The curse of dimensionality
 
-**K-nearest neighbours** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+In many dimensions, almost every point becomes relatively far from the query. Neighbour distances become similar, and $K$ rows may be no longer economically analogous. Feature selection or a domain-constructed low-dimensional representation can help, but selection must occur inside time-aware validation.
+
+Panel leakage matters. Do not let a company's later quarter be one of its past nearest neighbours in a forecast exercise. Restrict the search index by as-of date and validate on whole groups or later periods.
+
+## Choose K by evidence
+
+Small $K$ captures local structure but is noisy. Large $K$ smooths towards a global or majority prediction and increases bias. Evaluate a predefined set of $K$ values on the same folds and metric. Inspect the identities and distances of neighbours for edge cases. A model with slightly better score at $K=17$ may be less useful than $K=7$ if none of the 17 returns are close in an analyst's view.
+
+KNN is often transparent because the firm can show the actual comparator companies. That is a benefit and a risk: an impressive company name is not proof that its outcome repeats. The algorithm has matched a feature vector, not a complete investment thesis.
+
+## Honest interpretation
+
+A neighbour vote can prioritise a file for review: "three nearest available issuers had quality downgrades." It cannot assert that the same downgrade will occur, that the query is identical, or that the distance captures every material fact. The metric, scaling, date boundary and $K$ must stay in the report.
+
+Use a baseline rule and compare later periods. KNN's computational cost grows with the search set; approximate indexing and update rules create their own reproducibility requirements at scale. For a small, well-curated universe, the transparent analogies may justify that cost for research support. They still do not autonomously authorise an investment or client decision.
+
+## Inspect the analogue list
+
+For one query, print each nearest issuer with scaled distance and class. If two quality labels are close and one weak label lies only slightly farther away, a change from $K=1$ to $K=3$ can reverse the vote. That reversal is useful evidence about locality. Check that the neighbours were publicly observable at the query date and do not include a later quarter of the same company. When the list contains no economically comparable business, changing $K$ cannot repair the feature definition; the appropriate result is to refine the representation or keep the analyst review manual.

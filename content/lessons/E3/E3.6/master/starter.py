@@ -1,1 +1,1 @@
-# Implement model_card_e3_6 for Hybrid search and reranking.
+# Implement Assessment: Hybrid search and reranking from the task brief.

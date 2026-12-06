@@ -1,12 +1,6 @@
-import math
-
-
-def review_ml_regularisation_path(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_regularisation_path(x, y, penalty):
+    """Recall Regularisation paths and choosing the penalty with a direct private-wealth example."""
+    import numpy as np
+    X=np.asarray(x,float); b=np.asarray(y,float); p=float(penalty)
+    if X.ndim!=2 or len(X)!=len(b) or p<0: raise ValueError("ridge")
+    return list(map(float,np.linalg.solve(X.T@X+p*np.eye(X.shape[1]),X.T@b)))

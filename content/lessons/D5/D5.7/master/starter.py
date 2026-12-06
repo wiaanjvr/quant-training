@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Feature-based forecasting: the model card from the task brief.

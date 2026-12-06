@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The dl.nn_module mechanism is correct", concept='dl.nn_module')
+def mechanism(s):
+    got=s.call('review_normalisation', [1, 2, 3])
+    expect.close(got['mean'], 2.0, tol=1e-8, what='mean')
 
-@check("The recall calculation is exact", concept="dl.nn_module")
-def exact(s):
-    got = s.call("review_dl_nn_module", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the dl.nn_module definition", category="numerical", concept='dl.nn_module')
+def second_scale(s):
+    got=s.call('review_normalisation', [2, 2, 2])
+    expect.close(got['scale'], 0.0031622776601683794, tol=1e-8, what='scale')
 
-
-@check("Empty input is rejected", category="edge", concept="dl.nn_module")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_dl_nn_module"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="dl.nn_module")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_dl_nn_module"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='dl.nn_module')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_normalisation'), *([1],))

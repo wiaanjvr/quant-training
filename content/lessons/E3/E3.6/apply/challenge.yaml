@@ -1,8 +1,9 @@
 id: E3.6.apply
-title: "Hybrid search and reranking: the firm workflow"
+title: 'Hybrid search and reranking: the firm workflow'
 type: production
-brief_mode: scaffolded
+brief_mode: open
 npc: tobias
+independent: true
 concepts:
 - rag.bm25
 - rag.hybrid_fusion
@@ -11,19 +12,26 @@ revisits:
 - ai.embedding_limits
 - py.sorting_keys
 - llm.latency_budget
-brief: |
-  Implement `apply_e3_6`. It receives a non-empty list of record dictionaries. Each record has a non-empty string `name` and finite numeric `score` in `[0,1]`. Return exactly `count`, `mean_score`, `approved_names` and `reviewed`. Approved names have scores at least 0.70, in input order. Reject malformed input with `ValueError`.
+brief: Implement `hybrid_fuse(lexical_ids, dense_ids, constant)` with reciprocal-rank
+  fusion. For each unique ID, sum `1/(constant + rank)` from every list containing
+  it, where the first item is rank 1. Sort by descending fused score then ID. The
+  function must not add incomparable raw BM25 and cosine scores.
 acceptance:
-- "Approved names and mean score are exact"
-- "Malformed records raise ValueError"
-- "Names preserve input order"
-- "The `reviewed` field is True"
+- RRF uses ranks, not provider-specific score scales
+- Documents in both lists receive both contributions
+- A unique item contributes only from the list that returned it
+- Tie order is deterministic by ID and duplicate list IDs are handled explicitly
 hints:
-- "Start by naming the inputs and exact result shape for `apply_e3_6`."
-- "Validate empty, non-numeric and non-finite values before calculation."
-- "Use the lesson concept as an explicit rule, not a decorative label."
-- "Build the plain Python dictionary only after the inputs pass validation."
-- "\"Use a small implementation such:\\n\\n```python\\ndef apply_e3_6(...):\\n    #\
-  \ validate, calculate, return\\n```\""
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+- Write `hybrid_fuse(lexical_ids, dense_ids, constant)` with the concrete record fields
+  named in the brief.
+- First test the core mechanism on one valid domain row; preserve the exact values
+  it uses for rrf uses ranks, not provider-specific score scales.
+- Validate the boundary named by `Tie order is deterministic by ID and duplicate list
+  IDs are handled explicitly` before transforming or ranking any record.
+- 'Build the output as the named fields: RRF uses ranks, not provider-specific score
+  scales; then Documents in both lists receive both contributions.'
+- Keep a plain-data return and verify a unique item contributes only from the list
+  that returned it on the second supplied edge case.
+debrief: 'Hybrid search and reranking now has a concrete, replayable apply contract:
+  rrf uses ranks, not provider-specific score scales. The result remains research
+  support, with its mechanism-specific limitation visible.'

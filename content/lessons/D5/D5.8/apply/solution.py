@@ -1,22 +1,14 @@
-import math
+import numpy as np
 
-
-def evaluate_regime_and_change_point_detection(candidate, baseline):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-    }
+def hmm_filter(likelihoods, initial, transition):
+    obs=np.asarray(likelihoods,float); prior=np.asarray(initial,float); trans=np.asarray(transition,float)
+    if obs.ndim!=2 or prior.ndim!=1 or trans.shape!=(len(prior),len(prior)) or obs.shape[1]!=len(prior) or not len(obs):
+        raise ValueError("HMM dimensions are invalid")
+    if not np.isfinite(obs).all() or not np.isfinite(prior).all() or not np.isfinite(trans).all() or (obs<0).any() or (prior<0).any() or (trans<0).any():
+        raise ValueError("likelihoods and probabilities must be non-negative")
+    current=prior/prior.sum(); path=[]
+    for row in obs:
+        current=(current@trans)*row; total=current.sum()
+        if total<=0: raise ValueError("an observation has zero model probability")
+        current=current/total; path.append(current.tolist())
+    return {"posterior":path,"final":path[-1]}

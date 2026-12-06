@@ -1,12 +1,6 @@
-import math
-
-
-def review_ts_order_selection(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+import numpy as np
+def review_d_ts_order_selection(scores, penalties):
+ s=np.asarray(scores,float); p=np.asarray(penalties,float)
+ if s.shape!=p.shape or s.ndim!=1 or not len(s) or not np.isfinite(s).all() or not np.isfinite(p).all(): raise ValueError("aligned scores")
+ adjusted=s-p; chosen=int(np.argmax(adjusted))
+ return {"adjusted":adjusted.tolist(),"chosen":chosen}

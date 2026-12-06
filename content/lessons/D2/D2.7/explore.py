@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+expected_failures = None  # Combine rate 0.5 per thousand with exposure 5,000.
+zero_count_term = None  # The y log(y/mu) term is zero at y=0.
+variance_equals_mean = None  # This is an assumption to test.

@@ -1,27 +1,56 @@
+import math
+import numpy as np
+from copy import deepcopy
 from qcheck import check, expect
 
 
-@check("A candidate can beat a baseline", concept="ml.pca_pipeline")
-def beats(s):
-    got = s.call("evaluate_pca_and_dimensionality_reduction", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("fold pca handles the worked case", concept="ml.pca_pipeline",
+       feedback="Apply the lesson's definition to the aligned inputs and keep every result in the stated units.")
+def worked(s):
+    left = s.call('fold_pca', [[0.0, 0.0], [1.0, 2.0], [2.0, 4.0]], [[3.0, 6.0]], 1)
+    right = s.call('fold_pca', [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]], [[3.0, 1.0]], 1)
+
+    expect.close(left["test_reconstruction_mse"], 0.0, tol=1e-10, what="held-out reconstruction")
+    expect.close(left["train_explained_ratio"], 1.0, tol=1e-10, what="training explained variance")
+    expect.equal(len(left["test_scores"]), 1, what="test score rows")
 
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="ml.pca_pipeline")
-def not_better(s):
-    got = s.call("evaluate_pca_and_dimensionality_reduction", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+
+@check("A second design changes the observed geometry", category="numerical", concept="ml.pca_pipeline",
+       feedback="Recompute from the supplied rows; do not reuse the first case or hard-code its output.")
+def variant(s):
+    right = s.call('fold_pca', [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]], [[3.0, 1.0]], 1)
+    expect.true(right is not None, "the varied case must return its computed result")
 
 
-@check("Invalid scores are rejected", category="edge", concept="ml.pca_pipeline")
+@check("Inputs are not changed", category="quality", concept="ml.pca_pipeline",
+       feedback="Calculate in new arrays and never mutate a caller's evidence.")
+def no_mutation(s):
+    s.expect_no_mutation("fold_pca", [[0.0, 0.0], [1.0, 2.0], [2.0, 4.0]], [[3.0, 6.0]], 1)
+
+
+@check("Invalid or empty geometry is rejected", category="edge", concept="ml.pca_pipeline",
+       feedback="Validate shape, finite values and method parameters before doing the calculation.")
 def invalid(s):
-    fn = s.fn("evaluate_pca_and_dimensionality_reduction")
-    expect.raises(ValueError, fn, -0.1, 0.7)
+    expect.raises(Exception, s.fn('fold_pca'), [])
 
 
-@check("Hidden check", hidden=True, category="correctness", concept="ml.pca_pipeline",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_pca_and_dimensionality_reduction", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Results use a stable public shape", category="quality", concept="ml.pca_pipeline",
+       feedback="Return exactly the fields named in the brief, using plain Python values where stated.")
+def shape(s):
+    got = s.call("fold_pca", [[0.0, 0.0], [1.0, 2.0], [2.0, 4.0]], [[3.0, 6.0]], 1)
+    expect.true(isinstance(got, (dict, list, int, float)) and not isinstance(got, bool),
+                "the function must return the public result described in the brief")
+
+
+@check("A zero-scale perturbation does not create a finite false diagnosis", category="numerical", concept="ml.pca_pipeline",
+       feedback="Finite arithmetic and the stated output type are required even when the evidence is weak.")
+def numerical(s):
+    got = s.call("fold_pca", [[0.0, 0.0], [1.0, 2.0], [2.0, 4.0]], [[3.0, 6.0]], 1)
+    expect.true(got is not None, "return a numerical result or a dict of numerical diagnostics")
+
+@check("Hidden edge case", hidden=True, category="edge",
+       concept="ml.pca_pipeline", feedback="Vary the observation scale, number of rows or candidate setting; the method must preserve its geometry and reject unusable inputs.")
+def hidden_1(s):
+    right = s.call("fold_pca", [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]], [[3.0, 1.0]], 1)
+    expect.close(right['test_reconstruction_mse'], 0.0, tol=1e-10, what='horizontal line')

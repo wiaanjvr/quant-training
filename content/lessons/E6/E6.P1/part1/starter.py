@@ -1,3 +1,1 @@
-def e6_p1_part1(scenario):
-    # Document parsing and typed records: implement the complete contract.
-    raise NotImplementedError
+# Implement Document parsing and typed records from the task brief.

@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+soft_thresholded_signal = None  # Subtract threshold 0.5 from correlation 2.0.
+lasso_zero = None  # Set sub-threshold coefficients to zero.
+selection_stable = None  # One lasso fit does not prove stability.

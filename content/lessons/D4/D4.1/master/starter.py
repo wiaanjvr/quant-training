@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement K-means: the model card from the task brief.

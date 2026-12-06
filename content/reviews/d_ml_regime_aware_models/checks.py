@@ -1,20 +1,15 @@
 from qcheck import check, expect
 
+@check("The ml.regime_aware_models mechanism is correct", concept='ml.regime_aware_models')
+def mechanism(s):
+    got=s.call('review_inverse_error_blend', [0.2, 0.1], [0.3, 0.2])
+    expect.equal(got['weights'], [0.3333333333344445, 0.6666666666655555], what='weights')
 
-@check("The recall calculation is exact", concept="ml.regime_aware_models")
-def exact(s):
-    got = s.call("review_ml_regime_aware_models", [2, 4, 6])
-    expect.close(got["mean"], 4.0, kind="closed_form", what="mean")
-    expect.close(got["minimum"], 2.0, kind="closed_form", what="minimum")
-    expect.close(got["maximum"], 6.0, kind="closed_form", what="maximum")
-    expect.true(got["reviewed"] is True, "A completed review must set reviewed to True.")
+@check("A second scale preserves the ml.regime_aware_models definition", category="numerical", concept='ml.regime_aware_models')
+def second_scale(s):
+    got=s.call('review_inverse_error_blend', [0, 0.1], [0.2, 0.3])
+    expect.close(got['models'], 2, tol=1e-8, what='models')
 
-
-@check("Empty input is rejected", category="edge", concept="ml.regime_aware_models")
-def empty(s):
-    expect.raises(ValueError, s.fn("review_ml_regime_aware_models"), [])
-
-
-@check("Invalid input is rejected", category="edge", concept="ml.regime_aware_models")
-def invalid(s):
-    expect.raises(ValueError, s.fn("review_ml_regime_aware_models"), [1, float("nan")])
+@check("The review rejects an unusable boundary case", category="edge", concept='ml.regime_aware_models')
+def edge(s):
+    expect.raises(ValueError, s.fn('review_inverse_error_blend'), *([], []))

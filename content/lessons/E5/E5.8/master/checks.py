@@ -1,37 +1,52 @@
 from qcheck import check, expect
 
-@check("A fully controlled scenario is ready", concept="prod.cost_attribution", feedback="Ready requires quality and coverage of at least 0.8, verified source evidence, human sign-off and low risk.")
-def ready(s):
-    got = s.call("assess_e5_8", {"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "ready", "The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False, "A ready scenario does not require another sign-off gate.")
+R=[{"id":"a","accepted":True,"model_usd":0.2,"retrieval_usd":0.1,"tokens":1000,"latency_ms":800,"review_minutes":6,"cached_tokens":0,"route":"small"},
+   {"id":"b","accepted":False,"model_usd":0.5,"retrieval_usd":0.1,"tokens":3000,"latency_ms":1800,"review_minutes":12,"cached_tokens":500,"route":"large"}]
 
-@check("A missing or failed control blocks use", concept="prod.cost_levers", feedback="Source verification or sign-off failures must change status to blocked and retain an explicit sign-off requirement.")
-def blocked(s):
-    got = s.call("assess_e5_8", {"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "blocked", "Unverified source evidence must block readiness.")
-    expect.true(got["human_signoff_required"] is True, "A blocked result requires human review.")
+@check("Analyst review is part of total and unit cost", category="numerical", concept="prod.unit_economics")
+def cost(s):
+    got=s.call("assess_e5_8",{"runs":R,"review_hourly_usd":60.0,"quality_target":0.5})
+    expect.close(got["total_cost_usd"],18.9,kind="numerical",what="total_cost_usd")
+    expect.close(got["unit_cost_usd"],18.9,kind="numerical",what="unit_cost_usd")
 
-@check("Evidence names each check", category="quality", concept="prod.unit_economics", feedback="Evidence should identify individual control outcomes, not replace them with a single confident sentence.")
-def evidence(s):
-    got = s.call("assess_e5_8", {"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"})
-    expect.true("quality=fail" in got["evidence"] and "source_verified=pass" in got["evidence"], "Evidence must show both pass and fail states.")
+@check("A target and USD 1.50 unit cap determine keep", concept="prod.cost_levers")
+def keep(s):
+    got=s.call("assess_e5_8",{"runs":R,"review_hourly_usd":1.0,"quality_target":0.5})
+    expect.equal(got["decision"],"keep",what="decision")
 
-@check("Limitations reject unsupported authority", category="quality", concept="prod.cost_attribution", feedback="Limitations must state that future performance and autonomous advice are not established and that a human owner remains necessary.")
-def limitations(s):
-    got = s.call("assess_e5_8", {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    text = got["limitations"].lower()
-    expect.true("future performance" in text and "autonomous advice" in text and len(got["limitations"].split()) >= 20, "Limitations must cover the evidence boundary.")
+@check("Rejected output is not a free cost denominator", category="edge", concept="prod.unit_economics")
+def accepted(s):
+    got=s.call("assess_e5_8",{"runs":[dict(R[0],accepted=False)],"review_hourly_usd":60.0,"quality_target":0.5})
+    expect.equal(got["decision"],"insufficient",what="decision")
+    expect.true(got["unit_cost_usd"] is None,"No accepted output has no unit cost.")
 
-@check("Missing fields are rejected", category="edge", concept="prod.cost_levers", feedback="A complete five-field scenario is required; missing state must raise rather than default to approval.")
-def missing(s):
-    expect.raises(ValueError, s.fn("assess_e5_8"), {"quality":0.9,"coverage":0.9})
+@check("Nearest-rank p95 exposes the tail", category="numerical", concept="prod.cost_attribution")
+def p95(s):
+    runs=[dict(R[0],id=str(i),latency_ms=i*100) for i in range(1,21)]
+    expect.close(s.call("assess_e5_8",{"runs":runs,"review_hourly_usd":0,"quality_target":0.8})["p95_latency_ms"],1900.0,kind="numerical",what="p95_latency_ms")
 
-@check("Hidden check: non-finite quality and invalid risk", hidden=True, category="edge", concept="prod.cost_levers", feedback="Hidden scenarios use non-finite or out-of-range values and unknown risk labels. Validate every field before readiness.")
-def hidden_invalid(s):
-    expect.raises(ValueError, s.fn("assess_e5_8"), {"quality":float("inf"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError, s.fn("assess_e5_8"), {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
+@check("Cost is attributable by route", category="numerical", concept="prod.cost_attribution")
+def route(s):
+    got=s.call("assess_e5_8",{"runs":R,"review_hourly_usd":0,"quality_target":0.5})
+    expect.close(got["cost_by_route"]["small"],0.3,kind="numerical",what="small")
+    expect.close(got["cost_by_route"]["large"],0.6,kind="numerical",what="large")
 
-@check("Hidden check: mixed boolean types", hidden=True, category="edge", concept="prod.unit_economics", feedback="Booleans must be real bool values, not 0 or 1; hidden checks distinguish approval from integer coercion.")
-def hidden_types(s):
-    expect.raises(ValueError, s.fn("assess_e5_8"), {"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+@check("Cache savings remain distinct from billable total", concept="prod.cost_levers")
+def cache(s):
+    expect.equal(s.call("assess_e5_8",{"runs":R,"review_hourly_usd":60,"quality_target":0.5})["cache_savings_tokens"],500,what="cache_savings_tokens")
+
+@check("The run ledger is not changed", category="quality", concept="prod.unit_economics")
+def immutable(s):
+    report={"runs":[dict(R[0])],"review_hourly_usd":60,"quality_target":0.8}
+    s.expect_no_mutation("assess_e5_8",report)
+
+@check("Hidden", hidden=True, category="edge", concept="prod.unit_economics",
+       feedback="Accepted output, review cost and the exact USD 1.50 cap all affect the unit-economics decision.")
+def hidden_cap(s):
+    runs=[dict(R[0],review_minutes=72)]
+    expect.equal(s.call("assess_e5_8",{"runs":runs,"review_hourly_usd":1,"quality_target":0.8})["decision"],"keep",what="decision")
+
+@check("Hidden", hidden=True, category="quality", concept="prod.cost_attribution",
+       feedback="Money, token and time measures must be finite and non-negative before computing p95 or cost per accepted report.")
+def hidden_metric(s):
+    expect.raises(ValueError,s.fn("assess_e5_8"),{"runs":[dict(R[0],latency_ms=True)],"review_hourly_usd":60,"quality_target":0.5})

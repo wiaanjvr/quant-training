@@ -1,30 +1,36 @@
-import math
+from math import isfinite
 
-
-def assess_e5_2(scenario):
-    required = {"quality", "coverage", "source_verified", "human_signoff", "risk"}
-    if not isinstance(scenario, dict) or not required.issubset(scenario):
-        raise ValueError("scenario must contain all required fields")
-    for name in ("quality", "coverage"):
-        value = scenario[name]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(name + " must be a finite number")
-        value = float(value)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError(name + " must be between zero and one")
-    for name in ("source_verified", "human_signoff"):
-        if not isinstance(scenario[name], bool):
-            raise ValueError(name + " must be boolean")
-    if scenario["risk"] not in ("low", "medium", "high"):
-        raise ValueError("risk must be low, medium or high")
-    ready = (scenario["quality"] >= 0.8 and scenario["coverage"] >= 0.8
-             and scenario["source_verified"] and scenario["human_signoff"]
-             and scenario["risk"] == "low")
-    checks = {"quality":scenario["quality"] >= 0.8,"coverage":scenario["coverage"] >= 0.8,
-              "source_verified":scenario["source_verified"],"human_signoff":scenario["human_signoff"],
-              "low_risk":scenario["risk"] == "low"}
-    evidence = ", ".join(name+"="+("pass" if passed else "fail") for name, passed in checks.items())
-    limitations = ("The result is not evidence of future performance, investment suitability or autonomous advice. "
-                   "It is based only on the supplied scenario and requires a named human owner.")
-    return {"status":"ready" if ready else "blocked", "evidence":evidence,
-            "limitations":limitations, "human_signoff_required":not ready}
+def assess_e5_2(request):
+    """Route model traffic through capability, residency, quota and health gates."""
+    required={"team","purpose","region","required_capabilities","max_usd","quota_remaining_usd",
+              "providers","latency_limit_ms"}
+    if not isinstance(request,dict) or not required <= request.keys():
+        raise ValueError("request contract is incomplete")
+    if not isinstance(request["required_capabilities"],list) or not isinstance(request["providers"],list):
+        raise ValueError("capabilities and providers must be lists")
+    for name in ("max_usd","quota_remaining_usd","latency_limit_ms"):
+        value=request[name]
+        if isinstance(value,bool) or not isinstance(value,(int,float)) or not isfinite(float(value)) or value < 0:
+            raise ValueError(name+" must be finite and non-negative")
+    audit={"team":request["team"],"purpose":request["purpose"],"region":request["region"]}
+    if request["max_usd"] > request["quota_remaining_usd"]:
+        return {"provider":None,"route":"blocked","reserved_usd":0.0,
+                "quota_remaining_usd":request["quota_remaining_usd"],"reason":"team quota exhausted","audit":audit}
+    eligible=[]
+    required_caps=set(request["required_capabilities"])
+    for p in request["providers"]:
+        if not {"id","region","capabilities","unit_cost_usd","healthy","supports_schema","max_latency_ms"} <= p.keys():
+            raise ValueError("provider contract is incomplete")
+        if (p["region"]==request["region"] and required_caps <= set(p["capabilities"]) and p["healthy"] is True
+                and p["supports_schema"] is True and p["max_latency_ms"] <= request["latency_limit_ms"]
+                and not isinstance(p["unit_cost_usd"],bool) and isinstance(p["unit_cost_usd"],(int,float))
+                and isfinite(float(p["unit_cost_usd"])) and p["unit_cost_usd"] >= 0):
+            eligible.append(p)
+    if not eligible:
+        return {"provider":None,"route":"blocked","reserved_usd":0.0,
+                "quota_remaining_usd":request["quota_remaining_usd"],
+                "reason":"no provider satisfies residency, capability and latency","audit":audit}
+    chosen=min(eligible,key=lambda p:(p["unit_cost_usd"],p["id"]))
+    return {"provider":chosen["id"],"route":"primary","reserved_usd":float(request["max_usd"]),
+            "quota_remaining_usd":float(request["quota_remaining_usd"])-float(request["max_usd"]),
+            "reason":"least-cost eligible provider","audit":audit}

@@ -1,7 +1,7 @@
 id: D1.4.master
-title: 'Data leakage: the model card'
+title: 'D1.4: Rebuild the vendor evidence boundary'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -9,6 +9,46 @@ concepts:
 - ml.preprocessing_leakage
 - ml.temporal_leakage
 - ml.pipelines
+brief: Implement `leakage_audit_report(folds, baseline_accuracy)`. For each fold, receive `decision_date`,
+  `features`, `train_rows`, and `validation_rows`. Features have the audit fields from Implement. The score
+  is a list of valid labels and predictions? Here supply `reported_accuracy` in each fold and `clean_accuracy`
+  as the re-run without leaked fields. Produce exactly `folds`, `leaked_features`, `accuracy_drop_by_fold`,
+  `mean_accuracy_drop`, `any_temporal_leak`, `any_preprocessing_leak` and `deployment`. The preprocessing scope
+  field in each fold is `train_only` or `all_rows`. Deployment is `reject` if leakage exists or the mean clean
+  accuracy is below the `baseline_accuracy`; otherwise `research_only`.
+acceptance:
+- Point-in-time, target and restated-history fields are audited explicitly
+- The all-rows preprocessing scope is a separate leakage warning
+- Deployment is rejected if evidence is contaminated or the clean result trails baseline
+hints:
+- Define the evidence object and each decision boundary before choosing an implementation.
+- Keep fitting, validation, uncertainty and the permitted use in separate fields.
+- Use the hidden business cases to test the general rule, not a memorised visible example.
+debrief: The completed function now exercises the stated mechanism, edge rule and private-wealth use boundary
+  rather than returning an unrelated scorecard.
+understanding:
+- id: u1
+  type: mcq
+  concept: ml.preprocessing_leakage
+  prompt: The clean score beats baseline but preprocessing_scope is all_rows. What is the correct decision?
+  answer: 0
+  explain: Validation distribution in a fitted transformer biases the evidence even when accuracy appears strong.
+  options:
+  - Reject the current evidence and refit preprocessing within train folds
+  - Use the high score because scope is only engineering
+  - Delete the baseline
+  - Call the all-rows median a target-free model
+- id: u2
+  type: mcq
+  concept: ml.target_leakage
+  prompt: Which list belongs in the leakage report?
+  answer: 0
+  explain: A reproducible audit records the offending source and timing, not just a score drop.
+  options:
+  - The original field name, source type and availability date that violated the boundary
+  - Only the final mean score
+  - A list of selected libraries
+  - Future client actions
 revisits:
 - ml.train_test_split
 - ds.imputation
@@ -16,54 +56,4 @@ revisits:
 - ds.pandas_rolling
 - se.unit_tests
 - se.assertions
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_data_leakage` for `Data leakage`. It receives candidate and baseline scores
-  and a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
-acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_data_leakage`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_data_leakage(...):\n    # validate,\
-  \ calculate, return\n```"
-understanding:
-- id: understand1
-  type: mcq
-  concept: ml.target_leakage
-  prompt: Why is a historical validation score not enough to call a model profitable?
-  options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
-  type: mcq
-  concept: ml.preprocessing_leakage
-  prompt: Which result requires a baseline comparison?
-  options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for data leakage now makes the evidence and the limits part of the same deliverable.
+- ml.sklearn_api

@@ -1,1 +1,1 @@
-# Implement apply_e1_2 here.
+# Implement Neural network fundamentals: the firm workflow from the task brief.

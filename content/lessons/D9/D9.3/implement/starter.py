@@ -1,1 +1,1 @@
-# Implement analyze_factor_discovery here.
+# Implement Factor discovery: calculation from the task brief.

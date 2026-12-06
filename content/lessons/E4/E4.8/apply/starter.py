@@ -1,1 +1,1 @@
-# Implement apply_e4_8 here.
+# Implement Multi-agent systems and orchestration: the firm workflow from the task brief.

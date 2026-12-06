@@ -1,12 +1,3 @@
-import math
-
-
-def review_ml_text_features(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_event_alignment(publication, trade, positive_hits, negative_hits):
+    """Concept recall: ml.text_features."""
+    available=float(publication)<=float(trade); return {"score":int(positive_hits)-int(negative_hits),"tradable":available,"usable":available and publication>=0}

@@ -1,8 +1,9 @@
 id: D7.3.apply
-title: 'Backpropagation from scratch: the baseline comparison'
+title: 'Backpropagation from scratch: diagnostic'
 type: ml
-brief_mode: scaffolded
+brief_mode: open
 npc: mira
+independent: false
 concepts:
 - dl.backpropagation
 - dl.computational_graph
@@ -13,33 +14,31 @@ revisits:
 - calc.numerical_diff
 - la.transpose
 - se.unit_tests
+brief: D7.3 is now a research diagnostic. A chain can be analytically consistent but wrong if one local
+  derivative, transpose or broadcast does not match the forward graph. Build `neuron_backward(inputs,
+  target, weights, bias)` so it accepts a changed batch of the same concrete data structure as `([0.8,
+  0.3], 1, [0.4, -0.2], 0.1)`, but do not encode those values. Run a non-symmetric finite-difference check
+  and inspect every weight gradient. The deliverable must remain valid for a second input scale and a
+  failure path.
+acceptance:
+- The D7.3 mechanism is preserved when the concrete input shape changes
+- '`probability, loss, grad_weights, grad_bias` remain named and internally consistent'
+- One explicit edge or failure boundary raises `ValueError`
+- The diagnostic identifies a meaningful signal of model or data failure
+hints:
+- 'Start from the governing equation for backpropagation from scratch. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `neuron_backward(inputs, target, weights, bias)`; keep input validation separate from
+  the calculation.
+- Backpropagation is reverse-mode evaluation of the chain rule on a computational graph. A forward pass
+  stores local operations and intermediate values; the backward pass receives an upstream derivative and
+  multiplies it by each local derivative, accumulating gradients for every parameter in the order from
+  loss to input.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The backpropagation from scratch result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `evaluate_backpropagation_from_scratch` for `Backpropagation from scratch`.
-
-
-  The firm requires a candidate metric to be judged against a naive baseline. Return a dictionary with
-  exactly `candidate`, `baseline`, `difference` and `beats_baseline`. Reject scores outside `[0, 1]` and
-  mark an exact tie or a lower candidate as not beating baseline.'
-acceptance:
-- Candidate and baseline are returned numerically
-- The difference is candidate minus baseline
-- An exact tie or lower candidate does not beat baseline
-- Scores outside [0, 1] raise ValueError
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `evaluate_backpropagation_from_scratch`. Decide validation for empty
-  inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference and beats_baseline` only after the inputs pass. Keep
-  each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef evaluate_backpropagation_from_scratch(...):\n\
-  \    # validate, calculate, return\n```"
-quality:
-  required: true
-  baseline_required: true
-  leakage_audit: true
-debrief: The baseline comparison for backpropagation from scratch now separates a score from evidence
-  of improvement.

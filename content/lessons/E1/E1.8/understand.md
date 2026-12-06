@@ -1,60 +1,44 @@
 # Fine-tuning and quantisation
 
-## Why this topic exists
+## The firm problem
 
-A vendor proposes fine-tuning client files for a laptop. Ingrid wants a measured choice between prompting, retrieval and fine-tuning.
+A vendor proposes training on confidential client files and reducing model precision to run it on a laptop. Ingrid asks what adaptation achieves, what it costs and what exposure remains.
 
-In the firm, a model result is not a private-bank decision. It is an engineering and research artefact whose assumptions can be checked by another analyst. This lesson starts from that distinction.
+In this lesson, the adaptation and quantisation comparison is a research instrument: its purpose is to expose the weight-memory ratio and why current facts point to retrieval. It can transform parameter count, bit width, evidence needs and measured quality thresholds, but compression reduces weight storage but says nothing by itself about task quality, privacy or authority. That boundary matters when shipping a 4-bit model because it fits while its rare-case quality misses the threshold: the output can look orderly while the underlying claim remains unproven.
 
-## What the mechanism is
+## The mechanism
 
-**Fine-tuning and quantisation** is a set of decisions about representation, transformation, evidence and information boundaries. First name the mechanism and make the input and output explicit. Next compare a candidate with a baseline or existing process. Finally state failure modes that remain even when the calculation is correct.
+Fine-tuning continues training on task examples. Full fine-tuning updates every parameter; parameter-efficient methods such as low-rank adapters update a smaller subset while sharing the base model. Quantisation stores weights, and sometimes activations, with fewer bits than full precision. It reduces memory and can increase speed, but introduces numerical error and may alter calibration or rare-task quality.
 
-A firm implementation should have a small, runnable interface rather than a hidden chain of assumptions. It validates usable inputs, computes a deterministic result and returns named fields. Another analyst can test, log and interpret it.
+The miniature should let an analyst trace parameter count, bit width, evidence needs and measured quality thresholds through the point where weights become byte estimates and the task becomes a prompt, retrieval or fine-tune choice. This is not a claim that a toy reproduces every behaviour of a frontier model. The controlled example isolates this mechanism so the player can separate parameters, bits, bytes, quality ratio and threshold from any source or policy control outside the toy.
 
 ```python
-def explain_result(observations):
-    if not observations:
-        raise ValueError("At least one observation is required")
-    return {"mean": sum(observations) / len(observations), "count": len(observations)}
+def bytes_for_weights(parameters, bits, overhead=1.0):
+    if parameters <= 0 or bits <= 0:
+        raise ValueError("positive values required")
+    return parameters * bits / 8 * overhead
+
+full = bytes_for_weights(10_000_000, 32)
+quantised = bytes_for_weights(10_000_000, 4, overhead=1.15)
+print(round(full / quantised, 2))
 ```
 
-This example validates its input and names the output. The same pattern applies to the mechanisms in this lesson.
+Run the adaptation and quantisation comparison and predict what one controlled change should do. The input is parameter count, bit width, evidence needs and measured quality thresholds; the decisive intermediate state is the point where weights become byte estimates and the task becomes a prompt, retrieval or fine-tune choice. Change one value, then connect the observed movement to the weight-memory ratio and why current facts point to retrieval. If adaptation and quantisation comparison cannot connect its input change to the weight-memory ratio and why current facts point to retrieval, it is not transparent enough to reuse.
 
-## How it works in the controlled environment
+## A firm diagnostic rather than a demo
 
-The sandbox runs ordinary Python and controlled library code deterministically. These lessons make no external model call and use no network. That restriction is useful: it forces us to test the structure of an AI system without borrowing certainty from a remote service. Token approximations, softmax calculations, cosine similarity, Pydantic validation, caching arithmetic and routing rules can all be pure functions.
+The firm case should expose shipping a 4-bit model because it fits while its rare-case quality misses the threshold. Keep the raw parameters, bits, bytes, quality ratio and threshold beside the transformed result so an analyst can see, for example, which input produced the unexpected outcome. For this lesson, the useful baseline is the full-precision or existing prompting baseline on the same held-out tasks. Compare adaptation and quantisation comparison with the full-precision or existing prompting baseline on the same held-out tasks on identical cases; a nicer display does not matter unless the weight-memory ratio and why current facts point to retrieval improves.
 
-Keep these questions separate:
+The edge set should include unsupported bit widths, zero parameters and a quantised score just below the release threshold. These are not decorative error cases. They locate where the adaptation and quantisation comparison must reject an input, keep a missing state, or hand the result to a reviewer. Add a test in which the expected record is absent rather than convenient. Add a boundary near unsupported bit widths, zero parameters and a quantised score just below the release threshold where a silent coercion, rounding rule or default would alter the adaptation and quantisation comparison interpretation.
 
-| Question | Meaning in the firm |
-|---|---|
-| What is the input? | Information available at the time the function runs |
-| What transformation occurs? | The representation or calculation turning input into output |
-| What evidence supports it? | A held-out test, baseline, rule check or measured example |
-| What remains uncertain? | Numbers, negation, recency, data drift or sample uncertainty |
-| What authority does it have? | It supports analysis, never advice or execution |
+## Units, evidence and operating cost
 
-## Failure modes
+Label parameters, bits, bytes, quality ratio and threshold explicitly. This adaptation and quantisation comparison is local and has no provider bill, although a future integration may add the cost of processing, storage or review around parameters, bits, bytes, quality ratio and threshold. Record the configuration and source version beside those quantities. Re-running the same adaptation and quantisation comparison should reproduce the deterministic calculation, while any remaining sampling or configuration variation must be reported rather than hidden in an average.
 
-Vocabulary without mechanism is the first failure. Calling an ordinary rules engine AI does not prove that it learned from data. The second is a candidate without a baseline. A score can improve on an unavailable benchmark while losing to a simple house rule. The third is a clean implementation over a contaminated workflow. A held-out result is not held out if preprocessing, feature selection or model choice saw it first. The fourth is over-confidence in a fluent number. A deterministic calculation can be repeated exactly and still answer the wrong question.
+The internal representation used by adaptation and quantisation comparison is not, by itself, investment evidence. Use adaptation and quantisation comparison to inspect the weight-memory ratio and why current facts point to retrieval, then separately verify the source field and firm-specific identity, date or permission needed for the task. compression reduces weight storage but says nothing by itself about task quality, privacy or authority. No score or formatted state from adaptation and quantisation comparison can substitute for that verification of parameters, bits, bytes, quality ratio and threshold.
 
-For language work, tokenisation changes the fragments received by the model. Embeddings preserve some geometric relations but can miss exact numbers, negation and recency. Attention weights describe context use inside a run, but a weight is not an investment conclusion. Sampling can turn a probable continuation into a fluent falsehood. Context windows limit what is visible. A cache can improve cost but can serve stale or sensitive results unless invalidation and scope are explicit.
+## Professional interpretation
 
-## Practical interpretation
+A pass means the declared adaptation and quantisation comparison handled the named inputs and failures for the tested population. State the full-precision or existing prompting baseline on the same held-out tasks, the edge cases and what remained uncertain. When unsupported bit widths, zero parameters and a quantised score just below the release threshold, adaptation and quantisation comparison should reject, review or abstain rather than invent a plausible continuation. The controlled adaptation and quantisation comparison history does not establish future profitability, suitability or the authority to act on the weight-memory ratio and why current facts point to retrieval.
 
-Report both the quantity and the evidence for that quantity. State the unit, validation population, date, baseline and uncertainty. Do not convert a small increase in a test metric into profitability or a client recommendation. Historical performance cannot establish future performance. A system must also respect data permissions, audit trails and human authority.
-
-Useful evidence can still justify a controlled pilot. The decision is whether evidence is sufficient for the specified role, not whether the system is perfect.
-
-## Practical checklist
-
-1. Name the input, output and transformation.
-2. Keep preprocessing, feature selection and model choice inside the evidence boundary.
-3. Compare against a named baseline.
-4. Use fixed seeds or deterministic settings where reruns matter.
-5. Validate structured fields and tool arguments before use.
-6. Record cost, latency and uncertainty when they affect the decision.
-7. State that outputs support research and do not execute or advise autonomously.
-
-**Fine-tuning and quantisation** is complete only when code, evidence and limitation are visible together. Implement builds the core interface, Apply places it in a firm task and Master asks for an independent bounded result.
+Implement isolates the core transformation. Apply carries the adaptation and quantisation comparison onto named firm records and tests whether parameters, bits, bytes, quality ratio and threshold remain traceable at its operating boundary. Master asks you to preserve the weight-memory ratio and why current facts point to retrieval while handling unsupported bit widths, zero parameters and a quantised score just below the release threshold and keeping the limitation visible. A reviewer of adaptation and quantisation comparison should be able to replay parameter count, bit width, evidence needs and measured quality thresholds, inspect the transformation and halt the workflow without reconstructing hidden assumptions.

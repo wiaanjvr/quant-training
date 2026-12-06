@@ -1,5 +1,3 @@
-candidate_score = 0.0
-baseline_score = 0.70
-beats_baseline = candidate_score > baseline_score
-test_start_year = 2025
-seed = 0
+nearest_label = None  # Use the nearest two-feature label.
+scaled_distance = None  # A unit displacement has scaled distance one on one axis.
+k = None  # Use an explicit odd K for this two-class example.

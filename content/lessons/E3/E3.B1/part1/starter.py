@@ -1,1 +1,1 @@
-# Implement e3_b1_part1 here.
+# Implement Parse and chunk the archive from the task brief.

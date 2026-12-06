@@ -1,12 +1,4 @@
-import math
-
-
-def review_ml_class_imbalance(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_r_d_ml_class_imbalance(tp, fp, fn):
+    """Recall Class imbalance, thresholds and the cost of errors with a direct private-wealth example."""
+    if min(tp,fp,fn)<0 or tp+fp+fn==0: raise ValueError("confusion")
+    return 2*tp/(2*tp+fp+fn)

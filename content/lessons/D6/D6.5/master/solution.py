@@ -1,26 +1,11 @@
-import math
+import numpy as np
 
-
-def model_card_blending(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def audit_temporal_blend(blend_first, blend_second, blend_target, test_first, test_second, test_target):
+ a=np.asarray(blend_first,float); b=np.asarray(blend_second,float); y=np.asarray(blend_target,float)
+ ta=np.asarray(test_first,float); tb=np.asarray(test_second,float); ty=np.asarray(test_target,float)
+ if not all(np.isfinite(x).all() for x in (a,b,y,ta,tb,ty)) or a.shape!=b.shape or b.shape!=y.shape or ta.shape!=tb.shape or tb.shape!=ty.shape: raise ValueError("blend and test periods must align")
+ delta=a-b; w=float(np.dot(y-b,delta)/np.dot(delta,delta)) if np.dot(delta,delta)>0 else .5; w=min(1,max(0,w))
+ pred=w*ta+(1-w)*tb; equal=(ta+tb)/2
+ loss=float(np.mean((ty-pred)**2)); eq=float(np.mean((ty-equal)**2))
+ return {"weight":w,"test_loss":loss,"equal_weight_loss":eq,"decision":"use_blend" if loss<eq else "retain_equal",
+ "limitations":"The blend is fitted only on the earlier clean period; a short window can make the weight unstable."}

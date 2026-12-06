@@ -1,26 +1,8 @@
 import math
 
-
-def model_card_policies_and_value_functions(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def bellman_backup(rewards, continuation, probabilities, discount=0.9):
+    """Bellman backup with explicit validation."""
+    if not rewards or not(len(rewards)==len(continuation)==len(probabilities)): raise ValueError("transition rows must be equal and non-empty")
+    if any(p < 0 for p in probabilities) or not math.isclose(sum(probabilities),1,rel_tol=0,abs_tol=1e-9): raise ValueError("probabilities must sum to one")
+    total=sum(float(p)*(float(r)+float(discount)*float(v)) for r,v,p in zip(rewards,continuation,probabilities))
+    return {"action_value":total,"immediate":sum(float(p)*float(r) for p,r in zip(probabilities,rewards)),"continuation":float(discount)*sum(float(p)*float(v) for p,v in zip(probabilities,continuation)),"transitions":len(rewards)}

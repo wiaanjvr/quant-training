@@ -1,12 +1,4 @@
-import math
-
-
-def review_ml_cost_sensitive(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_cost_threshold(probabilities, labels, threshold, missed_cost):
+    """Concept recall: ml.cost_sensitive."""
+    if not probabilities or len(probabilities)!=len(labels): raise ValueError("score inputs are invalid")
+    pred=[p>=threshold for p in probabilities]; fn=sum(not a and b for a,b in zip(pred,labels)); fp=sum(a and not b for a,b in zip(pred,labels)); return {"false_negative":fn,"false_positive":fp,"cost":fn*missed_cost+fp,"alerts":sum(pred)}

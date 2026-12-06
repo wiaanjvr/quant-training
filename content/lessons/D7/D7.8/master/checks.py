@@ -1,30 +1,38 @@
 from qcheck import check, expect
 
+@check("The interface returns the required states evidence", concept='dl.rnn')
+def result_shape(s):
+    got=s.call('rnn_sequence', [0.1, -0.2, 0.3], 0.8, 1, 0.0)
+    for key in ('states', 'final', 'maximum', 'steps'): expect.true(key in got, f"Missing required result {key}")
 
-@check("The model card contains the required evidence", concept="dl.rnn")
-def card_shape(s):
-    got = s.call("model_card_recurrent_networks_lstms_and_grus", 0.79, 0.72, seed=2026)
-    for key in ("candidate", "baseline", "difference", "beats_baseline", "seed", "limitations"):
-        expect.true(key in got, "MODEL_CARD is missing %r." % key)
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
-    expect.true(got["beats_baseline"], "The candidate must be shown as better on this metric.")
+@check("The central final calculation is correct for case 1", category="numerical", concept='dl.rnn')
+def numerical_case_1(s):
+    got=s.call('rnn_sequence', [0.1, -0.2, 0.3], 0.8, 1, 0.0)
+    expect.close(got['final'], 0.20145507217497344, tol=1e-8, what='final')
 
+@check("The central maximum calculation is correct for case 2", category="numerical", concept='dl.rnn')
+def numerical_case_2(s):
+    got=s.call('rnn_sequence', [2, -1], 0.5, 0.2, 0.1)
+    expect.close(got['maximum'], 0.46211715726000974, tol=1e-8, what='maximum')
 
-@check("An exact tie is not presented as evidence of success", category="edge", concept="dl.rnn")
-def tie(s):
-    got = s.call("model_card_recurrent_networks_lstms_and_grus", 0.72, 0.72, seed=2026)
-    expect.true(not got["beats_baseline"], "A tie is not a baseline win.")
+@check("The diagnostic reports steps consistently", category="quality", concept='dl.rnn')
+def diagnostic_consistency(s):
+    got=s.call('rnn_sequence', [0.1, -0.2, 0.3], 0.8, 1, 0.0)
+    expect.close(got['steps'], 3, tol=1e-8, what='steps')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.rnn')
+def documented(s):
+    expect.true(s.has_docstring('rnn_sequence'), "The public calculation needs a concise docstring.")
 
-@check("Invalid seed or negative candidate is rejected", category="quality", concept="dl.rnn")
-def invalid(s):
-    fn = s.fn("model_card_recurrent_networks_lstms_and_grus")
-    expect.raises(ValueError, fn, -0.1, 0.7, seed=2026)
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.rnn')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('rnn_sequence'), *([], 1, 1, 0))
 
+@check("Hidden check", hidden=True, category="numerical", concept='dl.rnn', feedback="Re-evaluate the central mechanism on an independent boundary-scale case; validate units and dimensions before returning it.")
+def hidden_alternate(s):
+    got=s.call('rnn_sequence', [0.2, 0.1, -0.4], 0.3, 0.7, -0.05)
+    expect.equal(got['states'], [0.08975778474716009, 0.04689291834214522, -0.30582410947199024], what='states')
 
-@check("Hidden check", hidden=True, category="correctness", concept="dl.rnn",
-       feedback="Report the seed, the candidate and baseline, the difference and an honest limitation.")
-def hidden_case(s):
-    got = s.call("model_card_recurrent_networks_lstms_and_grus", 0.81, 0.75, seed=7)
-    expect.equal(got["seed"], 7, what="seed")
-    expect.close(got["difference"], 0.06, kind="numerical", what="difference")
+@check("Hidden check", hidden=True, category="edge", concept='dl.rnn', feedback="Reject incompatible dimensions, impossible parameters or unusable observations rather than allowing a downstream calculation to hide the fault.")
+def hidden_invalid(s):
+    expect.raises(ValueError, s.fn('rnn_sequence'), *([1], 'bad', 1, 0))

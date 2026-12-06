@@ -1,37 +1,56 @@
 from qcheck import check, expect
 
-@check("A fully controlled scenario is ready", concept="ai.memo_pipeline", feedback="Ready requires quality and coverage of at least 0.8, verified source evidence, human sign-off and low risk.")
-def ready(s):
-    got = s.call("assess_e6_7", {"quality":0.9,"coverage":0.85,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "ready", "The complete controlled scenario should be ready.")
-    expect.true(got["human_signoff_required"] is False, "A ready scenario does not require another sign-off gate.")
+F={"revenue":{"value":80.0,"unit":"GBP_m","period":"FY2026","source_id":"f1","verified":True}}
+D=[{"key":"revenue","value":80.0,"unit":"GBP_m","period":"FY2026","text":"Revenue was 80m","claim_type":"fact"}]
+M={"facts":F,"draft":D,"analyst":"tobias","thesis_owner":"tobias","requires_suitability":False}
 
-@check("A missing or failed control blocks use", concept="ai.fact_checking_drafts", feedback="Source verification or sign-off failures must change status to blocked and retain an explicit sign-off requirement.")
-def blocked(s):
-    got = s.call("assess_e6_7", {"quality":0.9,"coverage":0.9,"source_verified":False,"human_signoff":True,"risk":"low"})
-    expect.true(got["status"] == "blocked", "Unverified source evidence must block readiness.")
-    expect.true(got["human_signoff_required"] is True, "A blocked result requires human review.")
+@check("A sourced figure is ready for analyst review", concept="ai.fact_checking_drafts")
+def fact(s):
+    got=s.call("assess_e6_7",M)
+    expect.true(got["ready_for_review"],"The fact matches value, unit and period.")
+    expect.equal(got["matched_ids"],["revenue"],what="matched_ids")
 
-@check("Evidence names each check", category="quality", concept="ai.analyst_in_the_loop", feedback="Evidence should identify individual control outcomes, not replace them with a single confident sentence.")
-def evidence(s):
-    got = s.call("assess_e6_7", {"quality":0.7,"coverage":0.9,"source_verified":True,"human_signoff":False,"risk":"medium"})
-    expect.true("quality=fail" in got["evidence"] and "source_verified=pass" in got["evidence"], "Evidence must show both pass and fail states.")
+@check("A number in the wrong unit mismatches", category="edge", concept="ai.fact_checking_drafts")
+def unit(s):
+    got=s.call("assess_e6_7",dict(M,draft=[dict(D[0],unit="GBP_k")]))
+    expect.equal(got["mismatches"],["revenue"],what="mismatches")
 
-@check("Limitations reject unsupported authority", category="quality", concept="ai.memo_pipeline", feedback="Limitations must state that future performance and autonomous advice are not established and that a human owner remains necessary.")
-def limitations(s):
-    got = s.call("assess_e6_7", {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    text = got["limitations"].lower()
-    expect.true("future performance" in text and "autonomous advice" in text and len(got["limitations"].split()) >= 20, "Limitations must cover the evidence boundary.")
+@check("An unverified fact is unsupported", category="edge", concept="ai.memo_pipeline")
+def source(s):
+    facts={"revenue":dict(F["revenue"],verified=False)}
+    got=s.call("assess_e6_7",dict(M,facts=facts))
+    expect.equal(got["unsupported_ids"],["revenue"],what="unsupported_ids")
 
-@check("Missing fields are rejected", category="edge", concept="ai.fact_checking_drafts", feedback="A complete five-field scenario is required; missing state must raise rather than default to approval.")
-def missing(s):
-    expect.raises(ValueError, s.fn("assess_e6_7"), {"quality":0.9,"coverage":0.9})
+@check("A thesis requires the same named analyst owner", category="edge", concept="ai.analyst_in_the_loop")
+def thesis(s):
+    draft=D+[{"key":"upside","value":None,"unit":None,"period":None,"text":"Base case","claim_type":"thesis"}]
+    got=s.call("assess_e6_7",dict(M,draft=draft,thesis_owner="mira"))
+    expect.equal(got["unsupported_ids"],["upside"],what="unsupported_ids")
 
-@check("Hidden check: non-finite quality and invalid risk", hidden=True, category="edge", concept="ai.fact_checking_drafts", feedback="Hidden scenarios use non-finite or out-of-range values and unknown risk labels. Validate every field before readiness.")
-def hidden_invalid(s):
-    expect.raises(ValueError, s.fn("assess_e6_7"), {"quality":float("inf"),"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"low"})
-    expect.raises(ValueError, s.fn("assess_e6_7"), {"quality":0.9,"coverage":0.9,"source_verified":True,"human_signoff":True,"risk":"unknown"})
+@check("An owned scenario may advance as research support", concept="ai.analyst_in_the_loop")
+def scenario(s):
+    draft=D+[{"key":"base","value":None,"unit":None,"period":None,"text":"Base case","claim_type":"scenario"}]
+    got=s.call("assess_e6_7",dict(M,draft=draft))
+    expect.true(got["ready_for_review"],"The analyst owns the scenario.")
 
-@check("Hidden check: mixed boolean types", hidden=True, category="edge", concept="ai.analyst_in_the_loop", feedback="Booleans must be real bool values, not 0 or 1; hidden checks distinguish approval from integer coercion.")
-def hidden_types(s):
-    expect.raises(ValueError, s.fn("assess_e6_7"), {"quality":0.9,"coverage":0.9,"source_verified":1,"human_signoff":True,"risk":"low"})
+@check("Suitability remains a separate required review", category="quality", concept="ai.memo_pipeline")
+def suitability(s):
+    got=s.call("assess_e6_7",dict(M,requires_suitability=True))
+    expect.true(got["requires_suitability"],"Memo checking does not decide suitability.")
+
+@check("The memo input is unchanged", category="quality", concept="ai.fact_checking_drafts")
+def immutable(s):
+    m={"facts":{k:dict(v) for k,v in F.items()},"draft":[dict(D[0])],"analyst":"tobias","thesis_owner":"tobias","requires_suitability":False}
+    s.expect_no_mutation("assess_e6_7",m)
+
+@check("Hidden", hidden=True, category="edge", concept="ai.memo_pipeline",
+       feedback="A claim key not present in evidence is unsupported and must not be invented from nearby memo prose.")
+def hidden_missing(s):
+    got=s.call("assess_e6_7",dict(M,draft=[dict(D[0],key="ebitda")]))
+    expect.equal(got["unsupported_ids"],["ebitda"],what="unsupported_ids")
+
+@check("Hidden", hidden=True, category="quality", concept="ai.analyst_in_the_loop",
+       feedback="Scenario and thesis claims are explicitly owned, unlike factual source matches.")
+def hidden_owner(s):
+    got=s.call("assess_e6_7",dict(M,draft=[{"key":"thesis","value":None,"unit":None,"period":None,"text":"x","claim_type":"thesis"}],analyst="",thesis_owner="tobias"))
+    expect.equal(got["unsupported_ids"],["thesis"],what="unsupported_ids")

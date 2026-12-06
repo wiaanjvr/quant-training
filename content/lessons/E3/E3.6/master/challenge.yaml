@@ -1,7 +1,7 @@
 id: E3.6.master
-title: "Hybrid search and reranking: the evidence card"
+title: 'Assessment: Hybrid search and reranking'
 type: architecture
-brief_mode: specified
+brief_mode: open
 npc: tobias
 independent: true
 concepts:
@@ -13,43 +13,53 @@ revisits:
 - ai.embedding_limits
 - py.sorting_keys
 - llm.latency_budget
-brief: |
-  Implement `model_card_e3_6`. It receives candidate and baseline scores and a fixed positive integer seed. Candidate and baseline must be finite numbers in `[0,1]`. Return exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`. `beats_baseline` is True only when candidate is greater than baseline. The limitations text must explicitly say that a historical score is not proof of future performance.
+brief: For a `query`, lexical BM25 receives `documents` and dense search provides
+  `dense_ids`. Implement `hybrid_pipeline(query, documents, dense_ids, rerank_pool,
+  k)` by taking lexical and dense IDs, RRF-fusing with constant 60, retaining at most
+  `rerank_pool` candidates and the first `k` results. State that a reranker cannot
+  recover a source omitted by both searches; measure exact ticker matching separately
+  from semantic recall.
 acceptance:
-- "The six required fields are present"
-- "A tie or lower candidate does not beat baseline"
-- "Invalid scores and seeds raise ValueError"
-- "Limitations explicitly rule out claims of future performance"
+- The fusion candidate set is bounded by the rerank pool
+- The output k cannot exceed the pool
+- Exact ticker text participates through the lexical list
+- A reranker is not allowed to invent candidates absent from both retrieval channels
 hints:
-- "Start by naming the inputs and exact dictionary shape for `model_card_e3_6`."
-- "Validate candidate and baseline scores and a positive integer seed before calculating."
-- "Return the difference and tie-aware baseline comparison with an investment-honest\
-  \ limitation."
+- 'Design `hybrid_pipeline(query, documents, dense_ids, rerank_pool, k)` directly
+  from: the fusion candidate set is bounded by the rerank pool.'
+- 'Keep the distinction tested by this question explicit: A relevant document is absent
+  from lexical and dense top candidates. Can a cross-encoder reranker recover it?'
+- 'Use the failure case implied by the brief to decide between a result, abstention
+  or rejection: Why fuse ranks rather than BM25 and cosine raw scores?'
+debrief: 'Hybrid search and reranking now has a concrete, replayable master contract:
+  the fusion candidate set is bounded by the rerank pool. The result remains research
+  support, with its mechanism-specific limitation visible.'
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: rag.bm25
-  prompt: "Why must a historical result be accompanied by limitations?"
+  prompt: A relevant document is absent from lexical and dense top candidates. Can
+    a cross-encoder reranker recover it?
   options:
-  - "Because every historical result is incorrect"
-  - "Because evidence describes the tested period and system, not guaranteed future behaviour"
-  - "Because limitations remove the need for testing"
-  answer: 1
-  explain: "A limitation separates evidence from promise. Costs, regime change, errors and implementation can change even when the historical test score is good."
-- id: understand2
+  - No; reranking only orders candidates supplied by earlier search
+  - Yes, it searches the whole corpus again
+  - Only with temperature zero
+  - Only if the answer is short
+  answer: 0
+  explain: 'The correct distinction is: No; reranking only orders candidates supplied
+    by earlier search This follows from the retrieval, metric, citation, permission
+    or temporal state tested by this interface, not from a source-unaware generation.'
+- id: u2
   type: mcq
-  concept: rag.reranking
-  prompt: "Which result is an appropriate professional conclusion?"
+  concept: rag.bm25
+  prompt: Why fuse ranks rather than BM25 and cosine raw scores?
   options:
-  - "The demonstration proves future success"
-  - "The result is useful only for the defined task, data and limits that were tested"
-  - "No further monitoring is needed after a pass"
-  answer: 1
-  explain: "Professional conclusions preserve the task, evidence and boundary. Monitoring remains necessary because data, systems and model behaviour can change."
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: "The deliverable now makes the evidence and its limits part of the same auditable\
-  \ result."
+  - The score scales are unrelated; rank position supplies a comparable contribution
+  - Cosine is always integer
+  - BM25 and cosine have identical units
+  - Ranks remove the need for recall evaluation
+  answer: 0
+  explain: 'The correct distinction is: The score scales are unrelated; rank position
+    supplies a comparable contribution This follows from the retrieval, metric, citation,
+    permission or temporal state tested by this interface, not from a source-unaware
+    generation.'

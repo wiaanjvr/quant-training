@@ -1,74 +1,54 @@
 # Ridge regression
 
-## Why this topic exists
+## Shrink coefficients, do not select them away
 
-With forty correlated fundamentals the regression's coefficients swing wildly from one quarter's data to the next; Tobias wants a model whose opinions are stable.
+Forty financial fundamentals can be correlated. Ordinary least squares may give a large positive coefficient to one leverage ratio and a large negative one to a close substitute, then reverse the pair on the next quarter. Ridge regression adds an L2 penalty so the fitted coefficients are smaller and more stable.
 
-In Regression, the firm treats **Ridge regression and L2 shrinkage** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+For model matrix $X$ and outcome $y$, ridge minimises
 
-## The central method
+$$
+\lVert y-X\beta\rVert_2^2+\lambda\lVert\beta\rVert_2^2.
+$$
 
-The first working version is deliberately simple. Estimate **Regularisation paths and choosing the penalty** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Its closed form, when the intercept is handled separately and the $p$ predictors are standardised, is
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+$$
+\hat\beta_\lambda
+=(X^\top X+\lambda I)^{-1}X^\top y.
+$$
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+The larger $\lambda$, the more coefficient magnitudes are pulled toward zero and training fit usually weakens. Ridge rarely sets a coefficient exactly to zero. It stabilises a group of correlated variables; it does not provide an analyst shortlist.
 
-## Evaluation and failure modes
+## Scale and the intercept
 
-The firm checks **Ridge as a Gaussian prior** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+The penalty is not invariant to units. A million-pound revenue coefficient and a leverage-ratio coefficient should not be compared under the same raw L2 size. Standardise predictors in the training fold before fitting. Keep the intercept unpenalised, or equivalently centre $X$ and $y$ and fit it back. Otherwise the "shrinkage" changes the meaning of the baseline outcome.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+For a one-feature training design $X=[1,1]^\top$, target $[1,3]$ and penalty 2, the numerator $X^\top y=4$ and denominator $X^\top X+\lambda=4$, so the coefficient is 1. Without a separate intercept this one-row system is a minimal arithmetic demonstration, not an economic specification.
 
-## Interpreting the result
+## A regularisation path
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+A path contains values of $\lambda$ from small to large and the fitted coefficients or validation loss at each. With correlated fundamentals, coefficients should generally shrink smoothly. Cross signs or abrupt swings at small penalties reveal instability; at large penalties the model approaches a constant intercept and can be underfit.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+Choose $\lambda$ by nested or at least inner cross-validation. The final test should not decide among a path of 30 penalties. A reproducible result can store the mean, standard deviation and selected index for every fold, not just a winning value.
 
-## Practical checklist
+## Bias-variance and Bayesian interpretation
 
-Before the first submission in this lesson:
+Ridge accepts a little bias to reduce coefficient variance. It is helpful when the goal is predictive stability and variables are expected to share shrinkage. As $\lambda$ rises, the bias can become too large and both training and validation error worsen.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+In a Bayesian linear model, a zero-mean Gaussian prior on coefficients and Gaussian errors yields a ridge-like posterior mode. The prior standard deviation encodes a shrinkage belief. This is an interpretation of a statistical model, not proof that market coefficients are Gaussian. A different likelihood or prior produces a different penalty.
 
-**Ridge regression** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+## Where ridge can fail
+
+Ridge keeps every feature. If 40 vendor fields contain duplicate post-event variables, it can assign stable but still leaked coefficients. If the target relationship changes, stable averaging across periods can conceal a poor later fit. If an omitted category explains leverage and margin, shrinkage does not remove confounding.
+
+Correlated rows in a company-quarter panel make coefficient stability harder to estimate. A path should be assessed with time-aware folds so repeated issuers and accounting regimes remain under the same boundary.
+
+## Report the tradeoff
+
+For the selected penalty, report train and held-out loss, baseline loss, penalty, coefficient ranges and how much the coefficients change across folds. If all coefficients collapse to nearly zero, the model may be barely outperforming an intercept. Conversely, low lambda and wild coefficients suggest that ridge is not solving the instability at the selected scale.
+
+A ridge model can support a research forecast and a more stable narrative about several fundamentals. It cannot identify which single factor is causal, and the shrinkage toward zero does not mean the factors have no economic role. The output is a predictive fit bounded by the validation period and training distributions, not a private-client recommendation.
+
+## Read the path, not the best cell
+
+Plot coefficient magnitude and fold loss against the same logarithmic penalty scale. A small penalty may show opposite large coefficients for debt and another leverage ratio; a useful ridge region will bring their absolute values into a plausible band while validation loss remains stable. Stop treating the coefficient at the eventual winning cell as self-validating. Inspect the neighbouring cells above and below it, and record whether the selected penalty changes by an order of magnitude when one fold is omitted. That sensitivity is the operational meaning of a "stable" ridge model.

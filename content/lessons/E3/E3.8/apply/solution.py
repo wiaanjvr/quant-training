@@ -1,21 +1,18 @@
-import math
+def assemble_context(candidates, token_budget, output_reserve):
+    if not isinstance(candidates,list) or not candidates or not isinstance(token_budget,int) or isinstance(token_budget,bool) or not isinstance(output_reserve,int) or isinstance(output_reserve,bool) or token_budget<=0 or output_reserve<0 or output_reserve>=token_budget:
+        raise ValueError("candidates and valid token budget required")
+    selected=[]; seen=set(); used=0; capacity=token_budget-output_reserve
+    for row in candidates:
+        if not isinstance(row,dict) or not all(k in row for k in ("id","text","tokens")): raise ValueError("chunk fields incomplete")
+        if row["tokens"]<=0 or not isinstance(row["tokens"],int): raise ValueError("positive integer token count required")
+        key=row["text"];
+        if key in seen or used+row["tokens"]>capacity: continue
+        seen.add(key); selected.append(row.copy()); used+=row["tokens"]
+    return {"chunks":selected,"used_tokens":used,"remaining":capacity-used,"output_reserve":output_reserve}
 
-
-def apply_e3_8(records):
-    if not isinstance(records,(list,tuple)) or not records:
-        raise ValueError("records must be a non-empty list")
-    scores=[]
-    approved=[]
-    for record in records:
-        if not isinstance(record,dict):
-            raise ValueError("each record must be a dictionary")
-        name=record.get("name")
-        score=record.get("score")
-        if not isinstance(name,str) or not name.strip():
-            raise ValueError("a non-empty name is required")
-        if isinstance(score,bool) or not isinstance(score,(int,float)) or not math.isfinite(float(score)) or not 0 <= score <= 1:
-            raise ValueError("scores must be finite numbers between 0 and 1")
-        scores.append(float(score))
-        if score >= 0.70:
-            approved.append(name)
-    return {"count":len(records),"mean_score":sum(scores)/len(scores),"approved_names":approved,"reviewed":True}
+def validate_citations(answer, assembled):
+    if not isinstance(answer,str) or not isinstance(assembled,list): raise ValueError("answer and assembled context required")
+    import re
+    cited=re.findall(r"\[([A-Za-z0-9_.:-]+)\]",answer); known={row.get("id") for row in assembled}
+    invalid=[item for item in cited if item not in known]
+    return {"cited_ids":cited,"invalid_ids":invalid,"valid":bool(cited) and not invalid}

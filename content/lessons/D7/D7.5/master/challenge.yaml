@@ -1,7 +1,7 @@
 id: D7.5.master
-title: 'Optimisers: the model card'
+title: 'Optimisers: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: mira
 independent: true
 concepts:
@@ -14,54 +14,68 @@ revisits:
 - calc.learning_rate
 - calc.local_global
 - ml.learning_curves
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_optimisers` for `Optimisers`. It receives candidate and baseline scores and
-  a fixed integer seed. Return a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`,
-  `seed` and `limitations`. Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The
-  limitations text must state that a historical score is not proof of future performance.
+brief: You are reviewing an unseen optimisers case. Implement `adam_step(parameter, first_moment, second_moment,
+  gradient, step, learning_rate=0.01, beta1=0.9, beta2=0.999)` for the contract exercised by the visible
+  example `(0.5, 0, 0, 0.2, 1, 0.01)`, then apply it to independently chosen boundary and alternate values.
+  The hidden assessments change the data, not the interface. Record learning rate, gradient norm and update
+  scale over several seeded restarts. They do not copy the visible output. Return `parameter, first_moment,
+  second_moment, normalised_step` and write code that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D7.5 mechanism is correct on an unseen ordinary case
+- The contract `parameter, first_moment, second_moment, normalised_step` is correct on an unseen alternate-scale
+  case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_optimisers`. Decide validation for empty inputs and invalid
-  numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_optimisers(...):\n    # validate,\
-  \ calculate, return\n```"
+- 'Start from the governing equation for optimisers. Which quantity is computed first and which quantities
+  cannot be inferred? '
+- Use the interface `adam_step(parameter, first_moment, second_moment, gradient, step, learning_rate=0.01,
+  beta1=0.9, beta2=0.999)`; keep input validation separate from the calculation.
+- SGD descends along the local gradient and momentum keeps an exponentially weighted velocity, damping
+  oscillation. RMSProp rescales each coordinate by a running squared gradient. Adam combines first and
+  second moments with bias correction. A learning-rate schedule controls how far a noisy step moves as
+  training progresses.
+debrief: The optimisers result is now a reproducible diagnostic rather than an opaque score. The final
+  interpretation still depends on an honest baseline, costs and future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: dl.sgd_momentum_adam
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: After one Adam step from zero moments, what primarily determines the update scale?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - The bias-corrected first and second moments, hence approximately the learning rate for a fixed nonzero
+    gradient
+  - Only raw parameter value
+  - The batch index
+  - The validation score
+  answer: 0
+  explain: The first step illustrates the normalisation performed by Adam.
+- id: u2
   type: mcq
   concept: dl.lr_schedules
-  prompt: Which result requires a baseline comparison?
+  prompt: Two seeds converge to different held-out losses. What should the report say?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for optimisers now makes the evidence and the limits part of the same deliverable.
+  - The procedure is sensitive to optimisation or initialisation and the seed distribution must be treated
+    as uncertainty
+  - The better seed is evidence of a real edge
+  - The worse seed should be omitted
+  - Adam has proved the model correct
+  answer: 0
+  explain: Seed sensitivity is a property of the procedure and cannot be silently selected away.
+- id: u3
+  type: mcq
+  concept: dl.sgd_momentum_adam
+  prompt: Which statement keeps the conclusion about optimisers inside the evidence?
+  options:
+  - A fast fall in training loss is not convergence evidence; selection across seeds and rates can itself
+    overfit validation.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: A fast fall in training loss is not convergence evidence; selection across seeds and rates
+    can itself overfit validation. A learning rate that is attractive in the first batch can diverge later
+    when curvature or gradient scale changes.
+datasets:
+- v1/ml/panel.csv

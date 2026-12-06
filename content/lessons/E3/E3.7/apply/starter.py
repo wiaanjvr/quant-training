@@ -1,1 +1,1 @@
-# Implement apply_e3_7 here.
+# Implement Retrieval evaluation: the firm workflow from the task brief.

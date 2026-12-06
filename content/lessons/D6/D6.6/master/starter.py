@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Ensemble optimisation: the model card from the task brief.

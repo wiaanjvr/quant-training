@@ -1,8 +1,9 @@
 id: D7.9.implement
-title: 'Attention and Transformers: the calculation'
+title: 'Attention and Transformers: calculation'
 type: ml
-brief_mode: guided
+brief_mode: specified
 npc: mira
+independent: false
 concepts:
 - dl.attention
 - dl.self_attention
@@ -11,28 +12,32 @@ revisits:
 - dl.batch_norm
 - la.vectors
 - la.matrix_multiplication
+brief: Attention scales each query-key dot product, applies softmax and averages values. A causal mask
+  must set future positions to unavailable before the softmax. Mira needs `single_head_attention(queries,
+  keys, values)`, using the concrete visible example `([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[2, 0], [0,
+  4]])`. Implement the calculation by hand in the smallest auditable form. Return `output, weights, row_sums,
+  width`; reject incompatible dimensions, impossible values and empty inputs. Your code must demonstrate
+  the mechanism, not select a historical score.
+acceptance:
+- '`single_head_attention` implements the stated D7.9 mechanism'
+- The visible example returns every named field with the correct units
+- Boundary cases for verify mask zeros, row sums and sensitivity to key-width scaling. are rejected or
+  handled explicitly
+- No score-card summary or hard-coded lesson output is used
+hints:
+- 'Start from the governing equation for attention and transformers. Which quantity is computed first
+  and which quantities cannot be inferred? '
+- Use the interface `single_head_attention(queries, keys, values)`; keep input validation separate from
+  the calculation.
+- Scaled dot-product attention compares each query with every key, normalises the similarities with softmax
+  and takes a weighted sum of values. Multi-head attention learns several subspaces, while residual connections,
+  layer normalisation and positional information let a Transformer combine direct and globally mixed information
+  without recurrence.
+- Write the forward calculation for one row, then use a loop or vector operation for each row. Return
+  the named diagnostic values only.
+- Check the signs and dimensions against the worked example, then add the edge-case `ValueError` before
+  finalising.
+debrief: The attention and transformers result is now a reproducible diagnostic rather than an opaque
+  score. The final interpretation still depends on an honest baseline, costs and future conditions.
 datasets:
 - v1/ml/panel.csv
-brief: 'Implement `analyze_attention_and_transformers` for `Attention and Transformers`.
-
-
-  It receives a non-empty list of finite numbers and returns a dictionary with exactly `mean` and `spread`.
-  `spread` is maximum minus minimum. Raise `ValueError` for an empty list or a non-numeric or non-finite
-  value.'
-acceptance:
-- '`analyze_attention_and_transformers` returns the mean and max-minus-min spread'
-- Empty and invalid observations raise `ValueError`
-- The result works for negative, positive and constant values
-hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `analyze_attention_and_transformers`. Decide validation for empty inputs
-  and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with mean and spread` only after the inputs pass. Keep each value a plain Python number
-  or string.
-- "Use a small implementation such as:\n\n```python\ndef analyze_attention_and_transformers(...):\n  \
-  \  # validate, calculate, return\n```"
-debrief: The firm now has a checked implementation for attention and transformers, with invalid data surfaced
-  rather than silently converted.

@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Actor-critic methods: independent assessment from the task brief.

@@ -4,7 +4,7 @@ npc: mira
 location: ai_lab
 estimated_minutes: 75
 ticket:
-  subject: Q-learning
+  subject: In real markets nobody hands over the transition probabilities
   summary: In real markets nobody hands over the transition probabilities; the agent has to learn the
     value of rebalancing from experience alone, and Mira wants to see how close it gets to the exact answer.
   dialog:
@@ -12,84 +12,107 @@ ticket:
     text: In real markets nobody hands over the transition probabilities; the agent has to learn the value
       of rebalancing from experience alone, and Mira wants to see how close it gets to the exact answer.
   - who: player
-    text: I will treat q-learning as a testable model-design decision, not a library demo.
+    text: I will implement the central q-learning calculation, test its boundaries and compare it with
+      a simpler method.
   - who: tobias
-    text: Define the information boundary, the baseline and the held-out comparison before touching the
-      result.
+    text: Define the information boundary and keep the result on a held-out period. A winning calculation
+      is not yet a winning investment process.
   - who: ingrid
-    text: Keep the limitations visible. A score is not a licence to trade or advise.
+    text: Show the mechanism, the diagnostic and the condition under which we stop using it.
 questions:
 - id: q1
   type: mcq
   concept: rl.td_learning
-  prompt: Which statement describes the principal role of Q-learning in the firm's ML workflow?
+  prompt: In Q-learning, what is the TD target of a non-terminal transition?
   options:
-  - It makes every model more profitable by adding complexity
-  - It creates an auditable step whose assumptions, evidence and limitations can be checked
-  - It removes the need for a baseline or validation period
-  answer: 1
-  explain: Q-learning is used as an auditable part of the model workflow. Complexity, data and a historical
-    score do not establish that the model generalises or that it can earn an implementable return.
+  - r + gamma times the largest next-state Q-value
+  - r + gamma times the current Q-value only
+  - The exploration probability
+  - The average of visited rewards without next state
+  answer: 0
+  explain: Q-learning forms a TD target from reward and the best next action estimate, then moves the
+    current Q-value by the learning rate times TD error. Always using the maximum can amplify optimistic
+    noise; terminal transitions must not bootstrap from a fabricated next state.
 - id: q2
   type: numeric
-  concept: rl.q_learning
-  prompt: A validation score is 0.74 and a naive baseline is 0.70. What is the unannualised score difference?
-  answer: 0.04
-  tolerance: 1.0e-06
-  explain: 'The arithmetic improvement is 0.74 minus 0.70, or 0.04. The improvement is not automatically
-    economic: the result still needs uncertainty, costs and an independent period.'
+  concept: rl.td_learning
+  prompt: Call `q_update` with `(1, 0.4, [0.8, 1.2], 0.2, 0.95)` as positional arguments. What is the
+    returned `target` value? Round to six decimal places where needed.
+  answer: 1.54
+  tolerance: 1.0e-05
+  explain: The value of `target` is calculated directly by the lesson mechanism. Keeping the field separate
+    from the rest of the result exposes units, direction and edge behaviour.
 - id: q3
-  type: predict
-  concept: rl.exploration
-  prompt: What does this small validation print?
-  code: 'candidate = 0.74
-
-    baseline = 0.70
-
-    print(f"{candidate - baseline:.2f}")
-
-    '
-  answer: '0.04'
-  explain: The print expression rounds the difference to two decimal places. This calculation is simple;
-    it is the interpretation of whether 0.04 is likely to remain, not just the calculation itself.
+  type: mcq
+  concept: rl.q_learning
+  prompt: Which diagnostic directly tests q-learning, rather than merely recomputing a headline score?
+  options:
+  - Calculate one bootstrap, update and terminal target by hand.
+  - Use a later tuned validation score as the only report
+  - Add parameters until training error reaches zero
+  - Replace the target with a convenient proxy
+  answer: 0
+  explain: Calculate one bootstrap, update and terminal target by hand. Always using the maximum can amplify
+    optimistic noise; terminal transitions must not bootstrap from a fabricated next state.
 - id: q4
   type: mcq
   concept: rl.q_learning
-  prompt: Which validation choice most clearly avoids using the future to choose the model?
+  prompt: Which q-learning interpretation would you defend to the investment committee?
   options:
-  - Shuffling company-quarters across training and test rows
-  - Using the last period once after features, parameters and model choice are fixed
-  - Fitting preprocessing on all available rows before the split
-  answer: 1
-  explain: A genuinely held-out period is untouched until the model and rule are fixed. Shuffling or preprocessing
-    the full history can carry information from the future or from the held-out period into the fit.
-explore:
-  intro: '**Test the workflow before fitting a model.** This playground for Q-learning detects four decisions:
-    a candidate score, a naive baseline, a later test split and a fixed seed.'
-  experiments:
-  - id: e1
-    prompt: Create `candidate_score` with a value above 0.70.
-    insight: The candidate is only a candidate until it passes a baseline comparison.
-  - id: e2
-    prompt: Create `baseline_score` with the naive baseline 0.70 and `beats_baseline` as a boolean.
-    insight: A baseline prevents complexity from being mistaken for skill.
-  - id: e3
-    prompt: Create `test_start_year` as 2026, after a training period ending in 2025.
-    insight: The test period must follow the training period for financial time series.
-  - id: e4
-    prompt: Create `seed` as 2026 and explain that random work should use it.
-    insight: A fixed seed makes a comparison reproducible without changing the underlying uncertainty.
+  - Many visits to the same simulated history do not guarantee all relevant state-action pairs have market
+    evidence.
+  - The historical result establishes the next period
+  - The largest model receives client authority
+  - A plausible mechanism removes the need for cost and validation evidence
+  answer: 0
+  explain: Many visits to the same simulated history do not guarantee all relevant state-action pairs
+    have market evidence. Always using the maximum can amplify optimistic noise; terminal transitions
+    must not bootstrap from a fabricated next state.
+- id: q5
+  type: mcq
+  concept: rl.td_learning
+  prompt: Why can noisy Q-learning be optimistic?
+  options:
+  - Its target repeatedly takes the maximum over estimated next-action values
+  - It never samples transitions
+  - It uses no exploration
+  - It discounts immediate reward
+  answer: 0
+  explain: Always using the maximum can amplify optimistic noise; terminal transitions must not bootstrap
+    from a fabricated next state. The answer is conditional on preserving the data and target boundary.
 capability:
   id: d8_3_q_learning
   name: Q-learning
   description: The firm can implement and explain q-learning, using leakage-safe validation and a baseline-aware
     interpretation.
 debrief:
-- who: tobias
-  text: The result is now attached to a validation period, a baseline and an information boundary.
-- who: ingrid
-  text: Keep the score and the limitations in the same report. The latter governs whether the former is
-    usable.
+- who: mira
+  text: The q-learning calculation is visible from input to output, with a boundary test and a baseline
+    interpretation.
 - who: eleanor
-  text: A useful model has a job, an evidence boundary and a reason to stop. Do not give it more authority
-    than that.
+  text: Keep the evidence and its limitations in the same report. Research support is not autonomous advice
+    or a promise of return.
+explore:
+  intro: '**Q-learning: inspect the mechanism, do not just accept a score.** The starter contains `(1,
+    0.4, [0.8, 1.2], 0.2, 0.95)`. Each experiment changes or audits a distinctive part of q-learning.'
+  experiments:
+  - id: e1
+    prompt: Calculate the TD target and update with a non-terminal transition. Use `q_update(*example_args)`
+      to create `observed_target` from the returned `target` field.
+    insight: Calculate one bootstrap, update and terminal target by hand. The observed `target` is the
+      checkable consequence of that change.
+  - id: e2
+    prompt: Double a next-state value and inspect the positive TD direction. Use `q_update(*example_args)`
+      to create `observed_td_error` from the returned `td_error` field.
+    insight: Calculate one bootstrap, update and terminal target by hand. The observed `td_error` is the
+      checkable consequence of that change.
+  - id: e3
+    prompt: Change alpha while holding the target fixed. Use `q_update(*example_args)` to create `observed_updated`
+      from the returned `updated` field.
+    insight: Calculate one bootstrap, update and terminal target by hand. The observed `updated` is the
+      checkable consequence of that change.
+  - id: e4
+    prompt: Use a terminal transition and audit the zero bootstrap. Use `q_update(*example_args)` to create
+      `observed_bootstrap` from the returned `bootstrap` field.
+    insight: Calculate one bootstrap, update and terminal target by hand. The observed `bootstrap` is
+      the checkable consequence of that change.

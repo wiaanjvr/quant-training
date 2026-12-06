@@ -1,1 +1,1 @@
-# Implement apply_e1_6 here.
+# Implement Large language models and inference: the firm workflow from the task brief.

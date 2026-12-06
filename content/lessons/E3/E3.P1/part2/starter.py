@@ -1,1 +1,1 @@
-# Implement e3_p1_part2 here.
+# Implement Permissioned hybrid candidate search from the task brief.

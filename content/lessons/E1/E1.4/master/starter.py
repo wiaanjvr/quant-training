@@ -1,1 +1,1 @@
-# Implement master_e1_4 here.
+# Implement Assessment: Embeddings from the task brief.

@@ -1,74 +1,63 @@
 # Hierarchical clustering
 
-## Why this topic exists
+## The decision before the algorithm
 
-The official sector labels put a gold miner and a software company in different boxes although they have moved together for three years; Ingrid wants groupings based on behaviour.
+Building and cutting a hierarchy of assets using correlation-aware distance. For this lesson the observation is a set of aligned return correlations between securities; the output will be interpreted by
+Ingrid when she challenges sector buckets. The correlation window, holiday alignment and treatment of missing prices determine which assets may merge.
 
-In Unsupervised Learning, the firm treats **Agglomerative clustering and linkage** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+## Mechanism
 
-## The central method
+Hierarchical clustering repeatedly merges the two closest current groups. Single linkage measures the nearest pair, complete linkage the farthest, and average linkage the mean of every cross-group pair. A dendrogram records the merge order and height.
 
-The first working version is deliberately simple. Estimate **Reading and cutting dendrograms** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+For returns $r_i,r_j$ with correlation $\rho_{ij}$, a correlation distance is $$d_{ij}=\sqrt{2(1-\rho_{ij})}.$$ At a merge, single linkage is $\min d(a,b)$, complete is $\max d(a,b)$ and average is the mean over both clusters. Correlation distance is a metric assumption after the data have been aligned.
+
+Correlation zero gives distance $\sqrt2$ and correlation negative one gives distance 2, making perfect opposition the largest pair gap.
+
+## A private-wealth working example
+
+Ingrid can use return-behaviour clusters to challenge official sector labels, not to replace a mandate. A gold miner and a software company can move together during a liquidity regime without sharing cash-flow drivers. Cluster membership is a monitoring lens.
+
+If a miner and software stock correlate at 0.8, their distance is approximately 0.632 because sqrt(0.4) is 0.632; their official sectors do not alter this merge cost.
+
+## Diagnostics
+
+The cophenetic distance from a cut should broadly preserve pair distances, while a cut's cluster sizes and stability under a small date-window change reveal fragile partitions. A dendrogram's height shows how unlike the merged groups were; it does not imply a probability that the grouping is true.
+
+Cut the same average-linkage tree at 0.4 and 0.6, then compare cluster counts after removing the first and last five return weeks.
+
+## Python pattern
+
+Keep a distance matrix explicit so its units can be audited. Merge the closest pair, update the merged cluster by the selected linkage, and retain the sequence for a reproducible dendrogram. Use complete or average linkage when chaining is unacceptable.
 
 ```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
+import numpy as np
+
+x = np.asarray([[1.0, 0.8], [0.8, 1.0], [0.2, 0.3]], dtype=float)
+finite = np.isfinite(x).all()
 ```
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+Build each merge from the cross-cluster distances, so complete linkage changes if even one far pair remains between two groups.
 
-## Evaluation and failure modes
+## Failure modes
 
-The firm checks **Clustering assets by correlation distance** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+Single linkage creates chains through one opportunistic bridge. Complete linkage can split one noisy asset away from a sensible group. Missing returns must not be filled implicitly, and a correlation matrix estimated on overlapping but asynchronous calendars can manufacture similarity.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+A missing-price forward fill can make two securities appear correlated through identical stale values and cause an artificial early merge.
 
-## Interpreting the result
+## Interpretation
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+Clustering correlation does not estimate causation or future co-movement. Report the return window, linkage, cut height and sensitivity to missing observations. When the hierarchy changes materially after rolling the window, say that the tree is descriptive history rather than a durable risk bucket.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+A close merge says the return window was similar under the selected linkage; it does not show a common business cause or persistent risk factor.
 
-## Practical checklist
+## Quality checklist
 
-Before the first submission in this lesson:
+Record the linkage and distance cut, compare rolling trees, and show individual pair correlations behind every surprising merge.
 
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
+Construct a three-asset distance matrix 0, 0.2, 0.8; 0.2, 0, 0.7; 0.8, 0.7, 0. If average linkage merges the first two, the new height to the third is 0.75, whereas single linkage would use 0.7 and complete linkage 0.8. This simple change explains why one cut can produce the same official sector-looking pair under one linkage and split it under another. The merge list should preserve both leaf sets and every height. A dendrogram is then a reproducible summary of the distance choices rather than an invitation to choose whichever branch seems plausible after the event.
 
-**Hierarchical clustering** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+If one noisy weekly return moves the correlation from 0.8 to 0.2, the hierarchy can change more than a descriptive sector label. Re-estimate on neighbouring weeks, and if the surprising merge disappears, route it as instability rather than a durable risk bucket. Show the correlation-distance change numerically and record which holiday or missing-price rule moved the merge.
+
+A final probe drops one volatile week and counts changed merges; stable leaf pairs deserve interpretation, while unstable heights stay exploratory.
+
+The final dendrogram should list the cut height and the two cross-group pairs that made complete linkage decisive.

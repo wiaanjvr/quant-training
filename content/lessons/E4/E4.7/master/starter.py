@@ -1,1 +1,1 @@
-# Implement model_card_e4_7 for Guardrails and human-in-the-loop.
+# Implement Guardrails and human-in-the-loop: the evidence card from the task brief.

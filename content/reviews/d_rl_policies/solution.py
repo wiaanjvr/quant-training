@@ -1,12 +1,4 @@
-import math
-
-
-def review_rl_policies(values):
-    if not isinstance(values, (list, tuple)) or not values:
-        raise ValueError("values must be a non-empty list")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError("values must be finite numbers")
-        clean.append(float(value))
-    return {"mean": sum(clean) / len(clean), "minimum": min(clean), "maximum": max(clean), "reviewed": True}
+def review_bellman(reward, next_value, discount):
+    """Concept recall: rl.policies."""
+    if not 0<=discount<=1: raise ValueError("discount is invalid")
+    return {"backup":float(reward)+float(discount)*float(next_value),"immediate":float(reward)}

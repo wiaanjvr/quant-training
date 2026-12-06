@@ -1,20 +1,6 @@
-import math
-
-
-def d9_b1_part3(scores):
-    if not isinstance(scores, (list, tuple)) or not scores:
-        raise ValueError("scores must be a non-empty list")
-    clean = []
-    for score in scores:
-        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
-            raise ValueError("scores must be finite numbers")
-        clean.append(float(score))
-    mean = sum(clean) / len(clean)
-    return {
-        "count": len(clean),
-        "mean": mean,
-        "minimum": min(clean),
-        "maximum": max(clean),
-        "baseline_gap": mean - 0.70,
-        "limitations": "Historical performance is not proof of future results; costs and market conditions may change.",
-    }
+def investment_model_decision(decay, net_increment, psi, explanation_stability, costs_stable):
+    """Integrated boss assessment: Decision and limitations."""
+    if not 0<=psi or not 0<=explanation_stability<=1: raise ValueError("monitoring inputs are invalid")
+    retire=net_increment<=0 and decay>0; retrain=net_increment>0 and psi>.25 and explanation_stability>=.7 and costs_stable
+    decision="retire" if retire else ("retrain and revalidate" if retrain else "keep on controlled review")
+    return {"decision":decision,"retrain":retrain,"retire":retire,"caveat":"Historical performance is not proof of future results; monitor costs, drift and explanation stability before any client use."}

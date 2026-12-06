@@ -1,22 +1,17 @@
 from qcheck import check, expect
 
+@check("Experiment e1 exposes the retrieval control", id="e1", concept="rag.context_assembly")
+def e1(s):
+    expect.true(s.var("selected_ids") == ["A", "B"], "Complete the named experiment and inspect the resulting evidence state.")
 
-@check("A primary setting is named", id="e1", concept="rag.context_assembly")
-def primary(s):
-    expect.true(s.var("primary_setting") == "Assembling context: ordering, deduplication and budgets", "Set primary_setting to the named rag.context_assembly concept.")
+@check("Experiment e2 exposes the retrieval control", id="e2", concept="rag.context_assembly")
+def e2(s):
+    expect.true(s.var("valid_citations") == ["A"], "Complete the named experiment and inspect the resulting evidence state.")
 
+@check("Experiment e3 exposes the retrieval control", id="e3", concept="rag.context_assembly")
+def e3(s):
+    expect.true(s.var("answer_state") == "abstain", "Complete the named experiment and inspect the resulting evidence state.")
 
-@check("A secondary setting is named", id="e2", concept="rag.citation_enforcement")
-def secondary(s):
-    expect.true(s.var("secondary_setting") == "Forcing answers to cite retrieved passages", "Set secondary_setting to the named rag.citation_enforcement concept.")
-
-
-@check("A metric is measured", id="e3", concept="rag.abstention")
-def metric(s):
-    got=s.var("metric_value")
-    expect.true(isinstance(got,(int,float)) and abs(got-0.75)<1e-9, "Set metric_value to 0.75.")
-
-
-@check("The experiment is reproducible", id="e4", concept="rag.context_assembly")
-def seed(s):
-    expect.true(s.var("seed") == 2026, "Set seed to 2026.")
+@check("The retrieval audit is replayable", id="e4", concept="rag.context_assembly")
+def e4(s):
+    expect.true(set(s.var("audit_fields")) == {"source_id", "version", "entitlement", "as_of"}, "Set audit_fields to the four required request and source dimensions.")

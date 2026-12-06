@@ -2,20 +2,17 @@ from qcheck import check, expect
 
 @check("e1", concept="prod.release_strategies")
 def e1(s):
-    value = s.var("scenario")
-    expect.true(isinstance(value, str) and len(value.strip()) >= 12, "Set scenario to a specific production case of at least 12 characters.")
+    expect.equal(s.var("expected"), 'Restore the previous release pointer', what="expected")
 
 @check("e2", concept="prod.degradation_modes")
 def e2(s):
-    value = s.var("measurement")
-    expect.true(isinstance(value, (int, float)) and not isinstance(value, bool) and 0.0 < float(value) <= 1.0, "Set measurement to a finite value greater than zero and no larger than one.")
+    expect.equal(s.var("control_value"), 0, what="control_value")
 
-@check("e3", concept="prod.ai_monitoring")
+@check("e3", concept="prod.release_strategies")
 def e3(s):
-    value = s.var("human_approval")
-    expect.true(isinstance(value, bool), "Set human_approval explicitly to True or False.")
+    expect.equal(s.var("failure_case"), 'A full release has a supported-claim rate above its threshold', what="failure_case")
+    expect.true(isinstance(s.var("observed"), str) and len(s.var("observed").strip()) >= 4, "Record an explicit safe outcome in observed.")
 
-@check("e4", concept="prod.release_strategies")
+@check("e4", concept="prod.incident_response")
 def e4(s):
-    value = s.var("limitations")
-    expect.true(isinstance(value, str) and len(value.split()) >= 12, "Write at least 12 words describing what the result does not establish.")
+    expect.equal(s.var("authority"), "research_support", what="authority")

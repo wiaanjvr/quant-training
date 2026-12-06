@@ -1,6 +1,7 @@
-scenario = ""
-measurement = 0.0
-human_approval = None
-limitations = ""
-
-print("Production case not yet defined")
+case = "prompt-injection defence"
+expected = ""
+control_value = None
+failure_case = ""
+observed = ""
+authority = ""
+print(case)

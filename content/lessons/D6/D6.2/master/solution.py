@@ -1,26 +1,10 @@
-import math
+import numpy as np
 
-
-def model_card_boosting_revisited(candidate, baseline, seed):
-    if (
-        isinstance(candidate, bool)
-        or isinstance(baseline, bool)
-        or not isinstance(candidate, (int, float))
-        or not isinstance(baseline, (int, float))
-        or not math.isfinite(float(candidate))
-        or not math.isfinite(float(baseline))
-        or not 0 <= candidate <= 1
-        or not 0 <= baseline <= 1
-    ):
-        raise ValueError("candidate and baseline must be finite scores from 0 to 1")
-    if isinstance(seed, bool) or not isinstance(seed, int) or seed <= 0:
-        raise ValueError("seed must be a positive integer")
-    difference = float(candidate) - float(baseline)
-    return {
-        "candidate": float(candidate),
-        "baseline": float(baseline),
-        "difference": difference,
-        "beats_baseline": difference > 1e-12,
-        "seed": seed,
-        "limitations": "A historical score is not proof of future performance; costs, market regime and implementation uncertainty remain.",
-    }
+def audit_boosting(loss_by_round, label_quality, baseline_loss):
+    loss=np.asarray(loss_by_round,float); quality=np.asarray(label_quality,float)
+    if loss.ndim!=1 or quality.shape!=loss.shape or len(loss)<2 or not np.isfinite(loss).all() or not np.isfinite(quality).all() or ((quality<0)|(quality>1)).any() or baseline_loss<0:
+        raise ValueError("invalid boosting curve")
+    stop=int(np.argmin(loss))+1; ratio=float(quality[stop-1]); decision="use_early_stopped" if loss[stop-1]<baseline_loss and ratio>=.8 else "retain_baseline"
+    return {"stop_round":stop,"best_loss":float(loss[stop-1]),"baseline_loss":float(baseline_loss),
+            "label_quality_at_stop":ratio,"decision":decision,
+            "limitations":"A low held-out loss can still overstate noisy vendor labels; stopping does not turn weak labels into ground truth."}

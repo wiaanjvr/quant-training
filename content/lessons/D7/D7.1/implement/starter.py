@@ -1,1 +1,1 @@
-# Implement analyze_perceptrons_and_neural_network_fundamentals here.
+# Implement Perceptrons and neural network fundamentals: calculation from the task brief.

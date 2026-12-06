@@ -1,18 +1,7 @@
-import math
-
-
-def analyze_q_learning(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
-    clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+def q_update(current, reward, next_values, alpha=0.2, discount=0.95, terminal=False):
+    """Q update with explicit validation."""
+    if not next_values and not terminal: raise ValueError("next_values are required for a non-terminal transition")
+    if not 0 < alpha <= 1 or not 0 <= discount <= 1: raise ValueError("alpha and discount are invalid")
+    bootstrap=0.0 if terminal else float(discount)*max(next_values)
+    target=float(reward)+bootstrap; td=target-float(current); updated=float(current)+float(alpha)*td
+    return {"target":target,"td_error":td,"updated":updated,"bootstrap":bootstrap}

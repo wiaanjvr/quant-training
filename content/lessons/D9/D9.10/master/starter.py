@@ -1,1 +1,1 @@
-# Implement the model card here.
+# Implement Model monitoring and drift: independent assessment from the task brief.

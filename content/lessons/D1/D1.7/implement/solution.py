@@ -1,18 +1,12 @@
-import math
-
-
-def analyze_feature_selection(values):
-    if not isinstance(values, (list, tuple)):
-        raise ValueError("values must be a list or tuple")
-    if not values:
-        raise ValueError("at least one observation is required")
+def filter_correlated_features(correlations, k):
+    """Apply a fold-local correlation filter."""
+    import math
+    if not isinstance(correlations, dict) or not correlations or not isinstance(k, int) or isinstance(k, bool) or not 0 < k <= len(correlations):
+        raise ValueError("k must fit a non-empty correlation mapping")
     clean = []
-    for value in values:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError("all observations must be finite numbers")
+    for name, value in correlations.items():
         number = float(value)
-        if not math.isfinite(number):
-            raise ValueError("all observations must be finite numbers")
-        clean.append(number)
-    mean = sum(clean) / len(clean)
-    return {"mean": mean, "spread": max(clean) - min(clean)}
+        if not isinstance(name, str) or not name or not math.isfinite(number):
+            raise ValueError("feature names and correlations must be valid")
+        clean.append((name, number))
+    return [name for name, value in sorted(clean, key=lambda item: (-abs(item[1]), item[0]))[:k]]

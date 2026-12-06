@@ -1,7 +1,7 @@
 id: D9.8.master
-title: 'Model explainability, SHAP and feature importance: the model card'
+title: 'Model explainability, SHAP and feature importance: independent assessment'
 type: ml
-brief_mode: specified
+brief_mode: open
 npc: eleanor
 independent: true
 concepts:
@@ -15,56 +15,70 @@ revisits:
 - ml.interpretability_limits
 - stat.multicollinearity
 - ml.inference_vs_prediction
-datasets:
-- v1/ml/panel.csv
-brief: Implement `model_card_model_explainability_shap_and_feature_importance` for `Model explainability,
-  SHAP and feature importance`. It receives candidate and baseline scores and a fixed integer seed. Return
-  a dictionary with exactly `candidate`, `baseline`, `difference`, `beats_baseline`, `seed` and `limitations`.
-  Candidate/baseline must be in `[0, 1]`; seed must be a positive integer. The limitations text must state
-  that a historical score is not proof of future performance.
+brief: You are reviewing an unseen model explainability, shap and feature importance case. Implement `permutation_importance(baseline_loss,
+  permuted_losses)` for the contract exercised by the visible example `(0.2, [0.25, 0.4, 0.18])`, then
+  apply it to independently chosen boundary and alternate values. The hidden assessments change the data,
+  not the interface. Check local additivity, repeat the background and group correlated features. They
+  do not copy the visible output. Return `importance, ranking, mean_importance, largest` and write code
+  that fails loudly on bad shapes or invalid parameters.
 acceptance:
-- The result contains the six required fields
-- A tie or lower candidate does not beat baseline
-- Invalid scores and seeds raise ValueError
-- Limitations explicitly rule out claims of future profitability
+- The D9.8 mechanism is correct on an unseen ordinary case
+- The contract `importance, ranking, mean_importance, largest` is correct on an unseen alternate-scale
+  case
+- At least one invalid shape or impossible parameter is rejected
+- The implementation exposes the diagnostic needed to challenge the method
+- Interpretation stays conditional on the stated data and market evidence
 hints:
-- Start by naming the inputs and the exact result shape. Which values are observations and which are model
-  design choices?
-- The interface is one function, `model_card_model_explainability_shap_and_feature_importance`. Decide
-  validation for empty inputs and invalid numbers before writing the calculation.
-- A score should be compared with a baseline and, for model work, random calculations should use an explicit
-  seed.
-- Build `a dict with candidate, baseline, difference, beats_baseline, seed and limitations` only after
-  the inputs pass. Keep each value a plain Python number or string.
-- "Use a small implementation such as:\n\n```python\ndef model_card_model_explainability_shap_and_feature_importance(...):\n\
-  \    # validate, calculate, return\n```"
+- 'Start from the governing equation for model explainability, shap and feature importance. Which quantity
+  is computed first and which quantities cannot be inferred? '
+- Use the interface `permutation_importance(baseline_loss, permuted_losses)`; keep input validation separate
+  from the calculation.
+- SHAP uses Shapley-value ideas to allocate a prediction relative to a background expectation across features,
+  averaging marginal contributions over coalitions. Global importance summarizes many rows, while a local
+  explanation decomposes one decision. Permutation importance asks how much model loss changes when one
+  observed feature is shuffled.
+debrief: The model explainability, shap and feature importance result is now a reproducible diagnostic
+  rather than an opaque score. The final interpretation still depends on an honest baseline, costs and
+  future conditions.
 understanding:
-- id: understand1
+- id: u1
   type: mcq
   concept: ml.shap
-  prompt: Why is a historical validation score not enough to call a model profitable?
+  prompt: Local contributions sum to 0.18, the baseline is 0.32 and the model prediction is 0.50. What
+    is the residual?
   options:
-  - Because it has no units
-  - Because it must also account for cost, regime change, uncertainty and implementation
-  - Because every model can be retrained
-  answer: 1
-  explain: A score measures an evaluation, while profitability requires implementable net returns, risk
-    and evidence that may persist.
-- id: understand2
+  - '0.00'
+  - '0.18'
+  - '0.32'
+  - '-0.18'
+  answer: 0
+  explain: Additive local explanation reproduces the prediction exactly in this case.
+- id: u2
   type: mcq
   concept: ml.global_local_explanations
-  prompt: Which result requires a baseline comparison?
+  prompt: Debt and sector are highly correlated. Which statement is safe?
   options:
-  - A model score reported beside no benchmark
-  - A candidate score compared with a specified naive benchmark on the same held-out period
-  - A training score that is always above 0
-  answer: 1
-  explain: Candidate and baseline must be compared on the same data and period; a training score alone
-    is not evidence.
-quality:
-  required: true
-  baseline_required: true
-  model_card_required: true
-  leakage_audit: true
-debrief: The model card for model explainability, shap and feature importance now makes the evidence and
-  the limits part of the same deliverable.
+  - Their individual SHAP values describe the fitted decomposition under this background, not a separable
+    causal effect
+  - Debt alone caused the downgrade
+  - The feature with larger SHAP is universally more important
+  - Changing one feature in reality matches permutation
+  answer: 0
+  explain: Correlated features share model and background dependence, limiting causal language.
+- id: u3
+  type: mcq
+  concept: ml.shap
+  prompt: Which statement keeps the conclusion about model explainability, shap and feature importance
+    inside the evidence?
+  options:
+  - An explanation describes the fitted model, not the data-generating mechanism or committee investment
+    thesis.
+  - Correct code proves future client performance
+  - A passed edge check removes uncertainty
+  - The model may be used autonomously once its output is reproducible
+  answer: 0
+  explain: An explanation describes the fitted model, not the data-generating mechanism or committee investment
+    thesis. Correlated features and a different background distribution can make both a stable model and
+    an unstable explanation if interpreted causally.
+datasets:
+- v1/ml/panel.csv

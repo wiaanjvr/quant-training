@@ -1,74 +1,31 @@
 # The dividend-cut early warning
 
-## Why this topic exists
+## A probability for a watch list
 
-Camille wants an early-warning list of holdings at risk of cutting their dividend: build it with regularised regression, validate it through time, calibrate it, compare it with the analysts' simple payout-cover rule and say honestly whether it adds anything.
+Camille wants holdings that may cut an ordinary dividend to reach adviser review before an income client is surprised. The model does not choose whether to sell, reduce income assumptions or contact a client. Its allowed job is to rank a bounded list of holdings for analyst review. That business use determines the target, metric and final decision.
 
-In Regression, the firm treats **The dividend-cut early warning** as a responsibility rather than a library call. A model
-does not become useful by producing a plausible score. It becomes useful only after the training and
-evaluation data have been bounded, the naive comparison has been stated and the result has been interpreted
-without changing the market story. This lesson therefore starts with the decision: what information is
-available at the time, what the model is allowed to predict and what would make the result untrustworthy.
+Define a cut as a published ordinary dividend reduction by the specified percentage within the chosen horizon. Each row is a company-quarter with sector, payout cover, leverage, cash conversion, publication date and the target as it becomes known. Current statements cannot overwrite values unavailable on the quarter's decision date. Part 1 constructs a design row with an intercept, financial features and a reference-coded sector.
 
-## The central method
+## Regularisation and the analyst rule
 
-The first working version is deliberately simple. Estimate **out-of-sample evidence** only from observations that belong
-to the same state of information as the player is allowed to see. Keep the fitted transformation, the
-feature construction and the model selection inside the training process. Use a later period or a held-out
-group for the first honest estimate of generalisation. A naive baseline should run beside every candidate,
-because a sophisticated model that does no better than that baseline has not earned a maintenance budget.
+Correlated payout and leverage fields can produce unstable ordinary coefficients. Ridge can stabilise a group and Elastic Net can give a sparse candidate, but neither removes sector confounding or selection risk. Tune them inside time-aware folds, and compare with the simple analyst payout-cover rule on the same holdings and periods.
 
-```python
-def analyse(values):
-    values = [float(value) for value in values]
-    if not values:
-        raise ValueError("At least one observation is required")
-    mean = sum(values) / len(values)
-    spread = max(values) - min(values)
-    return {"mean": mean, "spread": spread}
-```
+A score without class cost is incomplete. Accuracy can hide cuts in an imbalanced universe. Part 2 computes F1 and Brier score for a named threshold and the baseline classifications. In a real report, recall and alert count set the watch-list capacity; Brier and probability bins test calibration. A classifier that has an attractive F1 but predicts 40 false alerts per quarter can be operationally unusable.
 
-This small example contains the unit of a larger machine-learning workflow: transform inputs, estimate
-the quantity, measure its uncertainty and report a limit. When the real problem uses scikit-learn, a
-pipeline should own scaling and encoding; the test set should be used only after parameters and features
-are fixed; and every random draw should come from a named `rng` or seed.
+## Fit the probability to the action
 
-## Evaluation and failure modes
+Choose thresholds on inner or validation evidence, never on the final later test. If the model has 0.80 in a positive-probability bucket but only half of comparable cases cut, the class threshold may still rank companies while the probability number is overconfident. Calibration must be fixed or qualified before an adviser hears a percentage.
 
-The firm checks **the model's limitations** against evidence the model cannot have seen. A shuffled split of dated
-company-quarter rows is not a time-aware test if the same company appears on both sides. A transformer
-fitted on all rows is not a fold-local transformation. A feature containing the announced target, a later
-restatement or a post-trade field has answered the question before the model begins. These failures can
-make an unrepeatable result look certain.
+The three-part boss makes the distinction visible. Part 1 rejects bad feature definitions. Part 2 returns the candidate and analyst metrics. Part 3 decides `adviser_review` only when F1 improves by a material amount, calibration is acceptable and the false-alert capacity is large enough. Otherwise the existing analyst rule remains the operating baseline.
 
-The most useful uncertainty view is often not a confidence ribbon around a single historical mean. It is
-the distribution of repeated validation scores, each with the same rule and the same out-of-sample period.
-When that distribution is broad, the historical result needs to be described as uncertain rather than
-selected as the winning model.
+## Failure cases to preserve
 
-## Interpreting the result
+A missing or zero payout denominator cannot silently become strong cover. A later filing cannot be pulled backward. A company's many quarters cannot be treated as independent samples if the same firm is in train and test. A regularised coefficient of zero is a fitted selection, not a p-value or proof that the fundamental is irrelevant.
 
-A positive out-of-sample result can mean several things: a real but small relationship, a lucky sample,
-multiple testing, a changing market or a benchmark that was too weak. The result is evidence for a
-comparison, not proof of future return. It should be reported with units, the validation period, the
-number of models considered and the likely change in the environment.
+The threshold also changes the client workflow. Lowering it increases false alerts and can create review congestion; raising it misses more cuts. The decision is cost-aware, so the code returns a review policy rather than just the cut label.
 
-For this firm, an honest model card records the intended use, the population it was trained on, the
-validation design, the comparison baseline, the metrics and the limitations. A model that does not state
-those fields should not receive client-facing authority.
+## Final communication
 
-## Practical checklist
+The adviser-facing sentence can say: "For this later validation period, the model supplied a calibrated warning list with 0.78 F1 and did not exceed the eight-alert review capacity; the analyst payout rule scored 0.65 F1." It cannot say: "This company will cut its dividend."
 
-Before the first submission in this lesson:
-
-1. State whether the problem is supervised or unsupervised and define the target at a known time.
-2. Build the split from dates or groups, never by shuffling a panel unless the brief explicitly permits it.
-3. Put fitted preprocessing inside the training fold or a pipeline.
-4. Compare against a named naive baseline.
-5. Use fixed seeds and report the validation period and uncertainty.
-6. Check whether the claim describes prediction skill or economic profitability; the latter needs costs,
-   execution rules and an out-of-sample portfolio record.
-
-**The dividend-cut early warning** turns this checklist into code. The Implement challenge is guided by a small interface,
-the Apply challenge requires a time-aware research decision, and the Master challenge removes the method
-detail and asks for a reproducible, baseline-aware answer.
+Keep the limitation attached to every output. The event definition, base rate, company circumstances, filing timeliness and regime can change. Historical calibration is not future certainty, and the model never recommends a sale or suitability action. Its useful authority ends at a documented research review trigger.

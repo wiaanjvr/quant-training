@@ -1,27 +1,29 @@
 from qcheck import check, expect
 
+@check("The interface returns the required output evidence", concept='dl.convolution')
+def result_shape(s):
+    got=s.call('conv1d_valid', [1, 2, 3, 4], [1, -1], 1)
+    for key in ('output', 'length', 'receptive_field', 'parameters'): expect.true(key in got, f"Missing required result {key}")
 
-@check("A candidate can beat a baseline", concept="dl.convolution")
-def beats(s):
-    got = s.call("evaluate_convolutional_neural_networks", 0.79, 0.72)
-    expect.true(got["beats_baseline"], "The candidate should beat the baseline.")
-    expect.close(got["difference"], 0.07, kind="numerical", what="difference")
+@check("The central length calculation is correct for case 1", category="numerical", concept='dl.convolution')
+def numerical_case_1(s):
+    got=s.call('conv1d_valid', [1, 2, 3, 4], [1, -1], 1)
+    expect.close(got['length'], 3, tol=1e-8, what='length')
 
+@check("The central receptive_field calculation is correct for case 2", category="numerical", concept='dl.convolution')
+def numerical_case_2(s):
+    got=s.call('conv1d_valid', [1, 2, 3, 4, 5], [0.5, 0.5], 2, 0.1)
+    expect.close(got['receptive_field'], 2, tol=1e-8, what='receptive_field')
 
-@check("A candidate below baseline is reported, not disguised", category="edge", concept="dl.convolution")
-def not_better(s):
-    got = s.call("evaluate_convolutional_neural_networks", 0.68, 0.72)
-    expect.true(not got["beats_baseline"], "A weak candidate must not be marked as beating baseline.")
+@check("The diagnostic reports parameters consistently", category="quality", concept='dl.convolution')
+def diagnostic_consistency(s):
+    got=s.call('conv1d_valid', [1, 2, 3, 4], [1, -1], 1)
+    expect.close(got['parameters'], 3, tol=1e-8, what='parameters')
 
+@check("The implementation is documented at the firm interface", category="quality", concept='dl.convolution')
+def documented(s):
+    expect.true(s.has_docstring('conv1d_valid'), "The public calculation needs a concise docstring.")
 
-@check("Invalid scores are rejected", category="edge", concept="dl.convolution")
-def invalid(s):
-    fn = s.fn("evaluate_convolutional_neural_networks")
-    expect.raises(ValueError, fn, -0.1, 0.7)
-
-
-@check("Hidden check", hidden=True, category="correctness", concept="dl.convolution",
-       feedback="Return candidate, baseline, difference and a directional beats_baseline boolean.")
-def hidden_case(s):
-    got = s.call("evaluate_convolutional_neural_networks", 0.5, 0.5)
-    expect.true(got["beats_baseline"] is False, "An exact tie is not a win.")
+@check("Invalid boundary inputs fail loudly", category="edge", concept='dl.convolution')
+def invalid_boundary(s):
+    expect.raises(ValueError, s.fn('conv1d_valid'), *([], [], 1))

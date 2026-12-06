@@ -1,1 +1,1 @@
-# Implement analyze_regularisation_dropout_and_batch_normalisation here.
+# Implement Regularisation, dropout and batch normalisation: calculation from the task brief.
