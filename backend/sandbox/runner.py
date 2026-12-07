@@ -14,6 +14,7 @@ teachable errors instead of silent kernel denials.
 
 from __future__ import annotations
 
+import ast
 import base64
 import builtins
 import contextlib
@@ -29,6 +30,7 @@ import reprlib
 import shutil
 import signal
 import sys
+import threading
 import time
 import traceback
 import types
@@ -63,6 +65,9 @@ _PROCESS_EVENTS = {
     "os.fork",
     "os.forkpty",
     "pty.spawn",
+    # Windows: multiprocessing starts its workers with CreateProcess directly, not through subprocess.Popen.
+    "_winapi.CreateProcess",
+    "os.startfile",
 }
 _PATH_EVENTS = {
     "os.remove": (0,),
@@ -82,22 +87,54 @@ _PATH_EVENTS = {
 
 
 _DEVICES = {"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}
+# Windows has no /dev: the null device is NUL (reported as \\.\NUL once resolved) and the console is CON.
+_WINDOWS_DEVICES = {"nul", "con", "conin$", "conout$"}
+_IS_WINDOWS = os.name == "nt"
+
+
+def _is_device(path: str, real: str) -> bool:
+    if path in _DEVICES or real in _DEVICES:
+        return True
+    if _IS_WINDOWS:
+        # Split by hand: ntpath treats "\\.\NUL" as a bare drive and reports an empty basename.
+        return any(p.replace("/", "\\").rsplit("\\", 1)[-1].lower() in _WINDOWS_DEVICES for p in (path, real))
+    return False
 
 
 def _inside_roots(path) -> bool:
     try:
-        real = os.path.realpath(os.fspath(path))
+        raw = os.fspath(path)
+        real = os.path.realpath(raw)
     except TypeError:
         return True  # file descriptors and other non-path targets
-    if os.fspath(path) in _DEVICES or real in _DEVICES:
+    if isinstance(raw, bytes):
+        raw, real = os.fsdecode(raw), os.fsdecode(real)
+    if _is_device(raw, real):
         return True  # libraries (pytest, logging) legitimately open the null device
+    real = os.path.normcase(real)  # Windows compares paths without regard to case or slash direction
     return any(real == root or real.startswith(root + os.sep) for root in _guard["roots"])
+
+
+def _is_local_socketpair(event: str) -> bool:
+    """Windows has no native socketpair: the standard library builds one from a loopback listener and a
+    connection to it, and asyncio's event loop needs one. Allow exactly that, and nothing else, there."""
+    if not _IS_WINDOWS or event not in ("socket.bind", "socket.connect"):
+        return False
+    frame = sys._getframe(2)  # the caller of the code that raised the audit event
+    for _ in range(3):
+        if frame is None:
+            return False
+        code = frame.f_code
+        if code.co_name in ("socketpair", "_fallback_socketpair") and os.path.basename(code.co_filename) == "socket.py":
+            return True
+        frame = frame.f_back
+    return False
 
 
 def _audit(event: str, args: tuple) -> None:
     if not _guard["on"]:
         return
-    if event in _NETWORK_EVENTS:
+    if event in _NETWORK_EVENTS and not _is_local_socketpair(event):
         raise PermissionError(
             "Network access is switched off inside the workstation sandbox. "
             "Use the datasets provided in your workspace."
@@ -187,10 +224,73 @@ def _on_alarm(signum, frame):
     raise _Timeout()
 
 
+_importing = [0]  # how many imports are in progress; only the Windows time limit looks at it
+
+
+def _stop_clock_during_imports() -> None:
+    """Count imports in progress, through both the import statement and importlib.import_module."""
+    import importlib
+
+    def counted(original):
+        def wrapper(*args, **kwargs):
+            _importing[0] += 1
+            try:
+                return original(*args, **kwargs)
+            finally:
+                _importing[0] -= 1
+
+        return wrapper
+
+    builtins.__import__ = counted(builtins.__import__)
+    importlib.import_module = counted(importlib.import_module)
+
+
+def _raise_in_thread(thread_id: int, exception) -> None:
+    """Make ``exception`` (a class, or None to cancel one still pending) surface in another thread."""
+    import ctypes
+
+    ctypes.pythonapi.PyThreadState_SetAsyncExc(
+        ctypes.c_ulong(thread_id), None if exception is None else ctypes.py_object(exception)
+    )
+
+
 @contextlib.contextmanager
 def time_limit(seconds: float):
-    if seconds <= 0 or not hasattr(signal, "setitimer"):
+    if seconds <= 0:
         yield
+        return
+    if not hasattr(signal, "setitimer"):
+        # Windows has no interval timers. A watcher thread raises the same exception in this thread instead.
+        # Like the signal it replaces, it lands between bytecodes: a long C call (a big matrix product) is
+        # only interrupted when it returns, and the parent's wall-clock kill covers that case.
+        # The clock stands still while a module is being imported: loading PyTorch or XGBoost takes seconds
+        # on Windows, and the player should not lose their run to a library's start-up.
+        thread_id = threading.get_ident()
+        lock = threading.Lock()
+        done = threading.Event()
+
+        def watch() -> None:
+            left = seconds
+            last = time.monotonic()
+            while not done.wait(0.02):
+                now = time.monotonic()
+                if _importing[0] == 0:
+                    left -= now - last
+                last = now
+                if left <= 0:
+                    with lock:
+                        if not done.is_set():
+                            _raise_in_thread(thread_id, _Timeout)
+                    return
+
+        watcher = threading.Thread(target=watch, daemon=True)
+        watcher.start()
+        try:
+            yield
+        finally:
+            with lock:
+                done.set()
+            _raise_in_thread(thread_id, None)  # a late-firing exception must not escape the block
         return
     previous = signal.signal(signal.SIGALRM, _on_alarm)
     signal.setitimer(signal.ITIMER_REAL, seconds)
@@ -363,6 +463,42 @@ class _PlotlyShowPatch(importlib.abc.MetaPathFinder):
         def exec_module(module):
             original(module)
             module.BaseFigure.show = lambda figure, *args, **kwargs: _shown_figures.append(figure)
+
+        spec.loader.exec_module = exec_module
+        return spec
+
+
+def _precise_loop_clock(module) -> None:
+    import time as _time
+
+    loop = module.BaseEventLoop
+    loop.time = lambda self: _time.perf_counter()
+    initialise = loop.__init__
+
+    def init(self, *args, **kwargs):
+        initialise(self, *args, **kwargs)
+        self._clock_resolution = _time.get_clock_info("perf_counter").resolution
+
+    loop.__init__ = init
+
+
+class _AsyncioClockPatch(importlib.abc.MetaPathFinder):
+    """Python 3.12 on Windows times asyncio with a clock that ticks every 15.6 ms, so ``asyncio.sleep(0.03)``
+    can return up to 15 ms early by the performance counter. Python 3.13 fixed that by using the counter.
+    Give the event loop the precise clock, so timings in the async lessons mean the same on every platform."""
+
+    def find_spec(self, name, path, target=None):
+        if name != "asyncio.base_events":
+            return None
+        sys.meta_path.remove(self)
+        spec = importlib.util.find_spec(name)
+        if spec is None or spec.loader is None:
+            return spec
+        original = spec.loader.exec_module
+
+        def exec_module(module):
+            original(module)
+            _precise_loop_clock(module)
 
         spec.loader.exec_module = exec_module
         return spec
@@ -688,6 +824,59 @@ def collect_documents(workspace: str, since: float, limit: int = 3, max_chars: i
     return documents
 
 
+_SPAWN_AS_FORK = (
+    "import multiprocessing.context as _mpc\n"
+    "_mpc._concrete_contexts.setdefault('fork', _mpc._concrete_contexts['spawn'])\n"
+)
+
+
+def _alias_fork_to_spawn() -> None:
+    """Windows has no fork: make get_context("fork") return the spawn context, the nearest thing it has."""
+    import multiprocessing.context as mpc
+
+    mpc._concrete_contexts.setdefault("fork", mpc._concrete_contexts["spawn"])
+
+
+def _enable_windows_processes(module: types.ModuleType, code: str, workspace: str) -> None:
+    """Let the multiprocessing lessons run on Windows, which has no ``fork``.
+
+    On macOS and Linux a forked worker is a copy of this process, so it already knows every function the
+    player defined. Windows starts each worker as a fresh interpreter that rebuilds ``__main__`` by importing
+    the script's file, and the player's code here is not a file. So this writes one: the player's imports,
+    functions, classes and plain assignments, without the statements that *do* things (calls, loops, ``with``
+    blocks), which would run again in every worker. Workers import that file and find the player's
+    functions by name. (``get_context("fork")`` itself is answered by ``_alias_fork_to_spawn``.)
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return  # the run will report it
+    defs = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+    own = {node.name for node in tree.body if isinstance(node, defs)}
+
+    def calls_own_code(node: ast.AST) -> bool:
+        return any(
+            isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name) and inner.func.id in own
+            for inner in ast.walk(node)
+        )
+
+    kept: list[ast.stmt] = []
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom, *defs)):
+            kept.append(node)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None and not calls_own_code(node.value):
+            kept.append(node)
+    # `from __future__ import ...` has to come first in a file, so the fork alias goes after it.
+    future = [n for n in kept if isinstance(n, ast.ImportFrom) and n.module == "__future__"]
+    rest = [n for n in kept if n not in future]
+    path = os.path.join(workspace, ".quantum_main.py")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(ast.unparse(ast.Module(body=future, type_ignores=[])) + "\n")
+        handle.write(_SPAWN_AS_FORK)
+        handle.write(ast.unparse(ast.Module(body=rest, type_ignores=[])) + "\n")
+    module.__file__ = path
+
+
 def apply_market_environment(environment: str | None) -> None:
     """Replace declared base-market files in the workspace for an ungraded run."""
     if environment is None:
@@ -718,10 +907,12 @@ def main() -> int:
 
     limits = job.get("limits", {})
     workspace = os.path.realpath(os.getcwd())
-    _guard["roots"] = tuple(os.path.realpath(p) for p in [workspace, *job.get("write_roots", [])])
+    _guard["roots"] = tuple(os.path.normcase(os.path.realpath(p)) for p in [workspace, *job.get("write_roots", [])])
     _guard["allow_processes"] = bool(job.get("allow_processes", False))
     sys.addaudithook(_audit)
     _apply_limits(limits)
+    if not hasattr(signal, "setitimer"):
+        _stop_clock_during_imports()
 
     if workspace not in sys.path:
         sys.path.append(workspace)  # so that the player can import modules they write
@@ -738,6 +929,11 @@ def main() -> int:
     module.__dict__["__builtins__"] = builtins
     sys.modules["__main__"] = module
     ns: dict = module.__dict__
+    if _IS_WINDOWS:
+        sys.meta_path.insert(0, _AsyncioClockPatch())
+        _alias_fork_to_spawn()  # also when processes are not allowed, so the player meets the sandbox's refusal
+        if _guard["allow_processes"] and language == "python":
+            _enable_windows_processes(module, code, workspace)
     sys.meta_path.insert(0, _PlotlyShowPatch())
     sql_state: dict | None = None
     started = time.perf_counter()

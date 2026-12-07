@@ -199,7 +199,7 @@ def health() -> dict:
     executor = get_executor()
     return {
         "ok": True,
-        "sandbox": "seatbelt+rlimit+audit" if executor.seatbelt else "rlimit+audit",
+        "sandbox": executor.sandbox_label,
         "libraries": config.SANDBOX_LIBRARIES,
         "content": {
             "modules": len(store.modules),

@@ -165,7 +165,7 @@ All routes are under `/api`. Profiles are save slots.
 | Editor | Monaco 0.58, bundled locally | The editor people use for real work; no CDN dependency |
 | Charts | Plotly 4 (widgets), matplotlib (player code, rendered server-side) | Interactive where the lesson controls the chart; real library where the player does |
 | Server | FastAPI, Pydantic 2, SQLAlchemy 2, SQLite (WAL) | Typed contracts; SQLite is right for a single local player and the URL is the only change for Postgres |
-| Sandbox | Subprocess with macOS Seatbelt, rlimits, audit hook | Docker is not installed on the development machine; see [Python execution](07-python-execution.md) |
+| Sandbox | Subprocess with macOS Seatbelt (Windows: Job Object), rlimits, audit hook | Docker is not installed on the development machine; see [Python execution](07-python-execution.md) |
 | SQL | SQLite through Python's `sqlite3`, inside the same sandbox | No server to run; window functions, CTEs and `EXPLAIN QUERY PLAN` are all available |
 | Environments | `uv` | One tool for the server environment and the separate sandbox environment |
 

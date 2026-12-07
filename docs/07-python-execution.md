@@ -85,7 +85,7 @@ figures and per-check results. Assessment, progression and the API depend only o
 
 | Executor | Status | Isolation |
 |---|---|---|
-| `SubprocessExecutor` | Shipped. Uses Seatbelt when `sandbox-exec` is available, otherwise rlimits and the audit hook | Process |
+| `SubprocessExecutor` | Shipped. Uses Seatbelt when `sandbox-exec` is available; on Windows a Job Object and the audit hook (section 10); otherwise rlimits and the audit hook | Process |
 | `DockerExecutor` | Planned (Milestone 2, optional; required for hosting). The development machine has no Docker installed, which is why it did not ship first. | Container: read-only root, no network namespace, memory and PID cgroups, non-root user, per-run tmpfs workspace, pre-built image pinned to `requirements.txt` |
 | Remote executor | Possible later for GPU-backed deep-learning modules | Separate host |
 
@@ -186,3 +186,50 @@ it is not:
   builds. `s.findings(...)` checks its shape (numbers, booleans, choices from a list, sentences of a minimum
   length). Further checks require reported figures to reproduce from the player's own computation and from an
   independent one. Free text is checked for presence only and is never claimed to be assessed.
+
+## 10. Running on Windows
+
+The game runs on Windows 10 and 11 with the same harness (`runner.py`, `qcheck.py`) and the same content. What
+changes is the wrapper around the interpreter, and the isolation is weaker than on macOS.
+
+| Layer | macOS | Windows |
+|---|---|---|
+| Kernel sandbox: no network, writes confined, no exec | Seatbelt profile | **None.** Windows has no unprivileged equivalent that a game can apply per process |
+| Audit hook | Yes | Yes. Also refuses `CreateProcess` and `os.startfile`; allows only the loopback socket pair that `socket.socketpair()` and asyncio build on Windows |
+| Resource limits | `setrlimit` | A Job Object (`app/engine/winjob.py`): the whole process tree dies when the run ends, a cap on live processes, a per-process CPU limit |
+| Memory watchdog | Resident size | Committed (private) size, because Windows does not make a fresh allocation resident until it is touched |
+| Hard kill | Process group | Job Object plus a `psutil` tree kill |
+| Time limit with a line number | `SIGALRM` | A watcher thread raises the same exception in the main thread; it stops between bytecodes, so a long C call is only cut by the wall-clock kill |
+
+Consequences for the threat model in section 3: on Windows a determined program could open a network
+connection (a worker started by a multiprocessing lesson is a fresh interpreter without the audit hook), and
+could read files outside the workspace (reads were never restricted). Writes outside the workspace are
+still refused by the audit hook in the main process. This is acceptable for one player running their own
+code; it is not for hosting the game, which needs the container executor.
+
+**Start-up cost.** The scientific libraries load several times slower on Windows, more so under real-time
+antivirus. Several allowances follow. Every time limit is multiplied by `config.TIME_SCALE` (3 on Windows;
+`QUANTUM_TIME_SCALE` overrides it, and the limits quoted to the player scale with it), and `qcheck`'s
+`s.seconds(...)` divides what it measures by the same factor so efficiency thresholds stay calibrated to the
+reference machine. Jobs that start worker processes get a further factor of 3, because every Windows worker is a
+fresh interpreter. The in-process run and
+check timers do not tick while a module is being imported. The parent's wall-clock kill gets 20 further seconds.
+
+**Process-based lessons (A2.11).** Windows cannot `fork`. A worker is a fresh interpreter that rebuilds
+`__main__` by importing the script's file, and the player's code is not a file. For jobs that allow processes,
+the runner writes `.quantum_main.py` into the workspace: the player's imports, functions, classes and plain
+assignments, without calls, loops or `with` blocks (those would run again in every worker). It sets that as
+`__main__.__file__`, and `multiprocessing.get_context("fork")` returns the spawn context. A player who writes
+`if __name__ == "__main__":` is also fine. Worker start-up is slower than a fork, so timings in those lessons
+show a smaller gain on Windows; the lessons teach why.
+
+**Event-loop clock.** Python 3.12 on Windows times asyncio with a clock that ticks every 15.6 ms, so
+`asyncio.sleep(0.03)` can return up to 15 ms early by the performance counter (3.13 fixed this). The runner gives
+the event loop the precise clock, so timings in the async lessons mean the same thing everywhere.
+
+**Text encoding.** The child runs with `-X utf8`, so `open()` reads and writes UTF-8 as on macOS (Windows would
+default to cp1252). Files the player writes use `\n` unless their code asks for otherwise: `open(..., "w")`
+translates to `\r\n` on Windows, `newline=""` does not.
+
+**Line endings in the repository.** `.gitattributes` stores text as LF and treats data as bytes, because the
+frozen datasets have pinned SHA-256 hashes and some custodian exports are deliberately CRLF.

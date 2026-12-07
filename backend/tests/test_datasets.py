@@ -14,7 +14,7 @@ import pytest
 from app import config
 
 V1 = config.CONTENT_DIR / "datasets" / "v1"
-MANIFEST = json.loads((V1 / "market" / "manifest.json").read_text())
+MANIFEST = json.loads((V1 / "market" / "manifest.json").read_text(encoding="utf-8"))
 FILES = sorted(MANIFEST["files"])
 
 
@@ -30,7 +30,7 @@ def test_firm_database_matches_its_manifest():
     assert digest == MANIFEST["database"]["sha256"]
 
 
-FINANCE = json.loads((V1 / "finance" / "manifest.json").read_text())
+FINANCE = json.loads((V1 / "finance" / "manifest.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("name", sorted(FINANCE["files"]))
@@ -68,7 +68,7 @@ def test_statements_hold_together_as_read_from_disk():
     assert 82 < dso < 84  # the Brightwater story
 
 
-SCREENING = json.loads((V1 / "screening" / "manifest.json").read_text())
+SCREENING = json.loads((V1 / "screening" / "manifest.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("name", sorted(SCREENING["files"]))
@@ -96,7 +96,7 @@ def test_screening_rates_agree_with_the_market_file():
     assert late == 0
 
 
-ENVIRONMENTS = json.loads((V1 / "environments" / "manifest.json").read_text())
+ENVIRONMENTS = json.loads((V1 / "environments" / "manifest.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("name", sorted(ENVIRONMENTS["files"]))
@@ -111,7 +111,7 @@ def test_every_environment_passed_its_acceptance_rule():
         assert env["acceptance_rule"] and env["statistics"]["volatility_annualised"] > 0, name
 
 
-RESEARCH = json.loads((V1 / "research" / "manifest.json").read_text())
+RESEARCH = json.loads((V1 / "research" / "manifest.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("name", sorted(RESEARCH["files"]))
@@ -134,7 +134,7 @@ def test_ml_panel_matches_manifest():
     import json
 
     ml_dir = V1 / "ml"
-    manifest = json.loads((ml_dir / "manifest.json").read_text())
+    manifest = json.loads((ml_dir / "manifest.json").read_text(encoding="utf-8"))
     entry = manifest["files"]["panel.csv"]
     path = ml_dir / "panel.csv"
     assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]

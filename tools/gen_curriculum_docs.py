@@ -17,6 +17,11 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app.content.loader import ContentStore  # noqa: E402
 
 
+# Player-facing text has pound signs, euro signs and dashes; a Windows console or redirected pipe defaults to cp1252.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> None:
     store = ContentStore()
     meta = store.meta

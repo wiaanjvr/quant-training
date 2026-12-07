@@ -110,7 +110,7 @@ export function TitleScreen() {
             <div>
               <h2 className="font-display text-[20px] text-claret">The game server is not answering</h2>
               <p className="mt-2 text-[14px] text-paper-dim">{bootError}</p>
-              <p className="mt-3 text-[13px] text-paper-faint">Start it with <code className="font-mono text-brass-bright">./dev.sh</code> from the project folder, then try again.</p>
+              <p className="mt-3 text-[13px] text-paper-faint">Start it from the project folder with <code className="font-mono text-brass-bright">./dev.sh</code> (macOS and Linux) or <code className="font-mono text-brass-bright">dev.cmd</code> (Windows), then try again.</p>
               <Button className="mt-5" variant="primary" onClick={() => void boot()}>Try again</Button>
             </div>
           ) : (

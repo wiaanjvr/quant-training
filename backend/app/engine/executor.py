@@ -6,8 +6,10 @@ environment (a controlled library set), wrapped in
 
 * an OS sandbox where available (macOS Seatbelt via ``sandbox-exec``): no
   network, writes confined to the workspace, no launching other programs;
+* on Windows, a job object (``winjob.py``): the whole process tree dies with the run, with a cap on
+  processes and on CPU seconds;
 * a wall-clock watchdog and a resident-memory watchdog in this process;
-* rlimits and an audit hook inside the child (see ``sandbox/runner.py``).
+* rlimits (POSIX) and an audit hook inside the child (see ``sandbox/runner.py``).
 
 A ``DockerExecutor`` implementing the same protocol is the planned production
 path (see docs/07-python-execution.md); nothing above this module would change.
@@ -24,13 +26,20 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 
 import psutil
 
 from app import config
+
+if config.IS_WINDOWS:
+    from app.engine import winjob
+
+_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_CREATE_NEW_PROCESS_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+_CREATE_SUSPENDED = 0x00000004  # not exported by subprocess; the job is attached before the child runs
 
 
 @dataclass(frozen=True)
@@ -42,6 +51,18 @@ class Limits:
     memory_mb: int = 768
     output_chars: int = 40_000
     file_mb: int = 32
+
+    def scaled(self, factor: float) -> "Limits":
+        """The same limits with every time allowance multiplied by ``factor`` (memory and sizes are unchanged)."""
+        if factor == 1:
+            return self
+        return replace(
+            self,
+            wall_s=self.wall_s * factor,
+            run_s=self.run_s * factor,
+            cpu_s=round(self.cpu_s * factor),
+            check_s=self.check_s * factor,
+        )
 
     def to_job(self) -> dict:
         return {
@@ -115,6 +136,61 @@ def _seatbelt_profile(workspace: Path, write_roots: list[Path], python: Path) ->
     )
 
 
+# Windows loads the scientific libraries several times slower than a Mac, so the hard wall-clock kill, which
+# also covers interpreter start-up and imports, gets extra room. In-process limits ignore time spent importing.
+_STARTUP_ALLOWANCE_S = 20.0 if config.IS_WINDOWS else 0.0
+
+# Windows has no fork: every worker of a multiprocessing lesson is a fresh interpreter that loads its imports,
+# several times slower than a forked copy, and a check that starts a pool twice must still fit its time limit.
+_SPAWN_SCALE = 3.0
+
+# Windows job object process caps. The sandbox interpreter's launcher may count, so the plain cap is not 1.
+_WINDOWS_PROCESS_CAP = 2
+_WINDOWS_PROCESS_CAP_MULTI = 24
+
+
+def _hit_cpu_limit(returncode: int | None) -> bool:
+    """True when the OS ended the run for using up its CPU seconds (SIGXCPU, or the Windows job time limit)."""
+    if config.IS_WINDOWS:
+        return returncode in winjob.EXIT_CPU_LIMITS
+    return returncode == -signal.SIGXCPU
+
+
+def _memory_in_use(process: psutil.Process) -> int:
+    """Bytes the process holds. On Windows a fresh allocation is not resident until it is touched, so the
+    committed (private) size is what shows a runaway allocation; elsewhere resident memory does."""
+    info = process.memory_info()
+    if config.IS_WINDOWS:
+        return max(info.rss, getattr(info, "private", 0))
+    return info.rss
+
+
+def _kill_tree(pid: int) -> None:
+    """Kill a process and everything it started (Windows has no process groups to signal)."""
+    try:
+        root = psutil.Process(pid)
+    except psutil.Error:
+        return
+    try:
+        victims = root.children(recursive=True)
+    except psutil.Error:
+        victims = []
+    for victim in [*victims, root]:
+        try:
+            victim.kill()
+        except psutil.Error:
+            pass
+
+
+def _remove_tree(path: Path) -> None:
+    """Delete a run workspace. On Windows a file a dying process still holds blocks deletion for a moment."""
+    for attempt in range(10 if config.IS_WINDOWS else 1):
+        shutil.rmtree(path, ignore_errors=True)
+        if not path.exists():
+            return
+        time.sleep(0.05 * (attempt + 1))
+
+
 class SubprocessExecutor:
     def __init__(
         self,
@@ -137,6 +213,9 @@ class SubprocessExecutor:
             )
         self._write_theme()
         self.seatbelt = self._probe_seatbelt() if seatbelt is None else seatbelt
+        self.sandbox_label = (
+            "seatbelt+rlimit+audit" if self.seatbelt else "job+audit" if config.IS_WINDOWS else "rlimit+audit"
+        )
         self._warm_lock = threading.Lock()
         self._warmed = False
 
@@ -177,7 +256,8 @@ class SubprocessExecutor:
                     "axes.prop_cycle: cycler('color', ['C9A45C', '4FA89A', '6C9BD2', 'D97B66', 'B58BD6', '8FA3B8', 'E6C680'])",
                     "",
                 ]
-            )
+            ),
+            encoding="utf-8",
         )
 
     def _probe_seatbelt(self) -> bool:
@@ -213,19 +293,44 @@ class SubprocessExecutor:
                     capture_output=True,
                     timeout=180,
                     cwd=str(self.mpl_cache),
+                    creationflags=_CREATE_NO_WINDOW,
                 )
             except (OSError, subprocess.SubprocessError):
                 pass
             self._warmed = True
 
     def _env(self, workspace: Path) -> dict[str, str]:
+        return {**self._platform_env(workspace), **self._common_env()}
+
+    def _platform_env(self, workspace: Path) -> dict[str, str]:
+        if not config.IS_WINDOWS:
+            return {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(workspace),
+                "TMPDIR": str(workspace),
+                "LANG": "en_GB.UTF-8",
+                "LC_ALL": "en_GB.UTF-8",
+            }
+        # Windows needs SYSTEMROOT or CPython cannot even seed its hash randomisation ("failed to get random
+        # numbers to initialize Python"), and it reads TEMP/TMP/USERPROFILE where POSIX reads TMPDIR/HOME.
+        root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or r"C:\Windows"
         return {
-            "PATH": "/usr/bin:/bin",
+            "SYSTEMROOT": root,
+            "WINDIR": root,
+            "PATH": os.pathsep.join([str(self.python.parent), rf"{root}\System32", root]),
             "HOME": str(workspace),
+            "USERPROFILE": str(workspace),
+            "TEMP": str(workspace),
+            "TMP": str(workspace),
             "TMPDIR": str(workspace),
-            "LANG": "en_GB.UTF-8",
-            "LC_ALL": "en_GB.UTF-8",
+            "APPDATA": str(workspace),
+            "LOCALAPPDATA": str(workspace),
+        }
+
+    def _common_env(self) -> dict[str, str]:
+        return {
             "PYTHONIOENCODING": "utf-8",
+            "QUANTUM_TIME_SCALE": f"{config.TIME_SCALE:g}",  # qcheck divides measured speeds by it
             "MPLBACKEND": "Agg",
             "MPLCONFIGDIR": str(self.mpl_cache),
             "OPENBLAS_NUM_THREADS": "2",
@@ -241,12 +346,16 @@ class SubprocessExecutor:
     # ---- running ---------------------------------------------------------------
     def run(self, job: Job) -> ExecutionResult:
         self.warm()
+        scale = config.TIME_SCALE
+        if config.IS_WINDOWS and job.allow_processes:
+            scale *= _SPAWN_SCALE
+        job = replace(job, limits=job.limits.scaled(scale))
         workspace = self.work_root / uuid.uuid4().hex
         workspace.mkdir(parents=True)
         try:
             return self._run_in(workspace, job)
         finally:
-            shutil.rmtree(workspace, ignore_errors=True)
+            _remove_tree(workspace)
 
     def _run_in(self, workspace: Path, job: Job) -> ExecutionResult:
         for name, source in job.files.items():
@@ -276,41 +385,35 @@ class SubprocessExecutor:
             encoding="utf-8",
         )
 
-        command = [str(self.python), "-I", "-B", "-u", str(self.runner), str(job_path), str(result_path)]
-        sandbox = "rlimit+audit"
+        # -X utf8: player code reads and writes text as UTF-8 on every platform (Windows would use cp1252, and
+        # -I makes the interpreter ignore PYTHONUTF8 and PYTHONIOENCODING).
+        command = [str(self.python), "-I", "-B", "-u", "-X", "utf8", str(self.runner), str(job_path), str(result_path)]
+        sandbox = self.sandbox_label
         if self.seatbelt:
             profile = _seatbelt_profile(workspace, [self.mpl_cache], self.python_real)
             command = ["sandbox-exec", "-p", profile, *command]
-            sandbox = "seatbelt+rlimit+audit"
 
         started = time.perf_counter()
-        process = subprocess.Popen(
-            command,
-            cwd=str(workspace),
-            env=self._env(workspace),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-        )
+        process, os_job = self._spawn(command, workspace, job)
         killed_for: list[str] = []
         stop = threading.Event()
         watchdog = threading.Thread(
-            target=self._watch_memory, args=(process, job.limits.memory_mb, killed_for, stop), daemon=True
+            target=self._watch_memory, args=(process, job.limits.memory_mb, killed_for, stop, os_job), daemon=True
         )
         watchdog.start()
         try:
-            deadline = time.monotonic() + job.limits.wall_s
+            wall_s = job.limits.wall_s + _STARTUP_ALLOWANCE_S
+            deadline = time.monotonic() + wall_s
             while True:
                 if job.cancel_event is not None and job.cancel_event.is_set():
                     killed_for.append("cancelled")
-                    self._kill(process)
+                    self._kill(process, os_job)
                     raw_out, raw_err = process.communicate()
                     break
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     killed_for.append("timeout")
-                    self._kill(process)
+                    self._kill(process, os_job)
                     raw_out, raw_err = process.communicate()
                     break
                 try:
@@ -320,6 +423,8 @@ class SubprocessExecutor:
                     continue
         finally:
             stop.set()
+            if os_job is not None:
+                os_job.close()  # kill-on-close: nothing the run started outlives it
         elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
         out_text = raw_out.decode("utf-8", "replace")[: job.limits.output_chars]
         err_text = raw_err.decode("utf-8", "replace")[: job.limits.output_chars]
@@ -362,9 +467,9 @@ class SubprocessExecutor:
             status = "timeout"
             error = {
                 "type": "TimeLimitExceeded",
-                "message": f"Your code was stopped after {job.limits.wall_s:g} seconds.",
+                "message": f"Your code was stopped after {wall_s:g} seconds.",
             }
-        elif process.returncode == -signal.SIGXCPU:
+        elif _hit_cpu_limit(process.returncode):
             status = "timeout"
             error = {
                 "type": "TimeLimitExceeded",
@@ -388,8 +493,51 @@ class SubprocessExecutor:
             status=status, stdout=out_text, stderr=err_text, error=error, duration_ms=elapsed_ms, sandbox=sandbox
         )
 
+    def _spawn(self, command: list[str], workspace: Path, job: Job) -> tuple[subprocess.Popen, Any]:
+        """Start the sandbox process. Returns it with its Windows job object (None elsewhere)."""
+        common: dict[str, Any] = {
+            "cwd": str(workspace),
+            "env": self._env(workspace),
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+        }
+        if not config.IS_WINDOWS:
+            return subprocess.Popen(command, start_new_session=True, **common), None
+
+        # Start suspended, put the process in its job, then let it run: it is never outside the limits.
+        # The interpreter inside a virtual environment may be a launcher that starts the real python.exe
+        # as a child, so the process cap leaves room for that. Multiprocessing lessons get a few more.
+        os_job = None
+        try:
+            os_job = winjob.Job(
+                max_processes=_WINDOWS_PROCESS_CAP_MULTI if job.allow_processes else _WINDOWS_PROCESS_CAP,
+                cpu_seconds=job.limits.cpu_s,
+            )
+        except OSError:
+            os_job = None  # limits are a second line of defence; the watchdogs and the audit hook still apply
+        flags = _CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP | (_CREATE_SUSPENDED if os_job is not None else 0)
+        process = subprocess.Popen(command, creationflags=flags, **common)
+        if os_job is not None:
+            try:
+                os_job.assign(int(process._handle))  # noqa: SLF001 - the Win32 handle
+            except OSError:
+                os_job.close()
+                os_job = None
+            try:
+                psutil.Process(process.pid).resume()
+            except psutil.Error:
+                process.kill()
+                raise
+        return process, os_job
+
     @staticmethod
-    def _kill(process: subprocess.Popen) -> None:
+    def _kill(process: subprocess.Popen, os_job: Any = None) -> None:
+        if config.IS_WINDOWS:
+            if os_job is not None:
+                os_job.close()  # terminates every process in the job
+            _kill_tree(process.pid)
+            return
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
@@ -398,7 +546,14 @@ class SubprocessExecutor:
             except ProcessLookupError:
                 pass
 
-    def _watch_memory(self, process: subprocess.Popen, limit_mb: int, killed_for: list[str], stop: threading.Event) -> None:
+    def _watch_memory(
+        self,
+        process: subprocess.Popen,
+        limit_mb: int,
+        killed_for: list[str],
+        stop: threading.Event,
+        os_job: Any = None,
+    ) -> None:
         limit = limit_mb * 1024 * 1024
         try:
             parent = psutil.Process(process.pid)
@@ -406,17 +561,17 @@ class SubprocessExecutor:
             return
         while not stop.wait(0.05):
             try:
-                total = parent.memory_info().rss
+                total = _memory_in_use(parent)
                 for child in parent.children(recursive=True):
                     try:
-                        total += child.memory_info().rss
+                        total += _memory_in_use(child)
                     except psutil.Error:
                         continue
             except psutil.Error:
                 return
             if total > limit:
                 killed_for.append("memory")
-                self._kill(process)
+                self._kill(process, os_job)
                 return
 
 
@@ -441,6 +596,7 @@ class DockerExecutor:
         if probe.returncode != 0:
             raise RuntimeError("The Docker daemon is unavailable.")
         self.seatbelt = False
+        self.sandbox_label = "docker"
 
     def warm(self) -> None:
         return

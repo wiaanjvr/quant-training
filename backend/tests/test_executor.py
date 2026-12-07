@@ -838,3 +838,77 @@ def reference(s):
     assert by_id["titled"]["passed"], by_id["titled"]["message"]
     documents = {d["name"]: d for d in result.documents}
     assert "report.md" in documents and "Limitations" in documents["report.md"]["text"]
+
+
+# ---------------------------------------------------------------------------- the same on every platform
+
+
+def test_cpu_time_limit_stops_a_busy_run_with_a_clear_message(executor):
+    # The in-process timer is set far out of the way, so it is the operating system's CPU limit that acts.
+    limits = Limits(run_s=60.0, cpu_s=2, wall_s=30.0)
+    result = executor.run(Job(code="while True:\n    pass\n", limits=limits))
+    assert result.status == "timeout" and result.error["type"] == "TimeLimitExceeded"
+    assert "processor time" in result.error["message"]
+
+
+def test_text_is_utf8_whatever_the_platform(executor):
+    code = (
+        "text = 'sigma σ, pound £, euro €, ≥'\n"
+        "print(text)\n"
+        "open('note.txt', 'w').write(text)\n"
+        "back = open('note.txt').read()\n"
+        "print(back == text, len(open('note.txt', 'rb').read()))\n"
+    )
+    result = executor.run(Job(code=code))
+    assert result.status == "ok", result.error
+    first, second = result.stdout.strip().splitlines()
+    assert first == "sigma σ, pound £, euro €, ≥"
+    assert second == f"True {len(first.encode('utf-8'))}"
+
+
+def test_asyncio_runs_but_the_network_stays_closed(executor):
+    code = (
+        "import asyncio, socket\n"
+        "async def work(n):\n    await asyncio.sleep(0.01)\n    return n * 2\n"
+        "async def main():\n    return await asyncio.gather(work(1), work(2), work(3))\n"
+        "print(asyncio.run(main()))\n"
+        "try:\n    socket.create_connection(('127.0.0.1', 9), timeout=1)\nexcept PermissionError:\n    print('closed')\n"
+    )
+    result = executor.run(Job(code=code))
+    assert result.status == "ok", result.error
+    assert result.stdout.split() == ["[2,", "4,", "6]", "closed"]
+
+
+def test_a_pool_works_with_the_main_guard_and_with_top_level_code(executor):
+    # Top-level calls and the guarded block both appear in the code; workers must not re-run the former.
+    code = (
+        "import multiprocessing\nimport os\n\n"
+        "print('start')\n\n"
+        "def where(n):\n    return n * n, os.getpid()\n\n"
+        "if __name__ == '__main__':\n"
+        "    with multiprocessing.get_context('fork').Pool(2) as pool:\n"
+        "        squares = [r[0] for r in pool.map(where, [1, 2, 3])]\n"
+        "    print(squares)\n"
+    )
+    result = executor.run(Job(code=code, allow_processes=True))
+    assert result.status == "ok", result.error
+    assert result.stdout.split() == ["start", "[1,", "4,", "9]"]
+
+
+def test_asyncio_sleep_never_returns_early(executor):
+    # Python 3.12 on Windows times asyncio with a 15.6 ms clock unless the harness gives the loop a precise one.
+    code = (
+        "import asyncio, time\n"
+        "async def main():\n"
+        "    taken = []\n"
+        "    for _ in range(12):\n"
+        "        start = time.perf_counter()\n"
+        "        await asyncio.sleep(0.03)\n"
+        "        taken.append(time.perf_counter() - start)\n"
+        "    return min(taken)\n"
+        "shortest = asyncio.run(main())\n"
+        "print(shortest >= 0.029, round(shortest, 4))\n"
+    )
+    result = executor.run(Job(code=code))
+    assert result.status == "ok", result.error
+    assert result.stdout.split()[0] == "True", result.stdout

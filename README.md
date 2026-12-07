@@ -10,18 +10,33 @@ problems. You learn what you need, write code that actually runs, pass assessmen
 
 ## Run it
 
-Requirements: macOS or Linux, [uv](https://docs.astral.sh/uv/), Node.js 20 or later.
+Requirements: macOS, Linux or Windows 10/11, [uv](https://docs.astral.sh/uv/), Node.js 20 or later.
+
+macOS and Linux:
 
 ```bash
 ./setup.sh
-```
-
-```bash
 ./dev.sh
 ```
 
-Then open http://localhost:5173. `QUANTUM_DEBUG=1 ./dev.sh` adds developer tools to the pause menu
-(advance the clock to exercise spaced repetition).
+Windows (Command Prompt or PowerShell; `winget install astral-sh.uv OpenJS.NodeJS.LTS` installs the requirements):
+
+```bat
+setup.cmd
+dev.cmd
+```
+
+Then open http://localhost:5173. `QUANTUM_DEBUG=1 ./dev.sh` (Windows: `set QUANTUM_DEBUG=1` first, or
+`$env:QUANTUM_DEBUG = "1"` in PowerShell, then `dev.cmd`) adds developer tools to the pause menu (advance the clock
+to exercise spaced repetition). The Windows launchers are plain batch files plus `tools/dev.py`, because managed
+Windows machines often require signed PowerShell scripts.
+
+Windows notes: the first setup downloads several gigabytes (PyTorch and the rest of the controlled library set)
+and byte-compiles them, which antivirus can make slow. If runs in the workstation feel slow, exclude
+`backend\sandbox\.venv` from real-time scanning. Every time limit is tripled on Windows to allow for slower
+library loading and process start-up; change it with `QUANTUM_TIME_SCALE`. The Windows sandbox is weaker than the macOS one (see
+[Python execution](docs/07-python-execution.md)): fine for your own code on your own machine, not for hosting.
+Behind a corporate proxy, set `UV_NATIVE_TLS=1` if `uv` reports certificate errors.
 
 ## What is playable now (Milestones 1 to 5)
 

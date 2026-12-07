@@ -22,6 +22,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+try:
+    _TIME_SCALE = max(1.0, float(os.environ.get("QUANTUM_TIME_SCALE", "1")))
+except ValueError:
+    _TIME_SCALE = 1.0
+
 CATEGORIES = ("correctness", "edge", "numerical", "efficiency", "quality")
 
 _repr = reprlib.Repr()
@@ -616,7 +621,11 @@ class Submission:
         return result
 
     def seconds(self, name: str, *args, repeat: int = 3, **kwargs) -> float:
-        """Best-of-``repeat`` wall time of a call, in seconds."""
+        """Best-of-``repeat`` wall time of a call, in seconds, on the reference machine.
+
+        Efficiency checks compare this with thresholds calibrated on a fast Mac. The server sets
+        QUANTUM_TIME_SCALE on slower platforms (Windows), and the measurement is divided by it so that a
+        correct, efficient solution is not failed for the speed of the computer it runs on."""
         f = self.fn(name)
         best = float("inf")
         for _ in range(repeat):
@@ -625,7 +634,7 @@ class Submission:
             start = time.perf_counter()
             f(*a, **k)
             best = min(best, time.perf_counter() - start)
-        return best
+        return best / _TIME_SCALE
 
     # ---- static analysis -----------------------------------------------------
     @property

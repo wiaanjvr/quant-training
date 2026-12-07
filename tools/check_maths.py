@@ -54,11 +54,16 @@ def texts(store: ContentStore, prefixes: list[str]) -> list[dict]:
     return out
 
 
+# Player-facing text has pound signs, euro signs and dashes; a Windows console or redirected pipe defaults to cp1252.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main() -> int:
     store = ContentStore()
     items = texts(store, sys.argv[1:])
     result = subprocess.run(
-        ["node", "scripts/check-maths.mjs"], cwd=REPO / "frontend", input=json.dumps(items), capture_output=True, text=True, check=False
+        ["node", "scripts/check-maths.mjs"], cwd=REPO / "frontend", input=json.dumps(items), capture_output=True, text=True, encoding="utf-8", check=False
     )
     if result.returncode != 0:
         print(result.stderr)

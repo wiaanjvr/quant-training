@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 import threading
 from contextlib import asynccontextmanager
 
@@ -15,6 +16,19 @@ from app.api.routes import router
 from app.content.loader import get_store
 from app.db import init_db
 from app.engine.executor import get_executor
+
+
+# Windows takes MIME types from the registry, where .js is sometimes text/plain: browsers refuse module scripts
+# served that way, and the built game would load as a blank page.
+for _suffix, _type in {
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".css": "text/css",
+    ".svg": "image/svg+xml",
+    ".wasm": "application/wasm",
+    ".woff2": "font/woff2",
+}.items():
+    mimetypes.add_type(_type, _suffix)
 
 
 @asynccontextmanager

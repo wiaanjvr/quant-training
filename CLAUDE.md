@@ -24,6 +24,7 @@ objective**; game mechanics exist to make acquiring it enjoyable. The curriculum
 ```bash
 ./setup.sh                     # one-off: backend env, sandbox env (byte-compiled), client dependencies
 ./dev.sh                       # backend on :8765 and client on :5173 (QUANTUM_DEBUG=1 adds clock travel)
+setup.cmd  /  dev.cmd          # the same two on Windows (plain batch; dev.cmd runs tools/dev.py: no PowerShell needed)
 cd backend && uv run pytest    # sandbox, API and content tests (every solution must pass its own checks)
 cd backend && uv run python ../tools/validate_content.py     # structural validation of content/
 cd backend && uv run python ../tools/gen_curriculum_docs.py  # regenerate docs/03-curriculum-map.md
@@ -57,6 +58,12 @@ Milestone 5 ML stack and the Milestone 6 AI stack: PydanticAI and AWS Strands. T
 - Phaser pauses its loop while the window is unfocused and is heavily throttled in a hidden browser pane.
   When testing the world by automation, click the canvas first and move the player with
   `__scene.player.container.setPosition(x, y); __scene.playerBody.reset(x, y)` rather than held keys.
+- Windows is supported. `backend/app/engine/winjob.py` gives the sandbox process a Job Object (kill-on-close, process
+  cap, per-process CPU limit); `runner.py` replaces the SIGALRM timer with a watcher thread, and `get_context("fork")`
+  is answered with the spawn context plus a generated `__main__` file (see `docs/07-python-execution.md` section 10).
+  Windows is slower to load libraries, so every time limit is multiplied by `config.TIME_SCALE` (3 there, 1 elsewhere,
+  `QUANTUM_TIME_SCALE` overrides; `qcheck` divides `s.seconds(...)` by it). `.gitattributes` keeps data files byte-exact (pinned hashes, deliberate CRLF).
+  Keep scripts and docs working on both: use `config.SANDBOX_PYTHON`, never `.venv/bin/python`.
 - There is no Docker on the development machine. The executor is the Seatbelt subprocess sandbox; a
   `DockerExecutor` behind the same `Executor` protocol is planned (`docs/07-python-execution.md`).
 - Known sequencing tension (documented in `docs/09-roadmap.md` section 5): E4 requires A4 and E5 requires F1,

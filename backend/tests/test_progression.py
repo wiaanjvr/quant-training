@@ -30,7 +30,7 @@ def client():
 
 @pytest.fixture(scope="module")
 def carried(client):
-    save = json.loads(FIXTURE.read_text())
+    save = json.loads(FIXTURE.read_text(encoding="utf-8"))
     state = client.post("/api/profiles/import", json={"save": save}).json()
     yield state
     client.delete(f"/api/profiles/{state['profile']['id']}")
@@ -118,7 +118,7 @@ def test_capstones_take_the_backdrop_of_their_most_advanced_module():
 
 def test_a_milestone_3_save_imports_and_plays_on(client):
     """The standing check for this milestone: a save from the end of Milestone 3 imports and plays on."""
-    save = json.loads((Path(__file__).parent / "fixtures" / "save_milestone3_complete.json").read_text())
+    save = json.loads((Path(__file__).parent / "fixtures" / "save_milestone3_complete.json").read_text(encoding="utf-8"))
     state = client.post("/api/profiles/import", json={"save": save}).json()
     try:
         assert state["profile"]["rank"]["name"] == "Junior Analyst"
