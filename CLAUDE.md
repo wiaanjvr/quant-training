@@ -64,6 +64,11 @@ Milestone 5 ML stack and the Milestone 6 AI stack: PydanticAI and AWS Strands. T
   Windows is slower to load libraries, so every time limit is multiplied by `config.TIME_SCALE` (3 there, 1 elsewhere,
   `QUANTUM_TIME_SCALE` overrides; `qcheck` divides `s.seconds(...)` by it). `.gitattributes` keeps data files byte-exact (pinned hashes, deliberate CRLF).
   Keep scripts and docs working on both: use `config.SANDBOX_PYTHON`, never `.venv/bin/python`.
+- World performance: Phaser re-triangulates every `Graphics` path each frame (earcut), on or off screen, which cost
+  30+ ms per frame on an integrated GPU. In `OfficeScene.ts` static art (floor, furniture, characters, badges) is
+  drawn once into a texture at `BAKE_SCALE` (2x) and shown as an `Image`; draw new static art through `bake()` /
+  `bakeTexture()`, not a live `Graphics`. Anything drawn with `fillRect` only is cheap, but rounded rects, circles
+  and ellipses are not. The render loop sleeps while a panel, conversation or celebration covers the world.
 - There is no Docker on the development machine. The executor is the Seatbelt subprocess sandbox; a
   `DockerExecutor` behind the same `Executor` protocol is planned (`docs/07-python-execution.md`).
 - Known sequencing tension (documented in `docs/09-roadmap.md` section 5): E4 requires A4 and E5 requires F1,

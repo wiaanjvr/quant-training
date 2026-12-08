@@ -144,9 +144,30 @@ _STARTUP_ALLOWANCE_S = 20.0 if config.IS_WINDOWS else 0.0
 # several times slower than a forked copy, and a check that starts a pool twice must still fit its time limit.
 _SPAWN_SCALE = 3.0
 
-# Windows job object process caps. The sandbox interpreter's launcher may count, so the plain cap is not 1.
-_WINDOWS_PROCESS_CAP = 2
+# Windows job object process caps. When the run goes through the virtual environment's launcher (see
+# `_direct_interpreter`) the launcher counts as a process, so the plain cap is not 1 then.
+_WINDOWS_PROCESS_CAP = 1
+_WINDOWS_PROCESS_CAP_VIA_LAUNCHER = 2
 _WINDOWS_PROCESS_CAP_MULTI = 24
+
+
+def _direct_interpreter(venv_python: Path) -> Path | None:
+    """The real interpreter behind a Windows virtual environment's ``python.exe``, or None.
+
+    On Windows a venv's ``python.exe`` is a small launcher that starts the real interpreter as a child process.
+    Process creation is the expensive part of a run on a managed machine (an endpoint agent inspects every one:
+    about 0.4 s each), so going through the launcher doubles the cost of every Run and Submit. Starting the real
+    interpreter directly, with ``__PYVENV_LAUNCHER__`` set to the venv's python (the variable the launcher itself
+    sets), gives it the same ``sys.prefix`` and ``site-packages``.
+    """
+    config_file = venv_python.parent.parent / "pyvenv.cfg"
+    try:
+        lines = config_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    home = next((v.strip() for k, _, v in (line.partition("=") for line in lines) if k.strip().lower() == "home"), "")
+    real = Path(home) / venv_python.name if home else None
+    return real if real is not None and real.is_file() else None
 
 
 def _hit_cpu_limit(returncode: int | None) -> bool:
@@ -218,6 +239,35 @@ class SubprocessExecutor:
         )
         self._warm_lock = threading.Lock()
         self._warmed = False
+        # What actually gets started. Windows tries the real interpreter behind the venv launcher; `warm` checks
+        # that it sees the same environment before any run relies on it.
+        self._interpreter = self.python
+        self._direct = _direct_interpreter(self.python) if config.IS_WINDOWS else None
+
+    def _use_direct_interpreter(self) -> None:
+        """Switch to the real interpreter if it really behaves like the venv's python (else keep the launcher)."""
+        if self._direct is None:
+            return
+        probe = "import sys, numpy; print(sys.prefix)"
+        try:
+            done = subprocess.run(
+                [str(self._direct), "-I", "-c", probe],
+                env={**self._env(self.mpl_cache), "__PYVENV_LAUNCHER__": str(self.python)},
+                capture_output=True,
+                timeout=120,
+                cwd=str(self.mpl_cache),
+                creationflags=_CREATE_NO_WINDOW,
+            )
+            same = os.path.normcase(done.stdout.decode().strip()) == os.path.normcase(str(self.python.parent.parent))
+        except (OSError, subprocess.SubprocessError):
+            same = False
+        if same:
+            self._interpreter = self._direct
+        self._direct = None
+
+    @property
+    def _process_cap(self) -> int:
+        return _WINDOWS_PROCESS_CAP if self._interpreter != self.python else _WINDOWS_PROCESS_CAP_VIA_LAUNCHER
 
     # ---- one-off preparation -------------------------------------------------
     def _write_theme(self) -> None:
@@ -278,12 +328,13 @@ class SubprocessExecutor:
         with self._warm_lock:
             if self._warmed:
                 return
+            self._use_direct_interpreter()
             # Importing the scientific stack once also primes the OS cache of their shared
             # libraries; without this the first player import of scipy can take several seconds.
             try:
                 subprocess.run(
                     [
-                        str(self.python),
+                        str(self._interpreter),
                         "-I",
                         "-c",
                         "import numpy, pandas, scipy.optimize, scipy.stats, matplotlib.pyplot, cvxpy, "
@@ -314,7 +365,11 @@ class SubprocessExecutor:
         # Windows needs SYSTEMROOT or CPython cannot even seed its hash randomisation ("failed to get random
         # numbers to initialize Python"), and it reads TEMP/TMP/USERPROFILE where POSIX reads TMPDIR/HOME.
         root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or r"C:\Windows"
+        # Started directly (not through the venv launcher), the interpreter learns which environment it belongs to
+        # from this variable, exactly as the launcher would have told it.
+        launcher = {"__PYVENV_LAUNCHER__": str(self.python)} if self._interpreter != self.python else {}
         return {
+            **launcher,
             "SYSTEMROOT": root,
             "WINDIR": root,
             "PATH": os.pathsep.join([str(self.python.parent), rf"{root}\System32", root]),
@@ -387,7 +442,7 @@ class SubprocessExecutor:
 
         # -X utf8: player code reads and writes text as UTF-8 on every platform (Windows would use cp1252, and
         # -I makes the interpreter ignore PYTHONUTF8 and PYTHONIOENCODING).
-        command = [str(self.python), "-I", "-B", "-u", "-X", "utf8", str(self.runner), str(job_path), str(result_path)]
+        command = [str(self._interpreter), "-I", "-B", "-u", "-X", "utf8", str(self.runner), str(job_path), str(result_path)]
         sandbox = self.sandbox_label
         if self.seatbelt:
             profile = _seatbelt_profile(workspace, [self.mpl_cache], self.python_real)
@@ -506,12 +561,12 @@ class SubprocessExecutor:
             return subprocess.Popen(command, start_new_session=True, **common), None
 
         # Start suspended, put the process in its job, then let it run: it is never outside the limits.
-        # The interpreter inside a virtual environment may be a launcher that starts the real python.exe
-        # as a child, so the process cap leaves room for that. Multiprocessing lessons get a few more.
+        # If the run goes through the virtual environment's launcher, which starts the real python.exe as a
+        # child, the process cap leaves room for that. Multiprocessing lessons get a few more.
         os_job = None
         try:
             os_job = winjob.Job(
-                max_processes=_WINDOWS_PROCESS_CAP_MULTI if job.allow_processes else _WINDOWS_PROCESS_CAP,
+                max_processes=_WINDOWS_PROCESS_CAP_MULTI if job.allow_processes else self._process_cap,
                 cpu_seconds=job.limits.cpu_s,
             )
         except OSError:

@@ -215,6 +215,16 @@ reference machine. Jobs that start worker processes get a further factor of 3, b
 fresh interpreter. The in-process run and
 check timers do not tick while a module is being imported. The parent's wall-clock kill gets 20 further seconds.
 
+**Process creation is the fixed cost of a run.** On a managed machine an endpoint agent inspects every new
+process, which costs about 0.4 s each (even `cmd /c exit`). A virtual environment's `python.exe` on Windows is a
+launcher that starts the real interpreter as a child, so a run paid that twice. The executor therefore starts the
+real interpreter (the `home` in `pyvenv.cfg`) directly and sets `__PYVENV_LAUNCHER__` to the venv's python, which
+gives it the same `sys.prefix` and `site-packages`. `warm()` checks that once (it must report the venv as its
+prefix and import numpy) and falls back to the launcher if not. With one process the job object's cap is 1
+rather than 2. A trivial Run went from about 1.8 s to 0.9 s. Keeping a spare interpreter ready to take the next job
+would hide the remaining cost; it has not been built because it needs care with the CPU and memory limits, which
+would otherwise count the spare's own start-up.
+
 **Process-based lessons (A2.11).** Windows cannot `fork`. A worker is a fresh interpreter that rebuilds
 `__main__` by importing the script's file, and the player's code is not a file. For jobs that allow processes,
 the runner writes `.quantum_main.py` into the workspace: the player's imports, functions, classes and plain

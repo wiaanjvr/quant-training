@@ -39,6 +39,69 @@ const PLAYER_SPEED = 172
 /** The interactable the player is standing next to, shared with the HUD prompt. */
 export const worldFocus: { target: Interactable | null } = { target: null }
 
+// Phaser re-triangulates every Graphics path on every frame, whether or not it is on screen. With about 150
+// pieces of furniture that was ~30 ms of a 33 ms frame on an integrated GPU. Static art is therefore drawn once
+// into a texture and shown as an Image. It is baked at twice the world's resolution so it stays crisp under the
+// camera's zoom (1.15 to 2.6).
+const BAKE_SCALE = 2
+const BAKE_PAD = 4
+
+interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
+
+/** Makes `g` record the bounding box of everything drawn into it (in its own local space). */
+function trackBounds(g: Phaser.GameObjects.Graphics): Bounds {
+  const box: Bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
+  const grow = (x: number, y: number) => {
+    box.minX = Math.min(box.minX, x)
+    box.minY = Math.min(box.minY, y)
+    box.maxX = Math.max(box.maxX, x)
+    box.maxY = Math.max(box.maxY, y)
+  }
+  const rect = ([x, y, w, h]: number[]) => { grow(x, y); grow(x + w, y + h) }
+  const circle = ([x, y, r]: number[]) => { grow(x - r, y - r); grow(x + r, y + r) }
+  const point = ([x, y]: number[]) => grow(x, y)
+  const shapes: Record<string, (args: number[]) => void> = {
+    fillRect: rect, strokeRect: rect, fillRoundedRect: rect, strokeRoundedRect: rect,
+    fillCircle: circle, strokeCircle: circle, slice: circle,
+    fillEllipse: ([x, y, w, h]) => { grow(x - w / 2, y - h / 2); grow(x + w / 2, y + h / 2) },
+    lineBetween: ([x1, y1, x2, y2]) => { grow(x1, y1); grow(x2, y2) },
+    fillTriangle: ([x1, y1, x2, y2, x3, y3]) => { grow(x1, y1); grow(x2, y2); grow(x3, y3) },
+    moveTo: point, lineTo: point,
+  }
+  const target = g as unknown as Record<string, (...args: number[]) => unknown>
+  for (const [name, record] of Object.entries(shapes)) {
+    const original = target[name].bind(g)
+    target[name] = (...args: number[]) => {
+      record(args)
+      return original(...args)
+    }
+  }
+  return box
+}
+
+/** Where a texture covering `bounds` starts in the Graphics' local space, and how big it is in local units. */
+function bakeFrame(bounds: Bounds) {
+  // A Graphics that drew nothing has no extent; give it a token one so it still becomes a (blank) texture.
+  const box = Number.isFinite(bounds.minX) ? bounds : { minX: 0, minY: 0, maxX: 1, maxY: 1 }
+  const x0 = Math.floor(box.minX - BAKE_PAD)
+  const y0 = Math.floor(box.minY - BAKE_PAD)
+  return { x0, y0, width: Math.ceil(box.maxX + BAKE_PAD) - x0, height: Math.ceil(box.maxY + BAKE_PAD) - y0 }
+}
+
+/**
+ * Draws `g` once into a texture called `key`, then discards it. `bounds` is the area it covers in its own local
+ * space; the result is `{ x0, y0 }`, where the texture's top left corner sits in that space.
+ */
+function bakeTexture(g: Phaser.GameObjects.Graphics, key: string, bounds: Bounds, scale = BAKE_SCALE) {
+  const { x0, y0, width, height } = bakeFrame(bounds)
+  // Graphics.generateTexture draws the Graphics with its own position as the origin of the texture; a zero
+  // scroll factor lets it be placed anywhere, which is how local coordinates left of (0, 0) fit in.
+  g.setScrollFactor(0).setPosition(-x0 * scale, -y0 * scale).setScale(scale)
+  g.generateTexture(key, Math.ceil(width * scale), Math.ceil(height * scale))
+  g.destroy()
+  return { x0, y0 }
+}
+
 function shade(colour: number, factor: number): number {
   const r = Math.min(255, Math.round(((colour >> 16) & 255) * factor))
   const g = Math.min(255, Math.round(((colour >> 8) & 255) * factor))
@@ -46,20 +109,101 @@ function shade(colour: number, factor: number): number {
   return (r << 16) | (g << 8) | b
 }
 
+// A figure is at most about 28 wide, from its crown (about -46) to the shadow beneath its feet (about +6).
+const CHARACTER_BOUNDS: Bounds = { minX: -16, minY: -48, maxX: 16, maxY: 8 }
+const CHARACTER_FRAME = bakeFrame(CHARACTER_BOUNDS)
+
+/** Draws one pose. `stride` is 0 or 1 for the two steps of a walk and -1 for standing still. */
+function paintCharacter(g: Phaser.GameObjects.Graphics, look: CharacterLook, facing: Facing, stride: number) {
+  const { skin, hair, suit, accent } = look
+  const bob = stride === 1 ? -1 : 0
+  g.fillStyle(0x000000, 0.34)
+  g.fillEllipse(0, 1, 26, 9)
+  // legs
+  const left = stride === 0 ? 11 : stride === 1 ? 7 : 9
+  const right = stride === 0 ? 7 : stride === 1 ? 11 : 9
+  g.fillStyle(0x10141a, 1)
+  g.fillRoundedRect(-7, -left, 6, left, 2)
+  g.fillRoundedRect(1, -right, 6, right, 2)
+  // arms then torso
+  g.fillStyle(shade(suit, 0.78), 1)
+  g.fillRoundedRect(-13.5, -25 + bob, 5.5, 13, 2.5)
+  g.fillRoundedRect(8, -25 + bob, 5.5, 13, 2.5)
+  g.fillStyle(suit, 1)
+  g.fillRoundedRect(-11, -28 + bob, 22, 20, 6)
+  if (facing !== 'up') {
+    const lean = facing === 'left' ? -2 : facing === 'right' ? 2 : 0
+    g.fillStyle(C.paper, 1)
+    g.fillTriangle(-4 + lean, -28 + bob, 4 + lean, -28 + bob, lean, -20 + bob)
+    g.fillStyle(accent, 1)
+    g.fillRect(-1 + lean, -27 + bob, 2, 7)
+  }
+  // head
+  g.fillStyle(skin, 1)
+  g.fillCircle(0, -35 + bob, 8.5)
+  g.fillStyle(hair, 1)
+  if (facing === 'up') {
+    g.fillCircle(0, -36 + bob, 8.7)
+  } else {
+    g.slice(0, -36 + bob, 8.9, Math.PI, Math.PI * 2, false)
+    g.fillPath()
+    if (facing === 'left') g.fillRect(2, -37 + bob, 6.5, 6)
+    if (facing === 'right') g.fillRect(-8.5, -37 + bob, 6.5, 6)
+    g.fillStyle(0x1a1410, 1)
+    if (facing === 'down') {
+      g.fillCircle(-3, -33 + bob, 1.1)
+      g.fillCircle(3, -33 + bob, 1.1)
+    } else {
+      g.fillCircle(facing === 'left' ? -4.6 : 4.6, -33 + bob, 1.1)
+    }
+  }
+}
+
+/** The texture for one pose of one figure, drawn the first time it is wanted (there are only twelve per figure). */
+function characterPose(scene: Phaser.Scene, look: CharacterLook, facing: Facing, stride: number): string {
+  const key = `figure-${look.skin}-${look.hair}-${look.suit}-${look.accent}-${facing}-${stride}`
+  if (!scene.textures.exists(key)) {
+    const g = scene.add.graphics()
+    paintCharacter(g, look, facing, stride)
+    bakeTexture(g, key, CHARACTER_BOUNDS)
+  }
+  return key
+}
+
+const BADGE_BOUNDS: Bounds = { minX: -10.2, minY: -10.2, maxX: 10.2, maxY: 10.2 }
+const BADGE_FRAME = bakeFrame(BADGE_BOUNDS)
+
+/** The badge over a colleague who has something for the player. */
+function markerBadge(scene: Phaser.Scene, kind: 'ticket' | 'debrief'): string {
+  const key = `badge-${kind}`
+  if (!scene.textures.exists(key)) {
+    const g = scene.add.graphics()
+    g.fillStyle(0x0b0e13, 0.9)
+    g.fillCircle(0, 0, 9.5)
+    g.lineStyle(1.4, kind === 'ticket' ? C.brass : C.glow, 1)
+    g.strokeCircle(0, 0, 9.5)
+    bakeTexture(g, key, BADGE_BOUNDS)
+  }
+  return key
+}
+
 class Character {
   container: Phaser.GameObjects.Container
   facing: Facing = 'down'
   moving = false
-  private gfx: Phaser.GameObjects.Graphics
+  private sprite: Phaser.GameObjects.Image
   private step = 0
   private stepClock = 0
   private drawnKey = ''
   marker?: Phaser.GameObjects.Container
   label?: Phaser.GameObjects.Text
 
-  constructor(scene: Phaser.Scene, x: number, y: number, private look: CharacterLook, name?: string) {
-    this.gfx = scene.add.graphics()
-    this.container = scene.add.container(x, y, [this.gfx])
+  constructor(private scene: Phaser.Scene, x: number, y: number, private look: CharacterLook, name?: string) {
+    this.sprite = scene.add
+      .image(CHARACTER_FRAME.x0, CHARACTER_FRAME.y0, characterPose(scene, look, 'down', -1))
+      .setOrigin(0, 0)
+      .setScale(1 / BAKE_SCALE)
+    this.container = scene.add.container(x, y, [this.sprite])
     if (name) {
       this.label = scene.add
         .text(0, -58, name.toUpperCase(), {
@@ -83,12 +227,10 @@ class Character {
     this.marker?.destroy()
     this.marker = undefined
     if (!kind) return
-    const g = scene.add.graphics()
-    const colour = kind === 'ticket' ? C.brass : C.glow
-    g.fillStyle(0x0b0e13, 0.9)
-    g.fillCircle(0, 0, 9.5)
-    g.lineStyle(1.4, colour, 1)
-    g.strokeCircle(0, 0, 9.5)
+    const badge = scene.add
+      .image(BADGE_FRAME.x0, BADGE_FRAME.y0, markerBadge(scene, kind))
+      .setOrigin(0, 0)
+      .setScale(1 / BAKE_SCALE)
     const glyph = scene.add
       .text(0, 0, kind === 'ticket' ? '!' : '✓', {
         fontFamily: '"Fraunces Variable", serif',
@@ -98,7 +240,7 @@ class Character {
       })
       .setOrigin(0.5, 0.52)
       .setResolution(4)
-    this.marker = scene.add.container(0, -64, [g, glyph])
+    this.marker = scene.add.container(0, -64, [badge, glyph])
     this.container.add(this.marker)
     scene.tweens.add({ targets: this.marker, y: -69, duration: 720, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
     this.label?.setY(-80)
@@ -122,55 +264,16 @@ class Character {
     const key = `${this.facing}:${this.moving ? this.step : 'still'}`
     if (key === this.drawnKey) return
     this.drawnKey = key
-    const { skin, hair, suit, accent } = this.look
-    const g = this.gfx
-    const stride = this.moving ? this.step % 2 : -1
-    const bob = stride === 1 ? -1 : 0
-    g.clear()
-    g.fillStyle(0x000000, 0.34)
-    g.fillEllipse(0, 1, 26, 9)
-    // legs
-    const left = stride === 0 ? 11 : stride === 1 ? 7 : 9
-    const right = stride === 0 ? 7 : stride === 1 ? 11 : 9
-    g.fillStyle(0x10141a, 1)
-    g.fillRoundedRect(-7, -left, 6, left, 2)
-    g.fillRoundedRect(1, -right, 6, right, 2)
-    // arms then torso
-    g.fillStyle(shade(suit, 0.78), 1)
-    g.fillRoundedRect(-13.5, -25 + bob, 5.5, 13, 2.5)
-    g.fillRoundedRect(8, -25 + bob, 5.5, 13, 2.5)
-    g.fillStyle(suit, 1)
-    g.fillRoundedRect(-11, -28 + bob, 22, 20, 6)
-    if (this.facing !== 'up') {
-      const lean = this.facing === 'left' ? -2 : this.facing === 'right' ? 2 : 0
-      g.fillStyle(C.paper, 1)
-      g.fillTriangle(-4 + lean, -28 + bob, 4 + lean, -28 + bob, lean, -20 + bob)
-      g.fillStyle(accent, 1)
-      g.fillRect(-1 + lean, -27 + bob, 2, 7)
-    }
-    // head
-    g.fillStyle(skin, 1)
-    g.fillCircle(0, -35 + bob, 8.5)
-    g.fillStyle(hair, 1)
-    if (this.facing === 'up') {
-      g.fillCircle(0, -36 + bob, 8.7)
-    } else {
-      g.slice(0, -36 + bob, 8.9, Math.PI, Math.PI * 2, false)
-      g.fillPath()
-      if (this.facing === 'left') g.fillRect(2, -37 + bob, 6.5, 6)
-      if (this.facing === 'right') g.fillRect(-8.5, -37 + bob, 6.5, 6)
-      g.fillStyle(0x1a1410, 1)
-      if (this.facing === 'down') {
-        g.fillCircle(-3, -33 + bob, 1.1)
-        g.fillCircle(3, -33 + bob, 1.1)
-      } else {
-        g.fillCircle(this.facing === 'left' ? -4.6 : 4.6, -33 + bob, 1.1)
-      }
-    }
+    this.sprite.setTexture(characterPose(this.scene, this.look, this.facing, this.moving ? this.step % 2 : -1))
   }
 }
 
-interface Placed { def: Furniture; object: Phaser.GameObjects.Graphics; body?: Phaser.GameObjects.Rectangle }
+interface Placed { def: Furniture; object: Phaser.GameObjects.Image; body?: Phaser.GameObjects.Rectangle }
+
+/** True while something (a panel, a conversation, a celebration) covers the world and the player cannot move. */
+function worldIsCovered(game: ReturnType<typeof useGame.getState>): boolean {
+  return game.screen !== 'world' || game.overlay !== null || game.dialog !== null || game.celebrations.length > 0
+}
 
 export class OfficeScene extends Phaser.Scene {
   private player!: Character
@@ -219,7 +322,7 @@ export class OfficeScene extends Phaser.Scene {
     camera.startFollow(this.player.container, true, 0.12, 0.12)
     camera.setFollowOffset(0, 20)
     this.applyZoom()
-    this.scale.on('resize', this.applyZoom, this)
+    this.scale.on('resize', this.onResize, this)
 
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false) as Record<
       string,
@@ -231,6 +334,7 @@ export class OfficeScene extends Phaser.Scene {
     this.syncWithState(true)
     this.unsubscribe = useGame.subscribe((next, previous) => {
       if (next.state !== previous.state) this.syncWithState(false)
+      if (!worldIsCovered(next)) this.resume()
     })
     // Leaving to the title screen destroys the game without a scene shutdown, so listen for both:
     // a subscription that outlives its scene would try to redraw objects that no longer exist.
@@ -238,7 +342,7 @@ export class OfficeScene extends Phaser.Scene {
       this.alive = false
       this.unsubscribe?.()
       this.unsubscribe = undefined
-      this.scale.off('resize', this.applyZoom, this)
+      this.scale.off('resize', this.onResize, this)
       worldFocus.target = null
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, release)
@@ -250,6 +354,29 @@ export class OfficeScene extends Phaser.Scene {
   private applyZoom() {
     const zoom = Phaser.Math.Clamp(this.scale.height / 540, 1.15, 2.6)
     this.cameras.main.setZoom(zoom)
+  }
+
+  private onResize() {
+    this.applyZoom()
+    // Resizing clears the canvas; while the loop is resting nothing would draw it again.
+    const loop = this.game.loop
+    if (!loop.running) {
+      loop.resetDelta()
+      loop.tick()
+    }
+  }
+
+  /** Stops the render loop (see `update`). */
+  private rest() {
+    if (this.game.loop.running) this.game.loop.sleep()
+  }
+
+  /** Starts it again once the world is uncovered. */
+  private resume() {
+    const loop = this.game.loop
+    if (loop.running) return
+    loop.resetDelta()
+    loop.wake(true)
   }
 
   // ------------------------------------------------------------------------------- drawing
@@ -284,6 +411,26 @@ export class OfficeScene extends Phaser.Scene {
     return image
   }
 
+  private bakedCount = 0
+
+  /** The largest scale (up to BAKE_SCALE) at which a w by h area still fits in one texture on this GPU. */
+  private maxBakeScale(w: number, h: number): number {
+    const gl = (this.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer).gl
+    const limit = gl ? (gl.getParameter(gl.MAX_TEXTURE_SIZE) as number) : 4096
+    return Math.min(BAKE_SCALE, limit / (Math.max(w, h) + 2 * BAKE_PAD + 2))
+  }
+
+  /**
+   * Replaces a finished Graphics with an Image of what it drew, at the same place and depth.
+   * `bounds` is the area it covers in its own local space.
+   */
+  private bake(g: Phaser.GameObjects.Graphics, bounds: Bounds, scale = BAKE_SCALE): Phaser.GameObjects.Image {
+    const { x, y, depth } = g
+    const key = `baked-${this.bakedCount++}`
+    const { x0, y0 } = bakeTexture(g, key, bounds, scale)
+    return this.add.image(x + x0, y + y0, key).setOrigin(0, 0).setScale(1 / scale).setDepth(depth)
+  }
+
   private drawFloors() {
     const g = this.add.graphics().setDepth(-1000)
     // atrium: large stone tiles
@@ -303,6 +450,7 @@ export class OfficeScene extends Phaser.Scene {
         for (let x = room.x + offset; x < room.x + room.w; x += 104) g.lineBetween(x, y, x, y + 18)
       }
     }
+    this.bake(g, { minX: 0, minY: 0, maxX: WORLD.w, maxY: WORLD.h }, this.maxBakeScale(WORLD.w, WORLD.h))
     // the firm's name, inlaid in brass along the atrium floor
     this.add
       .text(X0 + (COL_W * 5) / 2, ATRIUM_Y + ATRIUM_H / 2 + 56, 'VALE  &  HARROW', {
@@ -455,10 +603,12 @@ export class OfficeScene extends Phaser.Scene {
       )
     }
     for (const def of [...FURNITURE, ...sealedSheets]) {
-      const object = this.add.graphics({ x: def.x, y: def.y })
+      const drawn = this.add.graphics({ x: def.x, y: def.y })
+      const bounds = trackBounds(drawn)
       this.drawing = def
-      const footprint = this.drawFurniture(object, def)
+      const footprint = this.drawFurniture(drawn, def)
       this.drawing = null
+      const object = this.bake(drawn, bounds)
       let body: Phaser.GameObjects.Rectangle | undefined
       if (def.solid && footprint) body = this.solid(def.x + footprint[0], def.y + footprint[1], footprint[2], footprint[3])
       this.placed.push({ def, object, body })
@@ -952,7 +1102,7 @@ export class OfficeScene extends Phaser.Scene {
 
   update(time: number, delta: number) {
     const game = useGame.getState()
-    const blocked = game.screen !== 'world' || game.overlay !== null || game.dialog !== null || game.celebrations.length > 0
+    const blocked = worldIsCovered(game)
     const keyboard = this.input.keyboard!
 
     if (blocked) {
@@ -966,6 +1116,9 @@ export class OfficeScene extends Phaser.Scene {
         worldFocus.target = null
       }
       this.wasBlocked = true
+      // Nothing in the world changes while it is covered, so stop drawing it: the last frame stays on the
+      // canvas. This keeps the editor and the panels from competing with a 60 fps loop for the main thread.
+      this.rest()
       return
     }
     if (this.wasBlocked) {
